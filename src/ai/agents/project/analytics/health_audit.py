@@ -123,14 +123,54 @@ class WorkloadImbalanceRule:
 
     def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
         active_counts: dict[str, int] = {}
+        display_names: dict[str, str] = {}
+
         for item in ctx.items:
             if item.completed or item.is_archived:
                 continue
-            if item.assignee_name:
-                active_counts[item.assignee_name] = active_counts.get(item.assignee_name, 0) + 1
+            item_assignees: dict[str, str] = {}
+            if item.assignee_ids:
+                for idx, uid in enumerate(item.assignee_ids):
+                    clean_uid = uid.strip()
+                    if not clean_uid:
+                        continue
+                    label = (
+                        item.assignee_names[idx].strip()
+                        if idx < len(item.assignee_names) and item.assignee_names[idx].strip()
+                        else (
+                            item.assignee_name.strip()
+                            if clean_uid == (item.assignee_id or "").strip()
+                            and item.assignee_name.strip()
+                            else clean_uid
+                        )
+                    )
+                    item_assignees[clean_uid] = label
+                if item.assignee_id and item.assignee_id.strip() not in item_assignees:
+                    clean_primary = item.assignee_id.strip()
+                    item_assignees[clean_primary] = (
+                        item.assignee_name.strip() or clean_primary
+                    )
+            elif item.assignee_id and item.assignee_id.strip():
+                clean_primary = item.assignee_id.strip()
+                item_assignees[clean_primary] = item.assignee_name.strip() or clean_primary
+            elif item.assignee_names:
+                for raw_name in item.assignee_names:
+                    clean_name = raw_name.strip()
+                    if clean_name:
+                        item_assignees[f"name:{clean_name.lower()}"] = clean_name
+            elif item.assignee_name and item.assignee_name.strip():
+                clean_name = item.assignee_name.strip()
+                item_assignees[f"name:{clean_name.lower()}"] = clean_name
+
+            for key, label in item_assignees.items():
+                active_counts[key] = active_counts.get(key, 0) + 1
+                if key not in display_names or display_names[key] == key:
+                    display_names[key] = label
+
         if len(active_counts) < _IMBALANCE_MIN_ASSIGNEES:
             return ()
-        top_name, top_count = max(active_counts.items(), key=lambda kv: kv[1])
+        top_key, top_count = max(active_counts.items(), key=lambda kv: kv[1])
+        top_name = display_names.get(top_key, top_key)
         total_assigned = sum(active_counts.values())
         share = top_count / max(1, total_assigned)
         if top_count >= _IMBALANCE_MIN_ITEMS and share >= _IMBALANCE_MIN_SHARE:

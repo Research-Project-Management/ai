@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ai.agents.editor.context.latex_scanner import normalize_newlines
 from ai.agents.editor.gateway.http import editor_page_route
+from ai.agents.editor.gateway.mapping import extract_created_page_id
 from ai.agents.editor.patching.matcher import find_unique_anchor, offset_span_to_line_col
 from ai.agents.editor.tools.contracts import (
     EditorToolResult,
@@ -90,10 +91,24 @@ class CreatePageArgs(BaseModel):
         default=None,
         description="Optional initial LaTeX source content; omit to scaffold starter LaTeX.",
     )
-    template_type: str | None = Field(
+    template_type: Literal["blank", "example"] | None = Field(
         default=None,
-        description="Optional backend template key (e.g. 'article', 'blank', 'example').",
+        description="Optional backend template key ('blank' or 'example').",
     )
+
+    @field_validator("template_type", mode="before")
+    @classmethod
+    def _coerce_template_type(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            cleaned = value.strip().lower()
+            if not cleaned:
+                return None
+            if cleaned == "article":
+                return "example"
+            return cleaned
+        return value
 
 
 def _invalidate_bib_cache(runtime: EditorToolRuntime, target_bib_file: str) -> None:
@@ -278,7 +293,7 @@ async def handle_create_page(
         content=args.content,
         template_type=args.template_type,
     )
-    page_id = str(created.get("id") or created.get("pageId") or "").strip()
+    page_id = extract_created_page_id(created)
     if page_id:
         record_turn_mutation(
             MutationRecord(

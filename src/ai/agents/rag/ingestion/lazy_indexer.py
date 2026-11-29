@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
 import re
+import socket
 from collections import OrderedDict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Final, Literal, Protocol, runtime_checkable
 from urllib.parse import quote, unquote, urljoin, urlparse
 
 import httpx
@@ -25,6 +27,100 @@ logger = logging.getLogger(__name__)
 _REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
 _FILENAME_STAR_RE = re.compile(r"filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;\s]+)", re.IGNORECASE)
 _FILENAME_RE = re.compile(r'filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\s]+)', re.IGNORECASE)
+_CGNAT_NETWORK: Final[ipaddress.IPv4Network] = ipaddress.IPv4Network("100.64.0.0/10")
+_FORBIDDEN_REDIRECT_HOSTS: Final[frozenset[str]] = frozenset(
+    {
+        "localhost",
+        "ip6-localhost",
+        "ip6-loopback",
+        "metadata.google.internal",
+        "metadata.goog",
+        "169.254.169.254",
+    }
+)
+
+
+def _is_unsafe_redirect_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        return _is_unsafe_redirect_ip(ip_obj.ipv4_mapped)
+    if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
+        return True
+    return bool(
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+
+def _lookup_redirect_ips(host: str) -> list[str]:
+    infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    ips: list[str] = []
+    seen: set[str] = set()
+    for info in infos:
+        sockaddr = info[4]
+        if sockaddr and isinstance(sockaddr[0], str):
+            ip_str = sockaddr[0].split("%", 1)[0]
+            if ip_str not in seen:
+                seen.add(ip_str)
+                ips.append(ip_str)
+    return ips
+
+
+async def validate_safe_public_url(
+    url: str,
+    *,
+    dns_resolver: Callable[[str], Sequence[str]] | None = None,
+) -> str:
+    """Validate redirect URL scheme, hostname, and resolved IPs against SSRF vectors."""
+    cleaned = url.strip()
+    if not cleaned:
+        raise ValueError("Redirect URL is empty")
+
+    parsed = urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in {"http", "https"}:
+        raise ValueError(f"Unsupported redirect URL scheme: '{scheme or 'none'}'")
+
+    host = (parsed.hostname or "").strip(".").lower()
+    if not host:
+        raise ValueError("Redirect URL has no hostname")
+
+    if host in _FORBIDDEN_REDIRECT_HOSTS or host.endswith((".localhost", ".local", ".internal")):
+        raise ValueError(f"Blocked internal redirect hostname: '{host}'")
+
+    try:
+        ip_literal = ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        ip_literal = None
+
+    if ip_literal is not None:
+        if _is_unsafe_redirect_ip(ip_literal):
+            raise ValueError(f"Blocked non-public redirect IP target: '{host}'")
+        return cleaned
+
+    if dns_resolver is not None:
+        resolved_ips = dns_resolver(host)
+    else:
+        try:
+            resolved_ips = await asyncio.to_thread(_lookup_redirect_ips, host)
+        except OSError as exc:
+            raise ValueError(f"DNS resolution failed for redirect host '{host}': {exc}") from exc
+
+    if not resolved_ips:
+        raise ValueError(f"Redirect host '{host}' resolved to no IP addresses")
+
+    for raw_ip in resolved_ips:
+        try:
+            parsed_ip = ipaddress.ip_address(str(raw_ip).split("%", 1)[0])
+        except ValueError as exc:
+            raise ValueError(f"Invalid IP '{raw_ip}' resolved for redirect host '{host}'") from exc
+        if _is_unsafe_redirect_ip(parsed_ip):
+            raise ValueError(f"Redirect host '{host}' resolves to blocked IP '{raw_ip}'")
+
+    return cleaned
 
 
 @runtime_checkable
@@ -63,11 +159,15 @@ class HttpFileContentFetcher:
         timeout_seconds: float = 20.0,
         max_bytes: int = 50 * 1024 * 1024,
         http_client: httpx.AsyncClient | None = None,
+        internal_api_key: str = "",
+        dns_resolver: Callable[[str], Sequence[str]] | None = None,
     ) -> None:
         self._backend_url = backend_url.strip().rstrip("/")
         self._timeout_seconds = timeout_seconds
         self._max_bytes = max_bytes
         self._http_client = http_client
+        self._internal_api_key = internal_api_key.strip()
+        self._dns_resolver = dns_resolver
 
     async def fetch_bytes(self, file_id: str) -> tuple[bytes, str, str]:
         """Download binary bytes using active delegation token; strip auth on cross-origin redirects."""
@@ -95,55 +195,75 @@ class HttpFileContentFetcher:
     ) -> tuple[bytes, str, str]:
         base_parsed = urlparse(self._backend_url)
         url = f"{self._backend_url}/api/v1/files/{quote(file_id, safe='')}/content"
-        headers: dict[str, str] = {"Authorization": f"Bearer {token}"}
+        same_origin_headers: dict[str, str] = {"Authorization": f"Bearer {token}"}
+        if self._internal_api_key:
+            same_origin_headers["X-Internal-Key"] = self._internal_api_key
+        headers: dict[str, str] = dict(same_origin_headers)
 
-        resp: httpx.Response | None = None
-        for _ in range(4):
-            resp = await client.get(url, headers=headers, follow_redirects=False)
-            if resp.status_code not in _REDIRECT_STATUSES:
-                break
-            location = (resp.headers.get("location") or "").strip()
-            if not location:
-                raise RuntimeError(f"Redirect without Location header for file {file_id}")
-            next_url = urljoin(url, location)
-            next_parsed = urlparse(next_url)
-            same_origin = (next_parsed.scheme, next_parsed.netloc) == (
-                base_parsed.scheme,
-                base_parsed.netloc,
-            )
-            # Never forward Flux Bearer tokens to external presigned S3/R2 URLs.
-            headers = {"Authorization": f"Bearer {token}"} if same_origin else {}
-            url = next_url
+        for _ in range(5):
+            async with client.stream(
+                "GET",
+                url,
+                headers=headers,
+                follow_redirects=False,
+            ) as resp:
+                if resp.status_code in _REDIRECT_STATUSES:
+                    location = (resp.headers.get("location") or "").strip()
+                    if not location:
+                        raise RuntimeError(f"Redirect without Location header for file {file_id}")
+                    next_url = urljoin(url, location)
+                    next_parsed = urlparse(next_url)
+                    same_origin = (next_parsed.scheme, next_parsed.netloc) == (
+                        base_parsed.scheme,
+                        base_parsed.netloc,
+                    )
+                    if not same_origin:
+                        next_url = await validate_safe_public_url(
+                            next_url,
+                            dns_resolver=self._dns_resolver,
+                        )
+                    # Never forward Flux Bearer or internal keys to external presigned S3/R2 URLs.
+                    headers = dict(same_origin_headers) if same_origin else {}
+                    url = next_url
+                    continue
 
-        if resp is None:
-            raise RuntimeError(f"No HTTP response received for file {file_id}")
-        if resp.status_code in _REDIRECT_STATUSES:
-            raise RuntimeError(f"Too many redirects downloading file {file_id}")
-        if resp.status_code != 200:
-            raise RuntimeError(f"Failed to download file {file_id}: HTTP {resp.status_code}")
+                if resp.status_code != 200:
+                    raise RuntimeError(f"Failed to download file {file_id}: HTTP {resp.status_code}")
 
-        raw_len = resp.headers.get("content-length")
-        if raw_len:
-            try:
-                declared_len = int(raw_len)
-            except ValueError:
-                declared_len = None
-            if declared_len is not None and declared_len > self._max_bytes:
-                raise ValueError(f"File size {raw_len} exceeds max_bytes={self._max_bytes}")
+                raw_len = resp.headers.get("content-length")
+                if raw_len:
+                    try:
+                        declared_len = int(raw_len)
+                    except ValueError:
+                        declared_len = None
+                    if declared_len is not None and declared_len > self._max_bytes:
+                        raise ValueError(
+                            f"File size {raw_len} exceeds max_bytes={self._max_bytes}"
+                        )
 
-        raw_bytes = resp.content
-        if not raw_bytes:
-            raise ValueError(f"Downloaded file {file_id} is empty")
-        if len(raw_bytes) > self._max_bytes:
-            raise ValueError(f"File size {len(raw_bytes)} exceeds max_bytes={self._max_bytes}")
+                chunks: list[bytes] = []
+                total_bytes = 0
+                async for chunk in resp.aiter_bytes():
+                    total_bytes += len(chunk)
+                    if total_bytes > self._max_bytes:
+                        raise ValueError(
+                            f"File size {total_bytes} exceeds max_bytes={self._max_bytes}"
+                        )
+                    chunks.append(chunk)
 
-        filename = _extract_filename(
-            resp.headers.get("content-disposition"),
-            fallback=f"{file_id}.pdf",
-        )
-        mime_raw = resp.headers.get("content-type") or "application/pdf"
-        mime_type = mime_raw.split(";", 1)[0].strip().lower() or "application/pdf"
-        return raw_bytes, filename, mime_type
+                raw_bytes = b"".join(chunks)
+                if not raw_bytes:
+                    raise ValueError(f"Downloaded file {file_id} is empty")
+
+                filename = _extract_filename(
+                    resp.headers.get("content-disposition"),
+                    fallback=f"{file_id}.pdf",
+                )
+                mime_raw = resp.headers.get("content-type") or "application/pdf"
+                mime_type = mime_raw.split(";", 1)[0].strip().lower() or "application/pdf"
+                return raw_bytes, filename, mime_type
+
+        raise RuntimeError(f"Too many redirects downloading file {file_id}")
 
 
 @dataclass(frozen=True)
@@ -217,6 +337,7 @@ class LazyPdfIndexer:
     ) -> None:
         self._ingestion_pipeline = ingestion_pipeline
         self._knowledge_store = knowledge_store
+        self._store = knowledge_store
         self._file_fetcher = file_fetcher
         self._max_per_turn = max(1, max_per_turn)
         self._per_file_timeout_seconds = per_file_timeout_seconds
@@ -305,12 +426,6 @@ class LazyPdfIndexer:
         pending_sids: set[str] = set()
 
         for idx, src in enumerate(sources):
-            if src.kind == "upload":
-                sid = src.effective_source_id
-                if sid:
-                    outcomes[idx] = _FileIndexOutcome(status="ready", source_id=sid)
-                continue
-
             sid = src.effective_source_id
             if not sid:
                 label = src.item_id or src.title or "unknown"
@@ -318,7 +433,7 @@ class LazyPdfIndexer:
                 continue
 
             try:
-                if await self._knowledge_store.has_source(space_id=space_id, source_id=sid):
+                if await self._store.has_source(space_id=space_id, source_id=sid):
                     outcomes[idx] = _FileIndexOutcome(status="ready", source_id=sid)
                     continue
             except Exception as exc:  # noqa: BLE001

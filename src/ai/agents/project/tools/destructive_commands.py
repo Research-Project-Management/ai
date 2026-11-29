@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ai.agents.project.resolution.resolver import resolve_label, resolve_member
 from ai.agents.project.tools.contracts import (
@@ -32,6 +32,22 @@ class UpdateProjectArgs(BaseModel):
     start_date: str | None = None
     target_date: str | None = None
     is_archived: bool | None = None
+
+    @model_validator(mode="after")
+    def _require_at_least_one_field(self) -> Self:
+        if (
+            self.name is None
+            and self.description is None
+            and self.priority is None
+            and self.start_date is None
+            and self.target_date is None
+            and self.is_archived is None
+        ):
+            raise ValueError(
+                "Provide at least one project field to update "
+                "(name, description, priority, start_date, target_date, or is_archived)."
+            )
+        return self
 
 
 class AddMemberArgs(BaseModel):

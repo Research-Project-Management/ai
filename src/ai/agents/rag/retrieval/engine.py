@@ -46,7 +46,6 @@ _CURRENT_STATE_CUES: tuple[str, ...] = (
     "latest",
     "current",
     "currently",
-    "active",
     "as of now",
 )
 _TIMELINE_CUES: tuple[str, ...] = (

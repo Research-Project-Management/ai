@@ -168,15 +168,22 @@ class LibraryReader:
         if include_relations:
             rel_raw = resolved[idx]
             raw_rel_list = (
-                rel_raw.get("relations", rel_raw) if isinstance(rel_raw, dict) else rel_raw
+                rel_raw.get("relatedItems")
+                if isinstance(rel_raw, dict) and isinstance(rel_raw.get("relatedItems"), list)
+                else rel_raw.get("relations", rel_raw)
+                if isinstance(rel_raw, dict)
+                else rel_raw
             )
             if isinstance(raw_rel_list, list):
                 for rel in raw_rel_list[:_MAX_ITEM_RELATIONS]:
                     if isinstance(rel, dict):
+                        target_id = str(rel.get("targetItemId") or rel.get("id") or "").strip()
+                        target_title = str(rel.get("targetTitle") or rel.get("title") or "").strip()
                         relations.append(
                             {
-                                "id": str(rel.get("id") or rel.get("targetItemId") or ""),
-                                "title": str(rel.get("title") or ""),
+                                "id": target_id,
+                                "target_item_id": target_id,
+                                "title": target_title,
                                 "relation_type": str(rel.get("relationType") or "related"),
                             }
                         )

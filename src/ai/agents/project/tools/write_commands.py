@@ -224,8 +224,15 @@ async def handle_update_work_item(
         if mem_err:
             return ProjectToolResult(tool="update_work_item", status="error", error=mem_err)
 
+    effective_label_ids: list[str] | None = None
+    effective_label_names: list[str] | None = None
     if args.labels is not None and pid:
         label_ids, label_names = await runtime.resolve_label_ids(pid, args.labels)
+        if not args.labels:
+            effective_label_ids = []
+        else:
+            effective_label_ids = label_ids if label_ids else None
+            effective_label_names = label_names if label_names else None
 
     updated = await runtime.gateway.work_items.update_work_item(
         args.work_item_id,
@@ -238,8 +245,8 @@ async def handle_update_work_item(
         due_date=args.due_date,
         start_date=args.start_date,
         completed=args.completed,
-        label_ids=label_ids if label_ids else None,
-        labels=label_names if label_names else None,
+        label_ids=effective_label_ids,
+        labels=effective_label_names,
     )
     if before is not None and updated.id.strip():
         before_state = _work_item_before_state(before, args)

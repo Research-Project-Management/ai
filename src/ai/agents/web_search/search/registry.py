@@ -31,8 +31,15 @@ from ai.shared.config.web_search import WebSearchConfig
 class SearchProviderRegistry:
     """Runtime registry supporting hot-swap, addition, removal, and parallel fan-out."""
 
-    def __init__(self, providers: Sequence[SearchProvider] = ()) -> None:
+    def __init__(
+        self,
+        providers: Sequence[SearchProvider] = (),
+        *,
+        provider_concurrency: int = 4,
+    ) -> None:
         self._providers: dict[str, SearchProvider] = {}
+        self._provider_concurrency = max(1, provider_concurrency)
+        self._provider_sems: dict[str, asyncio.Semaphore] = {}
         for provider in providers:
             self.register(provider, replace=False)
 
@@ -40,6 +47,7 @@ class SearchProviderRegistry:
         if not replace and provider.name in self._providers:
             raise ValueError(f"Duplicate search provider name: '{provider.name}'")
         self._providers[provider.name] = provider
+        self._provider_sems[provider.name] = asyncio.Semaphore(self._provider_concurrency)
 
     def get(self, name: str) -> SearchProvider | None:
         return self._providers.get(name)
@@ -67,8 +75,16 @@ class SearchProviderRegistry:
                 # Graceful fallback to any available providers when requested category has none
                 providers = self.by_category("hybrid")
             for provider in providers:
+                sem = self._provider_sems.setdefault(
+                    provider.name, asyncio.Semaphore(self._provider_concurrency)
+                )
                 coros.append(
-                    self._run_provider_safe(provider, query, timeout_seconds=timeout_seconds)
+                    self._run_provider_safe(
+                        provider,
+                        query,
+                        sem=sem,
+                        timeout_seconds=timeout_seconds,
+                    )
                 )
 
         if not coros:
@@ -85,10 +101,12 @@ class SearchProviderRegistry:
         provider: SearchProvider,
         query: SearchQuery,
         *,
+        sem: asyncio.Semaphore,
         timeout_seconds: float,
     ) -> tuple[SearchHit, ...]:
         try:
-            return await asyncio.wait_for(provider.search(query), timeout=timeout_seconds)
+            async with sem:
+                return await asyncio.wait_for(provider.search(query), timeout=timeout_seconds)
         except (httpx.HTTPError, TimeoutError, ValueError, RuntimeError, OSError) as exc:
             logging.getLogger(__name__).warning(
                 "Provider '%s' degraded during parallel search: %s: %s",

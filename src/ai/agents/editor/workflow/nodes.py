@@ -11,6 +11,7 @@ from langchain_core.runnables import RunnableConfig
 from ai.agents.editor.context.builder import (
     build_editor_context_snapshot,
     format_context_for_prompt,
+    normalize_compile_errors,
 )
 from ai.agents.editor.context.latex_scanner import normalize_newlines
 from ai.agents.editor.gateway.contracts import (
@@ -36,6 +37,7 @@ from ai.agents.editor.workflow.prompts import (
     format_observations_block,
 )
 from ai.agents.editor.workflow.state import EditorState
+from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
@@ -111,6 +113,7 @@ class EditorWorkflowNodes:
         )
 
     def _build_runtime(self, state: EditorState) -> EditorToolRuntime:
+        raw_ctx = state.get("raw_editor_context") or {}
         return EditorToolRuntime(
             gateway=self._gateway,
             scope=self._build_scope(state),
@@ -118,6 +121,7 @@ class EditorWorkflowNodes:
             known_cite_keys=set(state.get("known_cite_keys") or ()),
             known_labels=set(state.get("known_labels") or ()),
             patches=_restore_patches(state.get("patches")),
+            compile_errors=normalize_compile_errors(raw_ctx.get("compile_errors")),
             max_patches=self._agent_config.max_patches_per_turn,
         )
 
@@ -314,10 +318,32 @@ class EditorWorkflowNodes:
         self, state: EditorState, config: RunnableConfig
     ) -> dict[str, Any]:
         patches = state.get("patches") or []
+        draft = str(state.get("draft_answer") or "").strip()
+        usage = state.get("usage")
+        fallback_usage = usage if isinstance(usage, RunUsage) else RunUsage()
+
+        # Clean architectural fast-path:
+        # If the turn generated verified patches and there is no pending explanatory draft,
+        # return a concise natural confirmation directly from the patch artifact title.
+        # This completely eliminates redundant LLM calls, avoids table hallucinations,
+        # and lets the interactive patch card handle the UI.
+        if patches and not draft:
+            if len(patches) == 1:
+                title = str(patches[0].get("title") or "cập nhật tài liệu").strip()
+                file_path = str(patches[0].get("file_path") or "tài liệu").strip()
+                return {
+                    "final_answer": f"Đã đề xuất {title.lower()} tại `{file_path}`.",
+                    "usage": fallback_usage,
+                }
+            return {
+                "final_answer": f"Đã tạo {len(patches)} đề xuất cập nhật tài liệu.",
+                "usage": fallback_usage,
+            }
+
         return await run_synthesize_step(
             self._llm,
-            draft_answer=state.get("draft_answer"),
-            allow_draft_fast_path=not patches,
+            draft_answer=draft,
+            allow_draft_fast_path=True,
             system_prompt=build_synthesizer_prompt(
                 has_patches=bool(patches),
                 has_citations=bool(state.get("citations")),
@@ -330,7 +356,7 @@ class EditorWorkflowNodes:
                 peer_findings=state.get("peer_findings") or (),
             ),
             conversation_tail=state.get("conversation_tail"),
-            prior_usage=state.get("usage"),
+            prior_usage=usage,
             config=config,
         )
 

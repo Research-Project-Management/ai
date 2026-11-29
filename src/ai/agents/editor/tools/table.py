@@ -7,6 +7,7 @@ from functools import partial
 
 from pydantic import BaseModel, Field
 
+from ai.agents.editor.context.latex_scanner import strip_latex_comments
 from ai.agents.editor.github.client import HttpGitHubArtifactClient
 from ai.agents.editor.github.contracts import (
     GitHubArtifactContent,
@@ -15,7 +16,7 @@ from ai.agents.editor.github.contracts import (
 )
 from ai.agents.editor.patching.contracts import PatchKind
 from ai.agents.editor.patching.pipeline import build_verified_patch
-from ai.agents.editor.tabular.builder import render_latex_booktabs
+from ai.agents.editor.tabular.builder import _escape_latex_text, render_latex_booktabs
 from ai.agents.editor.tabular.contracts import TableStyleOptions, TabularMatrix
 from ai.agents.editor.tabular.parser import TabularDataParser
 from ai.agents.editor.tools.contracts import (
@@ -76,7 +77,10 @@ def _find_section_anchor(content: str, section_title: str) -> str | None:
         re.IGNORECASE,
     )
     for line in content.splitlines():
-        match = pattern.search(line)
+        uncommented = strip_latex_comments(line)
+        if not uncommented.strip():
+            continue
+        match = pattern.search(uncommented)
         if match and norm_title in match.group(1).strip().lower():
             return line
     return None
@@ -94,9 +98,11 @@ def _render_table(
     matrix: TabularMatrix,
     args: InsertExperimentTableArgs,
 ) -> str:
+    safe_repo = _escape_latex_text(artifact.repo)
+    safe_sha = _escape_latex_text(artifact.commit_sha[:7])
     notes = (
-        f"Generated from GitHub repository \\texttt{{{artifact.repo}}} "
-        f"at commit \\texttt{{{artifact.commit_sha[:7]}}}."
+        f"Generated from GitHub repository \\texttt{{{safe_repo}}} "
+        f"at commit \\texttt{{{safe_sha}}}."
     )
     options = TableStyleOptions(
         caption=args.caption, label=args.label, precision=args.precision, notes=notes
@@ -169,9 +175,6 @@ async def handle_insert_experiment_table(
     if outcome.patch is None:
         return _failure(outcome.error or "Failed to anchor table insertion into page.")
 
-    runtime.put_cached_file(
-        file_id=cached.file_id, file_path=cached.file_path, content=outcome.patched_content
-    )
     runtime.patches.append(outcome.patch)
 
     artifact_info = {

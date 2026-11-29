@@ -29,9 +29,13 @@ class ValidationContext:
     known_cite_keys: frozenset[str] = frozenset()
     known_labels: frozenset[str] = frozenset()
     orig_brace_delta: int = 0
+    orig_brace_unmatched_close: int = 0
     orig_math_delta: int = 0
+    orig_math_unmatched_close: int = 0
     patched_brace_delta: int = 0
+    patched_brace_unmatched_close: int = 0
     patched_math_delta: int = 0
+    patched_math_unmatched_close: int = 0
 
 
 type LatexValidationRule = Callable[[ValidationContext], tuple[tuple[str, ...], tuple[str, ...]]]
@@ -66,10 +70,14 @@ def _count_env_mismatches(clean_tex: str) -> tuple[int, list[str]]:
     return mismatches, notes
 
 
-def _scan_delimiter_deltas(clean_tex: str) -> tuple[int, int]:
-    """Return `(brace_delta, display_math_bracket_delta)` respecting backslash parity."""
+def _scan_delimiter_deltas(clean_tex: str) -> tuple[int, int, int, int]:
+    """Return `(brace_delta, brace_unmatched_close, math_delta, math_unmatched_close)`."""
     brace_delta = 0
+    open_braces = 0
+    brace_unmatched_close = 0
     bracket_delta = 0
+    open_math = 0
+    math_unmatched_close = 0
     backslashes = 0
 
     for ch in clean_tex:
@@ -82,14 +90,24 @@ def _scan_delimiter_deltas(clean_tex: str) -> tuple[int, int]:
 
         if ch == "{" and not is_escaped:
             brace_delta += 1
+            open_braces += 1
         elif ch == "}" and not is_escaped:
             brace_delta -= 1
+            if open_braces > 0:
+                open_braces -= 1
+            else:
+                brace_unmatched_close += 1
         elif ch == "[" and is_escaped:
             bracket_delta += 1
+            open_math += 1
         elif ch == "]" and is_escaped:
             bracket_delta -= 1
+            if open_math > 0:
+                open_math -= 1
+            else:
+                math_unmatched_close += 1
 
-    return brace_delta, bracket_delta
+    return brace_delta, brace_unmatched_close, bracket_delta, math_unmatched_close
 
 
 def _count_usepackages_before_documentclass(clean_tex: str) -> int:
@@ -110,9 +128,17 @@ def check_environment_balance(ctx: ValidationContext) -> tuple[tuple[str, ...], 
 
 
 def check_brace_balance(ctx: ValidationContext) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Reject patches introducing net new unbalanced `{` or `}` delimiters."""
-    if abs(ctx.patched_brace_delta) > abs(ctx.orig_brace_delta):
-        direction = "unclosed `{`" if ctx.patched_brace_delta > 0 else "extra `}`"
+    """Reject patches introducing net new unbalanced `{` or `}` delimiters (including `}{`)."""
+    orig_imbalance = abs(ctx.orig_brace_delta) + ctx.orig_brace_unmatched_close * 2
+    patched_imbalance = abs(ctx.patched_brace_delta) + ctx.patched_brace_unmatched_close * 2
+    if (
+        patched_imbalance > orig_imbalance
+        or ctx.patched_brace_unmatched_close > ctx.orig_brace_unmatched_close
+    ):
+        if ctx.patched_brace_unmatched_close > ctx.orig_brace_unmatched_close:
+            direction = "extra `}` before `{`" if ctx.patched_brace_delta >= 0 else "extra `}`"
+        else:
+            direction = "unclosed `{`" if ctx.patched_brace_delta > 0 else "extra `}`"
         return (f"Unbalanced braces introduced ({direction}).",), ()
     return (), ()
 
@@ -121,8 +147,16 @@ def check_display_math_delimiters(
     ctx: ValidationContext,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Reject patches introducing net new unbalanced `\\[` or `\\]` display math delimiters."""
-    if abs(ctx.patched_math_delta) > abs(ctx.orig_math_delta):
-        direction = "unclosed `\\[`" if ctx.patched_math_delta > 0 else "extra `\\]`"
+    orig_imbalance = abs(ctx.orig_math_delta) + ctx.orig_math_unmatched_close * 2
+    patched_imbalance = abs(ctx.patched_math_delta) + ctx.patched_math_unmatched_close * 2
+    if (
+        patched_imbalance > orig_imbalance
+        or ctx.patched_math_unmatched_close > ctx.orig_math_unmatched_close
+    ):
+        if ctx.patched_math_unmatched_close > ctx.orig_math_unmatched_close:
+            direction = "extra `\\]`"
+        else:
+            direction = "unclosed `\\[`" if ctx.patched_math_delta > 0 else "extra `\\]`"
         return (f"Unbalanced display math delimiters introduced ({direction}).",), ()
     return (), ()
 
@@ -145,9 +179,12 @@ def check_citation_keys(ctx: ValidationContext) -> tuple[tuple[str, ...], tuple[
     """Warn if a patch introduces new `\\cite{...}` keys absent from project `.bib` files."""
     if not ctx.known_cite_keys:
         return (), ()
-    orig_cites = set(extract_cite_keys(ctx.orig_clean))
-    patched_cites = set(extract_cite_keys(ctx.patched_clean))
-    new_cites = sorted(k for k in (patched_cites - orig_cites) if k not in ctx.known_cite_keys)
+    known_lower = {k.lower() for k in ctx.known_cite_keys}
+    orig_lower = {k.lower() for k in extract_cite_keys(ctx.orig_clean)}
+    patched_cites = extract_cite_keys(ctx.patched_clean)
+    new_cites = sorted(
+        {k for k in patched_cites if k.lower() not in orig_lower and k.lower() not in known_lower}
+    )
     if not new_cites:
         return (), ()
     warn = f"Citation key(s) not verified in project .bib files: {', '.join(new_cites[:5])}."
@@ -193,17 +230,31 @@ def validate_patched_latex(
     """Verify patched LaTeX across the composable rule pipeline without invoking any LLM."""
     orig_clean = _prepare_clean_tex(original_content)
     patched_clean = _prepare_clean_tex(patched_content)
-    orig_brace_delta, orig_math_delta = _scan_delimiter_deltas(orig_clean)
-    patched_brace_delta, patched_math_delta = _scan_delimiter_deltas(patched_clean)
+    (
+        orig_brace_delta,
+        orig_brace_unmatched,
+        orig_math_delta,
+        orig_math_unmatched,
+    ) = _scan_delimiter_deltas(orig_clean)
+    (
+        patched_brace_delta,
+        patched_brace_unmatched,
+        patched_math_delta,
+        patched_math_unmatched,
+    ) = _scan_delimiter_deltas(patched_clean)
     ctx = ValidationContext(
         orig_clean=orig_clean,
         patched_clean=patched_clean,
         known_cite_keys=known_cite_keys,
         known_labels=known_labels,
         orig_brace_delta=orig_brace_delta,
+        orig_brace_unmatched_close=orig_brace_unmatched,
         orig_math_delta=orig_math_delta,
+        orig_math_unmatched_close=orig_math_unmatched,
         patched_brace_delta=patched_brace_delta,
+        patched_brace_unmatched_close=patched_brace_unmatched,
         patched_math_delta=patched_math_delta,
+        patched_math_unmatched_close=patched_math_unmatched,
     )
 
     errors: list[str] = []
@@ -218,3 +269,28 @@ def validate_patched_latex(
         errors=tuple(errors),
         warnings=tuple(warnings),
     )
+
+
+def lint_latex_syntax(
+    content: str,
+    *,
+    file_path: str = "main.tex",
+    known_cite_keys: frozenset[str] = frozenset(),
+    known_labels: frozenset[str] = frozenset(),
+) -> tuple[list[dict[str, str | int | None]], list[dict[str, str | int | None]]]:
+    """Run deterministic local LaTeX syntax/delimiter/citation checks against an empty baseline."""
+    res = validate_patched_latex(
+        "",
+        content,
+        known_cite_keys=known_cite_keys,
+        known_labels=known_labels,
+    )
+    errors: list[dict[str, str | int | None]] = [
+        {"file": file_path, "line": None, "severity": "error", "message": msg}
+        for msg in res.errors
+    ]
+    warnings: list[dict[str, str | int | None]] = [
+        {"file": file_path, "line": None, "severity": "warning", "message": msg}
+        for msg in res.warnings
+    ]
+    return errors, warnings

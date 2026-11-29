@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -19,6 +20,8 @@ from ai.agents.project.gateway.transport import (
 )
 from ai.shared.gateway.transport import BackendTransport
 
+_DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
 
 def _compute_is_overdue(due_date: str | None, completed: bool, explicit: Any) -> bool:
     if isinstance(explicit, bool):
@@ -27,9 +30,12 @@ def _compute_is_overdue(due_date: str | None, completed: bool, explicit: Any) ->
         return False
     raw = due_date.strip()
     try:
-        parsed = datetime.fromisoformat(raw)
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=UTC)
+        if _DATE_ONLY_RE.match(raw):
+            parsed = datetime.fromisoformat(f"{raw}T23:59:59+00:00")
+        else:
+            parsed = datetime.fromisoformat(raw)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
         return parsed < datetime.now(UTC)
     except ValueError:
         return False

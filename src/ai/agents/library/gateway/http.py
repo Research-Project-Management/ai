@@ -24,6 +24,7 @@ class HttpLibraryGateway:
         max_items_per_call: int = 20,
         http_client: httpx.AsyncClient | None = None,
         token_provider: Callable[[], str] = get_delegation_token,
+        internal_api_key: str = "",
     ) -> None:
         self.transport = BackendTransport(
             base_url=base_url,
@@ -32,6 +33,7 @@ class HttpLibraryGateway:
             timeout_seconds=timeout_seconds,
             http_client=http_client,
             token_provider=token_provider,
+            internal_api_key=internal_api_key,
         )
         self.read = LibraryReader(self.transport, max_items_per_call=max_items_per_call)
         self.write = LibraryWriter(self.transport)

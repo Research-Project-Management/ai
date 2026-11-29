@@ -26,12 +26,19 @@ from ai.agents.web_search.fetch.security import (
 )
 from ai.agents.web_search.ranking.deduplicator import canonicalize_url
 from ai.agents.web_search.search.contracts import SearchCache
+from ai.agents.web_search.search.scope import is_url_in_scope
 from ai.shared.config.web_search import WebSearchConfig
 
 
 def _fetch_cache_key(request: FetchRequest) -> str:
     payload = {
         "url": canonicalize_url(request.url),
+        "identifiers": {
+            "doi": request.identifiers.doi,
+            "arxiv_id": request.identifiers.arxiv_id,
+            "pmid": request.identifiers.pmid,
+            "pmcid": request.identifiers.pmcid,
+        },
         "allowed": list(request.allowed_domains),
         "blocked": list(request.blocked_domains),
     }
@@ -64,6 +71,20 @@ class UrlFetchLadder:
     ) -> FetchResult:
         derived = extract_academic_identifiers(url)
         merged_ids = derived.merge(identifiers) if identifiers is not None else derived
+        if not is_url_in_scope(
+            url,
+            allowed_domains=allowed_domains,
+            blocked_domains=blocked_domains,
+        ):
+            return FetchResult(
+                url=url,
+                final_url=url,
+                stage_resolved="scope_guard",
+                is_blocked=True,
+                blocked_reason="domain_blocked",
+                identifiers=merged_ids,
+            )
+
         request = FetchRequest(
             url=url,
             identifiers=merged_ids,

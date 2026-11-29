@@ -6,6 +6,7 @@ import base64
 import hashlib
 import re
 from typing import Literal
+from urllib.parse import quote
 
 import httpx
 
@@ -16,9 +17,10 @@ from ai.agents.editor.github.contracts import (
 )
 from ai.shared.resilience.cache import build_cache_key
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
-from ai.shared.resilience.contracts import CircuitOpenError, ToolCache
+from ai.shared.resilience.contracts import CircuitOpenError, CircuitState, ToolCache
 
 _SHA_REGEX = re.compile(r"^[0-9a-f]{40}$", re.IGNORECASE)
+_REPO_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 def _detect_format(path: str, raw_content: str) -> Literal["csv", "tsv", "json"]:
@@ -41,6 +43,48 @@ def _detect_format(path: str, raw_content: str) -> Literal["csv", "tsv", "json"]
 
 def _is_transient_failure(exc: GitHubArtifactError) -> bool:
     return exc.status_code is None or exc.status_code >= 500 or exc.status_code == 429
+
+
+def _validate_and_encode_coordinates(
+    repo: str,
+    path: str,
+    ref: str,
+) -> tuple[str, str, str, str, str, str]:
+    clean_repo = repo.strip().strip("/")
+    repo_parts = clean_repo.split("/")
+    if (
+        len(repo_parts) != 2
+        or any(not seg or seg in {".", ".."} or not _REPO_SEGMENT_RE.match(seg) for seg in repo_parts)
+    ):
+        raise GitHubArtifactError(
+            f"Invalid GitHub repository identifier '{repo}'. Expected 'owner/repo' format.",
+            status_code=400,
+        )
+
+    clean_path = path.strip().lstrip("/")
+    if not clean_path or "\\" in clean_path:
+        raise GitHubArtifactError(
+            "File path cannot be empty or contain backslashes.",
+            status_code=400,
+        )
+    path_parts = clean_path.split("/")
+    if any(not seg or seg in {".", ".."} for seg in path_parts):
+        raise GitHubArtifactError(
+            f"Invalid artifact file path '{path}': path traversal is not allowed.",
+            status_code=400,
+        )
+
+    clean_ref = ref.strip() or "main"
+    if ".." in clean_ref or "\\" in clean_ref or any(ord(c) < 32 for c in clean_ref):
+        raise GitHubArtifactError(
+            f"Invalid GitHub ref '{ref}': '..' and control characters are not allowed.",
+            status_code=400,
+        )
+
+    encoded_repo = f"{quote(repo_parts[0], safe='')}/{quote(repo_parts[1], safe='')}"
+    encoded_path = "/".join(quote(seg, safe="") for seg in path_parts)
+    encoded_ref = quote(clean_ref, safe="")
+    return clean_repo, clean_path, clean_ref, encoded_repo, encoded_path, encoded_ref
 
 
 class HttpGitHubArtifactClient(GitHubArtifactGateway):
@@ -89,17 +133,15 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
         auth_token: str | None = None,
     ) -> GitHubArtifactContent:
         """Fetch file contents and resolve verified commit SHA."""
-        clean_repo = repo.strip().strip("/")
-        clean_path = path.strip().lstrip("/")
-        clean_ref = ref.strip() or "main"
+        (
+            clean_repo,
+            clean_path,
+            clean_ref,
+            encoded_repo,
+            encoded_path,
+            encoded_ref,
+        ) = _validate_and_encode_coordinates(repo, path, ref)
         token = auth_token or self._default_token
-
-        if not clean_repo or "/" not in clean_repo:
-            raise GitHubArtifactError(
-                f"Invalid GitHub repository identifier '{repo}'. Expected 'owner/repo' format."
-            )
-        if not clean_path:
-            raise GitHubArtifactError("File path cannot be empty.")
 
         auth_scope = hashlib.sha256(token.encode("utf-8")).hexdigest()[:12] if token else "public"
         cache_key = build_cache_key(
@@ -123,7 +165,7 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
                 raise GitHubArtifactError(str(exc), status_code=503) from exc
 
         contents_url = (
-            f"https://api.github.com/repos/{clean_repo}/contents/{clean_path}?ref={clean_ref}"
+            f"https://api.github.com/repos/{encoded_repo}/contents/{encoded_path}?ref={encoded_ref}"
         )
 
         async def _do_fetch(client: httpx.AsyncClient) -> GitHubArtifactContent:
@@ -134,9 +176,16 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
                     status_code=404,
                 )
             if res.status_code in (401, 403):
+                is_rate_limited = (
+                    res.status_code == 403
+                    and (
+                        res.headers.get("x-ratelimit-remaining") == "0"
+                        or "retry-after" in res.headers
+                    )
+                )
                 raise GitHubArtifactError(
                     f"GitHub authorization error or rate limit exceeded ({res.status_code}) for '{clean_repo}'.",
-                    status_code=res.status_code,
+                    status_code=429 if is_rate_limited else res.status_code,
                 )
             if res.status_code >= 400:
                 raise GitHubArtifactError(
@@ -144,10 +193,17 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
                     status_code=res.status_code,
                 )
 
-            data = res.json()
+            try:
+                data = res.json()
+            except ValueError as exc:
+                raise GitHubArtifactError(
+                    f"Invalid JSON payload from GitHub for '{clean_path}': {exc}",
+                    status_code=422,
+                ) from exc
             if not isinstance(data, dict) or "content" not in data:
                 raise GitHubArtifactError(
-                    f"Target path '{clean_path}' is not a file or returned invalid payload."
+                    f"Target path '{clean_path}' is not a file or returned invalid payload.",
+                    status_code=422,
                 )
 
             # Decode base64
@@ -159,7 +215,8 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
                     decoded_text = decoded_bytes.decode("utf-8")
                 except ValueError as exc:  # binascii.Error and UnicodeDecodeError subclass it
                     raise GitHubArtifactError(
-                        f"Failed to decode base64 file content: {exc}"
+                        f"Failed to decode base64 file content: {exc}",
+                        status_code=422,
                     ) from exc
             else:
                 decoded_text = raw_b64
@@ -168,10 +225,13 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
             resolved_sha = clean_ref
             if not _SHA_REGEX.match(clean_ref):
                 # Query commit endpoint to get true commit SHA
-                commits_url = f"https://api.github.com/repos/{clean_repo}/commits/{clean_ref}"
+                commits_url = f"https://api.github.com/repos/{encoded_repo}/commits/{encoded_ref}"
                 commit_res = await self._send(client, commits_url, token)
                 if commit_res.status_code == 200:
-                    commit_data = commit_res.json()
+                    try:
+                        commit_data = commit_res.json()
+                    except ValueError:
+                        commit_data = None
                     if isinstance(commit_data, dict) and "sha" in commit_data:
                         resolved_sha = str(commit_data["sha"])
                 else:
@@ -181,7 +241,7 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
             file_format = _detect_format(clean_path, decoded_text)
             html_url = str(
                 data.get("html_url")
-                or f"https://github.com/{clean_repo}/blob/{resolved_sha}/{clean_path}"
+                or f"https://github.com/{encoded_repo}/blob/{quote(resolved_sha, safe='')}/{encoded_path}"
             )
 
             return GitHubArtifactContent(
@@ -202,8 +262,11 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
                 async with httpx.AsyncClient() as client:
                     result = await _do_fetch(client)
         except GitHubArtifactError as exc:
-            if self._circuit_breaker is not None and _is_transient_failure(exc):
-                await self._circuit_breaker.record_failure()
+            if self._circuit_breaker is not None:
+                if _is_transient_failure(exc):
+                    await self._circuit_breaker.record_failure()
+                elif self._circuit_breaker.state == CircuitState.HALF_OPEN:
+                    await self._circuit_breaker.record_success()
             raise
 
         if self._circuit_breaker is not None:

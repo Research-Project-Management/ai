@@ -9,6 +9,7 @@ from ai.agents.web_search.fetch.contracts import (
     FetchResult,
 )
 from ai.agents.web_search.ranking.deduplicator import canonicalize_url
+from ai.agents.web_search.search.scope import is_url_in_scope
 
 
 def _matches_client_source(request: FetchRequest, source: ClientSourcePayload) -> bool:
@@ -36,7 +37,27 @@ class ClientSuppliedFetchStage:
         return "client_supplied"
 
     async def try_fetch(self, request: FetchRequest) -> FetchResult | None:
+        if not is_url_in_scope(
+            request.url,
+            allowed_domains=request.allowed_domains,
+            blocked_domains=request.blocked_domains,
+        ):
+            return FetchResult(
+                url=request.url,
+                final_url=request.url,
+                stage_resolved=self.name,
+                is_blocked=True,
+                blocked_reason="domain_blocked",
+                identifiers=request.identifiers,
+            )
+
         for source in request.client_sources:
+            if not is_url_in_scope(
+                source.url,
+                allowed_domains=request.allowed_domains,
+                blocked_domains=request.blocked_domains,
+            ):
+                continue
             if not _matches_client_source(request, source):
                 continue
             body = (source.content or source.snippet).strip()

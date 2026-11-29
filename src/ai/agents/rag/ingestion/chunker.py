@@ -164,20 +164,25 @@ def _split_blocks(
     return blocks
 
 
-def _format_contextual_chunk(
-    *,
-    doc_title: str,
-    section: str,
-    body: str,
-) -> str:
+def _format_contextual_header(*, doc_title: str, section: str) -> str:
     header_parts: list[str] = []
     if doc_title:
         header_parts.append(f"Document: {doc_title}")
     if section:
         header_parts.append(f"Section: {section}")
     if not header_parts:
-        return body
-    return f"[{' | '.join(header_parts)}]\n{body}"
+        return ""
+    return f"[{' | '.join(header_parts)}]\n"
+
+
+def _format_contextual_chunk(
+    *,
+    doc_title: str,
+    section: str,
+    body: str,
+) -> str:
+    header = _format_contextual_header(doc_title=doc_title, section=section)
+    return f"{header}{body}" if header else body
 
 
 class MarkdownStructureChunker:
@@ -201,30 +206,82 @@ class MarkdownStructureChunker:
         """Count exact tokenizer tokens without tripping on special marker strings."""
         return len(self._encoding.encode(text, disallowed_special=()))
 
-    def _split_long_prose(self, text: str) -> list[str]:
+    def _split_long_prose(self, text: str, *, max_tokens: int | None = None) -> list[str]:
+        limit = max(1, self._chunk_size if max_tokens is None else max_tokens)
+        overlap = min(self._overlap, max(0, limit - 1))
         tokens = self._encoding.encode(text, disallowed_special=())
-        if len(tokens) <= self._chunk_size:
+        if len(tokens) <= limit:
             return [text]
         pieces: list[str] = []
-        step = max(1, self._chunk_size - self._overlap)
+        step = max(1, limit - overlap)
         for start in range(0, len(tokens), step):
-            window = tokens[start : start + self._chunk_size]
+            window = tokens[start : start + limit]
             piece = self._encoding.decode(window).strip()
             if piece:
                 pieces.append(piece)
-            if start + self._chunk_size >= len(tokens):
+            if start + limit >= len(tokens):
                 break
         return pieces
+
+    def _split_long_fence(self, fence_text: str, *, max_tokens: int | None = None) -> list[str]:
+        limit = max(1, self._chunk_size if max_tokens is None else max_tokens)
+        lines = fence_text.splitlines()
+        first_stripped = lines[0].strip() if lines else ""
+        fence_match = _FENCE_START_RE.match(first_stripped)
+        if not fence_match or len(lines) < 2:
+            return self._split_long_prose(fence_text, max_tokens=limit)
+
+        marker = fence_match.group(1)
+        open_line = lines[0]
+        has_closing = len(lines) >= 2 and lines[-1].strip().startswith(marker)
+        close_line = lines[-1].strip() if has_closing else marker
+        inner_lines = lines[1:-1] if has_closing else lines[1:]
+        if not inner_lines:
+            return self._split_long_prose(fence_text, max_tokens=limit)
+
+        wrapper_tokens = self.count_tokens(f"{open_line}\n\n{close_line}")
+        if wrapper_tokens >= limit:
+            return self._split_long_prose(fence_text, max_tokens=limit)
+
+        inner_budget = max(1, limit - wrapper_tokens)
+        splits: list[str] = []
+        cur_lines: list[str] = []
+        cur_tokens = 0
+
+        for line in inner_lines:
+            line_tokens = self.count_tokens(line) + 1
+            if line_tokens > inner_budget:
+                if cur_lines:
+                    splits.append(f"{open_line}\n" + "\n".join(cur_lines) + f"\n{close_line}")
+                    cur_lines = []
+                    cur_tokens = 0
+                for sub in self._split_long_prose(line, max_tokens=inner_budget):
+                    splits.append(f"{open_line}\n{sub}\n{close_line}")
+                continue
+
+            if cur_lines and cur_tokens + line_tokens > inner_budget:
+                splits.append(f"{open_line}\n" + "\n".join(cur_lines) + f"\n{close_line}")
+                cur_lines = [line]
+                cur_tokens = line_tokens
+            else:
+                cur_lines.append(line)
+                cur_tokens += line_tokens
+
+        if cur_lines:
+            splits.append(f"{open_line}\n" + "\n".join(cur_lines) + f"\n{close_line}")
+        return splits or [fence_text]
 
     def _split_oversize_table(
         self,
         table_text: str,
         *,
         total_tokens: int | None = None,
+        max_tokens: int | None = None,
     ) -> list[str]:
+        limit = max(1, self._chunk_size if max_tokens is None else max_tokens)
         rows = [row for row in table_text.splitlines() if row.strip()]
         table_tokens = self.count_tokens(table_text) if total_tokens is None else total_tokens
-        if len(rows) <= 3 or table_tokens <= self._chunk_size * 2:
+        if len(rows) <= 3 or table_tokens <= limit * 2:
             return [table_text]
 
         header_rows = rows[:2] if "---" in rows[1] else rows[:1]
@@ -237,7 +294,7 @@ class MarkdownStructureChunker:
         current_tokens = header_tokens
         for row in data_rows:
             row_tokens = self.count_tokens(row) + 1
-            if current_rows and current_tokens + row_tokens > self._chunk_size:
+            if current_rows and current_tokens + row_tokens > limit:
                 splits.append("\n".join([*header_rows, *current_rows]))
                 current_rows = [row]
                 current_tokens = header_tokens + row_tokens
@@ -267,6 +324,13 @@ class MarkdownStructureChunker:
 
         raw_chunks: list[tuple[int | None, str, str]] = []
         buf = _ChunkBuffer(self._sep_tokens)
+        header_token_cache: dict[str, int] = {}
+
+        def _body_budget(section: str) -> int:
+            if section not in header_token_cache:
+                hdr = _format_contextual_header(doc_title=doc_title, section=section)
+                header_token_cache[section] = self.count_tokens(hdr) if hdr else 0
+            return max(1, self._chunk_size - header_token_cache[section])
 
         for block in all_blocks:
             if not block.text.strip():
@@ -275,32 +339,42 @@ class MarkdownStructureChunker:
             if buf and (buf.page != block.page_number or buf.section != block.section):
                 buf.flush(raw_chunks)
 
+            budget = _body_budget(block.section)
             block_tokens = self.count_tokens(block.text)
             projected_tokens = buf.projected_tokens(block_tokens)
 
             if block.kind == "table":
-                if buf and projected_tokens > self._chunk_size:
+                if buf and projected_tokens > budget:
                     buf.flush(raw_chunks)
-                table_parts = self._split_oversize_table(block.text, total_tokens=block_tokens)
-                if len(table_parts) > 1 or block_tokens > self._chunk_size:
+                table_parts = self._split_oversize_table(
+                    block.text,
+                    total_tokens=block_tokens,
+                    max_tokens=budget,
+                )
+                if len(table_parts) > 1 or block_tokens > budget:
                     buf.flush(raw_chunks)
                     for part in table_parts:
                         raw_chunks.append((block.page_number, block.section, part))
                     continue
 
-            if block.kind in {"prose", "fence"} and block_tokens > self._chunk_size:
+            if block.kind in {"prose", "fence"} and block_tokens > budget:
                 buf.flush(raw_chunks)
                 if block.kind == "fence":
-                    raw_chunks.append((block.page_number, block.section, block.text))
+                    for part in self._split_long_fence(block.text, max_tokens=budget):
+                        raw_chunks.append((block.page_number, block.section, part))
                 else:
-                    for part in self._split_long_prose(block.text):
+                    for part in self._split_long_prose(block.text, max_tokens=budget):
                         raw_chunks.append((block.page_number, block.section, part))
                 continue
 
-            if buf and projected_tokens > self._chunk_size:
+            if buf and projected_tokens > budget:
                 overlap_tail, overlap_tokens = buf.heading_overlap()
                 buf.flush(raw_chunks)
-                if overlap_tail and block.kind != "heading":
+                if (
+                    overlap_tail
+                    and block.kind != "heading"
+                    and overlap_tokens + self._sep_tokens + block_tokens <= budget
+                ):
                     buf.append(
                         overlap_tail,
                         overlap_tokens,
