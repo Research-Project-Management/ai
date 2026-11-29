@@ -8,9 +8,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.agents.editor.context.contracts import CompileErrorItem
 from ai.agents.editor.context.latex_scanner import normalize_path
 from ai.agents.editor.gateway.contracts import EditorGateway, EditorScope
-from ai.agents.editor.github.contracts import GitHubArtifactGateway
 from ai.agents.editor.patching.contracts import EditorPatchProposal
 from ai.orchestrator.contracts import CitationItem
 from ai.shared.workflow.registry import ToolRegistry
@@ -38,6 +38,7 @@ class EditorToolRuntime:
     known_cite_keys: set[str] = field(default_factory=set)
     known_labels: set[str] = field(default_factory=set)
     patches: list[EditorPatchProposal] = field(default_factory=list)
+    compile_errors: tuple[CompileErrorItem, ...] = ()
     max_patches: int = 8
 
     def get_cached_file(
@@ -63,15 +64,15 @@ class EditorToolRuntime:
                     or normalize_path(cached.file_path) == clean_path
                 ):
                     return cached
-            # Unique basename fallback (e.g. "intro.tex" -> "sections/intro.tex")
-            basename = clean_path.rsplit("/", 1)[-1]
-            matches = [
-                cached
-                for cached in self.file_cache.values()
-                if normalize_path(cached.file_path).rsplit("/", 1)[-1] == basename
-            ]
-            if len(matches) == 1:
-                return matches[0]
+            # Unique basename fallback ONLY when caller supplied a bare filename (no directory prefix)
+            if "/" not in clean_path:
+                matches = [
+                    cached
+                    for cached in self.file_cache.values()
+                    if normalize_path(cached.file_path).rsplit("/", 1)[-1] == clean_path
+                ]
+                if len(matches) == 1:
+                    return matches[0]
         return None
 
     def put_cached_file(
@@ -126,25 +127,3 @@ class EditorToolRegistry(ToolRegistry[EditorToolSpec]):
     """Registry of editor tools used for planner formatting and policy gates."""
 
     label = "editor"
-
-
-def build_default_editor_tool_registry(
-    *,
-    artifact_client: GitHubArtifactGateway | None = None,
-) -> EditorToolRegistry:
-    """Assemble file, analysis, patch proposal, table, and write tools into a registry."""
-    from ai.agents.editor.tools.analysis import build_analysis_tools
-    from ai.agents.editor.tools.file_ops import build_file_tools
-    from ai.agents.editor.tools.patch import build_patch_tools
-    from ai.agents.editor.tools.table import build_table_tools
-    from ai.agents.editor.tools.write import build_write_tools
-
-    return EditorToolRegistry(
-        [
-            *build_file_tools(),
-            *build_analysis_tools(),
-            *build_patch_tools(),
-            *build_table_tools(artifact_client=artifact_client),
-            *build_write_tools(),
-        ]
-    )

@@ -17,6 +17,7 @@ from ai.agents.web_search.search.scholar_parsers import (
     parse_arxiv_entry,
     strip_html_tags,
 )
+from ai.agents.web_search.search.scope import is_url_in_scope
 
 
 class OpenAcademicMirrorStage:
@@ -58,24 +59,70 @@ class OpenAcademicMirrorStage:
         ) as client:
             return await client.get(url, params=params, headers=headers)
 
+    def _finalize_scoped_result(
+        self,
+        request: FetchRequest,
+        result: FetchResult | None,
+    ) -> FetchResult | None:
+        if result is None:
+            return None
+        if not is_url_in_scope(
+            result.final_url,
+            allowed_domains=(),
+            blocked_domains=request.blocked_domains,
+        ):
+            return FetchResult(
+                url=request.url,
+                final_url=result.final_url,
+                stage_resolved=self.name,
+                is_blocked=True,
+                blocked_reason="domain_blocked",
+                identifiers=result.identifiers,
+            )
+        if request.allowed_domains and not is_url_in_scope(
+            result.final_url,
+            allowed_domains=request.allowed_domains,
+            blocked_domains=request.blocked_domains,
+        ):
+            return result.model_copy(update={"final_url": request.url})
+        return result
+
     async def try_fetch(self, request: FetchRequest) -> FetchResult | None:
+        if not is_url_in_scope(
+            request.url,
+            allowed_domains=request.allowed_domains,
+            blocked_domains=request.blocked_domains,
+        ):
+            return FetchResult(
+                url=request.url,
+                final_url=request.url,
+                stage_resolved=self.name,
+                is_blocked=True,
+                blocked_reason="domain_blocked",
+                identifiers=request.identifiers,
+            )
+
         ids = request.identifiers
         if not ids.has_any:
             return None
 
         if ids.arxiv_id:
-            result = await self._resolve_arxiv(request.url, ids)
+            result = self._finalize_scoped_result(
+                request, await self._resolve_arxiv(request.url, ids)
+            )
             if result is not None:
                 return result
 
         if ids.pmid or ids.pmcid or ids.doi:
-            result = await self._resolve_europepmc(request.url, ids)
+            result = self._finalize_scoped_result(
+                request, await self._resolve_europepmc(request.url, ids)
+            )
             if result is not None:
                 return result
 
         if ids.doi:
             for resolver in (self._resolve_openalex_doi, self._resolve_crossref_doi):
-                result = await resolver(request.url, ids)
+                result = self._finalize_scoped_result(request, await resolver(request.url, ids))
                 if result is not None:
                     return result
 

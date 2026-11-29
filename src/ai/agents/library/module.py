@@ -8,7 +8,8 @@ import httpx
 
 from ai.agents.library.gateway.contracts import LibraryGateway
 from ai.agents.library.gateway.http import HttpLibraryGateway
-from ai.agents.library.tools.contracts import LibraryToolRegistry, build_default_tool_registry
+from ai.agents.library.tools.contracts import LibraryToolRegistry
+from ai.agents.library.tools.registry import build_default_tool_registry
 from ai.agents.library.workflow.graph import build_library_agent_spec
 from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.agents import LibraryConfig
@@ -34,6 +35,7 @@ def build_library_module(
     gateway: LibraryGateway | None = None,
     tool_registry: LibraryToolRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
+    internal_api_key: str = "",
     event_publisher: ToolEventPublisher | None = None,
 ) -> LibraryModule:
     """Assemble Library gateway adapter, tool registry, and `library_agent` AgentSpec."""
@@ -43,6 +45,7 @@ def build_library_module(
         timeout_seconds=cfg.timeout_seconds,
         max_items_per_call=cfg.max_items_per_call,
         http_client=http_client,
+        internal_api_key=internal_api_key,
     )
     active_tools = tool_registry or build_default_tool_registry()
     eff_agent_cfg = agent_config or ToolAgentConfig(

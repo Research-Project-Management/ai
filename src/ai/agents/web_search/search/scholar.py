@@ -43,7 +43,7 @@ class OpenAlexSearchProvider:
         self._timeout_seconds = timeout_seconds
         self._user_agent = user_agent
         self._http_client = http_client
-        self._sem = asyncio.Semaphore(1)
+        self._sem = asyncio.Semaphore(4)
 
     @property
     def name(self) -> str:
@@ -63,13 +63,16 @@ class OpenAlexSearchProvider:
             params["api_key"] = self._api_key
 
         async with self._sem:
-            response = await http_request(
-                method="GET",
-                url=f"{self._base_url}/works",
-                http_client=self._http_client,
-                timeout_seconds=self._timeout_seconds,
-                headers={"User-Agent": self._user_agent, "Accept": "application/json"},
-                params=params,
+            response = await asyncio.wait_for(
+                http_request(
+                    method="GET",
+                    url=f"{self._base_url}/works",
+                    http_client=self._http_client,
+                    timeout_seconds=self._timeout_seconds,
+                    headers={"User-Agent": self._user_agent, "Accept": "application/json"},
+                    params=params,
+                ),
+                timeout=self._timeout_seconds,
             )
         response.raise_for_status()
         payload = response.json()
@@ -125,7 +128,7 @@ class ArxivSearchProvider:
         self._timeout_seconds = timeout_seconds
         self._user_agent = user_agent
         self._http_client = http_client
-        self._sem = asyncio.Semaphore(1)
+        self._sem = asyncio.Semaphore(4)
 
     @property
     def name(self) -> str:
@@ -137,17 +140,20 @@ class ArxivSearchProvider:
 
     async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]:
         async with self._sem:
-            response = await http_request(
-                method="GET",
-                url=self._base_url,
-                http_client=self._http_client,
-                timeout_seconds=self._timeout_seconds,
-                headers={"User-Agent": self._user_agent},
-                params={
-                    "search_query": f"all:{query.query}",
-                    "start": 0,
-                    "max_results": query.max_results,
-                },
+            response = await asyncio.wait_for(
+                http_request(
+                    method="GET",
+                    url=self._base_url,
+                    http_client=self._http_client,
+                    timeout_seconds=self._timeout_seconds,
+                    headers={"User-Agent": self._user_agent},
+                    params={
+                        "search_query": f"all:{query.query}",
+                        "start": 0,
+                        "max_results": query.max_results,
+                    },
+                ),
+                timeout=self._timeout_seconds,
             )
         response.raise_for_status()
         try:
@@ -201,7 +207,7 @@ class CrossrefSearchProvider:
         self._timeout_seconds = timeout_seconds
         self._user_agent = user_agent
         self._http_client = http_client
-        self._sem = asyncio.Semaphore(1)
+        self._sem = asyncio.Semaphore(4)
 
     @property
     def name(self) -> str:
@@ -213,13 +219,16 @@ class CrossrefSearchProvider:
 
     async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]:
         async with self._sem:
-            response = await http_request(
-                method="GET",
-                url=f"{self._base_url}/works",
-                http_client=self._http_client,
-                timeout_seconds=self._timeout_seconds,
-                headers={"User-Agent": self._user_agent, "Accept": "application/json"},
-                params={"query": query.query, "rows": query.max_results},
+            response = await asyncio.wait_for(
+                http_request(
+                    method="GET",
+                    url=f"{self._base_url}/works",
+                    http_client=self._http_client,
+                    timeout_seconds=self._timeout_seconds,
+                    headers={"User-Agent": self._user_agent, "Accept": "application/json"},
+                    params={"query": query.query, "rows": query.max_results},
+                ),
+                timeout=self._timeout_seconds,
             )
         response.raise_for_status()
         payload = response.json()

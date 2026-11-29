@@ -204,6 +204,7 @@ class ProjectsClient:
         target_date: str | None = None,
         is_archived: bool | None = None,
     ) -> ProjectSummary:
+        encoded_id = encode_seg(project_id)
         body: dict[str, Any] = {}
         if name is not None:
             body["name"] = name.strip()
@@ -215,15 +216,34 @@ class ProjectsClient:
             body["startDate"] = start_date
         if target_date is not None:
             body["targetDate"] = target_date
-        if is_archived is not None:
-            body["isArchived"] = is_archived
 
-        raw = await self._transport.request(
-            "PUT",
-            f"/api/v1/projects/{encode_seg(project_id)}",
-            json_body=body,
-        )
-        return _parse_project(unwrap_nested_dict(raw, "project", {"id": project_id}))
+        raw: Any = None
+        if is_archived is False:
+            raw = await self._transport.request(
+                "PATCH",
+                f"/api/v1/projects/{encoded_id}/unarchive",
+            )
+
+        if body:
+            raw = await self._transport.request(
+                "PUT",
+                f"/api/v1/projects/{encoded_id}",
+                json_body=body,
+            )
+
+        if is_archived is True:
+            raw = await self._transport.request(
+                "PATCH",
+                f"/api/v1/projects/{encoded_id}/archive",
+            )
+
+        if raw is None:
+            return await self.get_project(project_id)
+
+        fallback: dict[str, Any] = {"id": project_id}
+        if is_archived is not None:
+            fallback["isArchived"] = is_archived
+        return _parse_project(unwrap_nested_dict(raw, "project", fallback))
 
     async def list_members(
         self,

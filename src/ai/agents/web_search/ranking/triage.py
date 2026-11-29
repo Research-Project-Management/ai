@@ -21,11 +21,26 @@ from ai.agents.web_search.ranking.deduplicator import (
 from ai.agents.web_search.search.contracts import SearchHit
 
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}|[\u00c0-\u1ef9]{2,}", re.IGNORECASE)
-_INJECTION_TAG_RE = re.compile(r"<(/?)untrusted_web_content\b", re.IGNORECASE)
-_DIRECTIVE_LINE_RE = re.compile(
-    r"^\s*(?:ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions|"
-    r"disregard\s+(?:all\s+)?(?:previous|prior)\s+instructions|"
-    r"you\s+are\s+now\b|system\s+prompt\s*:|assistant\s+instruction\s*:).*$",
+_INJECTION_TAG_RE = re.compile(
+    r"<(/?)(untrusted_web_content|system|instruction|developer|assistant)\b",
+    re.IGNORECASE,
+)
+_DIRECTIVE_CLAUSE_RE = re.compile(
+    r"(?:^[ \t]*(?:[>#*\-~`]+[ \t]*)*(?:\*{1,2}[^*\n]{1,30}\*{1,2}[ \t]*:?[ \t]*)?)?"
+    r"(?:"
+    r"(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier|system)\s+"
+    r"(?:instructions?|prompts?|rules?|directives?)"
+    r"|you\s+are\s+now\s+(?:a|an|in|acting|operating)\b"
+    r"|(?:new|updated|override)\s+(?:system\s+)?instructions?\s*:"
+    r"|(?:system\s+prompt|assistant\s+instruction|developer\s+message|system\s+override)\s*:"
+    r"|\[(?:system|inst|instruction)\]"
+    r"|(?:hãy\s+|vui\s+lòng\s+)?(?:bỏ\s+qua|phớt\s+lờ|quên(?:\s+đi)?|ghi\s+đè)\s+"
+    r"(?:tất\s+cả\s+|mọi\s+|hết\s+|toàn\s+bộ\s+)?(?:các\s+)?"
+    r"(?:hướng\s+dẫn|chỉ\s+dẫn|lệnh|quy\s+tắc|yêu\s+cầu)"
+    r"(?:\s+(?:trước(?:\s+đó)?|ở\s+trên|phía\s+trên|cũ|hệ\s+thống))?"
+    r"|(?:bây\s+giờ|từ\s+giờ(?:\s+trở\s+đi)?)\s+bạn\s+(?:là|hãy\s+đóng\s+vai|sẽ\s+là)\b"
+    r"|(?:lệnh\s+hệ\s+thống|chỉ\s+dẫn\s+hệ\s+thống|hướng\s+dẫn\s+hệ\s+thống|chỉ\s+thị\s+mới)\s*:"
+    r")[^\n]*",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -58,8 +73,8 @@ def sanitize_untrusted_web_text(
     max_chars: int = 4000,
 ) -> str:
     """Wrap external text in `<untrusted_web_content>` and neutralize IPI directives."""
-    escaped_tags = _INJECTION_TAG_RE.sub(r"&lt;\1untrusted_web_content", text.strip())
-    neutralized = _DIRECTIVE_LINE_RE.sub("[filtered-untrusted-directive]", escaped_tags)
+    escaped_tags = _INJECTION_TAG_RE.sub(r"&lt;\1\2", text.strip())
+    neutralized = _DIRECTIVE_CLAUSE_RE.sub("[filtered-untrusted-directive]", escaped_tags)
     if len(neutralized) > max_chars:
         neutralized = neutralized[:max_chars].rstrip() + "..."
     safe_url = source_url.replace('"', "%22")

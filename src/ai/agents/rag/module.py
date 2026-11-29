@@ -48,6 +48,7 @@ def build_rag_module(
     reranker: Reranker | None = None,
     allow_remote_rerank: bool = True,
     backend_url: str = "",
+    internal_api_key: str = "",
     file_fetcher: FileContentFetcher | None = None,
     lazy_indexer: LazyPdfIndexer | None = None,
     http_client: httpx.AsyncClient | None = None,
@@ -87,6 +88,7 @@ def build_rag_module(
             backend_url=backend_url,
             max_bytes=ing_cfg.max_file_bytes,
             http_client=http_client,
+            internal_api_key=internal_api_key,
         )
         active_lazy_indexer = LazyPdfIndexer(
             ingestion_pipeline=pipeline,

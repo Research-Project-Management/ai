@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from ai.agents.editor.context.contracts import CompileErrorItem, EditorContextSnapshot
-from ai.agents.editor.context.latex_scanner import normalize_newlines
+from ai.agents.editor.context.latex_scanner import normalize_newlines, normalize_path
 from ai.agents.editor.context.preamble import extract_local_symbols, extract_preamble_summary
 
 _DEFAULT_COMPILE_ERROR_LIMIT: Final[int] = 15
@@ -178,13 +178,20 @@ def build_editor_context_snapshot(
             )
             is_truncated = viewport_end < total_lines
         else:
-            focus_start = (
-                sel_start
-                or cursor_line
-                or (compile_errors[0].line if compile_errors else None)
-                or 1
+            norm_active = normalize_path(active_file_path)
+            same_file_err_line = (
+                compile_errors[0].line
+                if compile_errors
+                and (
+                    not compile_errors[0].file
+                    or normalize_path(compile_errors[0].file) == norm_active
+                )
+                else None
             )
+            raw_focus = sel_start or cursor_line or same_file_err_line or 1
+            focus_start = max(1, min(total_lines, raw_focus))
             focus_end = sel_end if (sel_end is not None and sel_end >= focus_start) else focus_start
+            focus_end = max(focus_start, min(total_lines, focus_end))
             viewport_start = max(1, focus_start - viewport_radius_lines)
             window_end = min(total_lines, focus_end + viewport_radius_lines)
             slice_lines = lines[viewport_start - 1 : window_end]
@@ -276,13 +283,37 @@ def format_context_for_prompt(snapshot: EditorContextSnapshot) -> str:
         sections.append(f"### User Selected Text{span}\n```latex\n{snapshot.selection_text}\n```")
 
     if snapshot.compile_errors:
-        err_lines = []
-        for err in snapshot.compile_errors[:_MAX_PROMPT_COMPILE_ERRORS]:
-            loc = f"{err.file or snapshot.active_file_path}"
-            if err.line is not None:
-                loc += f":L{err.line}"
-            err_lines.append(f"- [{err.severity.upper()}] ({loc}) {err.message}")
-        sections.append("### Recent Compile Diagnostics\n" + "\n".join(err_lines))
+        norm_active = normalize_path(snapshot.active_file_path)
+        visible_errors: list[CompileErrorItem] = []
+        for err in snapshot.compile_errors:
+            if snapshot.selection_text:
+                if err.file and normalize_path(err.file) != norm_active:
+                    continue
+                if snapshot.selection_start_line is not None:
+                    sel_end = snapshot.selection_end_line or snapshot.selection_start_line
+                    if err.line is None or not (snapshot.selection_start_line <= err.line <= sel_end):
+                        continue
+                else:
+                    if err.severity != "error":
+                        continue
+                    if (
+                        snapshot.cursor_line is not None
+                        and err.line is not None
+                        and abs(err.line - snapshot.cursor_line) > 5
+                    ):
+                        continue
+            visible_errors.append(err)
+            if len(visible_errors) >= _MAX_PROMPT_COMPILE_ERRORS:
+                break
+
+        if visible_errors:
+            err_lines = []
+            for err in visible_errors:
+                loc = f"{err.file or snapshot.active_file_path}"
+                if err.line is not None:
+                    loc += f":L{err.line}"
+                err_lines.append(f"- [{err.severity.upper()}] ({loc}) {err.message}")
+            sections.append("### Recent Compile Diagnostics\n" + "\n".join(err_lines))
 
     if snapshot.document_structure_summary:
         sections.append(f"### Document Structure\n{snapshot.document_structure_summary}")

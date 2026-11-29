@@ -11,7 +11,7 @@ from typing import Protocol
 from ai.agents.editor.context.latex_scanner import normalize_newlines
 from ai.agents.editor.patching.contracts import EditorPatchProposal, MatchStrategy, PatchKind
 
-_LINE_PREFIX_RE = re.compile(r"^L\d{2,}:\s", re.MULTILINE)
+_LINE_PREFIX_RE = re.compile(r"^L\d{2,}:(?:[ \t]|$)", re.MULTILINE)
 _BEGIN_DOCUMENT_RE = re.compile(r"^[ \t]*\\begin\{document\}", re.MULTILINE)
 _INLINE_WS_RE = re.compile(r"[ \t]+")
 
@@ -271,6 +271,15 @@ def resolve_patch(
             ),
         )
 
+    if _LINE_PREFIX_RE.search(norm_replace):
+        return (
+            None,
+            norm_content,
+            (
+                "Remove any 'L###: ' line-number prefixes from `replace_text` before proposing an edit."
+            ),
+        )
+
     if kind == "insert_preamble":
         return _resolve_preamble_patch(
             norm_content,
@@ -341,15 +350,30 @@ def resolve_patch(
     )
 
 
+def _extract_preamble_addition(patch: EditorPatchProposal) -> str:
+    if patch.search_text and patch.replace_text.endswith(patch.search_text):
+        return patch.replace_text[: -len(patch.search_text)].strip()
+    return patch.replace_text.strip()
+
+
 def check_patch_overlap(
     existing: Sequence[EditorPatchProposal],
     candidate: EditorPatchProposal,
 ) -> str | None:
-    """Reject overlapping hunks targeting the same file within one turn."""
+    """Reject overlapping hunks targeting the same file within one turn (allowing distinct preamble inserts)."""
     cand_key = (candidate.file_id or "").strip() or candidate.file_path.strip()
     for prior in existing:
         prior_key = (prior.file_id or "").strip() or prior.file_path.strip()
         if prior_key != cand_key:
+            continue
+        if prior.kind == "insert_preamble" and candidate.kind == "insert_preamble":
+            cand_addition = _extract_preamble_addition(candidate)
+            prior_addition = _extract_preamble_addition(prior)
+            if cand_addition and cand_addition == prior_addition:
+                return (
+                    f"`{cand_addition}` is already proposed in an earlier preamble patch "
+                    f"on '{candidate.file_path}'."
+                )
             continue
         if prior.from_line <= candidate.to_line and candidate.from_line <= prior.to_line:
             return (

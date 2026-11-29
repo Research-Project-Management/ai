@@ -29,15 +29,13 @@ from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesi
 
 def _collect_known_titles(value: Any, out: dict[str, str]) -> None:
     if isinstance(value, dict):
-        item_id = value.get("id")
         title = value.get("title") or value.get("name")
-        if (
-            isinstance(item_id, str)
-            and item_id.strip()
-            and isinstance(title, str)
-            and title.strip()
-        ):
-            out.setdefault(item_id.strip(), title.strip())
+        if isinstance(title, str) and title.strip():
+            clean_title = title.strip()
+            for id_key in ("id", "item_id", "itemId"):
+                item_id = value.get(id_key)
+                if isinstance(item_id, str) and item_id.strip():
+                    out.setdefault(item_id.strip(), clean_title)
         for sub in value.values():
             _collect_known_titles(sub, out)
     elif isinstance(value, list | tuple):
@@ -94,6 +92,7 @@ class LibraryWorkflowNodes:
         del config
         observations = list(state.get("observations") or [])
         known_titles: dict[str, str] = {}
+        _collect_known_titles(state.get("attached_items") or (), known_titles)
         _collect_known_titles(observations, known_titles)
         return run_policy_gate(
             pending=state.get("pending_calls") or [],

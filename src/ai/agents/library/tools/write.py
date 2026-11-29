@@ -8,9 +8,19 @@ from urllib.parse import quote
 from pydantic import BaseModel, Field, model_validator
 
 from ai.agents.library.gateway.client_base import library_route
-from ai.agents.library.gateway.contracts import LibraryGateway, LibraryScope
+from ai.agents.library.gateway.contracts import (
+    ItemDetail,
+    LibraryGateway,
+    LibraryGatewayError,
+    LibraryScope,
+)
 from ai.agents.library.tools.contracts import LibraryToolSpec, ToolResult
-from ai.shared.resilience.mutations import MutationRecord, record_turn_mutation
+from ai.shared.resilience.mutations import (
+    MutationRecord,
+    is_turn_journal_bound,
+    record_patch_undo,
+    record_turn_mutation,
+)
 
 
 class AddPaperArgs(BaseModel):
@@ -52,6 +62,10 @@ class ManageCollectionArgs(BaseModel):
 class OrganizeItemArgs(BaseModel):
     item_id: str = Field(..., min_length=1)
     tags: list[str] | None = None
+    replace_tags: bool = Field(
+        default=False,
+        description="Set true only to replace all existing tags instead of merging with existing tags.",
+    )
     read_status: Literal["unread", "reading", "read", "completed"] | None = None
     is_starred: bool | None = None
     link_item_ids: list[str] = Field(default_factory=list)
@@ -163,20 +177,78 @@ async def _handle_manage_collection(
     return ToolResult(tool="manage_collection", status="ok", data=data)
 
 
+async def _safe_get_existing_item(
+    gateway: LibraryGateway,
+    scope: LibraryScope,
+    item_id: str,
+) -> ItemDetail | None:
+    try:
+        return await gateway.read.get_item(
+            scope,
+            item_id,
+            include_notes=False,
+            include_relations=False,
+        )
+    except (LibraryGatewayError, KeyError, TimeoutError, OSError):
+        return None
+
+
 async def _handle_organize_item(
     gateway: LibraryGateway,
     scope: LibraryScope,
     args: OrganizeItemArgs,
 ) -> ToolResult:
+    existing: ItemDetail | None = None
+    if args.tags is not None or is_turn_journal_bound():
+        existing = await _safe_get_existing_item(gateway, scope, args.item_id)
+
+    effective_tags: list[str] | None = args.tags
+    if args.tags is not None:
+        incoming = [str(t).strip() for t in args.tags if str(t).strip()]
+        if existing is not None and not args.replace_tags and incoming:
+            merged = list(existing.tags)
+            seen_lower = {t.lower() for t in merged}
+            for tag in incoming:
+                if tag.lower() not in seen_lower:
+                    seen_lower.add(tag.lower())
+                    merged.append(tag)
+            effective_tags = merged
+        else:
+            effective_tags = incoming
+
     data = await gateway.write.organize_item(
         scope,
         item_id=args.item_id,
-        tags=args.tags,
+        tags=effective_tags,
         read_status=args.read_status,
         is_starred=args.is_starred,
         link_item_ids=args.link_item_ids,
         unlink_item_id=args.unlink_item_id,
     )
+
+    if existing is not None:
+        enc_id = quote(args.item_id.strip(), safe="")
+        if args.tags is not None:
+            record_patch_undo(
+                tool="organize_item",
+                entity_type="library_item",
+                entity_id=args.item_id.strip(),
+                label=existing.title or args.item_id,
+                path=library_route(scope, f"items/{enc_id}"),
+                before_state={"tags": list(existing.tags)},
+                method="PATCH",
+            )
+        if args.read_status is not None and existing.read_status:
+            record_patch_undo(
+                tool="organize_item",
+                entity_type="library_item_state",
+                entity_id=args.item_id.strip(),
+                label=existing.title or args.item_id,
+                path=library_route(scope, f"items/{enc_id}/state"),
+                before_state={"readStatus": existing.read_status},
+                method="PATCH",
+            )
+
     return ToolResult(tool="organize_item", status="ok", data=data)
 
 

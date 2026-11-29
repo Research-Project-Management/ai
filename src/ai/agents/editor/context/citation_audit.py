@@ -7,9 +7,9 @@ import re
 from pydantic import BaseModel, ConfigDict
 
 from ai.agents.editor.context.latex_scanner import (
+    VERBATIM_ENVS,
     extract_cite_keys,
     mask_environments,
-    strip_latex_comments,
 )
 
 _BEGIN_DOC_RE = re.compile(r"\\begin\{document\}")
@@ -20,13 +20,9 @@ _ANY_CITE_OR_FOOTNOTE_RE = re.compile(
     r"\\(?:[a-zA-Z]*cite[a-zA-Z]*|footnote)\*?(?:\[[^\]]*\])*\{[^}]+\}"
 )
 
-_SKIPPED_ENVIRONMENTS: frozenset[str] = frozenset(
+_SKIPPED_ENVIRONMENTS: frozenset[str] = VERBATIM_ENVS | frozenset(
     {
         "abstract",
-        "verbatim",
-        "lstlisting",
-        "minted",
-        "comment",
         "equation",
         "equation*",
         "align",
@@ -61,14 +57,16 @@ _LITERATURE_CUE_RE = re.compile(
 _COMPARATIVE_CUE_RE = re.compile(
     r"\b(?:outperform\w*|surpass\w*|benchmark\w*|baseline\w*|speedup)\b"
     r"|\b(?:achieves|improves\s+by|reduces\s+[^.]{1,40}\s+by)\b"
-    r"|\b\d+(?:\.\d+)?\s*%",
+    r"|\b\d+(?:\.\d+)?\s*\\?%",
     re.IGNORECASE,
 )
 
 _SELF_REFERENTIAL_RE = re.compile(
     r"\b(?:our method|our approach|our model|we propose|in this paper|in section|in table|"
     r"table~?\\ref|figure~?\\ref|fig\.?~?\\ref|eq\.?~?\\eqref)\b"
-    r"|phương pháp của chúng tôi|chúng tôi đề xuất|trong bài báo này|bảng~?\\ref|hình~?\\ref",
+    r"|(?<!\w)(?:phương pháp của chúng tôi|chúng tôi|nhóm tác giả|bài báo này|"
+    r"nghiên cứu này|thực nghiệm|bảng|hình|mục)(?!\w)"
+    r"|(?:bảng|hình|mục)~?\\(?:auto|c|C)?ref",
     re.IGNORECASE,
 )
 
@@ -241,8 +239,10 @@ def audit_citation_gaps(
     max_candidates: int = 15,
 ) -> CitationAuditReport:
     """Scan a LaTeX file for undefined \\cite keys, unused .bib keys, and uncited claims."""
-    no_comments = strip_latex_comments(content)
-    used_keys_ordered = extract_cite_keys(no_comments)
+    no_verbatim_or_comments = "\n".join(
+        mask_environments(content, skipped_envs=VERBATIM_ENVS, strip_inline_verb=True)
+    )
+    used_keys_ordered = extract_cite_keys(no_verbatim_or_comments)
     undefined_keys, unused_bib_keys = _compare_bib_keys(used_keys_ordered, known_bib_keys)
     lines = mask_environments(content, skipped_envs=_SKIPPED_ENVIRONMENTS)
     paragraphs = _extract_body_paragraphs(lines)

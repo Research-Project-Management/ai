@@ -228,7 +228,7 @@ def project_search_hits(raw: Any, *, max_results: int) -> list[EditorSearchHit]:
 
 
 def project_citation_entries(raw: Any, *, limit: int) -> list[EditorCitationEntry]:
-    """Map `/citations` or `/citations/search` JSON payloads into EditorCitationEntry DTOs."""
+    """Map `/spaces/{space_id}/citations` JSON payloads into EditorCitationEntry DTOs."""
     raw_list = raw.get("entries") or raw.get("items") or [] if isinstance(raw, dict) else raw
     if not isinstance(raw_list, list):
         return []
@@ -241,18 +241,36 @@ def project_citation_entries(raw: Any, *, limit: int) -> list[EditorCitationEntr
         key = str(item.get("key") or item.get("citeKey") or "").strip()
         if not key:
             continue
+        raw_authors = item.get("authors") if item.get("authors") is not None else item.get("author")
+        if isinstance(raw_authors, list):
+            authors = ", ".join(str(a).strip() for a in raw_authors if str(a).strip())
+        else:
+            authors = str(raw_authors or "").strip()
+        raw_file = item.get("file") or item.get("sourceFile") or item.get("filePath") or ""
         entries.append(
             EditorCitationEntry(
                 key=key,
                 entry_type=str(item.get("entryType") or item.get("type") or ""),
                 title=str(item.get("title") or "").strip(),
-                authors=str(item.get("author") or item.get("authors") or "").strip(),
+                authors=authors,
                 year=str(item.get("year") or "").strip(),
-                file_path=str(item.get("file") or item.get("filePath") or "").lstrip("/"),
+                file_path=str(raw_file).lstrip("/"),
                 raw=str(item.get("raw") or item.get("rawBibtex") or "").strip()[:1200],
             )
         )
     return entries
+
+
+def extract_created_page_id(raw: Any) -> str:
+    """Unwrap newly created page UUID from nested `{page: {id}}` or flat `{id}` payloads."""
+    if not isinstance(raw, dict):
+        return ""
+    nested_page = raw.get("page")
+    if isinstance(nested_page, dict):
+        nested_id = str(nested_page.get("id") or "").strip()
+        if nested_id:
+            return nested_id
+    return str(raw.get("id") or raw.get("rootPageId") or raw.get("pageId") or "").strip()
 
 
 def project_review_comments(raw: Any, *, limit: int = 80) -> list[EditorReviewComment]:
@@ -314,6 +332,7 @@ __all__ = [
     "build_search_hit",
     "coerce_content_text",
     "extract_author_name",
+    "extract_created_page_id",
     "extract_symbol_names",
     "project_citation_entries",
     "project_document",

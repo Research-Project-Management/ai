@@ -43,6 +43,9 @@ _WAF_SIGNATURES: Final[tuple[str, ...]] = (
 DnsResolver = Callable[[str], Sequence[str]]
 
 
+_CGNAT_NETWORK: Final[ipaddress.IPv4Network] = ipaddress.IPv4Network("100.64.0.0/10")
+
+
 class SsrfBlockedError(ValueError):
     """Raised when a URL targets non-public/local infrastructure or an unsafe scheme."""
 
@@ -50,6 +53,8 @@ class SsrfBlockedError(ValueError):
 def _is_unsafe_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
         return _is_unsafe_ip(ip_obj.ipv4_mapped)
+    if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
+        return True
     return bool(
         ip_obj.is_private
         or ip_obj.is_loopback
@@ -109,20 +114,24 @@ async def validate_safe_public_url(
 
     resolved_ips: Sequence[str]
     if dns_resolver is not None:
-        resolved_ips = dns_resolver(host)
+        try:
+            resolved_ips = dns_resolver(host)
+        except OSError as exc:
+            raise SsrfBlockedError(f"DNS resolution failed for host '{host}': {exc}") from exc
     else:
         try:
             resolved_ips = await asyncio.to_thread(_lookup_system_ips, host)
-        except OSError:
-            # Allow offline/mocked HTTP transports when OS DNS cannot resolve test domains;
-            # real sockets will still fail cleanly in httpx on invalid hostnames.
-            return cleaned
+        except OSError as exc:
+            raise SsrfBlockedError(f"DNS resolution failed for host '{host}': {exc}") from exc
+
+    if not resolved_ips:
+        raise SsrfBlockedError(f"Host '{host}' resolved to no IP addresses")
 
     for raw_ip in resolved_ips:
         try:
             parsed_ip = ipaddress.ip_address(str(raw_ip).split("%", 1)[0])
-        except ValueError:
-            continue
+        except ValueError as exc:
+            raise SsrfBlockedError(f"Host '{host}' resolved to invalid IP '{raw_ip}'") from exc
         if _is_unsafe_ip(parsed_ip):
             raise SsrfBlockedError(f"Host '{host}' resolves to blocked IP '{raw_ip}'")
 

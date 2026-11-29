@@ -77,6 +77,7 @@ _REF_SECTION_RE = re.compile(
     re.IGNORECASE,
 )
 _REF_ENTRY_RE = re.compile(r"(?:^|\n)\s*\[\d+\]\s+[A-Z]")
+_CONTEXTUAL_HEADER_RE = re.compile(r"^\[(?:Document|Section):[^\n]*\]\n")
 
 _RANK_PRIOR_DECAY: Final[float] = 0.20
 _PRIOR_WEIGHT_WITH_MATCH: Final[float] = 0.22
@@ -97,9 +98,14 @@ def _content_tokens(tokens: Sequence[str]) -> set[str]:
     return filtered if filtered else set(tokens)
 
 
+def _strip_contextual_header(content: str) -> str:
+    return _CONTEXTUAL_HEADER_RE.sub("", content, count=1)
+
+
 def _is_bibliography_chunk(hit: KnowledgeHit) -> bool:
     section = str(hit.metadata.get("section") or "")
-    return bool(_REF_SECTION_RE.search(section)) or len(_REF_ENTRY_RE.findall(hit.content)) >= 3
+    body = _strip_contextual_header(hit.content)
+    return bool(_REF_SECTION_RE.search(section)) or len(_REF_ENTRY_RE.findall(body)) >= 3
 
 
 class LexicalHybridReranker:
@@ -123,7 +129,8 @@ class LexicalHybridReranker:
         scored: list[RankedPassage] = []
         for idx, hit in enumerate(candidates):
             rank_prior = 1.0 / (1.0 + idx * _RANK_PRIOR_DECAY)
-            body_tokens = _tokenize(hit.content)
+            body_text = _strip_contextual_header(hit.content)
+            body_tokens = _tokenize(body_text)
             body_set = set(body_tokens)
             section_set = _content_tokens(_tokenize(str(hit.metadata.get("section", ""))))
             title_set = _content_tokens(_tokenize(hit.title))

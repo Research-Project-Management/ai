@@ -160,7 +160,7 @@ def collect_preamble_packages(
     raw_contents: Mapping[str, str],
     source_lines: Mapping[str, list[str]],
 ) -> dict[str, None]:
-    """Collect declared packages from the root file's preamble."""
+    """Collect declared packages from the root file's preamble and `.sty` `\\RequirePackage`."""
     seen: dict[str, None] = {}
     if not has_documentclass or root_file is None:
         return seen
@@ -170,6 +170,10 @@ def collect_preamble_packages(
     begin_doc_idx = root_summary.begin_document_line or len(source_lines[root_file])
     for pkg in _collect_packages(source_lines[root_file][:begin_doc_idx]):
         seen.setdefault(pkg, None)
+    for path, lines in sorted(source_lines.items()):
+        if path.lower().endswith(".sty"):
+            for pkg in _collect_packages(lines):
+                seen.setdefault(pkg, None)
     return seen
 
 
@@ -179,36 +183,45 @@ def _walk_file(
     *,
     track_reached: bool,
     collect_preamble_includes: bool,
+    active_section: list[OutlineDraft | None],
 ) -> None:
     if path in walk.visited:
         return
     walk.visited.add(path)
+
+    if path.lower().endswith(".sty"):
+        if walk.has_documentclass:
+            for pkg in _collect_packages(walk.source_lines[path]):
+                walk.preamble_packages_seen.setdefault(pkg, None)
+        return
+
     if track_reached:
         walk.reached.add(path)
     walk.reading_order_files.append(path)
 
-    before_begin_doc = True
+    before_begin_doc = walk.has_documentclass and path == walk.root_file
     for idx, line in enumerate(walk.source_lines[path], start=1):
         if _BEGIN_DOC_RE.search(line):
             before_begin_doc = False
 
-        sec_m = _SECTION_RE.search(line)
-        if sec_m:
-            title_clean = re.sub(r"\s+", " ", sec_m.group(2)).strip()
-            walk.outline_drafts.append(
-                OutlineDraft(
+        if not before_begin_doc:
+            sec_m = _SECTION_RE.search(line)
+            if sec_m:
+                title_clean = re.sub(r"\s+", " ", sec_m.group(2)).strip()
+                draft = OutlineDraft(
                     file_path=path,
                     line=idx,
                     level=sec_m.group(1),
                     title=title_clean,
                 )
-            )
-        else:
-            words = _count_latex_words(line)
-            if words > 0:
-                walk.total_words_approx += words
-                if walk.outline_drafts:
-                    walk.outline_drafts[-1].words += words
+                walk.outline_drafts.append(draft)
+                active_section[0] = draft
+            else:
+                words = _count_latex_words(line)
+                if words > 0:
+                    walk.total_words_approx += words
+                    if active_section[0] is not None:
+                        active_section[0].words += words
 
         for inc_m in _INCLUDE_RE.finditer(line):
             raw_target = inc_m.group(1).strip()
@@ -231,6 +244,7 @@ def _walk_file(
                 resolved,
                 track_reached=track_reached,
                 collect_preamble_includes=False,
+                active_section=active_section,
             )
 
 
@@ -241,28 +255,32 @@ def walk_reading_order(
     has_documentclass: bool,
     preamble_packages_seen: dict[str, None],
 ) -> WalkResult:
-    """Traverse entry includes and unreached sources in deterministic reading order."""
+    """Traverse entry includes in deterministic reading order (excluding `.sty` and orphan `.tex`)."""
     walk = WalkResult(
         source_lines=source_lines,
         root_file=root_file,
         has_documentclass=has_documentclass,
         preamble_packages_seen=preamble_packages_seen,
     )
+    active_section: list[OutlineDraft | None] = [None]
     if root_file is not None and root_file in source_lines:
         _walk_file(
             walk,
             root_file,
             track_reached=True,
             collect_preamble_includes=True,
+            active_section=active_section,
         )
-    for path in sorted(source_lines):
-        if path not in walk.visited:
-            _walk_file(
-                walk,
-                path,
-                track_reached=False,
-                collect_preamble_includes=False,
-            )
+    if not has_documentclass:
+        for path in sorted(source_lines):
+            if path not in walk.visited and not path.lower().endswith(".sty"):
+                _walk_file(
+                    walk,
+                    path,
+                    track_reached=False,
+                    collect_preamble_includes=False,
+                    active_section=[None],
+                )
     return walk
 
 

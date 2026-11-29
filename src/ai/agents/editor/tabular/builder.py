@@ -6,17 +6,27 @@ import re
 
 from ai.agents.editor.tabular.contracts import TableStyleOptions, TabularMatrix
 
-_LATEX_SPECIAL_RE = re.compile(r"(?<!\\)([_%&#])")
-_MATH_SPAN_RE = re.compile(r"(\$[^$]*\$)")
+_CURRENCY_DOLLAR_RE = re.compile(r"(?<!\\)\$(\d+(?:[.,]\d+)*)(?![\d\^_])")
+_LATEX_SPECIAL_RE = re.compile(r"(?<!\\)([_%&#$])")
+_CARET_RE = re.compile(r"(?<!\\)\^")
+_TILDE_RE = re.compile(r"(?<!\\)~")
+_MATH_SPAN_RE = re.compile(r"((?<!\\)\$(?:\\.|[^$\\])+(?<!\\)\$)")
+
+
+def _escape_plain_segment(segment: str) -> str:
+    escaped = _LATEX_SPECIAL_RE.sub(r"\\\1", segment)
+    escaped = _CARET_RE.sub(r"\\textasciicircum{}", escaped)
+    return _TILDE_RE.sub(r"\\textasciitilde{}", escaped)
 
 
 def _escape_latex_text(text: str) -> str:
-    """Escape unescaped LaTeX special characters (_, %, &, #) outside `$...$` math spans."""
+    """Escape unescaped LaTeX special characters (_, %, &, #, $, ^, ~) outside `$...$` math spans."""
     if not text:
         return text
-    parts = _MATH_SPAN_RE.split(text)
+    pre_escaped = _CURRENCY_DOLLAR_RE.sub(r"\\$\1", text)
+    parts = _MATH_SPAN_RE.split(pre_escaped)
     return "".join(
-        part if idx % 2 else _LATEX_SPECIAL_RE.sub(r"\\\1", part) for idx, part in enumerate(parts)
+        part if idx % 2 else _escape_plain_segment(part) for idx, part in enumerate(parts)
     )
 
 

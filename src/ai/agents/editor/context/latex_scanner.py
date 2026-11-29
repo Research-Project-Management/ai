@@ -5,10 +5,21 @@ from __future__ import annotations
 import posixpath
 import re
 
-VERBATIM_ENVS: frozenset[str] = frozenset({"verbatim", "lstlisting", "minted", "comment"})
+VERBATIM_ENVS: frozenset[str] = frozenset(
+    {
+        "verbatim",
+        "verbatim*",
+        "Verbatim",
+        "BVerbatim",
+        "lstlisting",
+        "minted",
+        "filecontents",
+        "filecontents*",
+        "comment",
+    }
+)
 
-_BEGIN_ENV_RE = re.compile(r"\\begin\{([^{}\s]+)\}")
-_END_ENV_RE = re.compile(r"\\end\{([^{}\s]+)\}")
+_ENV_AT_RE = re.compile(r"\\(begin|end)\{([^{}\s]+)\}")
 _VERB_INLINE_RE = re.compile(r"\\verb\*?(.)(?:(?!\1).)*\1")
 _CITE_KEYS_RE = re.compile(r"\\(?:[a-zA-Z]*cite[a-zA-Z]*)\*?(?:\[[^\]]*\])*\{([^}]+)\}")
 _LABEL_DEF_RE = re.compile(r"\\label\{([^}]+)\}")
@@ -62,49 +73,130 @@ def strip_latex_comments(text: str) -> str:
     return "\n".join(cleaned_lines)
 
 
+def _mask_single_line(
+    raw_line: str,
+    env_stack: list[str],
+    *,
+    skipped_envs: frozenset[str],
+    strip_inline_verb: bool,
+) -> str:
+    """Mask verbatim/skipped interiors and unescaped `%` comments along one source line."""
+    pos = 0
+    length = len(raw_line)
+    out: list[str] = []
+
+    while pos < length:
+        active_verb = (
+            env_stack[-1] if (env_stack and env_stack[-1] in VERBATIM_ENVS) else None
+        )
+        if active_verb is not None:
+            end_re = re.compile(rf"\\end\{{{re.escape(active_verb)}\}}")
+            end_m = end_re.search(raw_line, pos)
+            if end_m is None:
+                if active_verb not in skipped_envs:
+                    out.append(raw_line[pos:])
+                break
+            if active_verb not in skipped_envs:
+                out.append(raw_line[pos : end_m.end()])
+            else:
+                out.append(end_m.group(0))
+            env_stack.pop()
+            pos = end_m.end()
+            continue
+
+        # Normal LaTeX mode: scan left-to-right for unescaped `%`, `\verb`, or `\begin`/`\end`
+        idx = pos
+        backslashes = 0
+        switched_to_verbatim = False
+
+        while idx < length:
+            ch = raw_line[idx]
+            if ch == "%" and backslashes % 2 == 0:
+                if not any(e in skipped_envs for e in env_stack):
+                    out.append(raw_line[pos:idx])
+                return "".join(out)
+
+            if ch == "\\" and backslashes % 2 == 0:
+                verb_m = _VERB_INLINE_RE.match(raw_line, idx)
+                if verb_m is not None:
+                    inside_skipped = any(e in skipped_envs for e in env_stack)
+                    if not inside_skipped:
+                        out.append(raw_line[pos:idx])
+                        if not strip_inline_verb:
+                            out.append(verb_m.group(0))
+                    pos = idx = verb_m.end()
+                    backslashes = 0
+                    continue
+
+                env_m = _ENV_AT_RE.match(raw_line, idx)
+                if env_m is not None:
+                    was_skipped = any(e in skipped_envs for e in env_stack)
+                    if not was_skipped:
+                        out.append(raw_line[pos:idx])
+
+                    kind, env_name = env_m.group(1), env_m.group(2)
+                    if kind == "begin":
+                        env_stack.append(env_name)
+                        if not was_skipped:
+                            out.append(env_m.group(0))
+                        pos = idx = env_m.end()
+                        backslashes = 0
+                        if env_name in VERBATIM_ENVS:
+                            switched_to_verbatim = True
+                            break
+                        continue
+
+                    if env_name in env_stack:
+                        rev_idx = len(env_stack) - 1 - env_stack[::-1].index(env_name)
+                        env_stack.pop(rev_idx)
+                    now_skipped = any(e in skipped_envs for e in env_stack)
+                    if not now_skipped:
+                        out.append(env_m.group(0))
+                    pos = idx = env_m.end()
+                    backslashes = 0
+                    continue
+
+                backslashes += 1
+                idx += 1
+                continue
+
+            if ch == "\\":
+                backslashes += 1
+            else:
+                backslashes = 0
+            idx += 1
+
+        if not switched_to_verbatim:
+            if not any(e in skipped_envs for e in env_stack):
+                out.append(raw_line[pos:length])
+            break
+
+    return "".join(out)
+
+
 def mask_environments(
     content: str,
     *,
     skipped_envs: frozenset[str] = VERBATIM_ENVS,
     strip_inline_verb: bool = False,
 ) -> list[str]:
-    """Return 1-to-1 line list with comments stripped and `skipped_envs` interiors masked to `""`."""
+    """Return 1-to-1 line list with comments stripped and `skipped_envs` interiors masked."""
     if not content:
         return []
 
-    stripped = strip_latex_comments(content)
-    raw_lines = stripped.splitlines()
+    raw_lines = normalize_newlines(content).splitlines()
     masked: list[str] = []
     env_stack: list[str] = []
 
     for line in raw_lines:
-        clean = _VERB_INLINE_RE.sub("", line) if strip_inline_verb else line
-        b_matches = _BEGIN_ENV_RE.findall(clean)
-        e_matches = _END_ENV_RE.findall(clean)
-        inside_before = any(env in skipped_envs for env in env_stack)
-
-        if b_matches or e_matches:
-            env_stack.extend(b_matches)
-            for env in e_matches:
-                if env in env_stack:
-                    rev_idx = len(env_stack) - 1 - env_stack[::-1].index(env)
-                    env_stack.pop(rev_idx)
-            inside_now = any(env in skipped_envs for env in env_stack)
-            if inside_before and inside_now:
-                masked.append("")
-            else:
-                # Collapse any single-line `\begin{skipped}...\end{skipped}` body safely
-                for env in b_matches:
-                    if env in skipped_envs and env in e_matches:
-                        clean = re.sub(
-                            rf"\\begin\{{{re.escape(env)}\}}.*?\\end\{{{re.escape(env)}\}}",
-                            rf"\\begin{{{env}}}\\end{{{env}}}",
-                            clean,
-                        )
-                masked.append(clean)
-            continue
-
-        masked.append("" if inside_before else clean)
+        masked.append(
+            _mask_single_line(
+                line,
+                env_stack,
+                skipped_envs=skipped_envs,
+                strip_inline_verb=strip_inline_verb,
+            )
+        )
 
     return masked
 

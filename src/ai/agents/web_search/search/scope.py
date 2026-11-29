@@ -1,6 +1,8 @@
-"""Domain allow/block scoping shared by every search provider."""
+"""Domain allow/block scoping shared by every search provider and fetch stage."""
 
 from urllib.parse import urlparse
+
+from ai.agents.web_search.fetch.security import DEFAULT_BLOCKED_DOMAINS
 
 
 def apply_site_operators(
@@ -38,4 +40,27 @@ def url_matches_domain_scope(
         return any(_host_matches(host, domain) for domain in allowed_domains)
     if blocked_domains:
         return not any(_host_matches(host, domain) for domain in blocked_domains)
+    return True
+
+
+def is_url_in_scope(
+    url: str,
+    *,
+    allowed_domains: tuple[str, ...] = (),
+    blocked_domains: tuple[str, ...] = (),
+    default_blocked_domains: frozenset[str] = DEFAULT_BLOCKED_DOMAINS,
+) -> bool:
+    """Verify URL passes global policy blocklist AND caller allowed/blocked domain scope."""
+    if default_blocked_domains and not url_matches_domain_scope(
+        url,
+        allowed_domains=(),
+        blocked_domains=tuple(default_blocked_domains),
+    ):
+        return False
+    if allowed_domains or blocked_domains:
+        return url_matches_domain_scope(
+            url,
+            allowed_domains=allowed_domains,
+            blocked_domains=blocked_domains,
+        )
     return True

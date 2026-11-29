@@ -28,6 +28,7 @@ from ai.agents.web_search.ranking.triage import (
 )
 from ai.agents.web_search.search.contracts import SearchHit, SearchQuery
 from ai.agents.web_search.search.registry import SearchProviderRegistry
+from ai.agents.web_search.search.scope import is_url_in_scope
 from ai.agents.web_search.workflow.contracts import (
     VALID_MODES,
     WEB_ABSTENTION_RESPONSE,
@@ -125,6 +126,16 @@ def _build_fetch_requests(
     fetch_requests: list[FetchRequest] = []
     queued_keys: set[str] = set()
 
+    scoped_client_sources = tuple(
+        src
+        for src in client_sources
+        if is_url_in_scope(
+            src.url,
+            allowed_domains=allowed_domains,
+            blocked_domains=blocked_domains,
+        )
+    )
+
     def _enqueue(url: str, *, identifiers_hint: Any = None) -> None:
         canon_url = canonicalize_url(url) or url.strip()
         derived = extract_academic_identifiers(url)
@@ -138,7 +149,7 @@ def _build_fetch_requests(
             FetchRequest(
                 url=url,
                 identifiers=merged_ids,
-                client_sources=client_sources,
+                client_sources=scoped_client_sources,
                 allowed_domains=allowed_domains,
                 blocked_domains=blocked_domains,
             )
@@ -146,9 +157,15 @@ def _build_fetch_requests(
 
     for url in seed_urls:
         _enqueue(url)
-    for src in client_sources:
+    for src in scoped_client_sources:
         _enqueue(src.url)
     for hit in to_fetch_hits:
+        if not is_url_in_scope(
+            hit.url,
+            allowed_domains=allowed_domains,
+            blocked_domains=blocked_domains,
+        ):
+            continue
         ids_from_hit = extract_academic_identifiers(hit.url).merge(
             AcademicIdentifiers(
                 doi=hit.doi,
@@ -258,7 +275,15 @@ class WebSearchNodes:
                 timeout_seconds=self._cfg.search_timeout_seconds,
             )
 
-        all_hits = deduplicate_hits([*(state.get("raw_hits") or []), *round_hits])
+        all_hits = [
+            hit
+            for hit in deduplicate_hits([*(state.get("raw_hits") or []), *round_hits])
+            if is_url_in_scope(
+                hit.url,
+                allowed_domains=allowed_domains,
+                blocked_domains=blocked_domains,
+            )
+        ]
         scored = [(hit, score_search_hit(standalone, hit)) for hit in all_hits]
         to_fetch_hits = select_urls_for_deep_fetch(
             scored,

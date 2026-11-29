@@ -68,9 +68,8 @@ async def resolve_and_cache_file(
         exact = [f for f in files if f.path.lstrip("/") == target_path or f.title == target_path]
         if len(exact) == 1:
             target_id = exact[0].id
-        else:
-            basename = target_path.rsplit("/", 1)[-1]
-            by_name = [f for f in files if f.path.rsplit("/", 1)[-1] == basename]
+        elif "/" not in target_path:
+            by_name = [f for f in files if f.path.rsplit("/", 1)[-1] == target_path]
             if len(by_name) == 1:
                 target_id = by_name[0].id
             elif len(by_name) > 1:
@@ -83,6 +82,11 @@ async def resolve_and_cache_file(
                 return None, (
                     f"File '{target_path}' not found in project. Available files: {available}"
                 )
+        else:
+            available = ", ".join(f.path for f in files[:15]) or "(none)"
+            return None, (
+                f"File '{target_path}' not found in project. Available files: {available}"
+            )
 
     if not target_id:
         target_id = runtime.scope.active_file_id or runtime.scope.page_id

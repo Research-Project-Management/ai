@@ -36,6 +36,10 @@ def extract_preamble_summary(content: str, *, max_excerpt_chars: int = 1500) -> 
             begin_doc_line = idx
             break
 
+    full_clean = "\n".join(stripped_lines)
+    if begin_doc_line is None and _DOC_CLASS_RE.search(full_clean) is None:
+        return PreambleSummary()
+
     cutoff = begin_doc_line - 1 if begin_doc_line is not None else min(len(raw_lines), 80)
     preamble_raw = "\n".join(raw_lines[:cutoff])
     preamble_clean = "\n".join(stripped_lines[:cutoff])
