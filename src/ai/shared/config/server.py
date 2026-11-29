@@ -31,8 +31,21 @@ class ServerConfig(EnvConfigBase):
     def is_production(self) -> bool:
         return self.app_env == AppEnvironment.PRODUCTION
 
+    @property
+    def requires_strict_security(self) -> bool:
+        return self.app_env in (AppEnvironment.PRODUCTION, AppEnvironment.STAGING)
+
     @model_validator(mode="after")
     def _validate_production_security(self) -> Self:
-        if self.is_production and not self.internal_api_key.get_secret_value().strip():
-            raise ValueError("INTERNAL_API_KEY must be set when APP_ENV=production")
+        if self.requires_strict_security:
+            raw_key = self.internal_api_key.get_secret_value().strip()
+            if not raw_key:
+                raise ValueError(f"INTERNAL_API_KEY must be set when APP_ENV={self.app_env.value}")
+            lowered = raw_key.lower()
+            if lowered.startswith(("change-me", "changeme", "replace-me", "placeholder")) or (
+                lowered in {"secret", "password", "your-api-key", "your-internal-api-key"}
+            ):
+                raise ValueError(
+                    f"INTERNAL_API_KEY must not be a placeholder value when APP_ENV={self.app_env.value}"
+                )
         return self

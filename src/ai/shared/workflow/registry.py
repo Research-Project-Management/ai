@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import types
 from collections.abc import Iterable
-from typing import Any, Protocol
+from typing import Annotated, Any, Literal, Protocol, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -23,13 +24,34 @@ class ToolSpec(Protocol):
     def args_schema(self) -> type[BaseModel]: ...
 
 
+def _format_type_annotation(tp: Any) -> str:
+    if tp is None or tp is type(None):
+        return "None"
+    origin = get_origin(tp)
+    args = get_args(tp)
+    if origin is Annotated and args:
+        return _format_type_annotation(args[0])
+    if origin is Literal:
+        return "Literal[" + ", ".join(repr(a) for a in args) + "]"
+    if origin in (Union, types.UnionType):
+        return " | ".join(_format_type_annotation(a) for a in args)
+    if origin is not None:
+        origin_name = getattr(origin, "__name__", str(origin)).replace("typing.", "")
+        if args:
+            return f"{origin_name}[{', '.join(_format_type_annotation(a) for a in args)}]"
+        return origin_name
+    if isinstance(tp, type):
+        return tp.__name__
+    return str(tp).replace("typing.", "")
+
+
 def format_args_hint(schema_cls: type[BaseModel]) -> str:
     """Render `field*: type` hints for planner catalogs (`*` marks required fields)."""
     parts: list[str] = []
     for field_name, field_info in schema_cls.model_fields.items():
         req = "*" if field_info.is_required() else ""
-        ann = getattr(field_info.annotation, "__name__", str(field_info.annotation))
-        parts.append(f"{field_name}{req}: {ann.replace('typing.', '')}")
+        ann = _format_type_annotation(field_info.annotation)
+        parts.append(f"{field_name}{req}: {ann}")
     return ", ".join(parts) if parts else "(no args)"
 
 

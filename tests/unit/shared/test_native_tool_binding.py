@@ -174,15 +174,21 @@ async def test_run_plan_step_supports_prebound_llm_with_native_tools_bound() -> 
     assert len(fake_llm.bound_tools_seen) == 1
 
 
-def test_bind_planner_tools_binds_or_falls_back() -> None:
+def test_bind_planner_tools_defaults_to_json_mode_and_supports_opt_in() -> None:
     tools = [{"type": "function", "function": {"name": "list_items", "parameters": {}}}]
     fake_llm = _FakeToolModel("binder", [AIMessage(content="ok")])
 
-    bound, used_native = bind_planner_tools(fake_llm, tools)
+    # Default disabled so plain-JSON planner prompts do not send contradictory OpenAI tool schemas
+    default_unbound, default_used = bind_planner_tools(fake_llm, tools)
+    assert default_unbound is fake_llm
+    assert default_used is False
+    assert fake_llm.bound_tools_seen == []
+
+    bound, used_native = bind_planner_tools(fake_llm, tools, enabled=True)
     assert bound is fake_llm
     assert used_native is True
     assert len(fake_llm.bound_tools_seen) == 1
 
-    unbound, used_none = bind_planner_tools(fake_llm, None)
+    unbound, used_none = bind_planner_tools(fake_llm, None, enabled=True)
     assert unbound is fake_llm
     assert used_none is False

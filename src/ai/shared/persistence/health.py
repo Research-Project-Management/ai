@@ -3,7 +3,7 @@
 import asyncio
 import time
 from collections.abc import Sequence
-from typing import Literal
+from typing import Any, Literal
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
@@ -20,7 +20,7 @@ def _elapsed_ms(start: float) -> float:
 
 
 class PostgresCheckpointerProbe:
-    """Health probe verifying the LangGraph checkpointer connection state."""
+    """Health probe verifying the LangGraph checkpointer connection state via `SELECT 1`."""
 
     name = "postgres"
 
@@ -29,9 +29,11 @@ class PostgresCheckpointerProbe:
         checkpointer: BaseCheckpointSaver | None,
         *,
         configured: bool,
+        query_timeout_seconds: float = 2.0,
     ) -> None:
         self._checkpointer = checkpointer
         self._configured = configured
+        self._query_timeout_seconds = query_timeout_seconds
 
     @property
     def required(self) -> bool:
@@ -57,21 +59,49 @@ class PostgresCheckpointerProbe:
                 detail="checkpointer unavailable",
             )
 
-        conn = getattr(self._checkpointer, "conn", None)
-        if conn is not None and not getattr(conn, "closed", False):
+        conn: Any = getattr(self._checkpointer, "conn", None)
+        if conn is None or getattr(conn, "closed", False):
             return ComponentStatus(
                 name=self.name,
-                status="ok",
+                status="degraded",
                 required=True,
                 latency_ms=_elapsed_ms(start),
+                detail="postgres connection missing or closed",
+            )
+
+        try:
+            if callable(getattr(conn, "connection", None)):
+
+                async def _ping_pool() -> None:
+                    async with conn.connection() as db_conn:
+                        await db_conn.execute("SELECT 1")
+
+                await asyncio.wait_for(_ping_pool(), timeout=self._query_timeout_seconds)
+            elif callable(getattr(conn, "execute", None)):
+                await asyncio.wait_for(conn.execute("SELECT 1"), timeout=self._query_timeout_seconds)
+        except TimeoutError:
+            # Surface degraded probe status rather than failing readiness HTTP response.
+            return ComponentStatus(
+                name=self.name,
+                status="degraded",
+                required=True,
+                latency_ms=_elapsed_ms(start),
+                detail=f"SELECT 1 timed out after {self._query_timeout_seconds}s",
+            )
+        except Exception as exc:  # noqa: BLE001
+            return ComponentStatus(
+                name=self.name,
+                status="degraded",
+                required=True,
+                latency_ms=_elapsed_ms(start),
+                detail=str(exc) or type(exc).__name__,
             )
 
         return ComponentStatus(
             name=self.name,
-            status="degraded",
+            status="ok",
             required=True,
             latency_ms=_elapsed_ms(start),
-            detail="postgres connection missing or closed",
         )
 
 

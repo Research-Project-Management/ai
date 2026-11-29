@@ -1,6 +1,7 @@
 """Chat and HITL resume endpoints (SSE streaming, synchronous, stateful & stateless)."""
 
 import time
+from collections.abc import Sequence
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -33,6 +34,7 @@ from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
 from ai.shared.llm.catalog import resolve_catalog_override
 from ai.shared.llm.factory import LLMOverride, parse_llm_override
+from ai.shared.llm.output import extract_text
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.observability import TokenBudget
 
@@ -86,6 +88,66 @@ async def _validate_messages(
     return validated
 
 
+def _message_role(msg: BaseMessage) -> str:
+    if isinstance(msg, HumanMessage):
+        return "user"
+    if isinstance(msg, AIMessage):
+        return "assistant"
+    return "system"
+
+
+def _message_key(msg: BaseMessage) -> tuple[str, str]:
+    return (_message_role(msg), extract_text(msg.content).strip())
+
+
+def _select_new_checkpoint_messages(
+    incoming: list[BaseMessage],
+    existing: Sequence[BaseMessage],
+) -> list[BaseMessage]:
+    """Return only the trailing message(s) not yet persisted in `existing` checkpoint state."""
+    if not existing or not incoming:
+        return incoming
+
+    n_existing = len(existing)
+    if len(incoming) < n_existing:
+        return incoming
+
+    existing_keys = [_message_key(m) for m in existing]
+    incoming_keys = [_message_key(m) for m in incoming]
+
+    for offset in range(len(incoming) - n_existing, -1, -1):
+        if incoming_keys[offset : offset + n_existing] == existing_keys:
+            return incoming[offset + n_existing :]
+
+    if len(incoming) > n_existing:
+        prefix = incoming[:n_existing]
+        if [_message_role(m) for m in prefix] == [_message_role(m) for m in existing] and all(
+            _message_key(inc_msg)[1] == _message_key(ex_msg)[1]
+            for inc_msg, ex_msg in zip(prefix, existing, strict=True)
+            if isinstance(ex_msg, HumanMessage)
+        ):
+            return incoming[n_existing:]
+
+    return incoming
+
+
+async def _resolve_graph_messages(
+    graph: CompiledStateGraph,
+    run_config: RunnableConfig,
+    lc_messages: list[BaseMessage],
+    *,
+    stateless: bool,
+) -> list[BaseMessage]:
+    if stateless or graph.checkpointer is None:
+        return lc_messages
+    snapshot = await graph.aget_state(run_config)
+    values = snapshot.values if isinstance(snapshot.values, dict) else {}
+    existing = values.get("messages") or ()
+    if not isinstance(existing, Sequence) or isinstance(existing, str | bytes):
+        return lc_messages
+    return _select_new_checkpoint_messages(lc_messages, existing)
+
+
 def _build_chat_graph_input(
     payload: ChatRequest,
     space: SpaceContext,
@@ -115,15 +177,11 @@ async def _prepare_request(
 ) -> tuple[SpaceContext, RateLimitResult, RunnableConfig, LLMOverride | None]:
     space = build_space_context(payload, raw_request, x_trace_id=x_trace_id)
     limit_result = await enforce_space_rate_limit(space.space_id, limiter)
-    byok_override = (
-        parse_llm_override(payload.context) if isinstance(payload, ChatRequest) else None
-    )
+    byok_override = parse_llm_override(payload.context)
     if byok_override is None:
         await enforce_space_token_budget(space.space_id, token_budget)
-    llm_override = byok_override or (
-        resolve_catalog_override(payload.context, container.settings.llm)
-        if isinstance(payload, ChatRequest)
-        else None
+    llm_override = byok_override or resolve_catalog_override(
+        payload.context, container.settings.llm
     )
     await cancel_registry.clear(space.space_id, space.chat_id)
     return space, limit_result, _build_run_config(space), llm_override
@@ -294,11 +352,18 @@ async def chat_stream(
         input_guards,
         run_config,
     )
-    graph = _select_graph(container, stateless=_is_stateless_request(payload))
+    is_stateless = _is_stateless_request(payload)
+    graph = _select_graph(container, stateless=is_stateless)
+    delta_messages = await _resolve_graph_messages(
+        graph,
+        run_config,
+        lc_messages,
+        stateless=is_stateless,
+    )
     return _stream_graph_response(
         container=container,
         graph=graph,
-        graph_input=_build_chat_graph_input(payload, space, lc_messages),
+        graph_input=_build_chat_graph_input(payload, space, delta_messages),
         space=space,
         limit_result=limit_result,
         run_config=run_config,
@@ -333,11 +398,17 @@ async def chat_sync(
     )
     is_stateless = _is_stateless_request(payload)
     graph = _select_graph(container, stateless=is_stateless)
+    delta_messages = await _resolve_graph_messages(
+        graph,
+        run_config,
+        lc_messages,
+        stateless=is_stateless,
+    )
     return await _invoke_graph_sync(
         container=container,
         response=response,
         graph=graph,
-        graph_input=_build_chat_graph_input(payload, space, lc_messages),
+        graph_input=_build_chat_graph_input(payload, space, delta_messages),
         space=space,
         limit_result=limit_result,
         run_config=run_config,

@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+if [ -x ".venv/Scripts/pyright.exe" ]; then
+  PYRIGHT=".venv/Scripts/pyright.exe"
+elif [ -x ".venv/bin/pyright" ]; then
+  PYRIGHT=".venv/bin/pyright"
+else
+  PYRIGHT="pyright"
+fi
+
+echo "[pre-push] pyright src"
+"$PYRIGHT" src

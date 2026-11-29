@@ -105,8 +105,16 @@ def _extract_native_tool_calls(response: Any, *, max_calls: int) -> tuple[Planne
 def bind_planner_tools(
     llm: ChatRunnable,
     openai_tools: Sequence[dict[str, Any]] | None,
+    *,
+    enabled: bool = False,
 ) -> tuple[ChatRunnable, bool]:
-    """Bind OpenAI tool schemas onto `llm` when supported, else fall back to raw `llm`."""
+    """Optionally bind OpenAI tool schemas onto `llm` when native tool-calling is enabled.
+
+    Disabled by default (`enabled=False`) because Flux planner prompts enforce plain JSON output
+    (`Do NOT invoke any native function or tool calls; return plain JSON text only`).
+    """
+    if not enabled:
+        return llm, False
     bind_fn = getattr(llm, "bind_tools", None)
     if openai_tools and callable(bind_fn):
         try:
@@ -128,8 +136,13 @@ async def run_plan_step(
     tools: Sequence[dict[str, Any]] | None = None,
     native_tools_bound: bool = False,
 ) -> dict[str, Any]:
-    """Run one planner LLM call using native `bind_tools` when available, with JSON fallback."""
-    runnable, bound_now = bind_planner_tools(llm, tools)
+    """Run one planner LLM call using plain JSON contract (or native `tools` when opted-in)."""
+    enforces_plain_json = "return plain json text only" in system_prompt.lower()
+    runnable, bound_now = bind_planner_tools(
+        llm,
+        tools,
+        enabled=bool(tools) and not enforces_plain_json,
+    )
     used_native_tools = bound_now or native_tools_bound
 
     response = await runnable.ainvoke(

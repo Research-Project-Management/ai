@@ -26,6 +26,7 @@ class CircuitBreaker:
         self._failure_count: int = 0
         self._opened_at: float | None = None
         self._half_open_in_flight: int = 0
+        self._half_open_started_at: float | None = None
         self._lock = asyncio.Lock()
 
     @property
@@ -40,25 +41,49 @@ class CircuitBreaker:
     async def allow_request(self) -> None:
         """Verify request is allowed under current state; raises CircuitOpenError otherwise."""
         async with self._lock:
+            now = time.monotonic()
             if self._state == CircuitState.OPEN:
-                elapsed = time.monotonic() - (self._opened_at or 0.0)
+                elapsed = now - (self._opened_at or 0.0)
                 if elapsed >= self._config.recovery_timeout_seconds:
                     self._state = CircuitState.HALF_OPEN
                     self._half_open_in_flight = 0
+                    self._half_open_started_at = None
                 else:
                     retry_after = self._config.recovery_timeout_seconds - elapsed
                     raise CircuitOpenError(self.name, retry_after)
 
             if self._state == CircuitState.HALF_OPEN:
                 if self._half_open_in_flight >= self._config.half_open_max_calls:
-                    raise CircuitOpenError(self.name, self._config.recovery_timeout_seconds)
+                    probe_elapsed = (
+                        now - self._half_open_started_at
+                        if self._half_open_started_at is not None
+                        else 0.0
+                    )
+                    if probe_elapsed >= self._config.recovery_timeout_seconds:
+                        # Re-allow a fresh probe if the prior in-flight probe was abandoned
+                        # (e.g. task cancellation or unhandled BaseException).
+                        self._half_open_in_flight = 0
+                    else:
+                        retry_after = max(0.0, self._config.recovery_timeout_seconds - probe_elapsed)
+                        raise CircuitOpenError(self.name, retry_after)
+                if self._half_open_in_flight == 0:
+                    self._half_open_started_at = now
                 self._half_open_in_flight += 1
+
+    async def release_probe(self) -> None:
+        """Release an in-flight HALF_OPEN probe slot without tripping or closing (e.g. CancelledError)."""
+        async with self._lock:
+            if self._state == CircuitState.HALF_OPEN and self._half_open_in_flight > 0:
+                self._half_open_in_flight -= 1
+                if self._half_open_in_flight == 0:
+                    self._half_open_started_at = None
 
     async def record_success(self) -> None:
         """Reset failure counters and close the circuit."""
         async with self._lock:
             self._failure_count = 0
             self._half_open_in_flight = 0
+            self._half_open_started_at = None
             self._opened_at = None
             self._state = CircuitState.CLOSED
 
@@ -69,6 +94,7 @@ class CircuitBreaker:
                 self._state = CircuitState.OPEN
                 self._opened_at = time.monotonic()
                 self._half_open_in_flight = 0
+                self._half_open_started_at = None
                 self._failure_count = self._config.failure_threshold
                 return
 
@@ -78,6 +104,7 @@ class CircuitBreaker:
                     self._state = CircuitState.OPEN
                     self._opened_at = time.monotonic()
                     self._half_open_in_flight = 0
+                    self._half_open_started_at = None
 
 
 class CircuitBreakerRegistry:

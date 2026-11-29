@@ -16,6 +16,10 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.orchestrator.contracts", "AgentTaskAssignment"),
     ("ai.orchestrator.contracts", "CitationItem"),
     ("ai.orchestrator.contracts", "RoutingDecision"),
+    ("ai.shared.contracts.agent_spec", "AgentOutput"),
+    ("ai.shared.contracts.agent_spec", "AgentTaskAssignment"),
+    ("ai.shared.contracts.agent_spec", "CitationItem"),
+    ("ai.shared.contracts.agent_spec", "RoutingDecision"),
     ("ai.shared.contracts.run_control", "RunUsage"),
 )
 

@@ -77,8 +77,13 @@ async def execute_tool_safely[T](
                 return result
             except (TimeoutError, OSError) as exc:
                 last_exc = exc
-        assert last_exc is not None
-        raise last_exc
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError(f"Tool '{name}' exhausted retries without result")
+    except asyncio.CancelledError:
+        if circuit_breaker is not None:
+            await circuit_breaker.release_probe()
+        raise
     except Exception:
         if circuit_breaker is not None:
             await circuit_breaker.record_failure()

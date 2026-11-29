@@ -76,7 +76,13 @@ def test_policy_chain_composes_custom_and_attached_source_policies() -> None:
             query="create 5 tasks",
             request_context={
                 "attached_sources": [
-                    {"kind": "library", "item_id": "it-1", "title": "Paper", "has_pdf": True}
+                    {
+                        "kind": "library",
+                        "item_id": "it-1",
+                        "file_id": "file-1",
+                        "title": "Paper",
+                        "has_pdf": True,
+                    }
                 ]
             },
             prior_outputs=(),

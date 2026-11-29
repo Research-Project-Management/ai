@@ -55,12 +55,15 @@ async def list_thread_checkpoints(
     chat_id: str,
     limit: int = 20,
 ) -> list[CheckpointSummary]:
-    """Return recent persisted checkpoints for `chat_id` in newest-first order."""
+    """Return recent completed-turn checkpoints (`not snap.next`) in newest-first order."""
     clean_limit = max(1, min(limit, 100))
+    scan_limit = min(clean_limit * 10, 500)
     run_config: RunnableConfig = {"configurable": {"thread_id": chat_id}}
     summaries: list[CheckpointSummary] = []
 
-    async for snap in graph.aget_state_history(run_config, limit=clean_limit):
+    async for snap in graph.aget_state_history(run_config, limit=scan_limit):
+        if snap.next:
+            continue
         cfg = snap.config.get("configurable") or {}
         checkpoint_id = str(cfg.get("checkpoint_id") or "").strip()
         if not checkpoint_id:
@@ -87,6 +90,8 @@ async def list_thread_checkpoints(
                 preview=preview,
             )
         )
+        if len(summaries) >= clean_limit:
+            break
     return summaries
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
@@ -21,6 +22,40 @@ _READ_PREREQ_AGENTS = frozenset({AgentName.RAG, AgentName.LIBRARY})
 _DELEGATION_REQUIRED_AGENTS: Final[frozenset[str]] = frozenset(
     {AgentName.PROJECT, AgentName.LIBRARY}
 )
+_ACTIVE_EDITOR_MUTATION_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:apply|insert|replace|rewrite|polish|fix|patch|edit|append|integrate|update)\b"
+    r"|(?<!cách\s)áp\s*dụng|sửa\s*(?:nội\s*dung|vào|bài|đoạn|câu|dòng|lỗi|lại|giúp|đi)|chỉnh\s*sửa"
+    r"|chèn\s*vào|thay\s*thế|cập\s*nhật\s*(?:vào|bài|nội\s*dung|tài\s*liệu)"
+    r"|viết\s*(?:tiếp|thêm)\s*vào|viết\s*lại"
+    r"|xóa\s*(?:đoạn|câu|dòng|phần|nội\s*dung)"
+    r"|thêm\s*(?:đoạn|phần|câu|vào)|rút\s*gọn"
+    r"|đưa\s*(?:nội\s*dung|đoạn\s*này|vào\s*bài))",
+    re.IGNORECASE,
+)
+_CONCEPTUAL_QUESTION_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:how\s+(?:do|can|to|would|should)\s+(?:i|we|you)|what\s+(?:is|are|does)"
+    r"|why\s+(?:is|are|do|does)|explain)\b"
+    r"|tại\s*sao|vì\s*sao|là\s*gì|cách\s*áp\s*dụng|giải\s*thích(?:\s+cho|\s+về|\s+ý\s*nghĩa)?)",
+    re.IGNORECASE,
+)
+_EXPLICIT_DOC_EDIT_TARGET_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:in|into|to)\s+(?:the\s+)?(?:document|page|file|paper|section|abstract|\w+\.tex)\b"
+    r"|vào\s*(?:bài|file|tài\s*liệu|trang|phần)|trong\s*(?:bài|file|\w+\.tex))",
+    re.IGNORECASE,
+)
+_PURE_EDITOR_LOCAL_FIX_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:compile\s*errors?|syntax\s*errors?|undefined\s*control\s*sequence|missing\s*\$"
+    r"|unbalanced|overfull|underfull|lint(?:\s+errors?)?|typo|spelling|grammar"
+    r"|\\usepackage|preamble|brace|bracket|delimiter)\b"
+    r"|lỗi\s*(?:biên\s*dịch|compile|cú\s*pháp|latex|chính\s*tả)"
+    r"|thiếu\s*(?:ngoặc|gói|\$)|dấu\s*ngoặc)",
+    re.IGNORECASE,
+)
+_SOURCE_REFERENCE_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:attached|pdf|papers?|sources?|documents?|articles?|uploads?|library)\b"
+    r"|đính\s*kèm|tài\s*liệu|bài\s*báo|nguồn)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -31,6 +66,7 @@ class PolicyContext:
     request_context: Mapping[str, Any] | None
     prior_outputs: Sequence[AgentOutput]
     registry: AgentRegistry
+    intent_hint: str | None = None
 
 
 class RoutingPolicy(Protocol):
@@ -43,24 +79,69 @@ def _select_source_prereq_agent(
     attached: Sequence[AttachedSource],
     registry: AgentRegistry,
 ) -> str | None:
-    needs_fulltext = any(
-        src.kind not in ("library", "paper") or src.indexed or src.has_pdf or bool(src.file_id)
-        for src in attached
-    )
+    needs_fulltext = any(bool(src.effective_source_id) for src in attached)
+    has_library_item = any(bool(src.item_id) for src in attached)
     if needs_fulltext and AgentName.RAG in registry.names:
         return AgentName.RAG
-    if AgentName.LIBRARY in registry.names:
+    if has_library_item and AgentName.LIBRARY in registry.names:
         return AgentName.LIBRARY
-    if AgentName.RAG in registry.names:
-        return AgentName.RAG
+    if needs_fulltext and AgentName.LIBRARY in registry.names:
+        return AgentName.LIBRARY
     return None
+
+
+def _has_active_editor_context(request_context: Mapping[str, Any] | None) -> bool:
+    if not isinstance(request_context, Mapping):
+        return False
+    return any(
+        bool(str(request_context.get(key) or "").strip())
+        for key in ("page_id", "active_file_id", "active_file_path", "file_content", "selection")
+    )
+
+
+def _is_pure_editor_local_turn(query: str, request_context: Mapping[str, Any] | None) -> bool:
+    if _SOURCE_REFERENCE_RE.search(query):
+        return False
+    if _PURE_EDITOR_LOCAL_FIX_RE.search(query):
+        return True
+    has_compile_errors = isinstance(request_context, Mapping) and bool(
+        request_context.get("compile_errors")
+    )
+    return bool(
+        has_compile_errors and re.search(r"\b(?:fix|resolve|error)\b|sửa", query, re.IGNORECASE)
+    )
+
+
+class ActiveEditorEditPolicy:
+    """Upgrades round-1 `direct` fallback to `editor_agent` when user asks to edit active page."""
+
+    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+        if (
+            ctx.prior_outputs
+            or (ctx.intent_hint or "").strip() == "direct"
+            or decision.mode != "direct"
+            or AgentName.EDITOR not in ctx.registry.names
+            or not _has_active_editor_context(ctx.request_context)
+        ):
+            return decision
+        query = (ctx.query or "").strip()
+        if not query or not _ACTIVE_EDITOR_MUTATION_RE.search(query):
+            return decision
+        if _CONCEPTUAL_QUESTION_RE.search(query) and not _EXPLICIT_DOC_EDIT_TARGET_RE.search(query):
+            return decision
+        return RoutingDecision(
+            mode="delegate",
+            targets=(AgentTaskAssignment(agent=AgentName.EDITOR, instruction=query),),
+            needs_followup=False,
+            reasoning="enforced editor_agent for active-editor edit/apply intent",
+        )
 
 
 class AttachedSourcePolicy:
     """Forces round-1 source reading (`rag_agent`/`library_agent`) before downstream writes."""
 
     def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
-        if ctx.prior_outputs:
+        if ctx.prior_outputs or (ctx.intent_hint or "").strip():
             return decision
         attached = parse_attached_sources((ctx.request_context or {}).get("attached_sources"))
         if not attached:
@@ -76,6 +157,11 @@ class AttachedSourcePolicy:
             and target_agents.issubset(_DOWNSTREAM_ACTION_AGENTS)
         )
         if not is_downstream_only:
+            return decision
+
+        if target_agents == {AgentName.EDITOR} and _is_pure_editor_local_turn(
+            ctx.query or "", ctx.request_context
+        ):
             return decision
 
         prereq = _select_source_prereq_agent(attached, ctx.registry)
@@ -154,10 +240,13 @@ class PolicyChain:
         return current
 
 
-DEFAULT_POLICIES = PolicyChain((AttachedSourcePolicy(), DelegationTokenPolicy()))
+DEFAULT_POLICIES = PolicyChain(
+    (ActiveEditorEditPolicy(), AttachedSourcePolicy(), DelegationTokenPolicy())
+)
 
 __all__ = [
     "DEFAULT_POLICIES",
+    "ActiveEditorEditPolicy",
     "AttachedSourcePolicy",
     "DelegationTokenPolicy",
     "PolicyChain",

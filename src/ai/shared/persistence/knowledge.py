@@ -187,13 +187,12 @@ class QdrantKnowledgeStore:
             raise ValueError("KnowledgeDocumentInput must provide non-empty content or chunks")
 
         await self._ensure_collection()
+        dense_vectors = await self._embedder.embed_documents([c.content for c in chunks])
         await self.delete_source(
             space_id=doc.space_id,
             source_type=doc.source_type,
             source_id=doc.source_id,
         )
-
-        dense_vectors = await self._embedder.embed_documents([c.content for c in chunks])
         recorded_at = datetime.now(UTC).isoformat()
         doc_valid_from = str(
             doc.metadata.get("valid_from") or doc.metadata.get("effective_at") or recorded_at

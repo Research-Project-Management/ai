@@ -9,8 +9,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.orchestrator.contracts import AgentOutput, AgentSpec
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.workflow.turn import latest_query, recent_tail
 
@@ -37,7 +36,19 @@ def compile_tool_agent_graph(
         return "gate"
 
     def route_after_gate(state: Mapping[str, Any]) -> str:
-        return "execute" if state.get("approved_calls") else "synthesize"
+        if state.get("approved_calls"):
+            return "execute"
+        observations = state.get("observations") or ()
+        has_retryable_gate_error = bool(observations) and (
+            isinstance(observations[-1], Mapping) and observations[-1].get("status") == "error"
+        )
+        if (
+            not state.get("done", False)
+            and int(state.get("step", 0)) < max_steps
+            and has_retryable_gate_error
+        ):
+            return "plan"
+        return "synthesize"
 
     def route_after_execute(state: Mapping[str, Any]) -> str:
         if state.get("done", False) or int(state.get("step", 0)) >= max_steps:
@@ -60,7 +71,11 @@ def compile_tool_agent_graph(
     builder.add_conditional_edges(
         "policy_gate",
         route_after_gate,
-        {"execute": "execute_and_verify", "synthesize": "synthesize_response"},
+        {
+            "execute": "execute_and_verify",
+            "plan": "plan_and_act",
+            "synthesize": "synthesize_response",
+        },
     )
     builder.add_conditional_edges(
         "execute_and_verify",
@@ -101,7 +116,10 @@ def build_tool_agent_spec(
         user_id = str(context.get("user_id") or configurable.get("user_id") or "").strip()
         sub_input: dict[str, Any] = {
             "query": query,
-            "conversation_tail": recent_tail(list(state.get("messages") or ())),
+            "conversation_tail": recent_tail(
+                list(state.get("messages") or ()),
+                exclude_query=query,
+            ),
             "space_id": space_id,
             "user_id": user_id,
             "step": 0,

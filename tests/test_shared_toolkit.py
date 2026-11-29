@@ -207,11 +207,16 @@ class _Result(BaseModel):
     citations: tuple[_Cite, ...] = ()
 
 
-def test_batch_tracker_terminal_only_for_successful_mutations() -> None:
-    ok_write = BatchTracker(expected_calls=2)
-    ok_write.observe(risk_tier="write", status="ok")
-    ok_write.observe(risk_tier="propose", status="ok")
-    assert ok_write.is_terminal is True
+def test_batch_tracker_terminal_only_for_successful_propose_calls() -> None:
+    ok_propose = BatchTracker(expected_calls=2)
+    ok_propose.observe(risk_tier="propose", status="ok")
+    ok_propose.observe(risk_tier="propose", status="ok")
+    assert ok_propose.is_terminal is True
+
+    mixed_write = BatchTracker(expected_calls=2)
+    mixed_write.observe(risk_tier="write", status="ok")
+    mixed_write.observe(risk_tier="propose", status="ok")
+    assert mixed_write.is_terminal is False
 
     with_read = BatchTracker(expected_calls=2)
     with_read.observe(risk_tier="read", status="ok")
@@ -219,7 +224,7 @@ def test_batch_tracker_terminal_only_for_successful_mutations() -> None:
     assert with_read.is_terminal is False
 
     failed = BatchTracker(expected_calls=1)
-    failed.observe(risk_tier="write", status="error")
+    failed.observe(risk_tier="propose", status="error")
     assert failed.is_terminal is False
 
     assert BatchTracker(expected_calls=0).is_terminal is False
@@ -413,13 +418,14 @@ async def test_run_tool_batch_terminal_after_clean_mutations_and_hitl_propagates
 
     from ai.shared.workflow.execute import run_tool_batch
 
-    spec = _Runner(name="write")
+    write_spec = _Runner(name="write")
+    propose_spec = _Runner(name="propose_edit", risk_tier="propose")
 
     async def good(_: Any, args: BaseModel) -> _Result:
         return _Result(tool="write", status="ok")
 
     common: dict[str, Any] = {
-        "get_spec": {"write": spec}.get,
+        "get_spec": {"write": write_spec, "propose_edit": propose_spec}.get,
         "failure": lambda tool, msg: _Result(tool=tool, status="error", error=msg),
         "gateway_error": _GatewayBoom,
         "events": _Events(),
@@ -428,10 +434,15 @@ async def test_run_tool_batch_terminal_after_clean_mutations_and_hitl_propagates
         "observations": [],
         "citations": [],
     }
-    ok = await run_tool_batch(
+    ok_write = await run_tool_batch(
         approved=[{"tool": "write", "args": {"item_id": "x"}}], invoke=good, **common
     )
-    assert ok.is_terminal is True
+    assert ok_write.is_terminal is False
+
+    ok_propose = await run_tool_batch(
+        approved=[{"tool": "propose_edit", "args": {"item_id": "x"}}], invoke=good, **common
+    )
+    assert ok_propose.is_terminal is True
 
     async def interrupted(_: Any, args: BaseModel) -> _Result:
         raise GraphBubbleUp()

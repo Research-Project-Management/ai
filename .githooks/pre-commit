@@ -1,0 +1,27 @@
+#!/bin/sh
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+if [ -x ".venv/Scripts/python.exe" ]; then
+  PY=".venv/Scripts/python.exe"
+  RUFF=".venv/Scripts/ruff.exe"
+elif [ -x ".venv/bin/python" ]; then
+  PY=".venv/bin/python"
+  RUFF=".venv/bin/ruff"
+else
+  PY="python"
+  RUFF="ruff"
+fi
+
+STAGED_PY="$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')"
+if [ -n "$STAGED_PY" ]; then
+  echo "[pre-commit] ruff check (staged)"
+  "$RUFF" check $STAGED_PY
+
+  echo "[pre-commit] ast-gates (staged)"
+  "$PY" scripts/gates/run_gates.py $STAGED_PY
+fi
+
+git diff --cached --check

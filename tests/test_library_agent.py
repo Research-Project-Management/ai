@@ -26,7 +26,7 @@ from ai.agents.library.gateway.contracts import (
 )
 from ai.agents.library.gateway.http import HttpLibraryGateway
 from ai.agents.library.module import build_library_module
-from ai.agents.library.tools.contracts import build_default_tool_registry
+from ai.agents.library.tools.registry import build_default_tool_registry
 from ai.main import create_app
 from ai.shared.config.agents import LibraryConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig

@@ -105,10 +105,11 @@ def verify_internal_key(
     x_internal_key: Annotated[str | None, Header(alias="X-Internal-Key")] = None,
 ) -> None:
     """Validate the shared internal API key when configured."""
-    expected = server_cfg.internal_api_key.get_secret_value()
+    expected = server_cfg.internal_api_key.get_secret_value().strip()
     if not expected:
         return
-    if not x_internal_key or not hmac.compare_digest(x_internal_key, expected):
+    provided = (x_internal_key or "").strip()
+    if not provided or not hmac.compare_digest(provided, expected):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid internal API key",

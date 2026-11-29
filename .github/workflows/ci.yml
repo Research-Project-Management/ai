@@ -1,0 +1,59 @@
+name: AI Service CI Quality Gates
+
+on:
+  pull_request:
+    branches: ["main", "master"]
+  push:
+    branches: ["main", "master"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Quality Gates, Typecheck & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run Ruff Lint
+        run: ruff check src tests
+
+      - name: Run AST & Architecture Quality Gates (strict baseline)
+        run: python scripts/gates/run_gates.py --strict-stale
+
+      - name: Run Dead-Code Check (Vulture)
+        run: vulture src --min-confidence 80
+
+      - name: Run Typecheck (Pyright)
+        run: pyright src
+
+      - name: Run Unit Tests with Coverage
+        env:
+          PYTHONPATH: src
+        run: pytest -q --cov=src/ai --cov-report=xml
+
+      - name: Enforce New-Code Coverage (>= 80% on PR diff)
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin "${{ github.base_ref }}"
+          python scripts/gates/verify_diff_coverage.py --base="origin/${{ github.base_ref }}" --min=80

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Literal
@@ -34,6 +34,7 @@ class RevertStepResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    mutation_id: str = ""
     tool: str
     entity_id: str
     label: str = ""
@@ -117,9 +118,19 @@ def build_revert_artifact(
     if not mutations:
         return None
     return {
+        "space_id": space_id,
         "trace_id": trace_id,
         "count": len(mutations),
-        "items": [m.model_dump(mode="json") for m in mutations],
+        "items": [
+            {
+                "mutation_id": m.mutation_id,
+                "entity_type": m.entity_type,
+                "entity_id": m.entity_id,
+                "summary": m.summary or m.label,
+                "agent": m.agent,
+            }
+            for m in mutations
+        ],
     }
 
 
@@ -128,26 +139,44 @@ async def revert_turn_mutations(
     *,
     space_id: str,
     trace_id: str,
-    transport: BackendTransport,
+    transport: BackendTransport | None = None,
+    transport_resolver: Callable[[MutationRecord], BackendTransport] | None = None,
     gateway_error: type[Exception] = MutationRevertError,
     entity_ids: Sequence[str] | None = None,
 ) -> list[RevertStepResult]:
     """Undo a turn's recorded (or selected) mutations in LIFO order with idempotent 404 handling."""
+    if transport is None and transport_resolver is None:
+        raise ValueError("Either `transport` or `transport_resolver` must be provided")
+
     mutations = await journal.alist(space_id, trace_id)
     if not mutations:
         return []
 
     selected = {eid.strip() for eid in entity_ids if eid and eid.strip()} if entity_ids else None
-    targets = [m for m in mutations if selected is None or m.entity_id in selected]
+    targets = [
+        m
+        for m in mutations
+        if selected is None or m.mutation_id in selected or m.entity_id in selected
+    ]
     if not targets:
         return []
 
     results: list[RevertStepResult] = []
+    done_mutation_ids: list[str] = []
+    reverted_mutation_ids: list[str] = []
     for mut in reversed(targets):
+        active_transport = (
+            transport_resolver(mut) if transport_resolver is not None else transport
+        )
+        if active_transport is None:
+            raise ValueError("Either `transport` or `transport_resolver` must be provided")
         try:
-            await transport.request(mut.undo_method, mut.undo_path, json_body=mut.undo_body)
+            await active_transport.request(mut.undo_method, mut.undo_path, json_body=mut.undo_body)
+            done_mutation_ids.append(mut.mutation_id)
+            reverted_mutation_ids.append(mut.mutation_id)
             results.append(
                 RevertStepResult(
+                    mutation_id=mut.mutation_id,
                     tool=mut.tool,
                     entity_id=mut.entity_id,
                     label=mut.label,
@@ -156,8 +185,10 @@ async def revert_turn_mutations(
             )
         except (gateway_error, httpx.HTTPError, TimeoutError, OSError) as exc:
             if getattr(exc, "status_code", None) == 404:
+                done_mutation_ids.append(mut.mutation_id)
                 results.append(
                     RevertStepResult(
+                        mutation_id=mut.mutation_id,
                         tool=mut.tool,
                         entity_id=mut.entity_id,
                         label=mut.label,
@@ -167,6 +198,7 @@ async def revert_turn_mutations(
             else:
                 results.append(
                     RevertStepResult(
+                        mutation_id=mut.mutation_id,
                         tool=mut.tool,
                         entity_id=mut.entity_id,
                         label=mut.label,
@@ -178,12 +210,11 @@ async def revert_turn_mutations(
     if selected is None:
         if not any(item.status == "failed" for item in results):
             await journal.aclear(space_id, trace_id)
+        elif reverted_mutation_ids:
+            await journal.aremove(space_id, trace_id, reverted_mutation_ids)
     else:
-        done_ids = [
-            item.entity_id for item in results if item.status in ("reverted", "already_gone")
-        ]
-        if done_ids:
-            await journal.aremove(space_id, trace_id, done_ids)
+        if done_mutation_ids:
+            await journal.aremove(space_id, trace_id, done_mutation_ids)
     return results
 
 
