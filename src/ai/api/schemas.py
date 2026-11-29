@@ -44,6 +44,7 @@ class ResumeRequest(BaseModel):
     chat_id: str = Field(..., min_length=1)
     page_id: str | None = None
     document_ids: list[str] = Field(default_factory=list)
+    context: dict[str, Any] = Field(default_factory=dict)
 
 
 class ChatResponse(BaseModel):

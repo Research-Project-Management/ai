@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from collections import OrderedDict
 from collections.abc import Sequence
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, Self
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
@@ -16,19 +17,80 @@ from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
 
+_EDITOR_TOOLS = frozenset(
+    {
+        "create_page",
+        "add_bibtex_entries",
+        "resolve_citation",
+        "sync_library_citations",
+        "create_review_suggestion",
+    }
+)
+_LIBRARY_TOOLS = frozenset(
+    {
+        "manage_collection",
+        "save_note",
+        "add_paper",
+        "organize_item",
+        "trash_items",
+        "merge_duplicates",
+    }
+)
+
+
+def _infer_mutation_agent(
+    raw_agent: str,
+    *,
+    tool: str,
+    entity_type: str,
+    undo_path: str,
+) -> str:
+    cleaned = raw_agent.strip().lower().removesuffix("_agent")
+    if cleaned in {"editor", "library", "project"}:
+        return cleaned
+    if undo_path.startswith("/api/v1/pages") or tool in _EDITOR_TOOLS or entity_type == "page":
+        return "editor"
+    if (
+        "/library/" in undo_path
+        or tool in _LIBRARY_TOOLS
+        or entity_type in {"collection", "collection_items", "note", "library_item"}
+    ):
+        return "library"
+    return cleaned or "project"
+
 
 class MutationRecord(BaseModel):
     """Immutable descriptor of a completed write mutation and its inverse Backend HTTP action."""
 
     model_config = ConfigDict(frozen=True)
 
+    mutation_id: str = Field(default_factory=lambda: uuid.uuid4().hex[:12])
     tool: str
     entity_type: str
     entity_id: str
     label: str = ""
+    summary: str = ""
+    agent: str = ""
     undo_method: Literal["DELETE", "PATCH", "PUT", "POST"]
     undo_path: str
     undo_body: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _normalize_metadata(self) -> Self:
+        resolved_agent = _infer_mutation_agent(
+            self.agent,
+            tool=self.tool,
+            entity_type=self.entity_type,
+            undo_path=self.undo_path,
+        )
+        resolved_summary = (
+            self.summary.strip() or self.label.strip() or f"{self.tool} ({self.entity_id})"
+        )
+        if resolved_agent != self.agent:
+            object.__setattr__(self, "agent", resolved_agent)
+        if resolved_summary != self.summary:
+            object.__setattr__(self, "summary", resolved_summary)
+        return self
 
 
 class JournalStore(Protocol):
@@ -95,7 +157,9 @@ class MemoryJournal:
         bucket = self._turns.get(key)
         if not bucket:
             return
-        remaining = [m for m in bucket if m.entity_id not in targets]
+        remaining = [
+            m for m in bucket if m.mutation_id not in targets and m.entity_id not in targets
+        ]
         if remaining:
             self._turns[key] = remaining
         else:
@@ -224,7 +288,9 @@ class RedisJournal:
         if not clean_space or not clean_trace or not targets:
             return
         current = await self.alist(clean_space, clean_trace)
-        remaining = [m for m in current if m.entity_id not in targets]
+        remaining = [
+            m for m in current if m.mutation_id not in targets and m.entity_id not in targets
+        ]
         self._local.replace(clean_space, clean_trace, remaining)
         await self._write_list(clean_space, clean_trace, remaining)
 

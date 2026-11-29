@@ -748,18 +748,17 @@ async def test_http_editor_gateway_unwraps_envelope_and_forwards_auth() -> None:
         with bind_delegation_token("Bearer editor-jwt"):
             files = await gw.list_files(scope)
             lint_res = await gw.lint_pages(
-                scope, content="\\documentclass{article}", file_path="main.tex"
+                scope,
+                content="\\documentclass{article}\\begin{document}Hi\\end{document}",
+                file_path="main.tex",
             )
             hits = await gw.search_pages(scope, query="Intro")
 
     assert files[0].path == "main.tex"
     assert files[0].is_root is True
     assert lint_res == {"errors": [], "warnings": []}
-    assert seen_headers[1][2] == {
-        "content": "\\documentclass{article}",
-        "filename": "main.tex",
-        "pageId": "page-99",
-    }
+    assert seen_headers[0][1] == "/api/v1/pages/docs/page-99/files"
+    assert seen_headers[1][1] == "/api/v1/pages/pages/page-99/search"
     assert hits[0].line == 4 and hits[0].file_path == "main.tex"
 
 
@@ -853,7 +852,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
     assert res.status_code == 200
     parsed = _parse_sse(res.text)
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
-    assert "".join(deltas) == "Proposed citation patch ready."
+    assert "".join(deltas) == "Đã đề xuất add vaswani citation tại `sections/method.tex`."
 
     finished_name, finished_payload = parsed[-1]
     assert finished_name == "run.finished"
@@ -1024,7 +1023,7 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
             body = json.loads(request.content.decode("utf-8"))
         seen.append((request.method, str(request.url), body))
         path = request.url.path
-        if path == "/api/v1/pages/pages/doc-method/comments" and request.method == "GET":
+        if path == "/api/v1/pages/docs/doc-method/comments" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -1043,7 +1042,7 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
                     },
                 },
             )
-        if path == "/api/v1/pages/pages/doc-method/suggestions" and request.method == "GET":
+        if path == "/api/v1/pages/docs/doc-method/suggestions" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -1064,22 +1063,25 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
                     },
                 },
             )
-        if path == "/api/v1/pages/pages/page-1/citations/entries" and request.method == "POST":
+        if path == "/api/v1/pages/spaces/space-9/citations/entries" and request.method == "POST":
             return httpx.Response(
                 200,
                 json={"success": True, "data": {"entries": [{"key": "dao2022"}]}},
             )
-        if path == "/api/v1/pages/pages/page-1/citations/resolve" and request.method == "POST":
+        if path == "/api/v1/pages/spaces/space-9/citations/resolve" and request.method == "POST":
             return httpx.Response(
                 200,
                 json={"success": True, "data": {"entry": {"key": "arxiv1706"}}},
             )
-        if path == "/api/v1/pages/pages/page-1/citations/sync-library" and request.method == "POST":
+        if (
+            path == "/api/v1/pages/spaces/space-9/citations/sync-library"
+            and request.method == "POST"
+        ):
             return httpx.Response(
                 200,
                 json={"success": True, "data": {"synced": 3, "entries": [{"key": "lib1"}]}},
             )
-        if path == "/api/v1/pages/pages/doc-method/suggestions" and request.method == "POST":
+        if path == "/api/v1/pages/docs/doc-method/suggestions" and request.method == "POST":
             return httpx.Response(
                 201,
                 json={"success": True, "data": {"suggestion": {"id": "s-new"}}},
@@ -1140,10 +1142,11 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
         for m, url, body in seen
         if m == "POST" and body is not None
     }
-    assert post_bodies["/pages/page-1/citations/entries"]["targetBibFile"] == "refs.bib"
-    assert post_bodies["/pages/page-1/citations/resolve"]["identifier"] == "1706.03762"
-    assert post_bodies["/pages/page-1/citations/sync-library"]["collectionId"] == "col-42"
-    sug_body = post_bodies["/pages/doc-method/suggestions"]
+    assert post_bodies["/spaces/space-9/citations/entries"]["targetBibFile"] == "refs.bib"
+    assert post_bodies["/spaces/space-9/citations/entries"]["pageId"] == "page-1"
+    assert post_bodies["/spaces/space-9/citations/resolve"]["identifier"] == "1706.03762"
+    assert post_bodies["/spaces/space-9/citations/sync-library"]["collectionId"] == "col-42"
+    sug_body = post_bodies["/docs/doc-method/suggestions"]
     assert sug_body["fromLine"] == 3 and sug_body["fromColumn"] == 41
     assert sug_body["spaceId"] == "space-9"
 
@@ -1432,7 +1435,6 @@ def test_structure_audit_multi_file_outline_refs_includes_and_packages() -> None
         ("main.tex", "section", "Introduction"),
         ("sections/method.tex", "section", "Method"),
         ("sections/method.tex", "subsection", "Overview"),
-        ("sections/orphan.tex", "section", "Orphan Notes"),
     ]
     assert report.outline[0].approx_words >= 5
     # Duplicate label only counted outside verbatim block (sections/method.tex L1 & L3)
@@ -1442,8 +1444,11 @@ def test_structure_audit_multi_file_outline_refs_includes_and_packages() -> None
         "sections/method.tex:L1",
         "sections/method.tex:L3",
     )
-    # Undefined ref detects eq:missing while resolved sec:method / sec:orphan are valid
-    assert [(r.command, r.key) for r in report.undefined_refs] == [("\\cref", "eq:missing")]
+    # Undefined ref detects eq:missing and sec:orphan (orphan file is unreached from main.tex)
+    assert [(r.command, r.key) for r in report.undefined_refs] == [
+        ("\\cref", "eq:missing"),
+        ("\\cref", "sec:orphan"),
+    ]
     assert report.unreferenced_labels == ("sec:intro",)
     assert [(m.file_path, m.target) for m in report.missing_includes] == [
         ("main.tex", "sections/missing_eval")
@@ -1561,7 +1566,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
     assert preview_idx < first_text_idx < finished_idx
 
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
-    assert "".join(deltas) == "Structure audited cleanly."
+    assert "".join(deltas) == "Đã đề xuất add vaswani citation tại `sections/method.tex`."
     _, finished_payload = parsed[-1]
     assert len(finished_payload["artifacts"]["editor_patches"]) == 1
 
@@ -1570,7 +1575,7 @@ async def test_editor_design_patterns_extensibility() -> None:
     from ai.agents.editor.patching.contracts import MatchStrategy
     from ai.agents.editor.patching.matcher import DEFAULT_ANCHOR_STRATEGIES, find_unique_anchor
     from ai.agents.editor.patching.validator import DEFAULT_VALIDATION_RULES, ValidationContext
-    from ai.agents.editor.tools.contracts import build_default_editor_tool_registry
+    from ai.agents.editor.tools.registry import build_default_editor_tool_registry
     from ai.agents.editor.workflow.contracts import EditorAgentConfig
     from ai.agents.editor.workflow.events import NullEditorEvents
     from ai.agents.editor.workflow.nodes import build_editor_nodes
@@ -1682,10 +1687,8 @@ def test_preamble_order_validation_rejects_usepackage_before_documentclass() -> 
 async def test_http_editor_gateway_create_page_and_tool_without_open_page() -> None:
     import pytest
 
-    from ai.agents.editor.tools.contracts import (
-        EditorToolRuntime,
-        build_default_editor_tool_registry,
-    )
+    from ai.agents.editor.tools.contracts import EditorToolRuntime
+    from ai.agents.editor.tools.registry import build_default_editor_tool_registry
     from ai.agents.editor.tools.write import CreatePageArgs, handle_create_page
 
     captured: list[tuple[str, str, dict[str, Any] | None]] = []
@@ -1693,16 +1696,18 @@ async def test_http_editor_gateway_create_page_and_tool_without_open_page() -> N
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode()) if request.content else None
         captured.append((request.method, request.url.path, body))
-        if request.url.path == "/api/v1/pages/spaces/space-1/pages" and request.method == "POST":
+        if request.url.path == "/api/v1/pages/spaces/space-1/docs" and request.method == "POST":
             return httpx.Response(
                 201,
                 json={
                     "success": True,
                     "data": {
-                        "id": "page-new-1",
-                        "spaceId": "space-1",
-                        "title": (body or {}).get("title"),
-                        "status": "draft",
+                        "page": {
+                            "id": "page-new-1",
+                            "spaceId": "space-1",
+                            "title": (body or {}).get("title"),
+                            "status": "draft",
+                        }
                     },
                 },
             )
@@ -1726,11 +1731,11 @@ async def test_http_editor_gateway_create_page_and_tool_without_open_page() -> N
     assert captured == [
         (
             "POST",
-            "/api/v1/pages/spaces/space-1/pages",
+            "/api/v1/pages/spaces/space-1/docs",
             {
                 "title": "FFA",
                 "description": "Flux for Academic article",
-                "templateType": "article",
+                "templateType": "example",
             },
         )
     ]

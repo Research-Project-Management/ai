@@ -1,0 +1,8 @@
+# Protect quality gates, CI workflows, and agent instructions from unreviewed changes.
+/AGENTS.md            @thanhngo92
+/CLAUDE.md            @thanhngo92
+/.claude/**           @thanhngo92
+/.githooks/**         @thanhngo92
+/.github/workflows/** @thanhngo92
+/.github/CODEOWNERS   @thanhngo92
+/scripts/gates/**     @thanhngo92

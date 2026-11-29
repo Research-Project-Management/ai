@@ -24,8 +24,10 @@ dependencies = [
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.25.0",
+    "pytest-cov>=6.0.0",
     "ruff>=0.9.0",
     "pyright>=1.1.390",
+    "vulture>=2.14",
 ]
 
 [build-system]
@@ -44,6 +46,20 @@ testpaths = ["tests"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE", "S"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106", "S107", "S108", "S311", "S603", "S607"]
+"evals/**/*.py" = ["S101", "S311"]
+"scripts/**/*.py" = ["S101", "S314", "S404", "S603", "S607"]
+# Docker container intentionally binds 0.0.0.0
+"src/ai/shared/config/server.py" = ["S104"]
+# Legacy XML parsing of ArXiv/EuropePMC feeds — tracked to migrate to defusedxml
+"src/ai/agents/web_search/fetch/mirror_stage.py" = ["S314"]
+"src/ai/agents/web_search/search/scholar.py" = ["S314"]
 
 [tool.pyright]
 pythonVersion = "3.12"

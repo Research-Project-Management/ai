@@ -262,6 +262,7 @@ async def test_http_file_fetcher_strips_auth_on_presigned_redirect() -> None:
         fetcher = HttpFileContentFetcher(
             backend_url="http://localhost:3000",
             http_client=client,
+            dns_resolver=lambda _: ["93.184.216.34"],
         )
         with bind_delegation_token("secret-user-jwt"):
             raw, filename, mime = await fetcher.fetch_bytes("blob-42")

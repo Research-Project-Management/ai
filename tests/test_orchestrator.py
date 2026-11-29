@@ -642,6 +642,7 @@ def test_enforce_routing_invariants_requires_reading_attached_sources_first() ->
                 "kind": "paper",
                 "title": "MeshGraphNets",
                 "item_id": "item-1",
+                "source_id": "src-1",
                 "indexed": True,
             }
         ]

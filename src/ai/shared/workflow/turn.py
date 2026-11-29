@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from ai.shared.llm.output import extract_text
 
-_TAIL_CHARS = 400
+_TAIL_CHARS = 2400
 
 
 def latest_query(state: Mapping[str, Any]) -> str:
@@ -23,10 +23,25 @@ def latest_query(state: Mapping[str, Any]) -> str:
     return ""
 
 
-def recent_tail(messages: Sequence[BaseMessage], *, limit: int = 4) -> list[str]:
+def recent_tail(
+    messages: Sequence[BaseMessage],
+    *,
+    limit: int = 4,
+    exclude_query: str = "",
+) -> list[str]:
     """Render the last `limit` messages as `role: text` lines, truncated for prompt budgets."""
+    candidates = list(messages)
+    clean_exclude = exclude_query.strip()
+    if (
+        clean_exclude
+        and candidates
+        and isinstance(candidates[-1], HumanMessage)
+        and extract_text(candidates[-1].content).strip() == clean_exclude
+    ):
+        candidates = candidates[:-1]
+
     lines: list[str] = []
-    for msg in messages[-limit:]:
+    for msg in candidates[-limit:]:
         role = (
             "user"
             if isinstance(msg, HumanMessage)
@@ -36,7 +51,9 @@ def recent_tail(messages: Sequence[BaseMessage], *, limit: int = 4) -> list[str]
         )
         text = extract_text(msg.content).strip()
         if text:
-            lines.append(f"{role}: {text[:_TAIL_CHARS]}")
+            if len(text) > _TAIL_CHARS:
+                text = f"{text[:_TAIL_CHARS]}[...truncated]"
+            lines.append(f"{role}: {text}")
     return lines
 
 

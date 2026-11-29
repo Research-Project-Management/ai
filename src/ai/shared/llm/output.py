@@ -7,8 +7,9 @@ from typing import Any, Literal
 from langchain_core.runnables import RunnableConfig
 from langgraph.constants import TAG_NOSTREAM
 
-_CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_UNCLOSED_THINK_RE = re.compile(r"<think>.*\Z", re.DOTALL | re.IGNORECASE)
 _REASONING_BLOCK_TYPES = frozenset({"thinking", "reasoning"})
 _OPEN_TAG = "<think>"
 _CLOSE_TAG = "</think>"
@@ -22,6 +23,12 @@ def extract_text(content: Any) -> str:
         return ""
     if isinstance(content, str):
         return content
+    if isinstance(content, dict):
+        btype = str(content.get("type") or "").strip().lower()
+        if btype in _REASONING_BLOCK_TYPES:
+            return ""
+        text_val = content.get("text")
+        return text_val if isinstance(text_val, str) else ""
     if isinstance(content, list):
         parts: list[str] = []
         for block in content:
@@ -158,24 +165,37 @@ class StreamChannelSplitter:
 
 
 def strip_reasoning(text: str) -> str:
-    """Remove `<think>...</think>` blocks emitted by reasoning models."""
-    return _THINK_BLOCK_RE.sub("", text).strip()
+    """Remove `<think>...</think>` blocks (and unclosed trailing `<think>...`) from model output."""
+    without_closed = _THINK_BLOCK_RE.sub("", text)
+    return _UNCLOSED_THINK_RE.sub("", without_closed).strip()
 
 
 def parse_json_object(raw_text: str) -> dict[str, Any] | None:
-    """Parse a JSON object from model output, tolerating `<think>` blocks and code fences.
+    """Parse a JSON object from model output, tolerating `<think>` blocks, prose, and code fences.
 
-    Returns `None` when the text is not a JSON object, so callers own their fallback.
+    Returns `None` when the text does not contain a valid JSON object, so callers own their fallback.
     """
     cleaned = strip_reasoning(raw_text)
-    fence = _CODE_FENCE_RE.match(cleaned)
-    if fence:
-        cleaned = fence.group(1).strip()
-    try:
-        payload = json.loads(cleaned)
-    except json.JSONDecodeError:
+    if not cleaned:
         return None
-    return payload if isinstance(payload, dict) else None
+
+    try:
+        direct = json.loads(cleaned)
+        return direct if isinstance(direct, dict) else None
+    except json.JSONDecodeError:
+        pass
+
+    for fence in _CODE_FENCE_RE.finditer(cleaned):
+        candidate = fence.group(1).strip()
+        if not candidate:
+            continue
+        try:
+            payload = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, dict):
+            return payload
+    return None
 
 
 def with_nostream(config: RunnableConfig) -> RunnableConfig:

@@ -57,23 +57,24 @@ def dedupe_citations[C: HasProvenance](existing: Sequence[C], new_items: Sequenc
 class BatchTracker:
     """Decide whether an executed batch is terminal.
 
-    A batch is terminal when every approved call was a non-read tool and all succeeded: the
-    planner would only answer `respond` next, so the graph can go straight to synthesis.
+    A batch is terminal only when every approved call was a `propose` tool and all succeeded.
+    Write / safe_write / destructive batches return control to the planner when `step < max_steps`
+    so multi-step chains (e.g., `resolve_citation -> propose_edit` or `create -> assign`) can finish.
     """
 
     def __init__(self, *, expected_calls: int) -> None:
         self._all_ok = expected_calls > 0
-        self._all_mutating = expected_calls > 0
+        self._all_propose = expected_calls > 0
 
     def observe(self, *, risk_tier: str | None, status: str | None) -> None:
         if risk_tier is None or status is None:
             self._all_ok = False
             return
-        if risk_tier == "read":
-            self._all_mutating = False
+        if risk_tier != "propose":
+            self._all_propose = False
         if status != "ok":
             self._all_ok = False
 
     @property
     def is_terminal(self) -> bool:
-        return self._all_ok and self._all_mutating
+        return self._all_ok and self._all_propose

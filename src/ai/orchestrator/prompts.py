@@ -3,7 +3,11 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.orchestrator.citations import CITATION_INSTRUCTIONS, format_evidence_tag
+from ai.orchestrator.citations import (
+    CITATION_INSTRUCTIONS,
+    format_evidence_tag,
+    remap_citation_markers,
+)
 from ai.orchestrator.context_sections import render_request_context
 from ai.orchestrator.contracts import AgentOutput
 
@@ -16,7 +20,11 @@ DIRECT_RESPOND_SYSTEM_PROMPT = (
     "2. If asked about your identity, introduce yourself as Flux AI Assistant. "
     "Never claim to be DeepSeek, OpenAI, Gemini, Claude, or any other third-party model "
     "or vendor.\n"
-    "3. Keep greetings and direct answers clear, natural, and concise."
+    "3. Keep greetings and direct answers clear, natural, and concise.\n"
+    "4. In direct conversation mode, no workspace mutations or file edits have been executed in "
+    "this turn. Never claim that you have already edited, patched, created, or deleted any file, "
+    "page, library item, or task, and never expose internal routing or specialist identifiers to "
+    "the user. When asked for prose or formula help, provide clean draft content directly."
 )
 
 
@@ -89,10 +97,15 @@ def build_supervisor_prompt(
         '"mode": "synthesize" (empty targets); otherwise delegate the next dependent step.\n'
         "5. Only reference agent names listed in Registered Specialist Agents.\n"
         "6. Preserve the user's language in each target instruction.\n"
-        "7. Creating, initializing, writing, or editing a new Page/article/paper (e.g., `tạo bài viết`, "
+        "7. Creating, initializing, writing, or editing a Page/article/paper (e.g., `tạo bài viết`, "
         "`khởi tạo bài viết`, `tạo page`, `create page`) belongs to `editor_agent` — NEVER delegate "
         "article/page creation to `project_agent` as a Kanban work item.\n"
-        "8. Do NOT invoke `web_search_agent` for questions strictly about an internal workspace "
+        "8. Whenever the user asks to apply, insert, append, replace, rewrite, or modify content in the active "
+        "editor/page/document (for example: `apply vào đi`, `áp dụng vào bài`, `sửa nội dung đi`, `chèn vào file`, "
+        "`sửa vào bài`, `viết tiếp vào bài`, `apply this`, `apply changes`), or refers to draft content from earlier "
+        "turns to be integrated into the document, ALWAYS choose `\"mode\": \"delegate\"` targeting `editor_agent` — "
+        "NEVER handle this in `direct` mode.\n"
+        "9. Do NOT invoke `web_search_agent` for questions strictly about an internal workspace "
         "project, its internal metrics, ADRs, postmortems, or team ownership unless the user "
         "explicitly asks for external public/web/scholarly sources."
     )
@@ -135,19 +148,35 @@ def build_synthesizer_prompt(outputs: Sequence[AgentOutput]) -> str:
             )
             continue
 
-        lines = [f"### Specialist: {out.agent}", out.content.strip() or "(empty output)"]
-        if out.citations:
-            citation_lines = []
-            for cite in out.citations:
-                global_cite_idx += 1
-                parts = [f"{format_evidence_tag(global_cite_idx)} (id={cite.source_id})"]
-                if cite.title:
-                    parts.append(cite.title)
-                if cite.page is not None:
-                    parts.append(f"(p. {cite.page})")
-                if cite.url:
-                    parts.append(cite.url)
-                citation_lines.append(" ".join(parts))
+        local_to_global: dict[int, int] = {}
+        citation_lines: list[str] = []
+        for pos, cite in enumerate(out.citations, start=1):
+            global_cite_idx += 1
+            local_key = cite.index if cite.index is not None else pos
+            local_to_global[local_key] = global_cite_idx
+            local_to_global.setdefault(pos, global_cite_idx)
+
+            parts = [f"{format_evidence_tag(global_cite_idx)} (id={cite.source_id})"]
+            if cite.title:
+                parts.append(cite.title)
+            if cite.page is not None:
+                parts.append(f"(p. {cite.page})")
+            if cite.url:
+                parts.append(cite.url)
+            if cite.snippet:
+                preview = " ".join(cite.snippet.split())
+                if len(preview) > 200:
+                    preview = preview[:200] + "…"
+                if preview:
+                    parts.append(f'— "{preview}"')
+            citation_lines.append(" ".join(parts))
+
+        raw_body = out.content.strip()
+        remapped_body = (
+            remap_citation_markers(raw_body, local_to_global) if raw_body else "(empty output)"
+        )
+        lines = [f"### Specialist: {out.agent}", remapped_body or "(empty output)"]
+        if citation_lines:
             lines.append("Citations:\n" + "\n".join(citation_lines))
         sections.append("\n".join(lines))
 

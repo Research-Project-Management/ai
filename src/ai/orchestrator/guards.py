@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any
 
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.citations import sanitize_citation_markers
@@ -33,6 +33,23 @@ def _strip_null_bytes(content: Any) -> tuple[Any, int]:
     return text, len(text)
 
 
+def _is_non_blank_content(cleaned_content: Any) -> bool:
+    if isinstance(cleaned_content, str):
+        return bool(cleaned_content.strip())
+    if isinstance(cleaned_content, list):
+        for block in cleaned_content:
+            if isinstance(block, str) and block.strip():
+                return True
+            if isinstance(block, dict):
+                if "text" in block:
+                    if isinstance(block["text"], str) and block["text"].strip():
+                        return True
+                elif block:
+                    return True
+        return False
+    return bool(str(cleaned_content).strip())
+
+
 class DefaultInputGuard:
     """Reject oversized, empty, or over-length inbound message lists and strip null bytes."""
 
@@ -40,7 +57,7 @@ class DefaultInputGuard:
         self,
         *,
         max_messages: int = 100,
-        max_message_chars: int = 32_000,
+        max_message_chars: int = 50_000,
     ) -> None:
         self._max_messages = max_messages
         self._max_message_chars = max_message_chars
@@ -60,21 +77,24 @@ class DefaultInputGuard:
 
         sanitized: list[BaseMessage] = []
         has_non_blank = False
+        latest_user_non_blank: bool | None = None
         for msg in messages:
             cleaned_content, char_len = _strip_null_bytes(msg.content)
             if char_len > self._max_message_chars:
                 raise InputGuardViolation(
                     f"Message length {char_len} exceeds limit of {self._max_message_chars}"
                 )
-            if isinstance(cleaned_content, str):
-                if cleaned_content.strip():
-                    has_non_blank = True
-            elif char_len > 0:
+            msg_non_blank = _is_non_blank_content(cleaned_content)
+            if msg_non_blank:
                 has_non_blank = True
+            if isinstance(msg, HumanMessage) or getattr(msg, "type", "") == "human":
+                latest_user_non_blank = msg_non_blank
             sanitized.append(msg.model_copy(update={"content": cleaned_content}))
 
         if not has_non_blank:
             raise InputGuardViolation("Messages contain no non-whitespace content")
+        if latest_user_non_blank is False:
+            raise InputGuardViolation("Latest user message must contain non-whitespace content")
         return sanitized
 
 

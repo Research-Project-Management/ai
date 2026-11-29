@@ -139,21 +139,37 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
             rate_limit=RateLimitConfig(enabled=True),
         )
 
-    prod_no_rl = Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.PRODUCTION,
-            internal_api_key=SecretStr("prod-key"),
-        ),
-        llm=LLMConfig(api_key=SecretStr("sk-prod")),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(
-                database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
+    with pytest.raises(ValidationError):
+        Settings(
+            server=ServerConfig(
+                app_env=AppEnvironment.PRODUCTION,
+                internal_api_key=SecretStr("prod-key"),
             ),
-            redis=RedisConfig(redis_url=SecretStr("")),
-        ),
-        rate_limit=RateLimitConfig(enabled=False),
-    )
-    assert prod_no_rl.server.is_production is True
+            llm=LLMConfig(api_key=SecretStr("sk-prod")),
+            database=DatabaseConfig(
+                postgres=PostgresConfig(
+                    database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
+                ),
+                redis=RedisConfig(redis_url=SecretStr("")),
+            ),
+            rate_limit=RateLimitConfig(enabled=False),
+        )
+
+    with pytest.raises(ValidationError):
+        Settings(
+            server=ServerConfig(
+                app_env=AppEnvironment.PRODUCTION,
+                internal_api_key=SecretStr("prod-key"),
+            ),
+            llm=LLMConfig(api_key=SecretStr("sk-prod")),
+            database=DatabaseConfig(
+                postgres=PostgresConfig(
+                    database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
+                ),
+                redis=RedisConfig(redis_url=SecretStr("redis://ai-redis:6379")),
+                qdrant=QdrantConfig(qdrant_url=""),
+            ),
+        )
 
 
 def test_llm_role_model_resolution() -> None:

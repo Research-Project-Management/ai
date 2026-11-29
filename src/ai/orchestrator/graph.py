@@ -86,14 +86,21 @@ def _normalize_agent_output(agent_name: str, raw: Any) -> AgentOutput:
     return AgentOutput(agent=agent_name, content=str(raw))
 
 
-def _make_specialist_node(spec: AgentSpec, *, has_guards: bool = False) -> SpecialistNode:
+def _make_specialist_node(
+    spec: AgentSpec,
+    *,
+    has_guards: bool = False,
+    max_rounds: int = 3,
+) -> SpecialistNode:
     async def _run_specialist(state: RootState, config: RunnableConfig) -> dict[str, Any]:
         decision = state.get("routing_decision")
+        current_round = int(state.get("round_count", 1))
         can_stream = (
             not has_guards
+            and not state.get("agent_outputs")
             and decision is not None
             and len(decision.targets) == 1
-            and not decision.needs_followup
+            and not (decision.needs_followup and current_round < max_rounds)
         )
         call_config = config if can_stream else with_nostream(config)
         handler = spec.handler
@@ -188,7 +195,14 @@ def build_root_graph(
     if not active_registry.is_empty:
         builder.add_node("round_gate", nodes.round_gate)
         for spec in active_registry.specs:
-            builder.add_node(spec.name, _make_specialist_node(spec, has_guards=has_blocking_guards))
+            builder.add_node(
+                spec.name,
+                _make_specialist_node(
+                    spec,
+                    has_guards=has_blocking_guards,
+                    max_rounds=max_rounds,
+                ),
+            )
             builder.add_edge(spec.name, "round_gate")
         builder.add_conditional_edges(
             "round_gate",

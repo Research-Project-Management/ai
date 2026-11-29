@@ -7,8 +7,15 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.contracts import AgentRegistry, RoutePlanner, RoutingDecision
+from ai.orchestrator.contracts import (
+    AgentName,
+    AgentRegistry,
+    AgentSpec,
+    RoutePlanner,
+    RoutingDecision,
+)
 from ai.orchestrator.nodes import RootGraphNodes
+from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
 from ai.orchestrator.state import RootState
 from ai.shared.contracts.run_control import RunUsage
@@ -62,3 +69,40 @@ async def test_direct_respond_prepends_flux_identity_and_language_system_prompt(
     assert "same language" in sent[0].content
     assert isinstance(sent[1], HumanMessage)
     assert sent[1].content == "xin chào"
+
+
+def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() -> None:
+    """When active page context exists, edit/apply follow-ups must never fall back to `direct`."""
+
+    async def _noop_editor(state: RootState, config: RunnableConfig) -> str:
+        del state, config
+        return "patched"
+
+    registry = AgentRegistry(
+        [AgentSpec(name=AgentName.EDITOR, description="LaTeX editor", handler=_noop_editor)]
+    )
+    direct_decision = RoutingDecision(mode="direct", reasoning="router fallback")
+
+    upgraded = DEFAULT_POLICIES.apply(
+        direct_decision,
+        PolicyContext(
+            query="sửa nội dung đi, ở đây tôi thấy trên đoạn chat tôi với bạn thôi",
+            request_context={"page_id": "page-123", "active_file_path": "main.tex"},
+            prior_outputs=(),
+            registry=registry,
+        ),
+    )
+    assert upgraded.mode == "delegate"
+    assert len(upgraded.targets) == 1
+    assert upgraded.targets[0].agent == AgentName.EDITOR
+
+    greeting = DEFAULT_POLICIES.apply(
+        direct_decision,
+        PolicyContext(
+            query="xin chào bạn",
+            request_context={"page_id": "page-123", "active_file_path": "main.tex"},
+            prior_outputs=(),
+            registry=registry,
+        ),
+    )
+    assert greeting.mode == "direct"

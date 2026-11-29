@@ -141,28 +141,64 @@ async def test_delegation_policy_preserves_targets_with_token_and_guards_intent_
     assert res_hint_unauth["route"] == "rag_agent"
 
 
-async def test_intent_hint_editor_with_attached_pdf_triggers_read_before_write() -> None:
+async def test_attached_source_policy_respects_intent_hint_and_compile_fixes() -> None:
+    editor_planner = _FixedPlanner(
+        RoutingDecision(
+            mode="delegate",
+            targets=(AgentTaskAssignment(agent="editor_agent", instruction="Edit paper"),),
+            needs_followup=False,
+        )
+    )
     nodes = _build_nodes(
-        planner=_FixedPlanner(RoutingDecision(mode="direct", reasoning="unused")),
+        planner=editor_planner,
         agent_names=("rag_agent", "editor_agent"),
     )
-    state: RootState = {
-        "messages": [HumanMessage(content="Update section 2 using this PDF")],
-        "round_count": 0,
-        "intent_hint": "editor_agent",
-        "context": {
-            "attached_sources": [
-                {
-                    "kind": "upload",
-                    "source_id": "file-pdf-1",
-                    "file_id": "file-pdf-1",
-                    "title": "Experiment.pdf",
-                    "has_pdf": True,
-                }
-            ]
-        },
+    attached_ctx = {
+        "attached_sources": [
+            {
+                "kind": "upload",
+                "source_id": "file-pdf-1",
+                "file_id": "file-pdf-1",
+                "title": "Experiment.pdf",
+                "has_pdf": True,
+            }
+        ]
     }
-    res = await nodes.supervisor(state, {"configurable": {"space_id": "sp-1"}})
-    assert res["route"] == "rag_agent"
-    assert [t.agent for t in res["routing_decision"].targets] == ["rag_agent"]
-    assert res["routing_decision"].needs_followup is True
+
+    # 1. Planner-routed editor turn referencing PDF -> enforces rag_agent read prerequisite
+    res_pdf = await nodes.supervisor(
+        {
+            "messages": [HumanMessage(content="Update section 2 using this PDF")],
+            "round_count": 0,
+            "context": attached_ctx,
+        },
+        {"configurable": {"space_id": "sp-1"}},
+    )
+    assert res_pdf["route"] == "rag_agent"
+    assert [t.agent for t in res_pdf["routing_decision"].targets] == ["rag_agent"]
+    assert res_pdf["routing_decision"].needs_followup is True
+
+    # 2. Explicit intent_hint="editor_agent" is respected without hijacking
+    res_hint = await nodes.supervisor(
+        {
+            "messages": [HumanMessage(content="Fix section 2")],
+            "round_count": 0,
+            "intent_hint": "editor_agent",
+            "context": attached_ctx,
+        },
+        {"configurable": {"space_id": "sp-1"}},
+    )
+    assert res_hint["route"] == "editor_agent"
+    assert [t.agent for t in res_hint["routing_decision"].targets] == ["editor_agent"]
+
+    # 3. Pure LaTeX syntax/compile fix turn is not hijacked by attached paper
+    res_compile = await nodes.supervisor(
+        {
+            "messages": [HumanMessage(content="Fix the missing $ compile error on line 42")],
+            "round_count": 0,
+            "context": attached_ctx,
+        },
+        {"configurable": {"space_id": "sp-1"}},
+    )
+    assert res_compile["route"] == "editor_agent"
+    assert [t.agent for t in res_compile["routing_decision"].targets] == ["editor_agent"]

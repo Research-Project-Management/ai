@@ -126,6 +126,7 @@ class RootGraphNodes:
                 request_context=state.get("context"),
                 prior_outputs=state.get("agent_outputs", []),
                 registry=self._registry,
+                intent_hint=hint or None,
             ),
         )
 
@@ -198,7 +199,9 @@ class RootGraphNodes:
     async def synthesizer(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
         """Aggregate specialist outputs and synthesize the final cited response."""
         outputs = state.get("agent_outputs", [])
-        merged_citations = [cite for out in outputs for cite in out.citations]
+        merged_citations = [
+            cite for out in outputs if out.status != "error" for cite in out.citations
+        ]
         merged_artifacts: dict[str, Any] = {
             key: value for out in outputs for key, value in out.artifacts.items()
         }
@@ -216,7 +219,11 @@ class RootGraphNodes:
             response = await self._llm.ainvoke(synth_messages, config=call_cfg)
             content = extract_text(response.content)
             turn_usage = RunUsage.from_message(response)
-            merged_citations = select_indexed_citations(content, merged_citations)
+            merged_citations = select_indexed_citations(
+                content,
+                merged_citations,
+                allow_legacy_fallback=False,
+            )
 
         return {
             "final_response": content,

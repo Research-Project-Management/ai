@@ -1,0 +1,245 @@
+"""Unit tests for orchestrator fixes: C1 no double-stream, C2 citation remap, H3 code spaces, H5 policies, rewind."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from langchain_core.language_models import LanguageModelInput
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig, RunnableLambda
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.constants import TAG_NOSTREAM
+
+from ai.orchestrator.citations import sanitize_citation_markers
+from ai.orchestrator.contracts import (
+    AgentName,
+    AgentOutput,
+    AgentRegistry,
+    AgentSpec,
+    CitationItem,
+    InputGuardViolation,
+    RoutingDecision,
+)
+from ai.orchestrator.graph import build_root_graph
+from ai.orchestrator.guards import DefaultInputGuard
+from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
+from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT, build_synthesizer_prompt
+from ai.orchestrator.rewind import list_thread_checkpoints
+from ai.orchestrator.state import RootState
+
+
+@pytest.mark.asyncio
+async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streaming() -> None:
+    seen_tags: dict[str, list[str]] = {}
+
+    async def r1_handler(_state: RootState, config: RunnableConfig) -> AgentOutput:
+        seen_tags["r1"] = list(config.get("tags") or ())
+        return AgentOutput(agent="rag_agent", content="Found doc", is_final=True)
+
+    async def r2_handler(_state: RootState, config: RunnableConfig) -> AgentOutput:
+        seen_tags["r2"] = list(config.get("tags") or ())
+        return AgentOutput(agent="editor_agent", content="Patched doc", is_final=True)
+
+    step = {"n": 0}
+
+    def _router(_inp: LanguageModelInput) -> AIMessage:
+        step["n"] += 1
+        if step["n"] == 1:
+            return AIMessage(
+                content=json.dumps(
+                    {
+                        "mode": "delegate",
+                        "targets": [{"agent": "rag_agent", "instruction": "Read"}],
+                        "needs_followup": True,
+                    }
+                )
+            )
+        return AIMessage(
+            content=json.dumps(
+                {
+                    "mode": "delegate",
+                    "targets": [{"agent": "editor_agent", "instruction": "Edit"}],
+                    "needs_followup": False,
+                }
+            )
+        )
+
+    registry = AgentRegistry(
+        [
+            AgentSpec(name="rag_agent", description="RAG", handler=r1_handler),
+            AgentSpec(name="editor_agent", description="Editor", handler=r2_handler),
+        ]
+    )
+    graph = build_root_graph(
+        llm=RunnableLambda(lambda _: AIMessage(content="Combined final answer")),
+        router_llm=RunnableLambda(_router),
+        registry=registry,
+        max_rounds=3,
+    )
+    await graph.ainvoke({"messages": [HumanMessage(content="Read then edit")]})
+
+    assert TAG_NOSTREAM in seen_tags["r1"]
+    # Round-2 specialist MUST also have TAG_NOSTREAM because prior agent_outputs exist!
+    assert TAG_NOSTREAM in seen_tags["r2"]
+
+
+def test_synthesizer_prompt_remaps_inline_citations_globally_and_includes_snippets() -> None:
+    prompt = build_synthesizer_prompt(
+        [
+            AgentOutput(
+                agent="rag_agent",
+                content="Internal latency is 12ms [[cite:4]].",
+                citations=(
+                    CitationItem(
+                        index=4,
+                        source_id="doc-a",
+                        title="Internal Report",
+                        page=3,
+                        snippet="Measured p95 internal latency of 12ms.",
+                    ),
+                ),
+            ),
+            AgentOutput(
+                agent="web_search_agent",
+                content="Public baseline is 28ms [[cite:1]].",
+                citations=(
+                    CitationItem(
+                        index=1,
+                        source_id="https://example.org/bench",
+                        title="Public Benchmark",
+                        url="https://example.org/bench",
+                        snippet="Standard baseline p95 is 28ms.",
+                    ),
+                ),
+            ),
+        ]
+    )
+    assert "Internal latency is 12ms [[cite:1]]." in prompt
+    assert "Public baseline is 28ms [[cite:2]]." in prompt
+    assert "Measured p95 internal latency of 12ms." in prompt
+    assert "Standard baseline p95 is 28ms." in prompt
+
+
+def test_sanitize_citation_markers_preserves_code_indentation_and_tables() -> None:
+    raw = (
+        "Claim with phantom [[cite:99]] here.\n"
+        "```python\n"
+        "def compute():\n"
+        "    x = 1    # aligned comment\n"
+        "```\n"
+    )
+    cleaned, valid_cnt, phantom_cnt = sanitize_citation_markers(raw, valid_indices=frozenset({1}))
+    assert valid_cnt == 0
+    assert phantom_cnt == 1
+    assert "Claim with phantom here.\n" in cleaned
+    assert "    x = 1    # aligned comment\n" in cleaned
+
+
+def test_active_editor_policy_conceptual_questions_vietnamese_verbs_and_direct_prompt() -> None:
+    async def _noop(_s: RootState, _c: RunnableConfig) -> str:
+        return "ok"
+
+    registry = AgentRegistry(
+        [AgentSpec(name=AgentName.EDITOR, description="Editor", handler=_noop)]
+    )
+    direct = RoutingDecision(mode="direct", reasoning="router")
+    ed_ctx = {"page_id": "page-1", "active_file_path": "main.tex"}
+
+    # Conceptual/math questions stay direct even when a page is open
+    for conceptual_q in (
+        "how do I integrate x^2 sin(x) dx?",
+        "what is the update rule in Adam?",
+        "explain attention mechanism",
+        "tại sao cần chuẩn hóa dữ liệu?",
+        "backpropagation là gì?",
+        "cách áp dụng định lý Bayes trong bài toán phân loại",
+    ):
+        res = DEFAULT_POLICIES.apply(
+            direct,
+            PolicyContext(
+                query=conceptual_q,
+                request_context=ed_ctx,
+                prior_outputs=(),
+                registry=registry,
+            ),
+        )
+        assert res.mode == "direct", f"Hijacked conceptual query: {conceptual_q}"
+
+    # Explicit intent_hint="direct" is never overridden
+    hinted = DEFAULT_POLICIES.apply(
+        direct,
+        PolicyContext(
+            query="viết lại đoạn mở đầu",
+            request_context=ed_ctx,
+            prior_outputs=(),
+            registry=registry,
+            intent_hint="direct",
+        ),
+    )
+    assert hinted.mode == "direct"
+
+    # Vietnamese edit verbs upgrade round-1 direct fallback to editor_agent
+    for edit_q in (
+        "xóa đoạn kết luận thừa",
+        "viết lại câu đầu tiên cho rõ hơn",
+        "thêm đoạn giới thiệu vào bài",
+        "rút gọn phần phương pháp",
+    ):
+        upgraded = DEFAULT_POLICIES.apply(
+            direct,
+            PolicyContext(
+                query=edit_q,
+                request_context=ed_ctx,
+                prior_outputs=(),
+                registry=registry,
+            ),
+        )
+        assert upgraded.mode == "delegate", f"Missed edit query: {edit_q}"
+        assert upgraded.targets[0].agent == AgentName.EDITOR
+
+    assert "_agent" not in DIRECT_RESPOND_SYSTEM_PROMPT
+
+
+@pytest.mark.asyncio
+async def test_default_input_guard_50k_limit_and_latest_user_non_blank() -> None:
+    guard = DefaultInputGuard()
+    ok = await guard.validate_messages([HumanMessage(content="a" * 40_000)], {})
+    assert len(str(ok[0].content)) == 40_000
+
+    with pytest.raises(InputGuardViolation, match="50000"):
+        await guard.validate_messages([HumanMessage(content="a" * 50_001)], {})
+
+    with pytest.raises(InputGuardViolation, match="Latest user message"):
+        await guard.validate_messages(
+            [
+                HumanMessage(content="earlier valid message"),
+                AIMessage(content="assistant reply"),
+                HumanMessage(content="   \n\t  "),
+            ],
+            {},
+        )
+
+
+@pytest.mark.asyncio
+async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
+    saver = MemorySaver()
+    graph = build_root_graph(
+        llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
+        router_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
+        checkpointer=saver,
+    )
+    cfg: RunnableConfig = {
+        "configurable": {"thread_id": "th-boundary"},
+        "metadata": {"space_id": "sp-1"},
+    }
+    await graph.ainvoke({"messages": [HumanMessage(content="first")]}, config=cfg)
+    await graph.ainvoke({"messages": [HumanMessage(content="second")]}, config=cfg)
+
+    raw_history = [s async for s in graph.aget_state_history({"configurable": {"thread_id": "th-boundary"}})]
+    assert len(raw_history) > 2
+
+    completed: list[Any] = await list_thread_checkpoints(graph, chat_id="th-boundary", limit=20)
+    assert len(completed) == 2
+    assert [c.message_count for c in completed] == [4, 2]

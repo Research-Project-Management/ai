@@ -22,14 +22,39 @@ def format_conversation_tail(tail: Sequence[str] | None) -> str:
 
 
 def format_peer_findings(peer_findings: Sequence[Mapping[str, Any]]) -> str:
-    """Format prior findings from peer specialist agents, or empty string if none."""
+    """Format prior findings and citation provenance from peer specialist agents."""
     if not peer_findings:
         return ""
     lines: list[str] = ["## Findings from Peer Specialists"]
     for finding in peer_findings:
         agent = str(finding.get("agent") or "peer")
         content = str(finding.get("content") or "").strip()
-        lines.append(f"### From `{agent}`\n{content}")
+        parts: list[str] = [f"### From `{agent}`"]
+        if content:
+            parts.append(content)
+        raw_cites = finding.get("citations")
+        if isinstance(raw_cites, Sequence) and not isinstance(raw_cites, str | bytes) and raw_cites:
+            cite_lines: list[str] = []
+            for idx, cite in enumerate(raw_cites, start=1):
+                if not isinstance(cite, Mapping):
+                    continue
+                cite_parts = [f"[{idx}]"]
+                sid = str(cite.get("source_id") or "").strip()
+                title = str(cite.get("title") or "").strip()
+                page = cite.get("page")
+                url = str(cite.get("url") or "").strip()
+                if sid:
+                    cite_parts.append(f"(id={sid})")
+                if title:
+                    cite_parts.append(title)
+                if page is not None:
+                    cite_parts.append(f"(p. {page})")
+                if url:
+                    cite_parts.append(url)
+                cite_lines.append(" ".join(cite_parts))
+            if cite_lines:
+                parts.append("Citations:\n" + "\n".join(cite_lines))
+        lines.append("\n".join(parts))
     return "\n\n".join(lines)
 
 

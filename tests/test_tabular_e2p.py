@@ -271,14 +271,15 @@ We evaluate our method here.
     assert result.patch is not None
     assert len(runtime.patches) == 1
 
-    # Verify patched content has the table
-    patched_file = runtime.get_cached_file(file_path="main.tex")
-    assert patched_file is not None
-    assert "\\begin{table}" in patched_file.content
-    assert "\\caption{Benchmark Performance}" in patched_file.content
-    assert "\\label{tab:vision_eval}" in patched_file.content
-    assert "\\textbf{89.50}" in patched_file.content
-    assert "\\bottomrule" in patched_file.content
+    # Verify proposed patch contains the table while cached file preserves original anchor lines
+    cached_file = runtime.get_cached_file(file_path="main.tex")
+    assert cached_file is not None
+    assert cached_file.content == doc
+    assert "\\begin{table}" in result.patch.replace_text
+    assert "\\caption{Benchmark Performance}" in result.patch.replace_text
+    assert "\\label{tab:vision_eval}" in result.patch.replace_text
+    assert "\\textbf{89.50}" in result.patch.replace_text
+    assert "\\bottomrule" in result.patch.replace_text
 
     # Verify provenance data
     data = result.data or {}

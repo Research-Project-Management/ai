@@ -146,15 +146,47 @@ async def delete_space_threads(
     return SpaceThreadsDeleteResponse(space_id=space_id, deleted_threads=len(thread_ids))
 
 
-def _build_revert_transport(container: AppContainer, *, service: str) -> BackendTransport:
+def _resolve_agent_backend_url(settings: Any, agent: str) -> str:
+    clean_agent = agent.strip().lower().removesuffix("_agent")
+    default_url = str(getattr(getattr(settings, "project", None), "backend_url", "") or "")
+    if clean_agent == "editor":
+        editor_cfg = getattr(settings, "editor", None)
+        return str(getattr(editor_cfg, "backend_url", "") or default_url)
+    if clean_agent == "library":
+        library_cfg = getattr(settings, "library", None)
+        return str(getattr(library_cfg, "backend_url", "") or default_url)
+    return default_url
+
+
+def _build_revert_transport(
+    container: AppContainer,
+    *,
+    service: str,
+    agent: str = "",
+) -> BackendTransport:
     settings = container.settings
     return BackendTransport(
-        base_url=settings.project.backend_url,
+        base_url=_resolve_agent_backend_url(settings, agent),
         service=service,
         error_factory=MutationRevertError,
         http_client=container.shared_http_client,
-        internal_api_key=settings.server.internal_api_key.get_secret_value(),
+        internal_api_key=settings.server.internal_api_key.get_secret_value().strip(),
     )
+
+
+def _make_transport_resolver(container: AppContainer, *, service: str) -> Any:
+    cache: dict[str, BackendTransport] = {}
+
+    def _resolve(record: Any) -> BackendTransport:
+        agent = str(getattr(record, "agent", "") or "").strip().lower().removesuffix("_agent")
+        cached = cache.get(agent)
+        if cached is not None:
+            return cached
+        built = _build_revert_transport(container, service=service, agent=agent)
+        cache[agent] = built
+        return built
+
+    return _resolve
 
 
 @router.post("/turns/{trace_id}/revert", response_model=TurnRevertResponse)
@@ -167,13 +199,13 @@ async def revert_turn(
     body: Annotated[TurnRevertRequest | None, Body()] = None,
 ) -> TurnRevertResponse:
     """Execute LIFO compensating HTTP actions for mutations recorded in `trace_id`."""
-    transport = _build_revert_transport(container, service="Revert")
+    resolver = _make_transport_resolver(container, service="Revert")
     with bind_run_context(delegation_token=extract_bearer_token(raw_request)):
         results = await revert_turn_mutations(
             journal,
             space_id=space_id,
             trace_id=trace_id,
-            transport=transport,
+            transport_resolver=resolver,
             entity_ids=body.entity_ids if body is not None else None,
         )
 
@@ -240,14 +272,14 @@ async def rewind_thread(
     all_results: list[RevertStepResult] = []
     trace_ids = [tid.strip() for tid in body.revert_trace_ids if tid and tid.strip()]
     if trace_ids:
-        transport = _build_revert_transport(container, service="Rewind")
+        resolver = _make_transport_resolver(container, service="Rewind")
         with bind_run_context(delegation_token=extract_bearer_token(raw_request)):
             for tid in reversed(trace_ids):
                 step_results = await revert_turn_mutations(
                     journal,
                     space_id=space_id,
                     trace_id=tid,
-                    transport=transport,
+                    transport_resolver=resolver,
                 )
                 all_results.extend(step_results)
 

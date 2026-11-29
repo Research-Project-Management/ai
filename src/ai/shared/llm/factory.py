@@ -4,18 +4,23 @@ import itertools
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
-from contextlib import contextmanager
-from contextvars import ContextVar
 from typing import Any, Literal
 
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, ConfigDict, SecretStr
+from pydantic import SecretStr
 
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.llm.override import (
+    LLMOverride,
+    bind_llm_override,
+    get_llm_override,
+    is_safe_llm_base_url,
+    parse_llm_override,
+)
 from ai.shared.resilience.observability import LLMCallMetrics
 
 ChatRunnable = Runnable[LanguageModelInput, AIMessage]
@@ -23,60 +28,8 @@ ModelRole = Literal["default", "router", "agent"]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
 _BYOK_CLIENT_CACHE_CAPACITY = 64
+_BOUND_CACHE_CAPACITY = 64
 _key_rotation_counter = itertools.count()
-
-
-class LLMOverride(BaseModel):
-    """Per-request BYOK (Bring Your Own Key) and custom model override descriptor."""
-
-    model_config = ConfigDict(frozen=True)
-
-    api_key: SecretStr
-    model: str = ""
-    base_url: str = ""
-    is_byok: bool = True
-
-
-_ACTIVE_LLM_OVERRIDE: ContextVar[LLMOverride | None] = ContextVar(
-    "flux_active_llm_override",
-    default=None,
-)
-
-
-def get_llm_override() -> LLMOverride | None:
-    """Return the active request's BYOK LLMOverride (None if using platform keys)."""
-    return _ACTIVE_LLM_OVERRIDE.get()
-
-
-def parse_llm_override(raw_context: dict[str, Any] | None) -> LLMOverride | None:
-    """Extract a validated LLMOverride from `context['llm_override']` if present and non-empty."""
-    if not isinstance(raw_context, dict):
-        return None
-    raw = raw_context.get("llm_override")
-    if not isinstance(raw, dict):
-        return None
-    api_key = str(raw.get("api_key") or "").strip()
-    if not api_key:
-        return None
-    model = str(raw.get("model") or "").strip()
-    base_url = str(raw.get("base_url") or "").strip()
-    if base_url and not base_url.startswith(("http://", "https://")):
-        base_url = ""
-    return LLMOverride(
-        api_key=SecretStr(api_key),
-        model=model,
-        base_url=base_url,
-    )
-
-
-@contextmanager
-def bind_llm_override(override: LLMOverride | None) -> Iterator[None]:
-    """Bind a per-request BYOK LLMOverride into the active async ContextVar."""
-    token = _ACTIVE_LLM_OVERRIDE.set(override)
-    try:
-        yield
-    finally:
-        _ACTIVE_LLM_OVERRIDE.reset(token)
 
 
 def _extract_token_counts(message: Any) -> tuple[int, int]:
@@ -290,7 +243,7 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
     def _active_override(self) -> LLMOverride | None:
         return get_llm_override() if self._role != "router" else None
 
-    def _active_target(self) -> ChatRunnable:
+    def _active_target_with_key(self) -> tuple[tuple[Any, ...], ChatRunnable]:
         override = self._active_override()
         if override is not None:
             raw_key = override.api_key.get_secret_value().strip()
@@ -299,7 +252,7 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
                 cached = self._byok_cache.get(cache_key)
                 if cached is not None:
                     self._byok_cache.move_to_end(cache_key)
-                    return cached
+                    return ("byok", *cache_key), cached
                 built = build_chat_model(
                     self._config,
                     role=self._role,
@@ -311,10 +264,15 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
                 self._byok_cache[cache_key] = built
                 if len(self._byok_cache) > _BYOK_CLIENT_CACHE_CAPACITY:
                     self._byok_cache.popitem(last=False)
-                return built
+                return ("byok", *cache_key), built
         if len(self._platform_pool) == 1:
-            return self._platform_pool[0]
-        return self._platform_pool[next(self._rr_counter) % len(self._platform_pool)]
+            return ("pool", 0), self._platform_pool[0]
+        pool_idx = next(self._rr_counter) % len(self._platform_pool)
+        return ("pool", pool_idx), self._platform_pool[pool_idx]
+
+    def _active_target(self) -> ChatRunnable:
+        _, target = self._active_target_with_key()
+        return target
 
     def _resolve_metric_model_name(self, response: Any = None) -> str:
         if response is not None:
@@ -399,16 +357,18 @@ class _BoundContextAwareRunnable(_MeteredProxyRunnable):
         super().__init__()
         self._parent = parent
         self._binder = binder
-        self._bound_cache: dict[int, ChatRunnable] = {}
+        self._bound_cache: OrderedDict[tuple[Any, ...], ChatRunnable] = OrderedDict()
 
     def _resolve_target(self) -> ChatRunnable:
-        target = self._parent._active_target()
-        target_id = id(target)
-        cached = self._bound_cache.get(target_id)
+        target_key, target = self._parent._active_target_with_key()
+        cached = self._bound_cache.get(target_key)
         if cached is not None:
+            self._bound_cache.move_to_end(target_key)
             return cached
         bound = self._binder(target)
-        self._bound_cache[target_id] = bound
+        self._bound_cache[target_key] = bound
+        if len(self._bound_cache) > _BOUND_CACHE_CAPACITY:
+            self._bound_cache.popitem(last=False)
         return bound
 
     def _record_metric(
@@ -480,6 +440,7 @@ def _make_chat_openai(
         max_retries=max_retries,
         max_completion_tokens=max_completion_tokens,
         default_headers=_DEFAULT_HEADERS,
+        stream_usage=True,
     )
 
 
@@ -591,3 +552,16 @@ def build_chat_model(
         return primary.with_fallbacks(fallbacks)
 
     return primary
+
+
+__all__ = [
+    "ChatRunnable",
+    "ContextAwareChatRunnable",
+    "LLMOverride",
+    "ModelRole",
+    "bind_llm_override",
+    "build_chat_model",
+    "get_llm_override",
+    "is_safe_llm_base_url",
+    "parse_llm_override",
+]

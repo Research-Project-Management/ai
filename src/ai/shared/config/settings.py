@@ -38,10 +38,10 @@ class Settings(BaseModel):
                 raise ValueError("LLM_API_KEY must be set when APP_ENV=production")
             if not self.database.postgres.is_configured:
                 raise ValueError("DATABASE_URL must be set when APP_ENV=production")
-            if self.rate_limit.enabled and not self.database.redis.is_configured:
-                raise ValueError(
-                    "REDIS_URL must be set when APP_ENV=production and RATE_LIMIT_ENABLED=true"
-                )
+            if not self.database.redis.is_configured:
+                raise ValueError("REDIS_URL must be set when APP_ENV=production")
+            if not self.database.qdrant.is_configured:
+                raise ValueError("QDRANT_URL must be set when APP_ENV=production")
         return self
 
 

@@ -171,7 +171,7 @@ def build_agents(
 ) -> AgentBundle:
     """Assemble all enabled specialist agent modules and shared services."""
     allow_remote = settings.server.app_env != AppEnvironment.TEST
-    internal_key = settings.server.internal_api_key.get_secret_value()
+    internal_key = settings.server.internal_api_key.get_secret_value().strip()
 
     rag = build_rag_module(
         llm=models.agent,
@@ -182,6 +182,7 @@ def build_agents(
         reranker=reranker,
         allow_remote_rerank=allow_remote,
         backend_url=settings.library.backend_url,
+        internal_api_key=internal_key,
         http_client=infra.http,
     )
     web_search = build_web_search_module(
@@ -208,6 +209,7 @@ def build_agents(
             config=settings.library,
             gateway=library_gateway,
             http_client=infra.http,
+            internal_api_key=internal_key,
         )
         specs.append(library.agent_spec)
     if settings.editor.enabled:
