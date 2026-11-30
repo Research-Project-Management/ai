@@ -5,7 +5,7 @@ from typing import Literal
 from typing_extensions import TypedDict
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
-from ai.orchestrator.contracts import CitationItem
+from ai.shared.contracts.agent_spec import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 
 

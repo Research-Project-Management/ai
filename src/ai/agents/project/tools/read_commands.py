@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from ai.agents.project.analytics.widget_builder import build_work_item_overview_widget
+from ai.agents.project.gateway.contracts import ProjectGatewayError
 from ai.agents.project.resolution.resolver import resolve_label
 from ai.agents.project.tools.contracts import (
     ProjectToolResult,
@@ -117,10 +118,18 @@ async def handle_get_project_overview(
     if err or not pid:
         return ProjectToolResult(tool="get_project_overview", status="error", error=err)
     overview = await runtime.gateway.projects.get_project_overview(pid)
+    data = overview.model_dump(mode="json")
+    milestones_fn: Any = getattr(runtime.gateway.analytics, "list_milestones", None)
+    if milestones_fn is not None:
+        try:
+            data["milestones"] = await milestones_fn(pid)
+        except (ProjectGatewayError, OSError, TimeoutError):
+            # Fail-open if milestone endpoint is unavailable in older backends or test stubs.
+            data["milestones"] = []
     return ProjectToolResult(
         tool="get_project_overview",
         status="ok",
-        data=overview.model_dump(mode="json"),
+        data=data,
     )
 
 

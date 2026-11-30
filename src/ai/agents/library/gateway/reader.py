@@ -27,6 +27,8 @@ _MAX_OVERVIEW_TAGS: Final[int] = 50
 _MAX_ITEM_NOTES: Final[int] = 10
 _MAX_NOTE_CONTENT_CHARS: Final[int] = 600
 _MAX_ITEM_RELATIONS: Final[int] = 15
+_MAX_ITEM_ANNOTATIONS: Final[int] = 25
+_MAX_ANNOTATION_TEXT_CHARS: Final[int] = 400
 _MAX_ABSTRACT_CHARS: Final[int] = 1500
 _MAX_AUDIT_ENTRIES: Final[int] = 20
 _MAX_CITE_BATCH_IDS: Final[int] = 100
@@ -197,12 +199,55 @@ class LibraryReader:
             if isinstance(attachments, list)
             else int(item_raw.get("attachmentCount") or 0)
         )
+        annotations: list[dict[str, Any]] = []
+        if isinstance(attachments, list):
+            att_ids = [
+                str(att.get("id") or "").strip()
+                for att in attachments
+                if isinstance(att, dict) and str(att.get("id") or "").strip()
+            ][:2]
+            if att_ids:
+                ann_batches = await asyncio.gather(
+                    *(_safe_get(f"attachments/{quote(aid, safe='')}/annotations") for aid in att_ids)
+                )
+                for batch in ann_batches:
+                    raw_anns = (
+                        batch.get("annotations") or batch.get("items") or []
+                        if isinstance(batch, dict)
+                        else batch
+                    )
+                    if not isinstance(raw_anns, list):
+                        continue
+                    for ann in raw_anns:
+                        if len(annotations) >= _MAX_ITEM_ANNOTATIONS:
+                            break
+                        if not isinstance(ann, dict):
+                            continue
+                        text = str(ann.get("text") or ann.get("selectedText") or "").strip()[
+                            :_MAX_ANNOTATION_TEXT_CHARS
+                        ]
+                        comment = str(ann.get("comment") or ann.get("note") or "").strip()[
+                            :_MAX_ANNOTATION_TEXT_CHARS
+                        ]
+                        if not text and not comment:
+                            continue
+                        annotations.append(
+                            {
+                                "id": str(ann.get("id") or ""),
+                                "type": str(ann.get("type") or "highlight"),
+                                "page_index": ann.get("pageIndex"),
+                                "text": text,
+                                "comment": comment,
+                                "color": str(ann.get("color") or ""),
+                            }
+                        )
         return ItemDetail(
             **summary.model_dump(),
             abstract=abstract,
             citation_key=str(item_raw.get("citationKey") or item_raw.get("citeKey") or ""),
             notes=tuple(notes),
             relations=tuple(relations),
+            annotations=tuple(annotations),
             attachment_count=attachment_count,
         )
 

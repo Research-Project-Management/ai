@@ -11,8 +11,7 @@ from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.nodes import build_rag_nodes
 from ai.agents.rag.workflow.state import RagState
-from ai.orchestrator.contracts import AgentOutput, AgentSpec
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
 from ai.shared.llm.factory import ChatRunnable
@@ -130,6 +129,7 @@ def build_rag_agent_spec(
             citations=tuple(result.get("citations") or ()),
             artifacts={
                 "abstained": bool(result.get("abstain", False)),
+                "low_evidence": bool(result.get("abstain", False)),
                 "attempts": int(result.get("attempt", 1)),
                 "total_candidates": int(result.get("total_candidates", 0)),
                 **lazy_report_artifacts,

@@ -15,8 +15,8 @@ from ai.agents.web_search.search.registry import (
 )
 from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
 from ai.agents.web_search.workflow.graph import build_web_search_agent_spec
-from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.web_search import WebSearchConfig
+from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.llm.factory import ChatRunnable
 
 

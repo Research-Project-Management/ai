@@ -154,7 +154,9 @@ async def test_retrieve_stratifies_across_multiple_scoped_sources() -> None:
     assert [p.rerank_score for p in batch.ranked_desc] == sorted(
         (p.rerank_score for p in batch.ranked_desc), reverse=True
     )
-    assert batch.passages == tuple(reversed(batch.ranked_desc))
+    from ai.shared.retrieval.ordering import edge_priority_reorder
+
+    assert batch.passages == edge_priority_reorder(batch.ranked_desc)
 
 
 async def test_retrieve_scales_top_k_for_five_scoped_papers() -> None:

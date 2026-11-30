@@ -13,24 +13,30 @@ from ai.agents.editor.context.latex_scanner import is_tex_or_sty_path
 from ai.agents.editor.context.structure_audit import audit_page_structure
 from ai.agents.editor.gateway.contracts import (
     EditorCitationEntry,
+    EditorCompileResult,
     EditorDocument,
     EditorFileInfo,
     EditorGatewayError,
+    EditorPresenceUser,
     EditorReviewComment,
     EditorReviewSuggestion,
     EditorScope,
     EditorSearchHit,
     EditorSymbolCatalog,
+    EditorWordCount,
 )
 from ai.agents.editor.gateway.mapping import (
     extract_created_page_id,
     project_citation_entries,
+    project_compile_result,
     project_document,
     project_file_list,
+    project_presence_users,
     project_review_comments,
     project_review_suggestions,
     project_search_hits,
     project_symbol_catalog,
+    project_word_count,
 )
 from ai.agents.editor.patching.validator import lint_latex_syntax
 from ai.shared.contracts.auth import get_delegation_token
@@ -508,3 +514,51 @@ class HttpEditorGateway:
             )
             return {**raw, "id": page_id, "title": raw.get("title") or nested_title}
         return raw
+
+    async def compile_page(
+        self,
+        scope: EditorScope,
+        *,
+        main_file: str | None = None,
+        source: str | None = None,
+        syntax_only: bool = True,
+        draft: bool = False,
+        engine: Literal["pdflatex", "xelatex", "lualatex", "latex"] | None = None,
+        timeout_ms: int | None = None,
+    ) -> EditorCompileResult:
+        body: dict[str, Any] = {"syntaxOnly": syntax_only, "draft": draft}
+        if scope.space_id.strip():
+            body["spaceId"] = scope.space_id.strip()
+        if scope.page_id.strip():
+            body["pageId"] = scope.page_id.strip()
+        if main_file and main_file.strip():
+            body["mainFile"] = main_file.strip().lstrip("/")
+        if source is not None:
+            body["source"] = source
+        if engine is not None:
+            body["engine"] = engine
+        if timeout_ms is not None:
+            body["timeoutMs"] = max(5000, min(timeout_ms, 120_000))
+        raw = await self._transport.request("POST", "/api/v1/pages/clsi/compile", json_body=body)
+        return project_compile_result(raw)
+
+    async def get_word_count(
+        self,
+        scope: EditorScope,
+        *,
+        main_file: str | None = None,
+    ) -> EditorWordCount:
+        body: dict[str, Any] = {}
+        if scope.space_id.strip():
+            body["spaceId"] = scope.space_id.strip()
+        if scope.page_id.strip():
+            body["pageId"] = scope.page_id.strip()
+        if main_file and main_file.strip():
+            body["mainFile"] = main_file.strip().lstrip("/")
+        raw = await self._transport.request("POST", "/api/v1/pages/clsi/word-count", json_body=body)
+        return project_word_count(raw)
+
+    async def get_presence(self, scope: EditorScope) -> list[EditorPresenceUser]:
+        page_id = self._encoded_page_id(scope)
+        raw = await self._transport.request("GET", f"/api/v1/pages/docs/{page_id}/presence")
+        return project_presence_users(raw)

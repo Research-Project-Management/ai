@@ -8,7 +8,7 @@ from ai.agents.web_search.fetch.contracts import ClientSourcePayload
 from ai.agents.web_search.ranking.contracts import BlockedSourceReport, RankedWebEvidence
 from ai.agents.web_search.search.contracts import SearchHit
 from ai.agents.web_search.workflow.contracts import SearchMode
-from ai.orchestrator.contracts import CitationItem
+from ai.shared.contracts.agent_spec import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 
 

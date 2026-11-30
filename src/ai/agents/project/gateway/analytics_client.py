@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from ai.agents.project.gateway.contracts import (
     ProjectAnalytics,
     ProjectGatewayError,
@@ -59,3 +61,54 @@ class AnalyticsClient:
                 else []
             ),
         )
+
+    async def list_milestones(self, project_id: str) -> list[dict[str, Any]]:
+        """Fetch project milestones with completion progress."""
+        raw = await self._transport.request(
+            "GET",
+            f"/api/v1/projects/{encode_seg(project_id)}/milestones",
+        )
+        items = (
+            raw.get("milestones") or raw.get("items") or raw.get("data") or []
+            if isinstance(raw, dict)
+            else raw
+        )
+        if not isinstance(items, list):
+            return []
+        result: list[dict[str, Any]] = []
+        for entry in items[:25]:
+            if not isinstance(entry, dict):
+                continue
+            result.append(
+                {
+                    "id": str(entry.get("id") or ""),
+                    "title": str(entry.get("title") or entry.get("name") or "").strip(),
+                    "status": str(entry.get("status") or ""),
+                    "due_date": entry.get("dueDate") or entry.get("targetDate"),
+                    "progress": entry.get("progress"),
+                    "total_items": entry.get("totalWorkItems") or entry.get("totalItems"),
+                    "completed_items": entry.get("completedWorkItems")
+                    or entry.get("completedItems"),
+                }
+            )
+        return result
+
+    async def get_project_cpm(self, project_id: str) -> dict[str, Any]:
+        """Fetch server-side Critical Path Method (CPM), dependency cycles, and schedule violations."""
+        raw = await self._transport.request(
+            "GET",
+            f"/api/v1/projects/{encode_seg(project_id)}/work-items/cpm",
+        )
+        if not isinstance(raw, dict):
+            return {}
+        critical_path = raw.get("criticalPath") or raw.get("critical_path") or []
+        cycles = raw.get("cycles") or []
+        violations = raw.get("violations") or raw.get("scheduleViolations") or []
+        return {
+            "critical_path": critical_path[:25] if isinstance(critical_path, list) else [],
+            "has_cycles": bool(raw.get("hasCycles") or cycles),
+            "cycles": cycles[:10] if isinstance(cycles, list) else [],
+            "violations": violations[:20] if isinstance(violations, list) else [],
+            "project_duration_days": raw.get("projectDurationDays")
+            or raw.get("projectDuration"),
+        }

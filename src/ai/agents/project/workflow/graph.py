@@ -12,8 +12,7 @@ from ai.agents.project.tools.contracts import ProjectToolRegistry
 from ai.agents.project.tools.registry import build_default_project_tool_registry
 from ai.agents.project.workflow.nodes import build_project_nodes
 from ai.agents.project.workflow.state import ProjectState
-from ai.orchestrator.contracts import AgentSpec
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import AgentSpec, RootState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.graph import build_tool_agent_spec, compile_tool_agent_graph

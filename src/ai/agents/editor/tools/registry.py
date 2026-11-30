@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ai.agents.editor.github.contracts import GitHubArtifactGateway
 from ai.agents.editor.tools.analysis import build_analysis_tools
+from ai.agents.editor.tools.clsi import build_clsi_tools
 from ai.agents.editor.tools.contracts import EditorToolRegistry
 from ai.agents.editor.tools.file_ops import build_file_tools
 from ai.agents.editor.tools.patch import build_patch_tools
@@ -15,11 +16,12 @@ def build_default_editor_tool_registry(
     *,
     artifact_client: GitHubArtifactGateway | None = None,
 ) -> EditorToolRegistry:
-    """Assemble file, analysis, patch proposal, table, and write tools into a registry."""
+    """Assemble file, analysis, CLSI, patch proposal, table, and write tools into a registry."""
     return EditorToolRegistry(
         [
             *build_file_tools(),
             *build_analysis_tools(),
+            *build_clsi_tools(),
             *build_patch_tools(),
             *build_table_tools(artifact_client=artifact_client),
             *build_write_tools(),

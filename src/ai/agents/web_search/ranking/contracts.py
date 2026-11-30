@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai.agents.web_search.fetch.contracts import BlockedReason
-from ai.orchestrator.contracts import CitationItem
+from ai.shared.contracts.agent_spec import CitationItem
 
 
 class RankedWebEvidence(BaseModel):

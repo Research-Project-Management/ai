@@ -182,6 +182,14 @@ class PackageRule:
         if not ctx.has_documentclass:
             return
         loaded_lower = {p.lower() for p in ctx.preamble_packages_seen}
+        pending_specs = [
+            spec
+            for spec in _PACKAGE_SPECS
+            if not any(pkg in loaded_lower for pkg in spec.satisfied_by)
+        ]
+        if not pending_specs:
+            return
+
         missing: list[MissingPackageIssue] = []
         seen_pkgs: set[str] = set()
 
@@ -189,10 +197,8 @@ class PackageRule:
             if not path.lower().endswith(".tex") and "." in path.rsplit("/", 1)[-1]:
                 continue
             for idx, line in enumerate(ctx.source_lines[path], start=1):
-                for spec in _PACKAGE_SPECS:
+                for spec in pending_specs:
                     if spec.package in seen_pkgs:
-                        continue
-                    if any(pkg in loaded_lower for pkg in spec.satisfied_by):
                         continue
                     if spec.pattern.search(line):
                         seen_pkgs.add(spec.package)

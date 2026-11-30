@@ -196,7 +196,7 @@ class ProjectWorkflowNodes:
         )
 
     async def policy_gate(self, state: ProjectState, config: RunnableConfig) -> dict[str, Any]:
-        del config
+        autonomy = (config.get("configurable") or {}).get("autonomy_level")
         return run_policy_gate(
             pending=state.get("pending_calls") or [],
             observations=state.get("observations") or [],
@@ -207,6 +207,7 @@ class ProjectWorkflowNodes:
             build_confirmation=lambda spec, iid, args: build_confirmation_payload(
                 interrupt_id=iid, spec=spec, validated_args=args
             ),
+            autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
         )
 
     async def execute_and_verify(

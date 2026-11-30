@@ -67,6 +67,7 @@ class ItemDetail(BaseModel):
     citation_key: str = ""
     notes: tuple[dict[str, Any], ...] = ()
     relations: tuple[dict[str, Any], ...] = ()
+    annotations: tuple[dict[str, Any], ...] = ()
     attachment_count: int = 0
 
 

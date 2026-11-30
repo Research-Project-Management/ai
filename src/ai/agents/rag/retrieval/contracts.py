@@ -6,7 +6,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.orchestrator.contracts import CitationItem
+from ai.shared.contracts.agent_spec import CitationItem
 from ai.shared.contracts.knowledge import KnowledgeHit
 
 _TRAILING_OPEN_TAG_RE = re.compile(r"<[a-zA-Z/][^>]*$")

@@ -7,16 +7,20 @@ from typing import Any
 
 from ai.agents.editor.gateway.contracts import (
     EditorCitationEntry,
+    EditorCompileDiagnostic,
+    EditorCompileResult,
     EditorDocument,
     EditorFileInfo,
+    EditorPresenceUser,
     EditorReviewComment,
     EditorReviewSuggestion,
     EditorSearchHit,
     EditorSymbolCatalog,
+    EditorWordCount,
 )
 
 
-def coerce_content_text(raw_content: Any, raw_lines: Any = None) -> str:
+def coerce_content_text(raw_content: object, raw_lines: object = None) -> str:
     """Normalize line arrays, JSON-encoded line strings, or raw text into document content."""
     if isinstance(raw_lines, list):
         return "\n".join(str(line) for line in raw_lines)
@@ -35,7 +39,7 @@ def coerce_content_text(raw_content: Any, raw_lines: Any = None) -> str:
     return ""
 
 
-def extract_symbol_names(entries: Any, *, keys: tuple[str, ...]) -> tuple[str, ...]:
+def extract_symbol_names(entries: object, *, keys: tuple[str, ...]) -> tuple[str, ...]:
     """Deduplicate non-empty LaTeX symbol identifiers from mixed string/dict entries."""
     if not isinstance(entries, list):
         return ()
@@ -328,6 +332,118 @@ def project_review_suggestions(raw: Any, *, limit: int = 80) -> list[EditorRevie
     return suggestions
 
 
+def project_compile_result(raw: Any) -> EditorCompileResult:
+    """Map `/api/v1/pages/clsi/compile` JSON into a compact, LLM-safe EditorCompileResult."""
+    if not isinstance(raw, dict):
+        return EditorCompileResult(success=False, status="failure", error="Invalid CLSI response")
+
+    raw_diags = raw.get("diagnostics")
+    diagnostics: list[EditorCompileDiagnostic] = []
+    if isinstance(raw_diags, list):
+        for item in raw_diags:
+            if not isinstance(item, dict):
+                continue
+            msg = str(item.get("message") or item.get("text") or "").strip()
+            if not msg:
+                continue
+            raw_line = item.get("line")
+            line_num = int(raw_line) if isinstance(raw_line, int) and raw_line > 0 else None
+            diagnostics.append(
+                EditorCompileDiagnostic(
+                    severity=str(item.get("severity") or item.get("level") or "error").lower(),
+                    message=msg[:300],
+                    file=str(item.get("file") or item.get("filePath") or "").lstrip("/"),
+                    line=line_num,
+                )
+            )
+
+    diagnostics.sort(key=lambda d: (0 if d.severity == "error" else 1, d.line or 10**9))
+    raw_summary = raw.get("diagnosticsSummary")
+    summary: dict[str, Any] = raw_summary if isinstance(raw_summary, dict) else {}
+    error_count = (
+        int(summary["errorCount"])
+        if isinstance(summary.get("errorCount"), int)
+        else sum(1 for d in diagnostics if d.severity == "error")
+    )
+    warning_count = (
+        int(summary["warningCount"])
+        if isinstance(summary.get("warningCount"), int)
+        else sum(1 for d in diagnostics if d.severity != "error")
+    )
+    logs_text = str(raw.get("logs") or "").strip()
+    log_excerpt = logs_text[-1500:] if len(logs_text) > 1500 else logs_text
+    raw_dur = raw.get("durationMs")
+    return EditorCompileResult(
+        success=bool(raw.get("success")),
+        status=str(raw.get("status") or ("success" if raw.get("success") else "failure")),
+        outcome=str(raw.get("outcome") or ""),
+        error=str(raw.get("error") or "").strip()[:400],
+        duration_ms=int(raw_dur) if isinstance(raw_dur, (int, float)) else 0,
+        timed_out=bool(raw.get("timedOut")),
+        error_count=error_count,
+        warning_count=warning_count,
+        diagnostics=tuple(diagnostics[:30]),
+        log_excerpt=log_excerpt,
+    )
+
+
+def project_word_count(raw: Any) -> EditorWordCount:
+    """Map `/api/v1/pages/clsi/word-count` JSON into EditorWordCount."""
+    if not isinstance(raw, dict):
+        return EditorWordCount()
+    raw_counts = raw.get("counts")
+    counts: dict[str, Any] = raw_counts if isinstance(raw_counts, dict) else raw
+
+    def _int(keys: tuple[str, ...]) -> int:
+        for k in keys:
+            val = counts.get(k)
+            if isinstance(val, (int, float)):
+                return int(val)
+        return 0
+
+    text_words = _int(("words", "text", "textWords", "wordsInText"))
+    header_words = _int(("headers", "headerWords", "wordsInHeaders"))
+    caption_words = _int(("captions", "captionWords", "wordsOutsideText", "other"))
+    total = _int(("total", "totalWords")) or (text_words + header_words + caption_words)
+    return EditorWordCount(
+        total_words=total,
+        text_words=text_words,
+        header_words=header_words,
+        caption_words=caption_words,
+        math_inline=_int(("mathInline", "inlineMath")),
+        math_display=_int(("mathDisplay", "displayMath")),
+    )
+
+
+def project_presence_users(raw: Any) -> list[EditorPresenceUser]:
+    """Map `/api/v1/pages/docs/:pageId/presence` JSON into active collaborator snapshots."""
+    if not isinstance(raw, dict):
+        return []
+    raw_users = raw.get("activeUsers") or raw.get("presence") or []
+    if not isinstance(raw_users, list):
+        return []
+    users: list[EditorPresenceUser] = []
+    for item in raw_users[:50]:
+        if not isinstance(item, dict):
+            continue
+        raw_cursor = item.get("cursor")
+        cursor: dict[str, Any] = raw_cursor if isinstance(raw_cursor, dict) else {}
+        raw_line = cursor.get("line")
+        raw_col = cursor.get("column") if cursor.get("column") is not None else cursor.get("ch")
+        raw_fid = item.get("fileId")
+        users.append(
+            EditorPresenceUser(
+                id=str(item.get("id") or ""),
+                user_id=str(item.get("userId") or item.get("id") or ""),
+                name=str(item.get("name") or "Collaborator").strip() or "Collaborator",
+                file_id=str(raw_fid).strip() if isinstance(raw_fid, str) and raw_fid.strip() else None,
+                line=int(raw_line) if isinstance(raw_line, int) else None,
+                column=int(raw_col) if isinstance(raw_col, int) else None,
+            )
+        )
+    return users
+
+
 __all__ = [
     "build_search_hit",
     "coerce_content_text",
@@ -335,10 +451,13 @@ __all__ = [
     "extract_created_page_id",
     "extract_symbol_names",
     "project_citation_entries",
+    "project_compile_result",
     "project_document",
     "project_file_list",
+    "project_presence_users",
     "project_review_comments",
     "project_review_suggestions",
     "project_search_hits",
     "project_symbol_catalog",
+    "project_word_count",
 ]

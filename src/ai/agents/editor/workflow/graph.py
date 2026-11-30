@@ -13,8 +13,7 @@ from ai.agents.editor.tools.registry import build_default_editor_tool_registry
 from ai.agents.editor.workflow.contracts import EditorAgentConfig
 from ai.agents.editor.workflow.nodes import build_editor_nodes
 from ai.agents.editor.workflow.state import EditorState
-from ai.orchestrator.contracts import AgentSpec
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import AgentSpec, RootState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.graph import build_tool_agent_spec, compile_tool_agent_graph

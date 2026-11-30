@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
-from ai.orchestrator.citations import CITATION_INSTRUCTIONS, format_evidence_tag
+from ai.shared.citations import CITATION_INSTRUCTIONS, format_evidence_tag
 
 
 def build_query_transform_prompt(

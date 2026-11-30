@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from ai.agents.web_search.ranking.contracts import BlockedSourceReport, RankedWebEvidence
-from ai.orchestrator.citations import CITATION_INSTRUCTIONS, format_evidence_tag
+from ai.shared.citations import CITATION_INSTRUCTIONS, format_evidence_tag
 
 
 def build_search_planner_prompt(

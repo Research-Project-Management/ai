@@ -23,7 +23,7 @@ from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import LangGraphToolEvents, ToolEventPublisher
 from ai.shared.workflow.execute import run_tool_batch
-from ai.shared.workflow.gate import run_policy_gate
+from ai.shared.workflow.gate import extract_known_entity_ids, run_policy_gate
 from ai.shared.workflow.plan import ToolAgentConfig, bind_planner_tools, run_plan_step
 from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
@@ -92,11 +92,15 @@ class LibraryWorkflowNodes:
         )
 
     async def policy_gate(self, state: LibraryState, config: RunnableConfig) -> dict[str, Any]:
-        del config
         observations = list(state.get("observations") or [])
         known_titles: dict[str, str] = {}
         _collect_known_titles(state.get("attached_items") or (), known_titles)
         _collect_known_titles(observations, known_titles)
+        known_ids = extract_known_entity_ids(
+            observations,
+            context={"attached_items": list(state.get("attached_items") or ())},
+        )
+        autonomy = (config.get("configurable") or {}).get("autonomy_level")
         return run_policy_gate(
             pending=state.get("pending_calls") or [],
             observations=observations,
@@ -107,6 +111,8 @@ class LibraryWorkflowNodes:
             build_confirmation=lambda spec, iid, args: spec.build_confirmation(
                 interrupt_id=iid, validated_args=args, known_titles=known_titles
             ),
+            known_entity_ids=known_ids if known_ids else None,
+            autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
         )
 
     async def execute_and_verify(
