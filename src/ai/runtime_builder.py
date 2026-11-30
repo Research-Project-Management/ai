@@ -35,10 +35,13 @@ from ai.shared.persistence.checkpointer import create_checkpointer
 from ai.shared.persistence.knowledge import create_knowledge_store
 from ai.shared.persistence.qdrant import create_qdrant_client
 from ai.shared.persistence.redis import create_redis_client
+from ai.shared.persistence.spill import create_spill_store
 from ai.shared.persistence.store import create_memory_store
 from ai.shared.resilience.cache import create_tool_cache
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
 from ai.shared.resilience.observability import LLMCallMetrics
+from ai.shared.workflow.spill import spill_hook
+from ai.shared.workflow.tools import read_spill_tool
 
 
 @dataclass(frozen=True)
@@ -195,6 +198,9 @@ def build_agents(
         allow_remote=allow_remote,
     )
     tool_cache = create_tool_cache(infra.redis)
+    spill_store = create_spill_store(infra.redis)
+    tool_hooks = (spill_hook(spill_store),)
+    shared_tools = (read_spill_tool(spill_store),)
     circuit_breakers = CircuitBreakerRegistry()
     github_client = HttpGitHubArtifactClient(
         http_client=infra.http,
@@ -210,6 +216,8 @@ def build_agents(
             gateway=library_gateway,
             http_client=infra.http,
             internal_api_key=internal_key,
+            hooks=tool_hooks,
+            shared_tools=shared_tools,
         )
         specs.append(library.agent_spec)
     if settings.editor.enabled:
@@ -220,6 +228,8 @@ def build_agents(
             http_client=infra.http,
             internal_api_key=internal_key,
             artifact_client=github_client,
+            hooks=tool_hooks,
+            shared_tools=shared_tools,
         )
         specs.append(editor.agent_spec)
     if settings.project.enabled:
@@ -229,6 +239,8 @@ def build_agents(
             gateway=project_gateway,
             http_client=infra.http,
             internal_api_key=internal_key,
+            hooks=tool_hooks,
+            shared_tools=shared_tools,
         )
         specs.append(project.agent_spec)
 

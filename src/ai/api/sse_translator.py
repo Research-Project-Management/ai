@@ -120,7 +120,24 @@ class SseTranslator:
             return []
 
         if name in self._specialists and node_name == name:
-            return [format_sse("agent.finished", {"agent": name})]
+            finished_payload: dict[str, Any] = {
+                "agent": name,
+                "status": "ok",
+                "stop_reason": "completed",
+            }
+            if isinstance(output, dict):
+                outputs = output.get("agent_outputs")
+                if isinstance(outputs, list) and outputs:
+                    last_out = outputs[-1]
+                    if hasattr(last_out, "status"):
+                        finished_payload["status"] = str(last_out.status)
+                    if hasattr(last_out, "stop_reason"):
+                        finished_payload["stop_reason"] = str(last_out.stop_reason)
+                    if getattr(last_out, "error_source", None):
+                        finished_payload["error_source"] = str(last_out.error_source)
+                    if getattr(last_out, "error", None):
+                        finished_payload["error"] = str(last_out.error)[:240]
+            return [format_sse("agent.finished", finished_payload)]
 
         if name == "output_guard" and node_name == "output_guard" and isinstance(output, dict):
             if output.get("citations"):
@@ -169,6 +186,12 @@ class SseTranslator:
             }
             if isinstance(err_val, str) and err_val.strip():
                 done_payload["error"] = err_val.strip()[:200]
+            spilled_val = data.get("spilled")
+            if isinstance(spilled_val, dict) and spilled_val:
+                done_payload["spilled"] = to_json_safe(spilled_val)
+            advisory_val = data.get("advisory")
+            if isinstance(advisory_val, str) and advisory_val.strip():
+                done_payload["advisory"] = advisory_val.strip()[:300]
             return [format_sse("tool.completed", done_payload)]
 
         if name == PATCH_PREVIEW:

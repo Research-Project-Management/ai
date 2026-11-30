@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import httpx
@@ -13,9 +14,11 @@ from ai.agents.library.tools.registry import build_default_tool_registry
 from ai.agents.library.workflow.graph import build_library_agent_spec
 from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.agents import LibraryConfig
+from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import ToolEventPublisher
 from ai.shared.workflow.plan import ToolAgentConfig
+from ai.shared.workflow.registry import ToolSpec
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,8 @@ def build_library_module(
     http_client: httpx.AsyncClient | None = None,
     internal_api_key: str = "",
     event_publisher: ToolEventPublisher | None = None,
+    hooks: Sequence[ToolHook] = (),
+    shared_tools: Sequence[ToolSpec] = (),
 ) -> LibraryModule:
     """Assemble Library gateway adapter, tool registry, and `library_agent` AgentSpec."""
     cfg = config or LibraryConfig()
@@ -47,7 +52,7 @@ def build_library_module(
         http_client=http_client,
         internal_api_key=internal_api_key,
     )
-    active_tools = tool_registry or build_default_tool_registry()
+    active_tools = (tool_registry or build_default_tool_registry()).with_tools(shared_tools)
     eff_agent_cfg = agent_config or ToolAgentConfig(
         max_steps=cfg.max_steps,
         tool_timeout_seconds=cfg.timeout_seconds,
@@ -60,6 +65,7 @@ def build_library_module(
         tool_registry=active_tools,
         config=eff_agent_cfg,
         event_publisher=event_publisher,
+        hooks=hooks,
     )
     return LibraryModule(
         gateway=active_gateway,

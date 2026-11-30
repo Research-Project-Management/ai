@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from langgraph.graph.state import CompiledStateGraph
@@ -14,6 +14,7 @@ from ai.agents.project.workflow.nodes import build_project_nodes
 from ai.agents.project.workflow.state import ProjectState
 from ai.orchestrator.contracts import AgentSpec
 from ai.orchestrator.state import RootState
+from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.graph import build_tool_agent_spec, compile_tool_agent_graph
 from ai.shared.workflow.plan import ToolAgentConfig
@@ -26,6 +27,7 @@ def build_project_subgraph(
     *,
     tool_registry: ProjectToolRegistry | None = None,
     config: ToolAgentConfig | None = None,
+    hooks: Sequence[ToolHook] = (),
 ) -> CompiledStateGraph:
     """Compile `hydrate_context -> plan_and_act -> policy_gate -> execute_and_verify -> synthesize_response`."""
     cfg = config or ToolAgentConfig()
@@ -35,6 +37,7 @@ def build_project_subgraph(
         gateway=gateway,
         tool_registry=registry,
         agent_config=cfg,
+        hooks=hooks,
     )
 
     return compile_tool_agent_graph(ProjectState, nodes, max_steps=cfg.max_steps)
@@ -46,6 +49,7 @@ def build_project_agent_spec(
     *,
     tool_registry: ProjectToolRegistry | None = None,
     config: ToolAgentConfig | None = None,
+    hooks: Sequence[ToolHook] = (),
 ) -> AgentSpec:
     """Build the pluggable `project_agent` AgentSpec with entity resolution & HITL gates."""
     cfg = config or ToolAgentConfig()
@@ -54,6 +58,7 @@ def build_project_agent_spec(
         gateway,
         tool_registry=tool_registry,
         config=cfg,
+        hooks=hooks,
     )
 
     def _extra_state(

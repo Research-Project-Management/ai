@@ -1,0 +1,163 @@
+"""Unit tests for the repeat-tool guard, ToolHook pipeline, and AgentOutput telemetry."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+from pydantic import BaseModel, ValidationError
+
+from ai.api.sse_translator import SseTranslator
+from ai.shared.contracts.agent_spec import AgentOutput
+from ai.shared.contracts.hooks import GuardConfig, HookContext, HookPatch
+from ai.shared.workflow.events import NullToolEvents
+from ai.shared.workflow.execute import run_tool_batch
+from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
+from ai.shared.workflow.guard import CALL_SIG_KEY, call_signature, check_repeat
+
+
+class _DummyArgs(BaseModel):
+    query: str
+    limit: int = 5
+
+
+@dataclass
+class _DummyResult:
+    tool: str
+    status: str = "ok"
+    data: Any = None
+    error: str | None = None
+    citations: tuple[Any, ...] = ()
+
+
+@dataclass
+class _DummySpec:
+    name: str
+    risk_tier: str = "read"
+    idempotent: bool = True
+    args_schema: type[BaseModel] = _DummyArgs
+
+    def format_confirmation(self, args: dict[str, Any]) -> str:
+        return f"Confirm {self.name}({args})"
+
+
+def test_guard_config_rejects_invalid_thresholds() -> None:
+    with pytest.raises(ValidationError):
+        GuardConfig(thresholds=())
+    with pytest.raises(ValidationError):
+        GuardConfig(thresholds=(1, 3))
+    with pytest.raises(ValidationError):
+        GuardConfig(thresholds=(2, 2))
+    with pytest.raises(ValidationError):
+        GuardConfig(thresholds=(4, 2))
+
+
+def test_call_signature_ignores_dict_key_order() -> None:
+    s1 = call_signature("search", {"a": 1, "b": {"x": 2, "y": 3}})
+    s2 = call_signature("search", {"b": {"y": 3, "x": 2}, "a": 1})
+    assert s1 == s2
+
+
+def test_repeat_guard_thresholds_and_excluded_tools() -> None:
+    cfg = GuardConfig(thresholds=(2, 4), exclude=frozenset({"todo_write"}))
+    sig = call_signature("search", {"query": "rag"})
+
+    assert check_repeat(tool="search", args={"query": "rag"}, prior_observations=[], config=cfg) is None
+
+    prior = [
+        {"tool": "search", "status": "ok", CALL_SIG_KEY: sig},
+        {"tool": "todo_write", "status": "ok", CALL_SIG_KEY: call_signature("todo_write", {"x": 1})},
+    ]
+    msg2 = check_repeat(tool="search", args={"query": "rag"}, prior_observations=prior, config=cfg)
+    assert msg2 is not None
+    assert "2 times consecutively" in msg2
+
+    broken = [*prior, {"tool": "other", "status": "ok", CALL_SIG_KEY: call_signature("other", {})}]
+    assert check_repeat(tool="search", args={"query": "rag"}, prior_observations=broken, config=cfg) is None
+
+
+def test_policy_gate_counts_repeated_denied_calls() -> None:
+    spec = _DummySpec(name="delete_item", risk_tier="destructive")
+    res1 = run_policy_gate(
+        pending=[{"tool": "delete_item", "args": {"query": "x"}}],
+        observations=[],
+        get_spec=lambda n: spec if n == "delete_item" else None,
+        policy="readonly",
+        step=1,
+        id_prefix="t",
+        build_confirmation=lambda s, iid, a: build_confirmation_payload(
+            interrupt_id=iid, spec=s, validated_args=a
+        ),
+    )
+    assert "advisory" not in res1["observations"][-1]
+
+    res2 = run_policy_gate(
+        pending=[{"tool": "delete_item", "args": {"query": "x"}}],
+        observations=res1["observations"],
+        get_spec=lambda n: spec if n == "delete_item" else None,
+        policy="readonly",
+        step=2,
+        id_prefix="t",
+        build_confirmation=lambda s, iid, a: build_confirmation_payload(
+            interrupt_id=iid, spec=s, validated_args=a
+        ),
+    )
+    assert "advisory" in res2["observations"][-1]
+    assert "2 times consecutively" in res2["observations"][-1]["advisory"]
+
+
+@pytest.mark.asyncio
+async def test_run_tool_batch_applies_hooks_and_repeat_guard() -> None:
+    spec = _DummySpec(name="search")
+    hook_seen: list[str] = []
+
+    async def custom_hook(ctx: HookContext) -> HookPatch | None:
+        hook_seen.append(ctx.tool)
+        return None
+
+    async def invoke(s: Any, args: BaseModel) -> _DummyResult:
+        return _DummyResult(tool=s.name, status="ok", data={"q": args.model_dump()["query"]})
+
+    outcome = await run_tool_batch(
+        approved=[
+            {"tool": "search", "args": {"query": "hello", "limit": 5}},
+            {"tool": "search", "args": {"limit": 5, "query": "hello"}},
+        ],
+        get_spec=lambda n: spec if n == "search" else None,
+        invoke=invoke,
+        failure=lambda t, m: _DummyResult(tool=t, status="error", error=m),
+        gateway_error=RuntimeError,
+        events=NullToolEvents(),
+        config={},
+        timeout_seconds=5.0,
+        observations=[],
+        citations=[],
+        hooks=(custom_hook,),
+    )
+    assert hook_seen == ["search", "search"]
+    assert len(outcome.observations) == 2
+    assert "advisory" in outcome.observations[1]
+    assert outcome.observations[1]["data"] == {"q": "hello"}
+
+
+def test_sse_translator_emits_agent_finished_stop_fields() -> None:
+    translator = SseTranslator(specialist_names=frozenset({"editor"}))
+    out = AgentOutput(
+        agent="editor",
+        status="error",
+        stop_reason="timed_out",
+        error_source="upstream_llm",
+        error="TimeoutError: specialist exceeded 60s",
+    )
+    frames = translator.translate(
+        {
+            "event": "on_chain_end",
+            "name": "editor",
+            "metadata": {"langgraph_node": "editor"},
+            "data": {"output": {"agent_outputs": [out]}},
+        }
+    )
+    assert len(frames) == 1
+    assert '"stop_reason": "timed_out"' in frames[0]
+    assert '"error_source": "upstream_llm"' in frames[0]

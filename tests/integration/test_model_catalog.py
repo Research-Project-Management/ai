@@ -37,8 +37,8 @@ def _test_settings() -> Settings:
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform-secret"),
             model="gemini-2.5-flash",
-            router_model="deepseek-v4-flash",
-            agent_model="deepseek-v3.2",
+            router_model="deepseek-chat",
+            agent_model="deepseek-reasoner",
         ),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
@@ -69,8 +69,8 @@ def test_resolve_catalog_override_enforces_whitelist_and_byok_precedence() -> No
     assert {
         "auto",
         "gemini-2.5-flash",
-        "deepseek-v3.2",
-        "deepseek-v4-flash",
+        "deepseek-chat",
+        "deepseek-reasoner",
         "claude-sonnet-4-6",
     } <= catalog_ids
 
@@ -79,15 +79,15 @@ def test_resolve_catalog_override_enforces_whitelist_and_byok_precedence() -> No
     assert resolve_catalog_override({"model_id": "auto"}, cfg) is None
     assert resolve_catalog_override({"model_id": "gpt-4-unlisted-hack"}, cfg) is None
 
-    selected = resolve_catalog_override({"model_id": "deepseek-v3.2"}, cfg)
+    selected = resolve_catalog_override({"model_id": "deepseek-chat"}, cfg)
     assert selected is not None
-    assert selected.model == "deepseek-v3.2"
+    assert selected.model == "deepseek-chat"
     assert selected.api_key.get_secret_value() == "sk-platform-secret"
     assert selected.base_url == "https://api.platform.example/v1"
 
     # BYOK `llm_override` takes precedence over catalog `model_id` when both present
     ctx = {
-        "model_id": "deepseek-v3.2",
+        "model_id": "deepseek-chat",
         "llm_override": {
             "api_key": "sk-user-byok",
             "model": "custom-model",

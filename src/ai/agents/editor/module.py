@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import httpx
@@ -15,7 +16,9 @@ from ai.agents.editor.workflow.contracts import EditorAgentConfig
 from ai.agents.editor.workflow.graph import build_editor_agent_spec
 from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.agents import EditorConfig
+from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.workflow.registry import ToolSpec
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,8 @@ def build_editor_module(
     http_client: httpx.AsyncClient | None = None,
     internal_api_key: str = "",
     artifact_client: GitHubArtifactGateway | None = None,
+    hooks: Sequence[ToolHook] = (),
+    shared_tools: Sequence[ToolSpec] = (),
 ) -> EditorModule:
     """Assemble Pages gateway adapter, tool registry, and `editor_agent` AgentSpec."""
     cfg = config or EditorConfig()
@@ -46,9 +51,9 @@ def build_editor_module(
         http_client=http_client,
         internal_api_key=internal_api_key,
     )
-    active_tools = tool_registry or build_default_editor_tool_registry(
-        artifact_client=artifact_client,
-    )
+    active_tools = (
+        tool_registry or build_default_editor_tool_registry(artifact_client=artifact_client)
+    ).with_tools(shared_tools)
     eff_agent_cfg = agent_config or EditorAgentConfig(
         max_steps=cfg.max_steps,
         tool_timeout_seconds=cfg.timeout_seconds,
@@ -63,6 +68,7 @@ def build_editor_module(
         active_gateway,
         tool_registry=active_tools,
         config=eff_agent_cfg,
+        hooks=hooks,
     )
     return EditorModule(
         gateway=active_gateway,

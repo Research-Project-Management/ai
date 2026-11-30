@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -32,6 +32,7 @@ from ai.agents.project.workflow.prompts import (
     format_observations_block,
 )
 from ai.agents.project.workflow.state import ProjectState
+from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import LangGraphToolEvents, ToolEventPublisher
 from ai.shared.workflow.execute import run_tool_batch
@@ -65,11 +66,13 @@ class ProjectWorkflowNodes:
         tool_registry: ProjectToolRegistry,
         agent_config: ToolAgentConfig,
         event_publisher: ToolEventPublisher | None = None,
+        hooks: Sequence[ToolHook] = (),
     ) -> None:
         self._llm = llm
         self._gateway = gateway
         self._tool_registry = tool_registry
         self._agent_config = agent_config
+        self._hooks = tuple(hooks)
         self._events: ToolEventPublisher = event_publisher or LangGraphToolEvents("project_agent")
         self._catalog_text = tool_registry.format_catalog()
         self._planner_llm, self._native_tools_bound = bind_planner_tools(
@@ -221,6 +224,7 @@ class ProjectWorkflowNodes:
             timeout_seconds=self._agent_config.tool_timeout_seconds,
             observations=state.get("observations") or [],
             citations=state.get("citations") or [],
+            hooks=self._hooks,
         )
         return {
             "approved_calls": [],
@@ -271,6 +275,7 @@ def build_project_nodes(
     tool_registry: ProjectToolRegistry,
     agent_config: ToolAgentConfig,
     event_publisher: ToolEventPublisher | None = None,
+    hooks: Sequence[ToolHook] = (),
 ) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     """Build pure async LangGraph node callables for `project_agent`."""
     runner = ProjectWorkflowNodes(
@@ -279,6 +284,7 @@ def build_project_nodes(
         tool_registry=tool_registry,
         agent_config=agent_config,
         event_publisher=event_publisher,
+        hooks=hooks,
     )
     return {
         "hydrate_context": runner.hydrate_context,

@@ -32,6 +32,17 @@ class CitationItem(BaseModel):
     snippet: str = ""
 
 
+AgentStopReason = Literal[
+    "completed",
+    "timed_out",
+    "cancelled",
+    "max_steps",
+    "interrupted",
+    "error",
+]
+AgentErrorSource = Literal["upstream_llm", "backend_api", "tool", "internal"]
+
+
 class AgentOutput(BaseModel):
     """Normalized immutable result produced by a specialist agent node."""
 
@@ -40,6 +51,8 @@ class AgentOutput(BaseModel):
     agent: str = Field(..., min_length=1)
     content: str = ""
     status: Literal["ok", "error"] = "ok"
+    stop_reason: AgentStopReason = "completed"
+    error_source: AgentErrorSource | None = None
     error: str | None = None
     citations: tuple[CitationItem, ...] = ()
     artifacts: dict[str, Any] = Field(default_factory=dict)

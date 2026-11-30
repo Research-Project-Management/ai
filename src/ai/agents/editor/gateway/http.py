@@ -129,10 +129,19 @@ class HttpEditorGateway:
         return project_document(raw, doc_id=doc_id)
 
     async def get_symbols(self, scope: EditorScope) -> EditorSymbolCatalog:
-        page_id = self._encoded_page_id(scope)
-        raw = await self._transport.request(
-            "GET", f"/api/v1/pages/pages/{page_id}/structure/symbols"
-        )
+        raw_page_id = self._require_page_id(scope)
+        if scope.space_id.strip():
+            space_id = self._encoded_space_id(scope)
+            raw = await self._transport.request(
+                "GET",
+                f"/api/v1/pages/spaces/{space_id}/structure/symbols",
+                params={"pageId": raw_page_id},
+            )
+        else:
+            page_id = quote(raw_page_id, safe="")
+            raw = await self._transport.request(
+                "GET", f"/api/v1/pages/pages/{page_id}/structure/symbols"
+            )
         return project_symbol_catalog(raw)
 
     async def search_pages(

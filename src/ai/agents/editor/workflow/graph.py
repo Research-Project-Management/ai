@@ -15,6 +15,7 @@ from ai.agents.editor.workflow.nodes import build_editor_nodes
 from ai.agents.editor.workflow.state import EditorState
 from ai.orchestrator.contracts import AgentSpec
 from ai.orchestrator.state import RootState
+from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.graph import build_tool_agent_spec, compile_tool_agent_graph
 from ai.shared.workflow.turn import extract_peer_findings
@@ -26,6 +27,7 @@ def build_editor_subgraph(
     *,
     tool_registry: EditorToolRegistry | None = None,
     config: EditorAgentConfig | None = None,
+    hooks: Sequence[ToolHook] = (),
 ) -> CompiledStateGraph:
     """Compile `hydrate_context -> plan_and_act -> policy_gate -> execute_and_verify -> synthesize_response`."""
     cfg = config or EditorAgentConfig()
@@ -35,6 +37,7 @@ def build_editor_subgraph(
         gateway=gateway,
         tool_registry=registry,
         agent_config=cfg,
+        hooks=hooks,
     )
 
     return compile_tool_agent_graph(EditorState, nodes, max_steps=cfg.max_steps)
@@ -82,6 +85,7 @@ def build_editor_agent_spec(
     *,
     tool_registry: EditorToolRegistry | None = None,
     config: EditorAgentConfig | None = None,
+    hooks: Sequence[ToolHook] = (),
 ) -> AgentSpec:
     """Build the pluggable `editor_agent` AgentSpec with anchor-verified LaTeX patching."""
     cfg = config or EditorAgentConfig()
@@ -90,6 +94,7 @@ def build_editor_agent_spec(
         gateway,
         tool_registry=tool_registry,
         config=cfg,
+        hooks=hooks,
     )
 
     def _extra_state(
