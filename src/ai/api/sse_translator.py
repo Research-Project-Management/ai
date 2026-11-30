@@ -11,7 +11,7 @@ from langgraph.constants import TAG_NOSTREAM
 from ai.orchestrator.contracts import AgentName, RoutingDecision
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.output import StreamChannelSplitter
-from ai.shared.workflow.events import PATCH_PREVIEW, TOOL_COMPLETED, TOOL_STARTED
+from ai.shared.workflow.events import PATCH_PREVIEW, TODO_UPDATED, TOOL_COMPLETED, TOOL_STARTED
 
 LIVE_STREAM_NODES = frozenset(
     {
@@ -24,15 +24,21 @@ LIVE_STREAM_NODES = frozenset(
 )
 
 
-def format_sse(event: str, data: dict[str, Any]) -> str:
+type JsonPrimitive = str | int | float | bool | None
+type JsonValue = JsonPrimitive | list[JsonValue] | dict[str, JsonValue]
+type JsonDict = dict[str, JsonValue]
+
+
+def format_sse(event: str, data: Mapping[str, Any]) -> str:
     """Format one typed SSE frame."""
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def to_json_safe(value: Any) -> Any:
+def to_json_safe(value: object) -> JsonValue:
     """Recursively convert Pydantic models and containers into JSON-safe primitives."""
-    if hasattr(value, "model_dump"):
-        return value.model_dump(mode="json")
+    model_dump = getattr(value, "model_dump", None)
+    if callable(model_dump):
+        return to_json_safe(model_dump(mode="json"))
     if isinstance(value, dict):
         return {str(k): to_json_safe(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
@@ -42,19 +48,22 @@ def to_json_safe(value: Any) -> Any:
     return str(value)
 
 
-def serialize_artifacts(raw_artifacts: Any) -> dict[str, Any]:
+def serialize_artifacts(raw_artifacts: object) -> JsonDict:
     if not isinstance(raw_artifacts, dict) or not raw_artifacts:
         return {}
     return {str(k): to_json_safe(v) for k, v in raw_artifacts.items()}
 
 
-def serialize_citations(raw_citations: Any) -> list[dict[str, Any]]:
-    if not raw_citations:
+def serialize_citations(raw_citations: object) -> list[dict[str, Any]]:
+    if not isinstance(raw_citations, Sequence) or isinstance(raw_citations, str | bytes):
         return []
     result: list[dict[str, Any]] = []
     for item in raw_citations:
-        if hasattr(item, "model_dump"):
-            result.append(item.model_dump())
+        model_dump = getattr(item, "model_dump", None)
+        if callable(model_dump):
+            dumped = model_dump()
+            if isinstance(dumped, dict):
+                result.append(dumped)
         elif isinstance(item, dict):
             result.append(item)
     return result
@@ -71,7 +80,11 @@ class SseTranslator:
         self.observed_citations: list[dict[str, Any]] = []
         self.observed_artifacts: dict[str, Any] = {}
         self.text_emitted = False
-        self._handlers: dict[str, Callable[[Mapping[str, Any]], list[str]]] = {
+        self._text_chunks: list[str] = []
+        self._block_index = -1
+        self._open_block_type: str | None = None
+        self._open_block_chunks: list[str] = []
+        self._handlers: dict[str, Callable[[Mapping[str, Any]], list[tuple[str, dict[str, Any]]]]] = {
             "on_chain_start": self._on_chain_start,
             "on_chain_end": self._on_chain_end,
             "on_tool_start": self._on_tool_start,
@@ -81,21 +94,40 @@ class SseTranslator:
             "on_chat_model_end": self._on_chat_end,
         }
 
-    def translate(self, event: Mapping[str, Any]) -> list[str]:
-        """Translate a single LangGraph event into zero or more SSE frames."""
+    def translate_pairs(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+        """Translate a single LangGraph event into zero or more `(event_type, data)` pairs."""
         handler = self._handlers.get(str(event.get("event") or ""))
         if handler is None:
             return []
         return handler(event)
 
-    def _on_chain_start(self, event: Mapping[str, Any]) -> list[str]:
+    def translate(self, event: Mapping[str, Any]) -> list[str]:
+        """Translate a single LangGraph event into zero or more SSE frames."""
+        return [format_sse(ev_type, data) for ev_type, data in self.translate_pairs(event)]
+
+    def close_open_block(self) -> list[tuple[str, dict[str, Any]]]:
+        """Close the currently open text or reasoning block if one is active."""
+        if self._open_block_type is None:
+            return []
+        block_type = self._open_block_type
+        text = "".join(self._open_block_chunks)
+        self._open_block_type = None
+        self._open_block_chunks = []
+        return [
+            (
+                "block.end",
+                {"index": self._block_index, "block_type": block_type, "text": text},
+            )
+        ]
+
+    def _on_chain_start(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         name = str(event.get("name") or "")
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
         if (name in self._specialists or name == "supervisor") and node_name == name:
-            return [format_sse("agent.started", {"agent": name})]
+            return [*self.close_open_block(), ("agent.started", {"agent": name})]
         return []
 
-    def _on_chain_end(self, event: Mapping[str, Any]) -> list[str]:
+    def _on_chain_end(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         name = str(event.get("name") or "")
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
         output = (event.get("data") or {}).get("output")
@@ -107,7 +139,8 @@ class SseTranslator:
             decision = output.get("routing_decision")
             if isinstance(decision, RoutingDecision):
                 return [
-                    format_sse(
+                    *self.close_open_block(),
+                    (
                         "agent.routed",
                         {
                             "mode": decision.mode,
@@ -115,7 +148,7 @@ class SseTranslator:
                             "needs_followup": decision.needs_followup,
                             "reasoning": decision.reasoning,
                         },
-                    )
+                    ),
                 ]
             return []
 
@@ -137,7 +170,7 @@ class SseTranslator:
                         finished_payload["error_source"] = str(last_out.error_source)
                     if getattr(last_out, "error", None):
                         finished_payload["error"] = str(last_out.error)[:240]
-            return [format_sse("agent.finished", finished_payload)]
+            return [*self.close_open_block(), ("agent.finished", finished_payload)]
 
         if name == "output_guard" and node_name == "output_guard" and isinstance(output, dict):
             if output.get("citations"):
@@ -146,21 +179,21 @@ class SseTranslator:
                 self.observed_artifacts = serialize_artifacts(output.get("artifacts"))
             final_text = output.get("final_response", "")
             if not self.text_emitted and isinstance(final_text, str) and final_text:
-                self.text_emitted = True
-                return [format_sse("text.delta", {"delta": final_text})]
+                return [*self._emit_channel_deltas([("text", final_text)]), *self.close_open_block()]
+            return self.close_open_block()
         return []
 
-    def _on_tool_start(self, event: Mapping[str, Any]) -> list[str]:
+    def _on_tool_start(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         name = str(event.get("name") or "")
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
-        return [format_sse("tool.called", {"tool": name, "agent": node_name})]
+        return [*self.close_open_block(), ("tool.called", {"tool": name, "agent": node_name})]
 
-    def _on_tool_end(self, event: Mapping[str, Any]) -> list[str]:
+    def _on_tool_end(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         name = str(event.get("name") or "")
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
-        return [format_sse("tool.completed", {"tool": name, "agent": node_name})]
+        return [("tool.completed", {"tool": name, "agent": node_name})]
 
-    def _on_custom_event(self, event: Mapping[str, Any]) -> list[str]:
+    def _on_custom_event(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         name = str(event.get("name") or "")
         raw_data = event.get("data")
         if not isinstance(raw_data, dict):
@@ -173,9 +206,12 @@ class SseTranslator:
                 "tool": str(data.get("tool") or ""),
                 "agent": str(data.get("agent") or ""),
             }
+            call_id = data.get("call_id")
+            if isinstance(call_id, str) and call_id.strip():
+                payload["call_id"] = call_id.strip()
             if isinstance(raw_input, dict) and raw_input:
                 payload["input"] = to_json_safe(raw_input)
-            return [format_sse("tool.called", payload)]
+            return [*self.close_open_block(), ("tool.called", payload)]
 
         if name == TOOL_COMPLETED:
             err_val = data.get("error")
@@ -184,6 +220,9 @@ class SseTranslator:
                 "agent": str(data.get("agent") or ""),
                 "status": str(data.get("status") or "ok"),
             }
+            call_id = data.get("call_id")
+            if isinstance(call_id, str) and call_id.strip():
+                done_payload["call_id"] = call_id.strip()
             if isinstance(err_val, str) and err_val.strip():
                 done_payload["error"] = err_val.strip()[:200]
             spilled_val = data.get("spilled")
@@ -192,34 +231,61 @@ class SseTranslator:
             advisory_val = data.get("advisory")
             if isinstance(advisory_val, str) and advisory_val.strip():
                 done_payload["advisory"] = advisory_val.strip()[:300]
-            return [format_sse("tool.completed", done_payload)]
+            return [("tool.completed", done_payload)]
+
+        if name == TODO_UPDATED:
+            raw_todos = data.get("todos")
+            if isinstance(raw_todos, list):
+                return [(TODO_UPDATED, {"todos": to_json_safe(raw_todos)})]
+            return []
 
         if name == PATCH_PREVIEW:
             patch_payload = data.get("patch")
             if patch_payload:
                 return [
-                    format_sse(
+                    *self.close_open_block(),
+                    (
                         PATCH_PREVIEW,
                         {
                             "patch": to_json_safe(patch_payload),
                             "total_patches": int(data.get("total_patches") or 1),
                             "agent": str(data.get("agent") or AgentName.EDITOR),
                         },
-                    )
+                    ),
                 ]
         return []
 
-    def _emit_channel_deltas(self, items: Sequence[tuple[str, str]]) -> list[str]:
-        frames: list[str] = []
+    @property
+    def observed_text(self) -> str:
+        """Accumulated assistant text streamed so far in this run."""
+        return "".join(self._text_chunks)
+
+    def _emit_channel_deltas(
+        self, items: Sequence[tuple[str, str]]
+    ) -> list[tuple[str, dict[str, Any]]]:
+        frames: list[tuple[str, dict[str, Any]]] = []
         for channel, delta in items:
-            if channel == "reasoning":
-                frames.append(format_sse("reasoning.delta", {"delta": delta}))
-            elif delta:
+            if not delta:
+                continue
+            block_type = "reasoning" if channel == "reasoning" else "text"
+            if self._open_block_type != block_type:
+                frames.extend(self.close_open_block())
+                self._block_index += 1
+                self._open_block_type = block_type
+                self._open_block_chunks = []
+                frames.append(
+                    ("block.start", {"index": self._block_index, "block_type": block_type})
+                )
+            self._open_block_chunks.append(delta)
+            if block_type == "reasoning":
+                frames.append(("reasoning.delta", {"index": self._block_index, "delta": delta}))
+            else:
                 self.text_emitted = True
-                frames.append(format_sse("text.delta", {"delta": delta}))
+                self._text_chunks.append(delta)
+                frames.append(("text.delta", {"index": self._block_index, "delta": delta}))
         return frames
 
-    def _on_chat_stream(self, event: Mapping[str, Any]) -> list[str]:
+    def _on_chat_stream(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         tags = event.get("tags") or ()
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
         if TAG_NOSTREAM in tags or node_name not in LIVE_STREAM_NODES:
@@ -227,12 +293,13 @@ class SseTranslator:
         chunk = (event.get("data") or {}).get("chunk")
         return self._emit_channel_deltas(self._splitter.feed_chunk(chunk))
 
-    def _on_chat_end(self, event: Mapping[str, Any]) -> list[str]:
+    def _on_chat_end(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         tags = event.get("tags") or ()
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
-        frames: list[str] = []
+        frames: list[tuple[str, dict[str, Any]]] = []
         if TAG_NOSTREAM not in tags and node_name in LIVE_STREAM_NODES:
             frames.extend(self._emit_channel_deltas(self._splitter.flush()))
+            frames.extend(self.close_open_block())
         output_msg = (event.get("data") or {}).get("output")
         self.usage = self.usage.merge(RunUsage.from_message(output_msg))
         return frames

@@ -5,10 +5,27 @@ and any write tier (`write`, `safe_write`, `destructive`). Policies: `readonly`,
 (confirm only destructive tiers) and `all_writes` (confirm every write tier).
 """
 
-from typing import Any
+from typing import Any, Literal
+
+AutonomyLevel = Literal["supervised", "balanced", "autonomous"]
 
 _NO_CONFIRM_TIERS = frozenset({"read", "propose"})
 _APPROVE_WORDS = frozenset({"approve", "approved", "yes", "true"})
+
+
+def resolve_hitl_policy(default_policy: str, autonomy_level: str | None = None) -> str:
+    """Resolve effective HITL policy from agent default and user autonomy level (Feng et al. 2025).
+
+    Readonly policies are monotonic and can never be escalated by autonomy level.
+    """
+    if default_policy == "readonly":
+        return "readonly"
+    level = (autonomy_level or "").strip().lower()
+    if level == "supervised":
+        return "all_writes"
+    if level == "autonomous":
+        return "destructive"
+    return default_policy
 
 
 def is_blocked_by_policy(risk_tier: str, policy: str) -> bool:

@@ -8,8 +8,12 @@ from ai.orchestrator.citations import (
     format_evidence_tag,
     remap_citation_markers,
 )
-from ai.orchestrator.context_sections import render_request_context
+from ai.orchestrator.context_sections import render_request_context, render_space_memory
 from ai.orchestrator.contracts import AgentOutput
+from ai.shared.contracts.interaction import PlanState
+from ai.shared.extensions.presets import PresetRegistry
+
+_PRESET_REGISTRY = PresetRegistry()
 
 DIRECT_RESPOND_SYSTEM_PROMPT = (
     "You are Flux AI Assistant, a helpful, concise workspace assistant for Flux.\n"
@@ -24,7 +28,14 @@ DIRECT_RESPOND_SYSTEM_PROMPT = (
     "4. In direct conversation mode, no workspace mutations or file edits have been executed in "
     "this turn. Never claim that you have already edited, patched, created, or deleted any file, "
     "page, library item, or task, and never expose internal routing or specialist identifiers to "
-    "the user. When asked for prose or formula help, provide clean draft content directly."
+    "the user. When asked for prose or formula help, provide clean draft content directly.\n"
+    "5. Proactive Clarification (PROUR / Ask-before-Plan): When a request has high-impact "
+    "user-side ambiguity (missing subjective choices such as citation style, target scope, "
+    "evaluation criteria, or disambiguating multiple targets before a major plan or write), "
+    "invoke `ask_user_question` (1-3 concise questions) instead of guessing or asking "
+    "multiple-choice questions in plain prose. Put your recommended option first with "
+    "'(Recommended)' and a brief tradeoff description. Never ask for facts retrievable via tools, "
+    "and treat an empty skipped answer as a skip (use a safe default, never assume approval)."
 )
 
 
@@ -50,12 +61,35 @@ def format_user_profile_line(request_context: Mapping[str, Any] | None) -> str:
     return "Signed-in user profile: " + " | ".join(parts)
 
 
-def build_direct_system_prompt(request_context: Mapping[str, Any] | None = None) -> str:
-    """Build Static-First direct-response system prompt with optional signed-in user identity."""
+def build_direct_system_prompt(
+    request_context: Mapping[str, Any] | None = None,
+    *,
+    plan_state: PlanState | None = None,
+    skill_catalog: str = "",
+    preset_registry: PresetRegistry | None = None,
+) -> str:
+    """Build Static-First direct-response system prompt with optional skills, profile, and plan."""
+    sections = [DIRECT_RESPOND_SYSTEM_PROMPT]
+    if skill_catalog.strip():
+        sections.append(skill_catalog.strip())
     user_line = format_user_profile_line(request_context)
-    if not user_line:
-        return DIRECT_RESPOND_SYSTEM_PROMPT
-    return f"{DIRECT_RESPOND_SYSTEM_PROMPT}\n\n{user_line}"
+    if user_line:
+        sections.append(user_line)
+    if isinstance(request_context, Mapping):
+        pref_lines = render_space_memory(request_context)
+        if pref_lines:
+            sections.append("\n".join(pref_lines))
+        preset_id = request_context.get("preset_id")
+        if isinstance(preset_id, str):
+            active_presets = preset_registry or _PRESET_REGISTRY
+            preset = active_presets.get(preset_id)
+            if preset is not None and preset.prompt_addendum:
+                sections.append(preset.prompt_addendum)
+    if plan_state is not None:
+        plan_section = plan_state.render_prompt_sections()
+        if plan_section:
+            sections.append(plan_section)
+    return "\n\n".join(sections)
 
 
 def build_supervisor_prompt(
@@ -66,6 +100,8 @@ def build_supervisor_prompt(
     plan_summary: str = "",
     prior_outputs: Sequence[AgentOutput] = (),
     request_context: Mapping[str, Any] | None = None,
+    skill_catalog: str = "",
+    plan_state: PlanState | None = None,
 ) -> str:
     """Build the Supervisor prompt ordered Static-First, Volatile-Last for KV Prefix Caching."""
     static_prefix = (
@@ -97,20 +133,27 @@ def build_supervisor_prompt(
         '"mode": "synthesize" (empty targets); otherwise delegate the next dependent step.\n'
         "5. Only reference agent names listed in Registered Specialist Agents.\n"
         "6. Preserve the user's language in each target instruction.\n"
-        "7. Creating, initializing, writing, or editing a Page/article/paper (e.g., `tạo bài viết`, "
+        "7. Creating, initializing, or saving a workspace Page/file (e.g., `tạo bài viết`, "
         "`khởi tạo bài viết`, `tạo page`, `create page`) belongs to `editor_agent` — NEVER delegate "
         "article/page creation to `project_agent` as a Kanban work item.\n"
-        "8. Whenever the user asks to apply, insert, append, replace, rewrite, or modify content in the active "
-        "editor/page/document (for example: `apply vào đi`, `áp dụng vào bài`, `sửa nội dung đi`, `chèn vào file`, "
-        "`sửa vào bài`, `viết tiếp vào bài`, `apply this`, `apply changes`), or refers to draft content from earlier "
-        "turns to be integrated into the document, ALWAYS choose `\"mode\": \"delegate\"` targeting `editor_agent` — "
-        "NEVER handle this in `direct` mode.\n"
+        "8. Delegate to `editor_agent` ONLY when an active `page_id` is present in Request Context "
+        "OR the user explicitly asks to create/save/modify a workspace Page or file. For inline "
+        "prose review, citation formatting, or drafting requests when NO `page_id` is open and NO "
+        "documents are attached, choose `\"mode\": \"direct\"`.\n"
         "9. Do NOT invoke `web_search_agent` for questions strictly about an internal workspace "
         "project, its internal metrics, ADRs, postmortems, or team ownership unless the user "
-        "explicitly asks for external public/web/scholarly sources."
+        "explicitly asks for external public/web/scholarly sources.\n"
+        "10. 3-Way Uncertainty Routing (ACT / VERIFY / CLARIFY — HIGHEST PRIORITY when no page/doc "
+        "is open): If the user's intent is clear but lacks workspace or web facts, VERIFY by "
+        "delegating to the appropriate specialist. If a writing, formatting, or planning request "
+        "has critical user-side ambiguity (e.g., missing research topic, target venue, citation "
+        "style, or scope) and no open page/document resolves it, ALWAYS choose `\"mode\": \"direct\"` "
+        "so the root assistant can invoke `ask_user_question` before acting."
     )
 
     volatile_parts: list[str] = []
+    if skill_catalog.strip():
+        volatile_parts.append(skill_catalog.strip())
     context_block = render_request_context(request_context).strip()
     if context_block:
         volatile_parts.append(context_block)
@@ -131,6 +174,11 @@ def build_supervisor_prompt(
                     snippet = snippet[:600] + "...[truncated]"
                 progress_lines.append(f"- [{out.agent}] (OK): {snippet}")
         volatile_parts.append("\n".join(progress_lines))
+
+    if plan_state is not None:
+        plan_section = plan_state.render_prompt_sections()
+        if plan_section:
+            volatile_parts.append(plan_section)
 
     if not volatile_parts:
         return static_prefix

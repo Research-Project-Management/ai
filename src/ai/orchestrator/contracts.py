@@ -17,6 +17,7 @@ from ai.shared.contracts.agent_spec import (
     RoutingDecision,
 )
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary
 
 
 class AgentName(StrEnum):
@@ -76,7 +77,13 @@ class RoutePlanner(Protocol):
 class ContextWindowPolicy(Protocol):
     """Protocol for bounding conversation history sent to LLMs."""
 
-    def select_messages(self, messages: Sequence[BaseMessage]) -> list[BaseMessage]: ...
+    def select_messages(
+        self,
+        messages: Sequence[BaseMessage],
+        *,
+        summary: SessionSummary | None = None,
+        budget: ContextBudget | None = None,
+    ) -> list[BaseMessage]: ...
 
 
 class DraftOutput(BaseModel):
@@ -123,6 +130,7 @@ __all__ = [
     "AgentSpec",
     "AgentTaskAssignment",
     "CitationItem",
+    "ContextCompactor",
     "ContextWindowPolicy",
     "DraftOutput",
     "InputGuard",
@@ -130,4 +138,5 @@ __all__ = [
     "OutputGuard",
     "RoutePlanner",
     "RoutingDecision",
+    "SessionSummary",
 ]

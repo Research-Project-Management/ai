@@ -30,9 +30,13 @@ from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
+from ai.shared.contracts.session import ContextBudget
+from ai.shared.extensions.skills import SkillRegistry
+from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable, ContextAwareChatRunnable, build_chat_model
 from ai.shared.persistence.checkpointer import create_checkpointer
 from ai.shared.persistence.knowledge import create_knowledge_store
+from ai.shared.persistence.memory import StoreSpaceMemory
 from ai.shared.persistence.qdrant import create_qdrant_client
 from ai.shared.persistence.redis import create_redis_client
 from ai.shared.persistence.spill import create_spill_store
@@ -40,8 +44,13 @@ from ai.shared.persistence.store import create_memory_store
 from ai.shared.resilience.cache import create_tool_cache
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
 from ai.shared.resilience.observability import LLMCallMetrics
-from ai.shared.workflow.spill import spill_hook
-from ai.shared.workflow.tools import read_spill_tool
+from ai.shared.workflow.spill import SpillConfig, spill_hook
+from ai.shared.workflow.tools import (
+    load_skill_tool,
+    read_spill_tool,
+    remember_preference_tool,
+    todo_write_tool,
+)
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,7 @@ class InfraBundle:
     qdrant: AsyncQdrantClient | None
     memory_store: BaseStore
     knowledge_store: KnowledgeStore
+    redis_stream: Redis | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +140,12 @@ async def enter_infra(
     )
     checkpointer = await stack.enter_async_context(create_checkpointer(settings.database.postgres))
     redis = await stack.enter_async_context(create_redis_client(settings.database.redis))
+    redis_stream = await stack.enter_async_context(
+        create_redis_client(
+            settings.database.redis,
+            max_connections=settings.database.redis.redis_stream_max_connections,
+        )
+    )
     qdrant = await stack.enter_async_context(create_qdrant_client(settings.database.qdrant))
     active_memory = (
         memory_store
@@ -153,6 +169,7 @@ async def enter_infra(
         http=http,
         checkpointer=checkpointer,
         redis=redis,
+        redis_stream=redis_stream,
         qdrant=qdrant,
         memory_store=active_memory,
         knowledge_store=active_knowledge,
@@ -171,6 +188,9 @@ def build_agents(
     library_gateway: LibraryGateway | None = None,
     editor_gateway: EditorGateway | None = None,
     project_gateway: ProjectGateway | None = None,
+    skill_registry: SkillRegistry | None = None,
+    space_memory: StoreSpaceMemory | None = None,
+    context_budget: ContextBudget | None = None,
 ) -> AgentBundle:
     """Assemble all enabled specialist agent modules and shared services."""
     allow_remote = settings.server.app_env != AppEnvironment.TEST
@@ -199,8 +219,18 @@ def build_agents(
     )
     tool_cache = create_tool_cache(infra.redis)
     spill_store = create_spill_store(infra.redis)
-    tool_hooks = (spill_hook(spill_store),)
-    shared_tools = (read_spill_tool(spill_store),)
+    active_memory = space_memory or StoreSpaceMemory(infra.memory_store)
+    active_budget = context_budget or ContextBudget.for_context_window(
+        resolve_context_window(settings.llm.model)
+    )
+    tool_hooks = (spill_hook(spill_store, config=SpillConfig.from_budget(active_budget)),)
+    active_skills = skill_registry or SkillRegistry()
+    shared_tools = (
+        read_spill_tool(spill_store),
+        remember_preference_tool(active_memory),
+        todo_write_tool(),
+        load_skill_tool(active_skills),
+    )
     circuit_breakers = CircuitBreakerRegistry()
     github_client = HttpGitHubArtifactClient(
         http_client=infra.http,

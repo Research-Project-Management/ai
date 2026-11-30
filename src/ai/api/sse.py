@@ -1,161 +1,157 @@
-"""Typed SSE serializer orchestrating LangGraph runs through `SseTranslator`."""
+"""Single-source graph event runner and typed SSE serializer."""
+
+from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from typing import Any, Final
 
+from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
 from ai.api.dependencies import bind_run_context
+from ai.api.errors import sanitize_error_message as _sanitize_sse_error
 from ai.api.sse_translator import (
     SseTranslator,
     format_sse,
     serialize_artifacts,
     serialize_citations,
 )
-from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
+from ai.shared.contracts.audit import RunAuditStore
+from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage, ThreadLease
 from ai.shared.llm.factory import LLMOverride
+from ai.shared.resilience.concurrency import ConcurrencyPermit
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.observability import TokenBudget, ToolExecutionMetrics
 
 logger = logging.getLogger(__name__)
 CANCEL_CHECK_INTERVAL_SECONDS: Final[float] = 0.3
-_URL_RE: Final[re.Pattern[str]] = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s\"')>\]]+")
-_PATH_RE: Final[re.Pattern[str]] = re.compile(r"(?:/[\w.-]+){2,}|[A-Za-z]:\\[^\s\"']+")
-_SECRET_RE: Final[re.Pattern[str]] = re.compile(r"(?:Bearer\s+\S+|sk-[A-Za-z0-9_-]+)", re.IGNORECASE)
 
 
-def _sanitize_sse_error(exc: Exception) -> str:
-    """Return a client-safe error summary stripped of internal URLs, paths, secrets, and tracebacks."""
-    if isinstance(exc, TimeoutError):
-        return "The AI request timed out. Please try again."
-    if isinstance(exc, (ConnectionError, OSError)):
-        return "Temporary upstream service error. Please try again."
+@dataclass(frozen=True, slots=True)
+class RunSpec:
+    """Bundled execution parameters for one LangGraph run (detached or stateless SSE)."""
 
-    raw = str(exc or "").strip()
-    if not raw or "traceback (most recent call last)" in raw.lower():
-        return "An unexpected error occurred while processing the request."
-
-    first_line = raw.splitlines()[0].strip()
-    redacted = _URL_RE.sub("[redacted-url]", first_line)
-    redacted = _SECRET_RE.sub("[redacted]", redacted)
-    redacted = _PATH_RE.sub("[redacted-path]", redacted)
-    if not redacted or redacted in {"[redacted-url]", "[redacted]", "[redacted-path]"}:
-        return "An unexpected error occurred while processing the request."
-    return redacted[:200]
-
-
-async def _finalize_run_usage(
-    translator: SseTranslator,
-    *,
-    started: float,
-    space_id: str,
-    token_budget: TokenBudget | None,
-) -> RunUsage:
-    elapsed_ms = (time.perf_counter() - started) * 1000.0
-    final_usage = translator.usage.with_latency(elapsed_ms)
-    if token_budget is not None and space_id:
-        await asyncio.shield(token_budget.record(space_id, final_usage))
-    return final_usage
+    graph: CompiledStateGraph
+    graph_input: Any
+    run_config: RunnableConfig
+    specialist_names: frozenset[str]
+    trace_id: str
+    chat_id: str
+    space_id: str = ""
+    cancel_registry: RunCancellationRegistry | None = None
+    token_budget: TokenBudget | None = None
+    llm_override: LLMOverride | None = None
+    delegation_token: str = ""
+    tool_metrics: ToolExecutionMetrics | None = None
+    mutation_journal: JournalStore | None = None
+    audit_store: RunAuditStore | None = None
+    lease: ThreadLease | None = None
+    concurrency_permit: ConcurrencyPermit | None = None
 
 
-async def stream_graph_events(
-    *,
-    graph: CompiledStateGraph,
-    graph_input: Any,
-    run_config: RunnableConfig,
-    specialist_names: frozenset[str],
-    trace_id: str,
-    chat_id: str,
-    cancel_registry: RunCancellationRegistry | None = None,
-    token_budget: TokenBudget | None = None,
-    llm_override: LLMOverride | None = None,
-    space_id: str = "",
-    delegation_token: str = "",
-    tool_metrics: ToolExecutionMetrics | None = None,
-    mutation_journal: JournalStore | None = None,
-) -> AsyncIterator[str]:
-    """Stream orchestration lifecycle, cancellation, HITL interrupts, and token usage."""
+async def _commit_interrupted_prefix(spec: RunSpec, partial: str) -> None:
+    if not partial or spec.graph.checkpointer is None:
+        return
+    try:
+        await spec.graph.aupdate_state(
+            spec.run_config,
+            {"messages": [AIMessage(content=partial, additional_kwargs={"interrupted": True})]},
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        logger.warning("Failed to commit interrupted prefix for %s: %s", spec.trace_id, exc)
+
+
+async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+    """Yield canonical `(event_type, data)` pairs for a LangGraph run and always release lease."""
     started = time.perf_counter()
     last_cancel_check = 0.0
-    yield format_sse("run.started", {"trace_id": trace_id, "chat_id": chat_id})
-    translator = SseTranslator(specialist_names=specialist_names)
+    translator = SseTranslator(specialist_names=spec.specialist_names)
     usage_finalized = False
 
     async def _finalize_once() -> RunUsage:
         nonlocal usage_finalized
         elapsed_ms = (time.perf_counter() - started) * 1000.0
+        usage = translator.usage.with_latency(elapsed_ms)
         if usage_finalized:
-            return translator.usage.with_latency(elapsed_ms)
+            return usage
         usage_finalized = True
-        try:
-            return await _finalize_run_usage(
-                translator,
-                started=started,
-                space_id=space_id,
-                token_budget=token_budget,
-            )
-        except Exception:  # noqa: BLE001
-            logger.warning("Failed to record token budget usage for run %s", trace_id)
-            return translator.usage.with_latency(elapsed_ms)
+        if spec.token_budget is not None and spec.space_id:
+            try:
+                await asyncio.shield(spec.token_budget.record(spec.space_id, usage))
+            except (OSError, RuntimeError, TimeoutError) as exc:
+                logger.warning("Token budget record skipped for %s: %s", spec.trace_id, exc)
+        return usage
+
+    yield "run.started", {"trace_id": spec.trace_id, "chat_id": spec.chat_id}
 
     with bind_run_context(
-        delegation_token=delegation_token,
-        llm_override=llm_override,
-        tool_metrics=tool_metrics,
-        mutation_journal=mutation_journal,
-        space_id=space_id,
-        trace_id=trace_id,
+        delegation_token=spec.delegation_token,
+        llm_override=spec.llm_override,
+        tool_metrics=spec.tool_metrics,
+        mutation_journal=spec.mutation_journal,
+        audit_store=spec.audit_store,
+        space_id=spec.space_id,
+        trace_id=spec.trace_id,
     ):
         try:
-            async for event in graph.astream_events(graph_input, config=run_config, version="v2"):
-                if cancel_registry is not None and space_id:
+            async for event in spec.graph.astream_events(
+                spec.graph_input, config=spec.run_config, version="v2"
+            ):
+                if spec.cancel_registry is not None and spec.space_id:
                     now = time.monotonic()
-                    is_token_event = event.get("event") == "on_chat_model_stream"
-                    if (
-                        not is_token_event
-                        or (now - last_cancel_check) >= CANCEL_CHECK_INTERVAL_SECONDS
-                    ):
+                    is_token = event.get("event") == "on_chat_model_stream"
+                    if not is_token or (now - last_cancel_check) >= CANCEL_CHECK_INTERVAL_SECONDS:
                         last_cancel_check = now
-                        if await cancel_registry.is_cancelled(space_id, chat_id):
-                            await cancel_registry.clear(space_id, chat_id)
+                        if await spec.cancel_registry.is_cancelled(spec.space_id, spec.chat_id):
+                            await spec.cancel_registry.clear(spec.space_id, spec.chat_id)
+                            for pair in translator.close_open_block():
+                                yield pair
+                            partial = translator.observed_text.strip()
+                            await _commit_interrupted_prefix(spec, partial)
                             final_usage = await _finalize_once()
                             revert_art = build_revert_artifact(
-                                mutation_journal, space_id=space_id, trace_id=trace_id
+                                spec.mutation_journal,
+                                space_id=spec.space_id,
+                                trace_id=spec.trace_id,
                             )
-                            cancel_artifacts = (
+                            cancel_arts = (
                                 {"revertible_turn": revert_art} if revert_art is not None else {}
                             )
-                            yield format_sse(
+                            yield (
                                 "run.cancelled",
                                 {
-                                    "trace_id": trace_id,
-                                    "chat_id": chat_id,
-                                    **({"artifacts": cancel_artifacts} if cancel_artifacts else {}),
+                                    "trace_id": spec.trace_id,
+                                    "chat_id": spec.chat_id,
+                                    "interrupted": bool(partial),
+                                    **({"artifacts": cancel_arts} if cancel_arts else {}),
                                     "usage": final_usage.model_dump(),
                                 },
                             )
                             return
 
-                for frame in translator.translate(event):
-                    yield frame
+                for pair in translator.translate_pairs(event):
+                    yield pair
+
+            for pair in translator.close_open_block():
+                yield pair
 
             route = translator.observed_route
             citations = translator.observed_citations
             artifacts = translator.observed_artifacts
-            if graph.checkpointer is not None:
-                snapshot = await graph.aget_state(run_config)
+            if spec.graph.checkpointer is not None:
+                snapshot = await spec.graph.aget_state(spec.run_config)
                 if snapshot.interrupts:
                     await _finalize_once()
-                    yield format_sse(
+                    yield (
                         "hitl.interrupted",
                         {
-                            "trace_id": trace_id,
-                            "chat_id": chat_id,
+                            "trace_id": spec.trace_id,
+                            "chat_id": spec.chat_id,
                             "interrupts": [item.value for item in snapshot.interrupts],
                         },
                     )
@@ -168,15 +164,16 @@ async def stream_graph_events(
 
             final_usage = await _finalize_once()
             revert_art = build_revert_artifact(
-                mutation_journal, space_id=space_id, trace_id=trace_id
+                spec.mutation_journal, space_id=spec.space_id, trace_id=spec.trace_id
             )
             if revert_art is not None:
                 artifacts = {**artifacts, "revertible_turn": revert_art}
-            yield format_sse(
+            yield (
                 "run.finished",
                 {
-                    "trace_id": trace_id,
+                    "trace_id": spec.trace_id,
                     "route": route,
+                    "reason": "completed",
                     "citations": citations,
                     **({"artifacts": artifacts} if artifacts else {}),
                     "usage": final_usage.model_dump(),
@@ -186,15 +183,27 @@ async def stream_graph_events(
             await _finalize_once()
             raise
         except Exception as exc:
-            logger.exception("Run %s failed", trace_id)
+            logger.exception("Run %s failed", spec.trace_id)
             await _finalize_once()
-            yield format_sse(
-                "run.error",
-                {"trace_id": trace_id, "message": _sanitize_sse_error(exc)},
-            )
+            yield "run.error", {"trace_id": spec.trace_id, "message": _sanitize_sse_error(exc)}
         finally:
+            if spec.concurrency_permit is not None:
+                await spec.concurrency_permit.release()
+            if spec.lease is not None:
+                await spec.lease.release()
             if not usage_finalized:
                 try:
                     await _finalize_once()
                 except RuntimeError:
-                    pass
+                    # Event loop may already be closing during async generator teardown.
+                    return
+
+
+async def stream_graph_events(
+    spec: RunSpec | None = None,
+    **kwargs: Any,
+) -> AsyncIterator[str]:
+    """Render `iter_graph_events` as raw SSE frames for stateless runs."""
+    active_spec = spec if spec is not None else RunSpec(**kwargs)
+    async for ev_type, data in iter_graph_events(active_spec):
+        yield format_sse(ev_type, data)

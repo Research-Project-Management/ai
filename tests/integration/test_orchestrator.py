@@ -758,7 +758,8 @@ def test_sliding_window_truncation_preserves_message_metadata() -> None:
     assert len(selected) == 1
     truncated = selected[0]
     assert isinstance(truncated, HumanMessage)
-    assert str(truncated.content).endswith("...[truncated]")
+    assert "middle pruned" in str(truncated.content)
+    assert len(str(truncated.content)) <= 240
     assert truncated.id == "msg-42"
     assert truncated.name == "alice"
     assert truncated.additional_kwargs == {"trace": "t-1"}

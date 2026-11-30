@@ -197,3 +197,24 @@ def build_rate_limiter(
         window_seconds=config.window_seconds,
         fail_open=config.fail_open,
     )
+
+
+def build_user_rate_limiter(
+    config: RateLimitConfig,
+    redis_client: Redis | None,
+) -> RateLimiter:
+    """Construct the configured per-user fair-share RateLimiter within each space."""
+    if not config.enabled:
+        return NoOpRateLimiter(limit=config.user_requests_per_window)
+    if redis_client is None:
+        return InMemorySlidingWindowRateLimiter(
+            limit=config.user_requests_per_window,
+            window_seconds=config.window_seconds,
+        )
+    return RedisSlidingWindowRateLimiter(
+        redis_client=redis_client,
+        limit=config.user_requests_per_window,
+        window_seconds=config.window_seconds,
+        fail_open=config.fail_open,
+        key_prefix="ai:rl:user",
+    )

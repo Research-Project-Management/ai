@@ -57,6 +57,32 @@ def recent_tail(
     return lines
 
 
+def build_turn_tail(
+    state: Mapping[str, Any],
+    *,
+    limit: int = 4,
+    exclude_query: str = "",
+) -> list[str]:
+    """Build specialist conversation tail combining session summary, recent turns, and peer hints."""
+    lines: list[str] = []
+    summary = state.get("session_summary")
+    summary_text = getattr(summary, "text", None)
+    if isinstance(summary_text, str) and summary_text.strip():
+        snippet = summary_text.strip()
+        if len(snippet) > _TAIL_CHARS:
+            snippet = f"{snippet[:_TAIL_CHARS]}[...truncated]"
+        lines.append(f"session_summary: {snippet}")
+
+    lines.extend(
+        recent_tail(
+            list(state.get("messages") or ()),
+            limit=limit,
+            exclude_query=exclude_query,
+        )
+    )
+    return lines
+
+
 def extract_peer_findings(
     state: Mapping[str, Any],
     *,
@@ -94,4 +120,4 @@ def extract_peer_findings(
     return findings
 
 
-__all__ = ["extract_peer_findings", "latest_query", "recent_tail"]
+__all__ = ["build_turn_tail", "extract_peer_findings", "latest_query", "recent_tail"]

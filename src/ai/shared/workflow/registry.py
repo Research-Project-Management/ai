@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import types
 from collections.abc import Iterable
-from typing import Annotated, Any, Literal, Protocol, Union, get_args, get_origin
+from typing import Annotated, Any, Literal, Protocol, Self, Union, cast, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -82,12 +82,12 @@ class ToolRegistry[S: ToolSpec]:
     def get(self, name: str) -> S | None:
         return self._by_name.get(name)
 
-    def with_tools(self, tools: Iterable[ToolSpec]) -> ToolRegistry[Any]:
+    def with_tools(self, tools: Iterable[ToolSpec]) -> Self:
         """Return a new registry adding non-colliding shared tools (local tools take precedence)."""
         extras = [t for t in tools if t.name not in self._by_name]
         if not extras:
             return self
-        merged: ToolRegistry[Any] = ToolRegistry([*self._specs, *extras])
+        merged = type(self)(cast(Iterable[S], [*self._specs, *extras]))
         merged.label = self.label
         return merged
 

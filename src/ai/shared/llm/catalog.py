@@ -6,7 +6,7 @@ import json
 import logging
 import os
 from functools import lru_cache
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
 
@@ -27,7 +27,7 @@ class ModelCatalogEntry(BaseModel):
     label: str
     provider: str
     tier: ModelTier
-    description: str
+    context_window: int = 128_000
     is_default: bool = False
 
 
@@ -37,7 +37,7 @@ DEFAULT_CATALOG: tuple[ModelCatalogEntry, ...] = (
         label="Auto",
         provider="Flux Gateway",
         tier="auto",
-        description="Automatically selects the best model for each step",
+        context_window=128_000,
         is_default=True,
     ),
     ModelCatalogEntry(
@@ -45,28 +45,42 @@ DEFAULT_CATALOG: tuple[ModelCatalogEntry, ...] = (
         label="Gemini 2.5 Flash",
         provider="Google",
         tier="fast",
-        description="Fast synthesis for long documents and RAG queries",
+        context_window=1_000_000,
     ),
     ModelCatalogEntry(
-        id="deepseek-chat",
-        label="DeepSeek Chat",
+        id="gemini-2.5-pro",
+        label="Gemini 2.5 Pro",
+        provider="Google",
+        tier="pro",
+        context_window=1_000_000,
+    ),
+    ModelCatalogEntry(
+        id="deepseek-v4-flash",
+        label="DeepSeek V4 Flash",
         provider="DeepSeek",
         tier="fast",
-        description="Fast, cost-effective responses and reliable tool calls",
+        context_window=128_000,
     ),
     ModelCatalogEntry(
-        id="deepseek-reasoner",
-        label="DeepSeek Reasoner",
+        id="deepseek-v4-pro",
+        label="DeepSeek V4 Pro",
         provider="DeepSeek",
         tier="balanced",
-        description="Step-by-step reasoning for complex analytical tasks",
+        context_window=128_000,
+    ),
+    ModelCatalogEntry(
+        id="claude-haiku-4-5",
+        label="Claude Haiku 4.5",
+        provider="Anthropic",
+        tier="fast",
+        context_window=200_000,
     ),
     ModelCatalogEntry(
         id="claude-sonnet-4-6",
         label="Claude Sonnet 4.6",
         provider="Anthropic",
         tier="pro",
-        description="In-depth academic writing and critical analysis",
+        context_window=200_000,
     ),
 )
 
@@ -95,23 +109,40 @@ def list_model_catalog() -> list[ModelCatalogEntry]:
     return list(_load_active_catalog())
 
 
+def _resolve_selectable_id(raw_model_id: str) -> str | None:
+    """Resolve `raw_model_id` strictly against active non-auto catalog IDs."""
+    clean = raw_model_id.strip()
+    if not clean or clean.lower() == "auto":
+        return None
+    by_lower = {entry.id.lower(): entry.id for entry in _load_active_catalog() if entry.id != "auto"}
+    return by_lower.get(clean.lower())
+
+
+def resolve_context_window(model_id: str | None, *, default: int = 128_000) -> int:
+    """Resolve the advertised context window (tokens) for `model_id`, falling back to `default`."""
+    resolved = _resolve_selectable_id(model_id or "")
+    if resolved is None:
+        return default
+    for entry in _load_active_catalog():
+        if entry.id == resolved:
+            return entry.context_window
+    return default
+
+
 def resolve_catalog_override(
-    raw_context: dict[str, Any] | None,
+    model_id: str | None,
     config: LLMConfig,
 ) -> LLMOverride | None:
-    """Resolve `context['model_id']` against the whitelist into a platform-key `LLMOverride`."""
-    if not isinstance(raw_context, dict):
-        return None
-    model_id = str(raw_context.get("model_id") or "").strip()
-    selectable_ids = {entry.id for entry in _load_active_catalog() if entry.id != "auto"}
-    if not model_id or model_id == "auto" or model_id not in selectable_ids:
+    """Resolve explicit top-level `model_id` against the whitelist into a platform-key `LLMOverride`."""
+    resolved_id = _resolve_selectable_id(model_id or "")
+    if resolved_id is None:
         return None
     raw_key = config.api_key.get_secret_value().strip()
     if not raw_key:
         return None
     return LLMOverride(
         api_key=SecretStr(raw_key),
-        model=model_id,
+        model=resolved_id,
         base_url=config.base_url.strip(),
         is_byok=False,
     )

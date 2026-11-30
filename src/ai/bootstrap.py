@@ -5,7 +5,7 @@ import inspect
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -25,22 +25,48 @@ from ai.agents.rag.retrieval.contracts import Reranker
 from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.web_search.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.search.registry import SearchProviderRegistry
-from ai.orchestrator.contracts import AgentRegistry, ContextWindowPolicy, InputGuard, OutputGuard
+from ai.orchestrator.compaction import NullCompactor, RollingSummaryCompactor
+from ai.orchestrator.context_policy import SlidingWindowContextPolicy
+from ai.orchestrator.contracts import (
+    AgentRegistry,
+    ContextCompactor,
+    ContextWindowPolicy,
+    InputGuard,
+    OutputGuard,
+)
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.guards import CitationIntegrityGuard, DefaultInputGuard
+from ai.orchestrator.guards import (
+    CitationIntegrityGuard,
+    DefaultInputGuard,
+    GroundednessIntegrityGuard,
+)
 from ai.runtime_builder import InfraBundle, build_agents, build_models, enter_infra
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.health import HealthProbe
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
+from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.rate_limit import RateLimiter
-from ai.shared.contracts.run_control import RunCancellationRegistry
+from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLeaseStore
+from ai.shared.contracts.session import ContextBudget
+from ai.shared.contracts.stream import RunStreamHub
+from ai.shared.extensions.commands import CommandRegistry
+from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.presets import PresetRegistry
+from ai.shared.extensions.skills import SkillRegistry
+from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.persistence.audit import MemoryAuditStore, create_audit_store
 from ai.shared.persistence.health import build_infrastructure_probes
-from ai.shared.persistence.rate_limiter import build_rate_limiter
+from ai.shared.persistence.lease import MemoryLeaseStore, create_lease_store
+from ai.shared.persistence.memory import StoreSpaceMemory
+from ai.shared.persistence.rate_limiter import build_rate_limiter, build_user_rate_limiter
 from ai.shared.persistence.redis import await_redis
 from ai.shared.persistence.run_control import build_run_cancellation
+from ai.shared.persistence.stream import BackgroundTaskTracker, MemoryStreamHub, create_stream_hub
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
+from ai.shared.resilience.concurrency import RunConcurrencyGate
 from ai.shared.resilience.mutations import JournalStore, build_journal
 from ai.shared.resilience.observability import (
     LLMCallMetrics,
@@ -79,6 +105,18 @@ class AppContainer:
     output_guards: tuple[OutputGuard, ...]
     health_probes: tuple[HealthProbe, ...]
     redis_client: Redis | None = None
+    thread_leases: ThreadLeaseStore = field(default_factory=MemoryLeaseStore)
+    space_memory: SpaceMemory | None = None
+    audit_store: RunAuditStore = field(default_factory=MemoryAuditStore)
+    stream_hub: RunStreamHub = field(default_factory=MemoryStreamHub)
+    background_tasks: BackgroundTaskTracker = field(default_factory=BackgroundTaskTracker)
+    compactor: ContextCompactor = field(default_factory=NullCompactor)
+    command_registry: CommandRegistry = field(default_factory=CommandRegistry)
+    preset_registry: PresetRegistry = field(default_factory=PresetRegistry)
+    skill_registry: SkillRegistry = field(default_factory=SkillRegistry)
+    mcp_registry: McpWorkspaceRegistry = field(default_factory=McpWorkspaceRegistry)
+    user_rate_limiter: RateLimiter | None = None
+    concurrency_gate: RunConcurrencyGate = field(default_factory=RunConcurrencyGate)
 
 
 @dataclass(frozen=True)
@@ -89,6 +127,7 @@ class RuntimeOverrides:
     router_llm: ChatRunnable | None = None
     registry: AgentRegistry | None = None
     context_policy: ContextWindowPolicy | None = None
+    compactor: ContextCompactor | None = None
     input_guards: Sequence[InputGuard] | None = None
     output_guards: Sequence[OutputGuard] | None = None
     max_rounds: int = 3
@@ -98,6 +137,7 @@ class RuntimeOverrides:
     knowledge_store: KnowledgeStore | None = None
     memory_store: BaseStore | None = None
     cancel_registry: RunCancellationRegistry | None = None
+    thread_leases: ThreadLeaseStore | None = None
     reranker: Reranker | None = None
     parser_registry: ParserRegistry | None = None
     search_registry: SearchProviderRegistry | None = None
@@ -171,7 +211,9 @@ def build_lifespan(
             tuple(ov.input_guards) if ov.input_guards is not None else (DefaultInputGuard(),)
         )
         output_guards: tuple[OutputGuard, ...] = (
-            tuple(ov.output_guards) if ov.output_guards is not None else (CitationIntegrityGuard(),)
+            tuple(ov.output_guards)
+            if ov.output_guards is not None
+            else (CitationIntegrityGuard(), GroundednessIntegrityGuard())
         )
 
         async with AsyncExitStack() as stack:
@@ -181,6 +223,14 @@ def build_lifespan(
                 memory_store=ov.memory_store,
                 knowledge_store=ov.knowledge_store,
                 embedder=ov.embedder,
+            )
+            command_registry = CommandRegistry()
+            preset_registry = PresetRegistry()
+            skill_registry = SkillRegistry()
+            mcp_registry = McpWorkspaceRegistry(store=infra.memory_store)
+            space_memory = StoreSpaceMemory(infra.memory_store)
+            context_budget = ContextBudget.for_context_window(
+                resolve_context_window(settings.llm.model)
             )
             agents = build_agents(
                 settings,
@@ -193,6 +243,9 @@ def build_lifespan(
                 library_gateway=ov.library_gateway,
                 editor_gateway=ov.editor_gateway,
                 project_gateway=ov.project_gateway,
+                skill_registry=skill_registry,
+                space_memory=space_memory,
+                context_budget=context_budget,
             )
             active_registry = (
                 ov.registry if ov.registry is not None else AgentRegistry(agents.specs)
@@ -213,10 +266,24 @@ def build_lifespan(
                 if ov.cancel_registry is not None
                 else build_run_cancellation(infra.redis)
             )
+            thread_leases = (
+                ov.thread_leases
+                if ov.thread_leases is not None
+                else create_lease_store(infra.redis)
+            )
             rate_limiter = (
                 ov.rate_limiter
                 if ov.rate_limiter is not None
                 else build_rate_limiter(settings.rate_limit, infra.redis)
+            )
+            user_rate_limiter = (
+                None
+                if ov.rate_limiter is not None
+                else build_user_rate_limiter(settings.rate_limit, infra.redis)
+            )
+            concurrency_gate = RunConcurrencyGate(
+                max_global=settings.server.max_concurrent_runs,
+                max_per_space=settings.server.max_concurrent_runs_per_space,
             )
             health_probes: tuple[HealthProbe, ...] = (
                 tuple(ov.health_probes)
@@ -229,22 +296,42 @@ def build_lifespan(
                 )
             )
 
-            def _build_graph(active_cp: BaseCheckpointSaver | None) -> CompiledStateGraph:
+            active_context_policy: ContextWindowPolicy = (
+                ov.context_policy
+                if ov.context_policy is not None
+                else SlidingWindowContextPolicy.from_budget(context_budget)
+            )
+
+            def _build_graph(
+                active_cp: BaseCheckpointSaver | None,
+                *,
+                compactor: ContextCompactor,
+            ) -> CompiledStateGraph:
                 return build_root_graph(
                     llm=models.default,
                     router_llm=models.router,
                     registry=active_registry,
-                    context_policy=ov.context_policy,
+                    context_policy=active_context_policy,
+                    compactor=compactor,
                     output_guards=output_guards,
                     max_rounds=ov.max_rounds,
                     checkpointer=active_cp,
                     store=infra.memory_store,
+                    skill_registry=skill_registry,
+                    preset_registry=preset_registry,
+                    mcp_registry=mcp_registry,
+                    http_client=infra.http,
                 )
 
+            session_compactor: ContextCompactor = (
+                ov.compactor
+                if ov.compactor is not None
+                else RollingSummaryCompactor.from_budget(models.router, context_budget)
+            )
             app.state.container = AppContainer(
                 settings=settings,
-                root_graph=_build_graph(infra.checkpointer),
-                stateless_root_graph=_build_graph(None),
+                root_graph=_build_graph(infra.checkpointer, compactor=session_compactor),
+                stateless_root_graph=_build_graph(None, compactor=NullCompactor()),
                 agent_registry=active_registry,
                 checkpointer=infra.checkpointer,
                 memory_store=infra.memory_store,
@@ -264,9 +351,23 @@ def build_lifespan(
                 output_guards=output_guards,
                 health_probes=health_probes,
                 redis_client=infra.redis,
+                thread_leases=thread_leases,
+                space_memory=space_memory,
+                audit_store=create_audit_store(infra.redis),
+                stream_hub=create_stream_hub(infra.redis_stream or infra.redis),
+                compactor=session_compactor,
+                command_registry=command_registry,
+                preset_registry=preset_registry,
+                skill_registry=skill_registry,
+                mcp_registry=mcp_registry,
+                user_rate_limiter=user_rate_limiter,
+                concurrency_gate=concurrency_gate,
             )
             if settings.server.app_env != AppEnvironment.TEST:
                 await _run_startup_warmup(infra)
-            yield
+            try:
+                yield
+            finally:
+                await app.state.container.background_tasks.shutdown()
 
     return lifespan

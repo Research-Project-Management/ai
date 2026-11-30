@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphBubbleUp
@@ -69,22 +70,27 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
     async def _run_one(
         spec: ToolSpec,
         args_mapping: Mapping[str, Any],
+        call_id: str,
     ) -> R:
         args = spec.args_schema.model_validate(args_mapping)
         await events.emit_tool_started(
             spec.name,
             config,
+            call_id=call_id,
             tool_input=summarize_tool_input(args_mapping) or None,
         )
         try:
             if isinstance(spec, SharedToolSpec):
-                result = await execute_tool_safely(
-                    spec.handler,
-                    args,
-                    config,
-                    timeout_seconds=timeout_seconds,
-                    max_retries=1 if spec.idempotent else 0,
-                    tool_name=spec.name,
+                result = cast(
+                    R,
+                    await execute_tool_safely(
+                        spec.handler,
+                        args,
+                        config,
+                        timeout_seconds=timeout_seconds,
+                        max_retries=1 if spec.idempotent else 0,
+                        tool_name=spec.name,
+                    ),
                 )
             else:
                 result = await execute_tool_safely(
@@ -104,7 +110,9 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
             result = failure(spec.name, f"{type(exc).__name__}: {exc}")
         return result
 
-    async def _record_one(spec: ToolSpec, args_mapping: Mapping[str, Any], result: R) -> None:
+    async def _record_one(
+        spec: ToolSpec, args_mapping: Mapping[str, Any], result: R, call_id: str
+    ) -> None:
         nonlocal cites
         batch.observe(risk_tier=spec.risk_tier, status=result.status)
         current_obs = observation_of(result)
@@ -136,6 +144,7 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
             spec.name,
             result.status,
             config,
+            call_id=call_id,
             error=result.error,
             spilled=spilled_payload,
             advisory=advisory,
@@ -154,31 +163,46 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
             continue
 
         if spec.risk_tier == "read":
-            read_group: list[tuple[ToolSpec, Mapping[str, Any]]] = []
+            read_group: list[tuple[ToolSpec, Mapping[str, Any], str]] = []
             while idx < total:
                 next_call = approved[idx]
                 next_spec = get_spec(str(next_call.get("tool") or ""))
                 if next_spec is None or next_spec.risk_tier != "read":
                     break
                 raw_args = next_call.get("args")
-                read_group.append((next_spec, raw_args if isinstance(raw_args, Mapping) else {}))
+                read_group.append(
+                    (
+                        next_spec,
+                        raw_args if isinstance(raw_args, Mapping) else {},
+                        f"call_{secrets.token_hex(6)}",
+                    )
+                )
                 idx += 1
             if len(read_group) == 1:
-                single_spec, single_args = read_group[0]
+                single_spec, single_args, single_cid = read_group[0]
                 await _record_one(
-                    single_spec, single_args, await _run_one(single_spec, single_args)
+                    single_spec,
+                    single_args,
+                    await _run_one(single_spec, single_args, single_cid),
+                    single_cid,
                 )
             else:
                 results = await asyncio.gather(
-                    *(_run_one(s, a) for s, a in read_group),
+                    *(_run_one(s, a, cid) for s, a, cid in read_group),
                 )
-                for (g_spec, g_args), res in zip(read_group, results, strict=True):
-                    await _record_one(g_spec, g_args, res)
+                for (g_spec, g_args, g_cid), res in zip(read_group, results, strict=True):
+                    await _record_one(g_spec, g_args, res, g_cid)
             continue
 
         raw_args = call.get("args")
         args_mapping = raw_args if isinstance(raw_args, Mapping) else {}
-        await _record_one(spec, args_mapping, await _run_one(spec, args_mapping))
+        write_cid = f"call_{secrets.token_hex(6)}"
+        await _record_one(
+            spec,
+            args_mapping,
+            await _run_one(spec, args_mapping, write_cid),
+            write_cid,
+        )
         idx += 1
 
     return BatchOutcome(observations=obs, citations=cites, is_terminal=batch.is_terminal)

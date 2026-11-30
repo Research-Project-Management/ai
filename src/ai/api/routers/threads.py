@@ -33,6 +33,7 @@ from ai.orchestrator.rewind import (
     list_thread_checkpoints,
     rewind_thread_state,
 )
+from ai.shared.contracts.audit import ModelCallRecord
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.gateway.transport import BackendTransport
 from ai.shared.resilience.mutations import (
@@ -76,12 +77,16 @@ async def get_thread_state(
 ) -> ThreadStateResponse:
     """Inspect current checkpointed state and pending HITL interrupts for a thread."""
     saved = await _load_space_thread(checkpointer, chat_id=chat_id, space_id=space_id)
+    stream_hub = getattr(container, "stream_hub", None)
+    stream_state = await stream_hub.status(space_id, chat_id) if stream_hub is not None else None
     if saved is None:
         return ThreadStateResponse(
             chat_id=chat_id,
             space_id=space_id,
-            exists=False,
-            status="empty",
+            exists=stream_state is not None,
+            status="running" if stream_state and stream_state.status == "running" else "empty",
+            active_run_id=stream_state.run_id if stream_state and stream_state.status == "running" else None,
+            last_seq=stream_state.last_seq if stream_state else 0,
         )
 
     run_config: RunnableConfig = {"configurable": {"thread_id": chat_id}}
@@ -89,12 +94,21 @@ async def get_thread_state(
     values = snapshot.values if isinstance(snapshot.values, dict) else {}
     messages = values.get("messages") or []
     interrupts = [item.value for item in snapshot.interrupts] if snapshot.interrupts else []
+    resolved_status = (
+        "running"
+        if stream_state and stream_state.status == "running"
+        else "interrupted"
+        if interrupts
+        else "idle"
+    )
 
     return ThreadStateResponse(
         chat_id=chat_id,
         space_id=space_id,
         exists=True,
-        status="interrupted" if interrupts else "idle",
+        status=resolved_status,
+        active_run_id=stream_state.run_id if stream_state and stream_state.status == "running" else None,
+        last_seq=stream_state.last_seq if stream_state else 0,
         message_count=len(messages) if isinstance(messages, list) else 0,
         route=str(values.get("route")) if values.get("route") else None,
         interrupts=interrupts,
@@ -292,3 +306,13 @@ async def rewind_thread(
         reverted_count=sum(1 for item in all_results if item.status == "reverted"),
         revert_results=all_results,
     )
+
+
+@router.get("/spaces/{space_id}/traces/{trace_id}/audit", response_model=list[ModelCallRecord])
+async def get_trace_audit(
+    space_id: str,
+    trace_id: str,
+    container: Annotated[AppContainer, Depends(get_container)],
+) -> list[ModelCallRecord]:
+    """Return recorded model-visible calls for `(space_id, trace_id)`."""
+    return await container.audit_store.list_by_trace(space_id, trace_id)

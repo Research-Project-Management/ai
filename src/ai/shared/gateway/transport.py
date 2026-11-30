@@ -9,6 +9,8 @@ from urllib.parse import quote
 import httpx
 
 from ai.shared.contracts.auth import get_delegation_token
+from ai.shared.resilience.circuit_breaker import CircuitBreaker
+from ai.shared.resilience.contracts import CircuitOpenError
 
 GatewayErrorFactory = Callable[[int | None, str], Exception]
 
@@ -70,6 +72,7 @@ class BackendTransport:
         http_client: httpx.AsyncClient | None = None,
         token_provider: Callable[[], str] = get_delegation_token,
         internal_api_key: str = "",
+        circuit_breaker: CircuitBreaker | None = None,
     ) -> None:
         self._base_url = base_url.strip().rstrip("/")
         self._service = service
@@ -78,6 +81,7 @@ class BackendTransport:
         self._http_client = http_client
         self._token_provider = token_provider
         self._internal_api_key = internal_api_key.strip()
+        self._breaker = circuit_breaker or CircuitBreaker(name=f"backend:{service.lower()}")
 
     async def request(
         self,
@@ -103,6 +107,11 @@ class BackendTransport:
 
         url = f"{self._base_url}{path}"
         try:
+            await self._breaker.allow_request()
+        except CircuitOpenError as exc:
+            raise self._error(503, f"{self._service} temporarily unavailable: {exc}") from exc
+
+        try:
             if self._http_client is not None:
                 response = await self._http_client.request(
                     method,
@@ -122,9 +131,16 @@ class BackendTransport:
                         headers=headers,
                     )
         except httpx.TimeoutException as exc:
+            await self._breaker.record_failure()
             raise self._error(504, f"{self._service} request timed out: {exc}") from exc
         except httpx.HTTPError as exc:
+            await self._breaker.record_failure()
             raise self._error(None, f"{self._service} connection failed: {exc}") from exc
+
+        if response.status_code >= 500:
+            await self._breaker.record_failure()
+        else:
+            await self._breaker.record_success()
 
         if response.status_code >= 400:
             detail = extract_error_message(response)

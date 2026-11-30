@@ -89,13 +89,23 @@ async def run_synthesize_step(
         return {"final_answer": draft}
 
     full_user_content = format_conversation_tail(conversation_tail) + user_content
-    response = await llm.ainvoke(
-        [
-            SystemMessage(content=system_prompt),
+    synth_messages = [
+        SystemMessage(content=system_prompt),
+        HumanMessage(content=full_user_content),
+    ]
+    try:
+        response = await llm.ainvoke(synth_messages, config=config)
+    except Exception as exc:
+        if "tool choice is none" not in str(exc).lower():
+            raise
+        retry_messages = [
+            SystemMessage(
+                content=system_prompt
+                + "\n\nCRITICAL: Respond in plain text only. Do NOT invoke any function or tool."
+            ),
             HumanMessage(content=full_user_content),
-        ],
-        config=config,
-    )
+        ]
+        response = await llm.ainvoke(retry_messages, config=config)
     base_usage = prior_usage or RunUsage()
     return {
         "final_answer": strip_reasoning(extract_text(response.content)),

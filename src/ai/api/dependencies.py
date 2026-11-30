@@ -17,6 +17,7 @@ from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.bootstrap import AppContainer
 from ai.orchestrator.contracts import AgentRegistry, InputGuard
 from ai.shared.config.server import ServerConfig
+from ai.shared.contracts.audit import RunAuditStore, bind_run_audit
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.health import HealthProbe
@@ -131,15 +132,17 @@ def bind_run_context(
     llm_override: LLMOverride | None = None,
     tool_metrics: ToolExecutionMetrics | None = None,
     mutation_journal: JournalStore | None = None,
+    audit_store: RunAuditStore | None = None,
     space_id: str = "",
     trace_id: str = "",
 ) -> Iterator[None]:
-    """Bind per-run ContextVars (delegation auth, BYOK override, tool metrics, mutation journal)."""
+    """Bind per-run ContextVars (auth, BYOK override, tool metrics, journal, audit)."""
     with (
         bind_delegation_token(delegation_token),
         bind_llm_override(llm_override),
         bind_tool_metrics(tool_metrics),
         bind_turn_journal(mutation_journal, space_id=space_id, trace_id=trace_id),
+        bind_run_audit(audit_store, space_id=space_id, trace_id=trace_id),
     ):
         yield
 
@@ -180,8 +183,34 @@ def rate_limit_headers(result: RateLimitResult) -> dict[str, str]:
 async def enforce_space_rate_limit(
     space_id: str,
     limiter: RateLimiter,
+    *,
+    user_id: str | None = None,
+    user_limiter: RateLimiter | None = None,
 ) -> RateLimitResult:
-    """Enforce per-`space_id` sliding-window quota and return 429 when exceeded."""
+    """Enforce per-user fair-share (when `user_id` is present) and per-`space_id` sliding-window quota."""
+    clean_user = (user_id or "").strip()
+    if clean_user and user_limiter is not None:
+        user_result = await user_limiter.check(f"{space_id}:{clean_user}")
+        if not user_result.allowed:
+            headers = {
+                "Retry-After": str(max(1, user_result.reset_after_seconds)),
+                **rate_limit_headers(user_result),
+            }
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "error": "rate_limit_exceeded",
+                    "scope": "user",
+                    "space_id": space_id,
+                    "user_id": clean_user,
+                    "limit": user_result.limit,
+                    "remaining": user_result.remaining,
+                    "reset_after_seconds": user_result.reset_after_seconds,
+                    "reason": "user_rate_limit_exceeded",
+                },
+                headers=headers,
+            )
+
     result = await limiter.check(space_id)
     if not result.allowed:
         headers = {
@@ -192,6 +221,7 @@ async def enforce_space_rate_limit(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail={
                 "error": "rate_limit_exceeded",
+                "scope": "space",
                 "space_id": space_id,
                 "limit": result.limit,
                 "remaining": result.remaining,

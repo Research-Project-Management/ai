@@ -20,7 +20,13 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.shared.contracts.agent_spec", "AgentTaskAssignment"),
     ("ai.shared.contracts.agent_spec", "CitationItem"),
     ("ai.shared.contracts.agent_spec", "RoutingDecision"),
+    ("ai.shared.contracts.interaction", "ClarificationAnswer"),
+    ("ai.shared.contracts.interaction", "ClarificationQuestion"),
+    ("ai.shared.contracts.interaction", "PlanState"),
+    ("ai.shared.contracts.interaction", "QuestionOption"),
+    ("ai.shared.contracts.interaction", "TodoItem"),
     ("ai.shared.contracts.run_control", "RunUsage"),
+    ("ai.shared.contracts.session", "SessionSummary"),
 )
 
 

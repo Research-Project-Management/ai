@@ -1,0 +1,256 @@
+"""Decoupled run command endpoints (`POST /runs`) and resumable SSE stream (`GET /events`)."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from ai.api.dependencies import (
+    get_cancel_registry,
+    get_container,
+    get_input_guards,
+    get_mutation_journal,
+    get_rate_limiter,
+    get_token_budget,
+    rate_limit_headers,
+    verify_internal_key,
+)
+from ai.api.run_dispatch import prepare_run_input, start_background_run
+from ai.api.schemas import ChatRequest, ResumeRequest
+from ai.bootstrap import AppContainer
+from ai.orchestrator.contracts import InputGuard
+from ai.shared.contracts.rate_limit import RateLimiter
+from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
+from ai.shared.resilience.mutations import JournalStore
+from ai.shared.resilience.observability import TokenBudget
+
+router = APIRouter(tags=["runs"], dependencies=[Depends(verify_internal_key)])
+
+
+class RunAcceptedResponse(BaseModel):
+    """Response returned immediately when a detached background run starts."""
+
+    run_id: str
+    chat_id: str
+    space_id: str
+    trace_id: str
+    status: str = "running"
+
+
+def _parse_after_seq(after_seq: int, last_event_id: str | None) -> int:
+    if last_event_id and last_event_id.strip().isdigit():
+        return max(after_seq, int(last_event_id.strip()))
+    return max(0, after_seq)
+
+
+async def _dedup_or_launch(
+    *,
+    chat_id: str,
+    payload: ChatRequest | ResumeRequest,
+    raw_request: Request,
+    response: Response,
+    container: AppContainer,
+    limiter: RateLimiter,
+    token_budget: TokenBudget,
+    cancel_registry: RunCancellationRegistry,
+    mutation_journal: JournalStore,
+    x_trace_id: str | None,
+    idempotency_key: str | None,
+    input_guards: tuple[InputGuard, ...] = (),
+) -> RunAcceptedResponse:
+    req_key = idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
+    space_id = payload.space_id.strip()
+    if req_key is not None and space_id:
+        existing_run_id = await container.stream_hub.get_request_run(space_id, chat_id, req_key)
+        if existing_run_id is not None:
+            existing_state = await container.stream_hub.status(space_id, chat_id)
+            run_status = (
+                existing_state.status
+                if existing_state is not None and existing_state.run_id == existing_run_id
+                else "running"
+            )
+            return RunAcceptedResponse(
+                run_id=existing_run_id,
+                chat_id=chat_id,
+                space_id=space_id,
+                trace_id=(x_trace_id or "").strip(),
+                status=run_status,
+            )
+
+    space, limit_result, run_config, llm_override, graph_input, cmd_reply = await prepare_run_input(
+        payload,
+        raw_request,
+        container,
+        limiter,
+        token_budget,
+        cancel_registry,
+        x_trace_id,
+        input_guards=input_guards,
+    )
+    for k, v in rate_limit_headers(limit_result).items():
+        response.headers[k] = v
+
+    if cmd_reply is not None:
+        run_id = uuid4().hex
+        await container.stream_hub.start_run(space.space_id, space.chat_id, run_id)
+        await container.stream_hub.publish(
+            space.space_id,
+            space.chat_id,
+            run_id,
+            "run.started",
+            {"trace_id": space.trace_id, "chat_id": space.chat_id},
+        )
+        await container.stream_hub.publish(
+            space.space_id,
+            space.chat_id,
+            run_id,
+            "text.delta",
+            {"delta": cmd_reply, "index": 0},
+        )
+        await container.stream_hub.publish(
+            space.space_id,
+            space.chat_id,
+            run_id,
+            "run.finished",
+            {
+                "trace_id": space.trace_id,
+                "route": "command",
+                "reason": "completed",
+                "citations": [],
+                "usage": RunUsage().model_dump(),
+            },
+        )
+        await container.stream_hub.close(space.space_id, space.chat_id, run_id, status="completed")
+        if req_key is not None:
+            await container.stream_hub.bind_request_run(space.space_id, space.chat_id, req_key, run_id)
+        return RunAcceptedResponse(
+            run_id=run_id,
+            chat_id=space.chat_id,
+            space_id=space.space_id,
+            trace_id=space.trace_id,
+            status="completed",
+        )
+
+    run_id, _ = await start_background_run(
+        container=container,
+        graph=container.root_graph,
+        graph_input=graph_input,
+        space=space,
+        run_config=run_config,
+        cancel_registry=cancel_registry,
+        token_budget=token_budget,
+        llm_override=llm_override,
+        mutation_journal=mutation_journal,
+        stateless=False,
+    )
+    if req_key is not None:
+        await container.stream_hub.bind_request_run(space.space_id, space.chat_id, req_key, run_id)
+    return RunAcceptedResponse(
+        run_id=run_id,
+        chat_id=space.chat_id,
+        space_id=space.space_id,
+        trace_id=space.trace_id,
+    )
+
+
+@router.post(
+    "/threads/{chat_id}/runs",
+    response_model=RunAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_thread_run(
+    chat_id: str,
+    payload: ChatRequest,
+    raw_request: Request,
+    response: Response,
+    container: Annotated[AppContainer, Depends(get_container)],
+    limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
+    cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
+    input_guards: Annotated[tuple[InputGuard, ...], Depends(get_input_guards)],
+    mutation_journal: Annotated[JournalStore, Depends(get_mutation_journal)],
+    x_trace_id: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> RunAcceptedResponse:
+    """Accept a user turn, acquire the thread lease, and run LangGraph in the background."""
+    bound_payload = payload.model_copy(update={"chat_id": chat_id, "stateless": False})
+    return await _dedup_or_launch(
+        chat_id=chat_id,
+        payload=bound_payload,
+        raw_request=raw_request,
+        response=response,
+        container=container,
+        limiter=limiter,
+        token_budget=token_budget,
+        cancel_registry=cancel_registry,
+        mutation_journal=mutation_journal,
+        x_trace_id=x_trace_id,
+        idempotency_key=idempotency_key,
+        input_guards=input_guards,
+    )
+
+
+@router.post(
+    "/threads/{chat_id}/runs/resume",
+    response_model=RunAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def resume_thread_run(
+    chat_id: str,
+    payload: ResumeRequest,
+    raw_request: Request,
+    response: Response,
+    container: Annotated[AppContainer, Depends(get_container)],
+    limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
+    cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
+    mutation_journal: Annotated[JournalStore, Depends(get_mutation_journal)],
+    x_trace_id: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> RunAcceptedResponse:
+    """Accept a HITL resume decision and continue the graph in the background."""
+    bound_payload = payload.model_copy(update={"chat_id": chat_id})
+    return await _dedup_or_launch(
+        chat_id=chat_id,
+        payload=bound_payload,
+        raw_request=raw_request,
+        response=response,
+        container=container,
+        limiter=limiter,
+        token_budget=token_budget,
+        cancel_registry=cancel_registry,
+        mutation_journal=mutation_journal,
+        x_trace_id=x_trace_id,
+        idempotency_key=idempotency_key,
+    )
+
+
+@router.get("/threads/{chat_id}/events")
+async def stream_thread_events(
+    chat_id: str,
+    container: Annotated[AppContainer, Depends(get_container)],
+    space_id: Annotated[str, Query(min_length=1)],
+    after_seq: Annotated[int, Query(ge=0)] = 0,
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+) -> Response:
+    """Attach to an active or recently settled thread stream from `after_seq` / `Last-Event-ID`."""
+    state = await container.stream_hub.status(space_id, chat_id)
+    if state is None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    cursor = _parse_after_seq(after_seq, last_event_id)
+
+    async def _gen() -> AsyncIterator[str]:
+        async for env in container.stream_hub.subscribe(space_id, chat_id, after_seq=cursor):
+            yield env.to_sse()
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
