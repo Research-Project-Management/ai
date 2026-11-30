@@ -15,6 +15,7 @@ from langchain_core.runnables import RunnableConfig
 TOOL_STARTED = "tool.started"
 TOOL_COMPLETED = "tool.completed"
 PATCH_PREVIEW = "editor.patch_preview"
+TODO_UPDATED = "todo.updated"
 
 _TOOL_INPUT_KEYS = (
     "title",
@@ -59,6 +60,7 @@ class ToolEventPublisher(Protocol):
         tool: str,
         config: RunnableConfig,
         *,
+        call_id: str | None = None,
         tool_input: dict[str, Any] | None = None,
     ) -> None: ...
 
@@ -68,6 +70,7 @@ class ToolEventPublisher(Protocol):
         status: str,
         config: RunnableConfig,
         *,
+        call_id: str | None = None,
         error: str | None = None,
         spilled: dict[str, Any] | None = None,
         advisory: str | None = None,
@@ -87,16 +90,20 @@ class LangGraphToolEvents:
                 name, {**payload, "agent": self._agent_name}, config=config
             )
         except RuntimeError:
-            pass
+            # No active LangGraph callback manager (e.g. direct unit call); skip event dispatch.
+            return
 
     async def emit_tool_started(
         self,
         tool: str,
         config: RunnableConfig,
         *,
+        call_id: str | None = None,
         tool_input: dict[str, Any] | None = None,
     ) -> None:
         payload: dict[str, Any] = {"tool": tool}
+        if call_id:
+            payload["call_id"] = call_id
         if tool_input:
             payload["input"] = tool_input
         await self.dispatch(TOOL_STARTED, payload, config)
@@ -107,11 +114,14 @@ class LangGraphToolEvents:
         status: str,
         config: RunnableConfig,
         *,
+        call_id: str | None = None,
         error: str | None = None,
         spilled: dict[str, Any] | None = None,
         advisory: str | None = None,
     ) -> None:
         payload: dict[str, Any] = {"tool": tool, "status": status}
+        if call_id:
+            payload["call_id"] = call_id
         clean_err = error.strip()[:200] if isinstance(error, str) and error.strip() else ""
         if clean_err:
             payload["error"] = clean_err
@@ -130,9 +140,10 @@ class NullToolEvents:
         tool: str,
         config: RunnableConfig,
         *,
+        call_id: str | None = None,
         tool_input: dict[str, Any] | None = None,
     ) -> None:
-        del tool, config, tool_input
+        del tool, config, call_id, tool_input
 
     async def emit_tool_completed(
         self,
@@ -140,8 +151,9 @@ class NullToolEvents:
         status: str,
         config: RunnableConfig,
         *,
+        call_id: str | None = None,
         error: str | None = None,
         spilled: dict[str, Any] | None = None,
         advisory: str | None = None,
     ) -> None:
-        del tool, status, config, error, spilled, advisory
+        del tool, status, config, call_id, error, spilled, advisory

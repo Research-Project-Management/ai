@@ -8,6 +8,7 @@ import logging
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ai.shared.contracts.hooks import HookContext, HookPatch, SpillMeta, ToolHook
+from ai.shared.contracts.session import ContextBudget
 from ai.shared.contracts.spill import SpillStore
 
 logger = logging.getLogger(__name__)
@@ -32,6 +33,15 @@ class SpillConfig(BaseModel):
                 "head_chars + tail_chars + 256 must be strictly less than threshold_chars"
             )
         return self
+
+    @classmethod
+    def from_budget(cls, budget: ContextBudget) -> SpillConfig:
+        """Build a `SpillConfig` derived from a unified `ContextBudget`."""
+        return cls(
+            threshold_chars=budget.spill_threshold_chars,
+            head_chars=budget.spill_head_chars,
+            tail_chars=budget.spill_tail_chars,
+        )
 
 
 def prune_head_tail(

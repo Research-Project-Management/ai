@@ -41,6 +41,8 @@ class RedisConfig(EnvConfigBase):
     redis_url: SecretStr = Field(default=SecretStr("redis://localhost:31942"))
     redis_socket_connect_timeout: float = Field(default=1.5, gt=0.0, le=30.0)
     redis_socket_timeout: float = Field(default=2.0, gt=0.0, le=30.0)
+    redis_max_connections: int = Field(default=100, ge=10, le=2000)
+    redis_stream_max_connections: int = Field(default=200, ge=10, le=5000)
 
     @property
     def is_configured(self) -> bool:

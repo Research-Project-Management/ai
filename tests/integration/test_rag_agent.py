@@ -177,8 +177,15 @@ async def test_retrieval_engine_reranker_fallback_and_reverse_repacking() -> Non
             source_id="b",
             source_type="file",
             content="mid score",
-            rerank_score=0.65,
+            rerank_score=0.78,
             retrieval_score=0.7,
+        ),
+        RankedPassage(
+            source_id="d",
+            source_type="file",
+            content="lower edge score",
+            rerank_score=0.55,
+            retrieval_score=0.6,
         ),
         RankedPassage(
             source_id="c",
@@ -189,8 +196,8 @@ async def test_retrieval_engine_reranker_fallback_and_reverse_repacking() -> Non
         ),
     ]
     repacked, desc = filter_and_repack(passages_desc, min_score=0.20, top_k=5)
-    assert [p.source_id for p in desc] == ["a", "b"]
-    assert [p.source_id for p in repacked] == ["b", "a"]
+    assert [p.source_id for p in desc] == ["a", "b", "d"]
+    assert [p.source_id for p in repacked] == ["a", "d", "b"]
 
     qdrant = AsyncQdrantClient(location=":memory:")
     store = QdrantKnowledgeStore(qdrant, DeterministicHashEmbedder(dimensions=64))

@@ -344,8 +344,10 @@ class _Events:
         tool: str,
         config: Any,
         *,
+        call_id: str | None = None,
         tool_input: dict[str, Any] | None = None,
     ) -> None:
+        del call_id
         self.log.append(("start", tool))
         self.inputs.append((tool, tool_input))
 
@@ -355,8 +357,12 @@ class _Events:
         status: str,
         config: Any,
         *,
+        call_id: str | None = None,
         error: str | None = None,
+        spilled: dict[str, Any] | None = None,
+        advisory: str | None = None,
     ) -> None:
+        del call_id, spilled, advisory
         self.log.append((status, tool))
         self.errors.append((tool, error))
 

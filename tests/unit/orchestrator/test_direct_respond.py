@@ -64,7 +64,8 @@ async def test_direct_respond_prepends_flux_identity_and_language_system_prompt(
     assert len(captured) == 1
     sent = captured[0]
     assert isinstance(sent[0], SystemMessage)
-    assert sent[0].content == DIRECT_RESPOND_SYSTEM_PROMPT
+    assert isinstance(sent[0].content, str)
+    assert sent[0].content.startswith(DIRECT_RESPOND_SYSTEM_PROMPT)
     assert "Flux AI Assistant" in sent[0].content
     assert "same language" in sent[0].content
     assert isinstance(sent[1], HumanMessage)

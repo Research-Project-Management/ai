@@ -18,7 +18,12 @@ async def await_redis[T](value: T | Awaitable[T]) -> T:
 
 
 @asynccontextmanager
-async def create_redis_client(config: RedisConfig) -> AsyncIterator[Redis | None]:
+async def create_redis_client(
+    config: RedisConfig,
+    *,
+    max_connections: int | None = None,
+    socket_timeout: float | None = None,
+) -> AsyncIterator[Redis | None]:
     """Yield a managed async Redis client, or `None` when `REDIS_URL` is empty."""
     if not config.is_configured:
         yield None
@@ -28,7 +33,10 @@ async def create_redis_client(config: RedisConfig) -> AsyncIterator[Redis | None
         config.redis_url.get_secret_value(),
         decode_responses=True,
         socket_connect_timeout=config.redis_socket_connect_timeout,
-        socket_timeout=config.redis_socket_timeout,
+        socket_timeout=(
+            socket_timeout if socket_timeout is not None else config.redis_socket_timeout
+        ),
+        max_connections=max_connections or config.redis_max_connections,
     )
     try:
         yield client

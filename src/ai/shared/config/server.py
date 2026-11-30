@@ -26,6 +26,8 @@ class ServerConfig(EnvConfigBase):
     http_max_keepalive_connections: int = Field(default=50, ge=5, le=500)
     http_keepalive_expiry_seconds: float = Field(default=30.0, gt=0.0, le=300.0)
     http_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
+    max_concurrent_runs: int = Field(default=64, ge=1, le=2000)
+    max_concurrent_runs_per_space: int = Field(default=16, ge=1, le=500)
 
     @property
     def is_production(self) -> bool:

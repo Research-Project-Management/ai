@@ -37,8 +37,8 @@ def _test_settings() -> Settings:
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform-secret"),
             model="gemini-2.5-flash",
-            router_model="deepseek-chat",
-            agent_model="deepseek-reasoner",
+            router_model="deepseek-v4-flash",
+            agent_model="deepseek-v4-pro",
         ),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
@@ -60,6 +60,7 @@ def test_models_endpoint_requires_key_and_returns_catalog() -> None:
         assert [m["id"] for m in models] == [entry.id for entry in DEFAULT_CATALOG]
         assert models[0]["id"] == "auto"
         assert models[0]["is_default"] is True
+        assert all("description" not in m for m in models)
         assert all("api_key" not in m for m in models)
 
 
@@ -69,32 +70,35 @@ def test_resolve_catalog_override_enforces_whitelist_and_byok_precedence() -> No
     assert {
         "auto",
         "gemini-2.5-flash",
-        "deepseek-chat",
-        "deepseek-reasoner",
+        "gemini-2.5-pro",
+        "deepseek-v4-flash",
+        "deepseek-v4-pro",
+        "claude-haiku-4-5",
         "claude-sonnet-4-6",
-    } <= catalog_ids
+    } == catalog_ids
 
     assert resolve_catalog_override(None, cfg) is None
-    assert resolve_catalog_override({}, cfg) is None
-    assert resolve_catalog_override({"model_id": "auto"}, cfg) is None
-    assert resolve_catalog_override({"model_id": "gpt-4-unlisted-hack"}, cfg) is None
+    assert resolve_catalog_override("", cfg) is None
+    assert resolve_catalog_override("auto", cfg) is None
+    assert resolve_catalog_override("gpt-4-unlisted-hack", cfg) is None
+    assert resolve_catalog_override("deepseek-chat", cfg) is None
+    assert resolve_catalog_override("deepseek-reasoner", cfg) is None
 
-    selected = resolve_catalog_override({"model_id": "deepseek-chat"}, cfg)
+    selected = resolve_catalog_override("deepseek-v4-flash", cfg)
     assert selected is not None
-    assert selected.model == "deepseek-chat"
+    assert selected.model == "deepseek-v4-flash"
     assert selected.api_key.get_secret_value() == "sk-platform-secret"
     assert selected.base_url == "https://api.platform.example/v1"
 
     # BYOK `llm_override` takes precedence over catalog `model_id` when both present
     ctx = {
-        "model_id": "deepseek-chat",
         "llm_override": {
             "api_key": "sk-user-byok",
             "model": "custom-model",
             "base_url": "https://byok.example/v1",
         },
     }
-    chosen = parse_llm_override(ctx) or resolve_catalog_override(ctx, cfg)
+    chosen = parse_llm_override(ctx) or resolve_catalog_override("deepseek-v4-flash", cfg)
     assert chosen is not None
     assert chosen.api_key.get_secret_value() == "sk-user-byok"
     assert chosen.model == "custom-model"
@@ -109,7 +113,7 @@ def test_catalog_env_override_caches_per_raw_value_and_fails_open(
             "label": "Custom Fast",
             "provider": "Custom",
             "tier": "fast",
-            "description": "Custom test model",
+            "context_window": 64000,
         }
     ]
     monkeypatch.setenv("LLM_MODEL_CATALOG_JSON", json.dumps(custom))

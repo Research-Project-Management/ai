@@ -44,9 +44,6 @@
   "src/ai/agents/web_search/workflow/graph.py": {
     "4b8df32a65201160": 1
   },
-  "src/ai/api/sse.py": {
-    "9185284466368f86": 1
-  },
   "src/ai/serve.py": {
     "767c80def72e7f25": 3,
     "b557a78fc8f931b2": 3
@@ -66,9 +63,6 @@
   },
   "src/ai/shared/resilience/journal_store.py": {
     "c3557873e95b1cbd": 1
-  },
-  "src/ai/shared/workflow/events.py": {
-    "9185284466368f86": 1
   },
   "src/ai/shared/workflow/plan.py": {
     "bf25b197bbc6a676": 1

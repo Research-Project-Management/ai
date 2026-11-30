@@ -8,7 +8,9 @@ from langgraph.graph.message import add_messages
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing_extensions import TypedDict
 
+from ai.shared.contracts.interaction import PlanState, TodoItem
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.session import SessionSummary
 
 RESERVED_NODE_NAMES: Final[frozenset[str]] = frozenset(
     {"turn_init", "supervisor", "round_gate", "direct_respond", "synthesizer", "output_guard"}
@@ -139,7 +141,11 @@ class RootState(TypedDict, total=False):
     """Shared state for the root orchestration graph."""
 
     messages: Annotated[list[BaseMessage], add_messages]
+    session_summary: SessionSummary | None
+    todos: list[TodoItem]
+    plan_state: PlanState | None
     intent_hint: str | None
+    model_id: str | None
     context: dict[str, Any]
     round_count: int
     plan_summary: str
@@ -153,3 +159,5 @@ class RootState(TypedDict, total=False):
     artifacts: dict[str, Any]
     usage: Annotated[RunUsage, reduce_run_usage]
     final_response: str
+    direct_tool_round: int
+    direct_tool_messages: list[BaseMessage]

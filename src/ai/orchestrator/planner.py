@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
+from ai.orchestrator.context_policy import SlidingWindowContextPolicy, resolve_turn_budget
 from ai.orchestrator.contracts import (
     AgentRegistry,
     AgentTaskAssignment,
@@ -17,6 +17,7 @@ from ai.orchestrator.contracts import (
 from ai.orchestrator.prompts import build_supervisor_prompt
 from ai.orchestrator.state import RootState
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 
@@ -88,12 +89,14 @@ class LLMSupervisorPlanner:
         *,
         context_policy: ContextWindowPolicy | None = None,
         max_rounds: int = 3,
+        skill_registry: SkillRegistry | None = None,
     ) -> None:
         self._router_llm = router_llm
         self._context_policy: ContextWindowPolicy = context_policy or SlidingWindowContextPolicy(
             max_messages=6, max_chars=12_000
         )
         self._max_rounds = max_rounds
+        self._skill_registry = skill_registry or SkillRegistry()
 
     async def plan(
         self,
@@ -114,9 +117,14 @@ class LLMSupervisorPlanner:
                 RunUsage(),
             )
 
-        recent = self._context_policy.select_messages(messages)
+        recent = self._context_policy.select_messages(
+            messages,
+            summary=state.get("session_summary"),
+            budget=resolve_turn_budget(state),
+        )
         req_ctx = state.get("context")
         round_count = state.get("round_count", 1)
+        skill_catalog, _ = self._skill_registry.render_catalog_if_changed(None)
         system_prompt = build_supervisor_prompt(
             registry.format_catalog(),
             round_count=round_count,
@@ -124,6 +132,8 @@ class LLMSupervisorPlanner:
             plan_summary=state.get("plan_summary", ""),
             prior_outputs=prior_outputs,
             request_context=req_ctx,
+            skill_catalog=skill_catalog,
+            plan_state=state.get("plan_state"),
         )
 
         prompt_messages: list[BaseMessage] = [SystemMessage(content=system_prompt), *recent]

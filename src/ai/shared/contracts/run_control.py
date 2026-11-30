@@ -64,3 +64,29 @@ class RunCancellationRegistry(Protocol):
     async def is_cancelled(self, space_id: str, thread_id: str) -> bool:
         """Check whether cancellation has been requested for `(space_id, thread_id)`."""
         ...
+
+
+class ThreadBusyError(Exception):
+    """Raised when another run already holds an active lease for `(space_id, thread_id)`."""
+
+
+@runtime_checkable
+class ThreadLease(Protocol):
+    """Acquired per-thread lease handle released safely on exit."""
+
+    async def release(self) -> None:
+        """Idempotently release this lease if still owned."""
+        ...
+
+    async def __aenter__(self) -> "ThreadLease": ...
+
+    async def __aexit__(self, *exc_info: Any) -> None: ...
+
+
+@runtime_checkable
+class ThreadLeaseStore(Protocol):
+    """Per-thread mutual-exclusion seam preventing concurrent checkpoint overwrites."""
+
+    async def acquire(self, space_id: str, thread_id: str) -> ThreadLease:
+        """Acquire an exclusive lease for `(space_id, thread_id)` or raise `ThreadBusyError`."""
+        ...

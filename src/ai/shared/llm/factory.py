@@ -3,17 +3,13 @@
 import itertools
 import time
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
-from langchain_core.language_models import LanguageModelInput
-from langchain_core.messages import AIMessage
-from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from ai.shared.config.llm import LLMConfig
-from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.override import (
     LLMOverride,
     bind_llm_override,
@@ -21,150 +17,14 @@ from ai.shared.llm.override import (
     is_safe_llm_base_url,
     parse_llm_override,
 )
+from ai.shared.llm.proxy import ChatRunnable, _MeteredProxyRunnable
 from ai.shared.resilience.observability import LLMCallMetrics
 
-ChatRunnable = Runnable[LanguageModelInput, AIMessage]
 ModelRole = Literal["default", "router", "agent"]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
 _BYOK_CLIENT_CACHE_CAPACITY = 64
 _BOUND_CACHE_CAPACITY = 64
-
-
-def _extract_token_counts(message: Any) -> tuple[int, int]:
-    """Extract `(input_tokens, output_tokens)` from LangChain `usage_metadata` or `token_usage`."""
-    usage = RunUsage.from_message(message)
-    if usage.input_tokens or usage.output_tokens:
-        return usage.input_tokens, usage.output_tokens
-    meta = getattr(message, "response_metadata", None)
-    if isinstance(meta, dict):
-        token_usage = meta.get("token_usage")
-        if isinstance(token_usage, dict):
-            return (
-                max(0, int(token_usage.get("prompt_tokens") or 0)),
-                max(0, int(token_usage.get("completion_tokens") or 0)),
-            )
-    return 0, 0
-
-
-class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
-    """Shared metered `invoke`/`ainvoke`/`stream`/`astream` proxy for context-aware chat models."""
-
-    def _resolve_target(self) -> ChatRunnable:
-        raise NotImplementedError
-
-    def _record_metric(
-        self,
-        *,
-        start: float,
-        ok: bool,
-        response: Any = None,
-        in_tokens: int = 0,
-        out_tokens: int = 0,
-    ) -> None:
-        raise NotImplementedError
-
-    def invoke(
-        self,
-        input: LanguageModelInput,
-        config: RunnableConfig | None = None,
-        **kwargs: Any,
-    ) -> AIMessage:
-        start = time.perf_counter()
-        response: AIMessage | None = None
-        ok = False
-        try:
-            response = self._resolve_target().invoke(input, config=config, **kwargs)
-            ok = True
-            return response
-        finally:
-            in_tok, out_tok = _extract_token_counts(response) if response is not None else (0, 0)
-            self._record_metric(
-                start=start,
-                ok=ok,
-                response=response,
-                in_tokens=in_tok,
-                out_tokens=out_tok,
-            )
-
-    async def ainvoke(
-        self,
-        input: LanguageModelInput,
-        config: RunnableConfig | None = None,
-        **kwargs: Any,
-    ) -> AIMessage:
-        start = time.perf_counter()
-        response: AIMessage | None = None
-        ok = False
-        try:
-            response = await self._resolve_target().ainvoke(input, config=config, **kwargs)
-            ok = True
-            return response
-        finally:
-            in_tok, out_tok = _extract_token_counts(response) if response is not None else (0, 0)
-            self._record_metric(
-                start=start,
-                ok=ok,
-                response=response,
-                in_tokens=in_tok,
-                out_tokens=out_tok,
-            )
-
-    def stream(
-        self,
-        input: LanguageModelInput,
-        config: RunnableConfig | None = None,
-        **kwargs: Any,
-    ) -> Iterator[AIMessage]:
-        start = time.perf_counter()
-        in_tok = 0
-        out_tok = 0
-        last_chunk: Any = None
-        ok = False
-        try:
-            for chunk in self._resolve_target().stream(input, config=config, **kwargs):
-                last_chunk = chunk
-                c_in, c_out = _extract_token_counts(chunk)
-                in_tok += c_in
-                out_tok += c_out
-                yield chunk
-            ok = True
-        finally:
-            self._record_metric(
-                start=start,
-                ok=ok,
-                response=last_chunk,
-                in_tokens=in_tok,
-                out_tokens=out_tok,
-            )
-
-    async def astream(
-        self,
-        input: LanguageModelInput,
-        config: RunnableConfig | None = None,
-        **kwargs: Any,
-    ) -> AsyncIterator[AIMessage]:
-        start = time.perf_counter()
-        in_tok = 0
-        out_tok = 0
-        last_chunk: Any = None
-        ok = False
-        try:
-            async for chunk in self._resolve_target().astream(input, config=config, **kwargs):
-                last_chunk = chunk
-                c_in, c_out = _extract_token_counts(chunk)
-                in_tok += c_in
-                out_tok += c_out
-                yield chunk
-            ok = True
-        finally:
-            self._record_metric(
-                start=start,
-                ok=ok,
-                response=last_chunk,
-                in_tokens=in_tok,
-                out_tokens=out_tok,
-            )
 
 
 class ContextAwareChatRunnable(_MeteredProxyRunnable):
@@ -355,6 +215,8 @@ class _BoundContextAwareRunnable(_MeteredProxyRunnable):
     ) -> None:
         super().__init__()
         self._parent = parent
+        self._model = parent._model
+        self._role = parent._role
         self._binder = binder
         self._bound_cache: OrderedDict[tuple[Any, ...], ChatRunnable] = OrderedDict()
 

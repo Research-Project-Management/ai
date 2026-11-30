@@ -11,7 +11,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.workflow.turn import latest_query, recent_tail
+from ai.shared.workflow.turn import build_turn_tail, latest_query
 
 Node = Callable[..., Awaitable[dict[str, Any]]]
 ExtraStateBuilder = Callable[[RootState, dict[str, Any], dict[str, Any]], dict[str, Any]]
@@ -116,8 +116,8 @@ def build_tool_agent_spec(
         user_id = str(context.get("user_id") or configurable.get("user_id") or "").strip()
         sub_input: dict[str, Any] = {
             "query": query,
-            "conversation_tail": recent_tail(
-                list(state.get("messages") or ()),
+            "conversation_tail": build_turn_tail(
+                state,
                 exclude_query=query,
             ),
             "space_id": space_id,

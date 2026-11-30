@@ -6,28 +6,47 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
+import httpx
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import BaseTool
 from langgraph.store.base import BaseStore
 from langgraph.types import Send
 
 from ai.orchestrator.citations import select_indexed_citations
+from ai.orchestrator.compaction import NullCompactor, is_context_overflow_error
+from ai.orchestrator.context_policy import resolve_turn_budget
 from ai.orchestrator.contracts import (
     AgentRegistry,
     AgentTaskAssignment,
+    ContextCompactor,
     ContextWindowPolicy,
     DraftOutput,
     OutputGuard,
     RoutePlanner,
     RoutingDecision,
+    SessionSummary,
 )
+from ai.orchestrator.direct_tools import (
+    MAX_DIRECT_TOOL_ROUNDS,
+    build_direct_tools,
+    execute_direct_tool_calls,
+    invoke_direct_model,
+)
+from ai.orchestrator.handoff import build_structured_handoff
 from ai.orchestrator.planner import latest_user_query
 from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyChain, PolicyContext
 from ai.orchestrator.prompts import build_direct_system_prompt, build_synthesizer_prompt
 from ai.orchestrator.state import RESET_AGENT_OUTPUTS, RESET_RUN_USAGE, RootState
+from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.session import ContextBudget
+from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.presets import PresetRegistry
+from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
+from ai.shared.persistence.memory import StoreSpaceMemory, memory_to_prompt_dict
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +66,11 @@ class RootGraphNodes:
         max_rounds: int,
         policies: PolicyChain = DEFAULT_POLICIES,
         store: BaseStore | None = None,
+        compactor: ContextCompactor | None = None,
+        skill_registry: SkillRegistry | None = None,
+        preset_registry: PresetRegistry | None = None,
+        mcp_registry: McpWorkspaceRegistry | None = None,
+        http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self._llm = llm
         self._registry = registry
@@ -57,6 +81,11 @@ class RootGraphNodes:
         self._max_rounds = max_rounds
         self._policies = policies
         self._store = store
+        self._compactor: ContextCompactor = compactor or NullCompactor()
+        self._skill_registry = skill_registry or SkillRegistry()
+        self._preset_registry = preset_registry or PresetRegistry()
+        self._mcp_registry = mcp_registry or McpWorkspaceRegistry()
+        self._http_client = http_client
 
     async def turn_init(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
         """Reset transient turn accumulators and optionally enrich workspace preferences."""
@@ -69,21 +98,37 @@ class RootGraphNodes:
             "round_count": 0,
             "plan_summary": "",
             "executed_rounds": [],
+            "todos": [],
+            "direct_tool_round": 0,
+            "direct_tool_messages": [],
         }
+        raw_req_ctx = state.get("context") or {}
+        if isinstance(raw_req_ctx, dict) and isinstance(raw_req_ctx.get("plan_mode"), bool):
+            prev_plan = state.get("plan_state") or PlanState()
+            updates["plan_state"] = prev_plan.with_active(bool(raw_req_ctx["plan_mode"]))
         if self._store is not None:
             configurable = dict(config.get("configurable") or {})
             raw_ctx = dict(state.get("context") or {})
             space_id = str(configurable.get("space_id") or raw_ctx.get("space_id") or "").strip()
             if space_id and "workspace_memory" not in raw_ctx:
                 try:
-                    mem_items = await self._store.asearch(("spaces", space_id, "prefs"), limit=5)
-                    if mem_items:
-                        raw_ctx["workspace_memory"] = {
-                            item.key: dict(item.value) for item in mem_items
-                        }
+                    entries = await StoreSpaceMemory(self._store).list(space_id, limit=12)
+                    if entries:
+                        raw_ctx["workspace_memory"] = memory_to_prompt_dict(entries)
                         updates["context"] = raw_ctx
                 except Exception as exc:  # noqa: BLE001 - fail-open memory enrichment
                     logger.debug("Long-term store preference lookup skipped: %s", exc)
+
+        messages = state.get("messages") or ()
+        if messages:
+            next_summary = await self._compactor.compact(
+                messages,
+                existing=state.get("session_summary"),
+                config=config,
+                budget=resolve_turn_budget(state),
+            )
+            if next_summary is not None:
+                updates["session_summary"] = next_summary
         return updates
 
     async def supervisor(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
@@ -156,13 +201,16 @@ class RootGraphNodes:
         decision = state.get("routing_decision")
         if decision is None or decision.mode != "delegate" or not decision.targets:
             return "synthesizer" if state.get("agent_outputs") else "direct_respond"
+        handoff = build_structured_handoff(state.get("agent_outputs") or ())
         return [
             Send(
                 target.agent,
                 {
                     **state,
                     "active_agent": target.agent,
-                    "active_instruction": target.instruction,
+                    "active_instruction": (
+                        f"{target.instruction}\n\n{handoff}" if handoff else target.instruction
+                    ),
                 },
             )
             for target in decision.targets
@@ -181,20 +229,152 @@ class RootGraphNodes:
             return "supervisor"
         return "synthesizer"
 
-    async def direct_respond(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
-        """Generate a direct chat answer without specialist delegation."""
-        windowed = self._context_policy.select_messages(state.get("messages", []))
-        direct_messages: list[BaseMessage] = [
-            SystemMessage(content=build_direct_system_prompt(state.get("context"))),
+    async def _invoke_with_overflow_recovery(
+        self,
+        *,
+        state: RootState,
+        config: RunnableConfig,
+        system_prompt: str,
+        call_cfg: RunnableConfig,
+        budget: ContextBudget | None,
+        tools: Sequence[BaseTool] = (),
+        extra_messages: Sequence[BaseMessage] = (),
+    ) -> tuple[AIMessage, RunUsage, SessionSummary | None]:
+        """Invoke LLM once (optionally with tools) + 1-shot forced compaction retry on overflow."""
+        messages = state.get("messages", [])
+        summary = state.get("session_summary")
+        windowed = self._context_policy.select_messages(messages, summary=summary, budget=budget)
+        prompt_messages: list[BaseMessage] = [
+            SystemMessage(content=system_prompt),
             *windowed,
+            *extra_messages,
         ]
+        try:
+            response, usage = await invoke_direct_model(
+                llm=self._llm,
+                tools=tools,
+                prompt_messages=prompt_messages,
+                config=call_cfg,
+            )
+            return response, usage, None
+        except Exception as exc:
+            if not is_context_overflow_error(exc):
+                raise
+            logger.warning("Context overflow detected; forcing session compaction and retrying once")
+            forced = await self._compactor.compact(
+                messages,
+                existing=summary,
+                config=config,
+                budget=budget,
+                force=True,
+            )
+            if forced is None:
+                raise
+            retry_windowed = self._context_policy.select_messages(
+                messages, summary=forced, budget=budget
+            )
+            retry_prompt: list[BaseMessage] = [
+                SystemMessage(content=system_prompt),
+                *retry_windowed,
+                *extra_messages,
+            ]
+            response, usage = await invoke_direct_model(
+                llm=self._llm,
+                tools=tools,
+                prompt_messages=retry_prompt,
+                config=call_cfg,
+            )
+            return response, usage, forced
+
+    async def direct_respond(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
+        """Generate a direct chat answer (or emit pending tool calls for `direct_tools`)."""
         call_cfg = with_nostream(config) if self._has_blocking_guards else config
-        response = await self._llm.ainvoke(direct_messages, config=call_cfg)
-        return {
-            "final_response": extract_text(response.content),
-            "route": "direct",
-            "usage": RunUsage.from_message(response),
+        skill_catalog, _ = self._skill_registry.render_catalog_if_changed(None)
+        current_round = int(state.get("direct_tool_round") or 0)
+        direct_tools = (
+            build_direct_tools(
+                state=state,
+                config=config,
+                store=self._store,
+                skill_registry=self._skill_registry,
+                mcp_registry=self._mcp_registry,
+                http_client=self._http_client,
+            )
+            if current_round < MAX_DIRECT_TOOL_ROUNDS
+            else []
+        )
+        prior_tool_msgs = list(state.get("direct_tool_messages") or ())
+        response, usage, forced_summary = await self._invoke_with_overflow_recovery(
+            state=state,
+            config=config,
+            system_prompt=build_direct_system_prompt(
+                state.get("context"),
+                plan_state=state.get("plan_state"),
+                skill_catalog=skill_catalog,
+                preset_registry=self._preset_registry,
+            ),
+            call_cfg=call_cfg,
+            budget=resolve_turn_budget(state),
+            tools=direct_tools,
+            extra_messages=prior_tool_msgs,
+        )
+        pending_calls = getattr(response, "tool_calls", None) or []
+        if pending_calls and current_round < MAX_DIRECT_TOOL_ROUNDS:
+            updates: dict[str, Any] = {
+                "direct_tool_messages": [*prior_tool_msgs, response],
+                "direct_tool_round": current_round + 1,
+                "route": "direct",
+                "usage": usage,
+            }
+        else:
+            updates = {
+                "final_response": extract_text(response.content),
+                "direct_tool_messages": [],
+                "route": "direct",
+                "usage": usage,
+            }
+        if forced_summary is not None:
+            updates["session_summary"] = forced_summary
+        return updates
+
+    def route_after_direct(self, state: RootState) -> str:
+        """Route to `direct_tools` when `direct_respond` emitted pending tool calls."""
+        tool_msgs = state.get("direct_tool_messages") or ()
+        if tool_msgs and isinstance(tool_msgs[-1], AIMessage) and tool_msgs[-1].tool_calls:
+            return "direct_tools"
+        return "output_guard"
+
+    async def direct_tools(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
+        """Execute direct tool calls in an isolated node so `interrupt()` never replays the LLM."""
+        prior_tool_msgs = list(state.get("direct_tool_messages") or ())
+        if not prior_tool_msgs or not isinstance(prior_tool_msgs[-1], AIMessage):
+            return {}
+        tool_calls = list(prior_tool_msgs[-1].tool_calls or ())
+        if not tool_calls:
+            return {}
+
+        tools = build_direct_tools(
+            state=state,
+            config=config,
+            store=self._store,
+            skill_registry=self._skill_registry,
+            mcp_registry=self._mcp_registry,
+            http_client=self._http_client,
+        )
+        outcome = await execute_direct_tool_calls(
+            tool_calls=tool_calls,
+            tools=tools,
+            config=config,
+            current_plan_state=state.get("plan_state"),
+        )
+        updates: dict[str, Any] = {
+            "direct_tool_messages": [*prior_tool_msgs, *outcome.tool_messages],
         }
+        if outcome.todos is not None:
+            updates["todos"] = outcome.todos
+        if outcome.plan_state is not None:
+            updates["plan_state"] = outcome.plan_state
+        return updates
 
     async def synthesizer(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
         """Aggregate specialist outputs and synthesize the final cited response."""
@@ -207,30 +387,34 @@ class RootGraphNodes:
         }
 
         turn_usage = RunUsage()
+        forced_summary: SessionSummary | None = None
         if len(outputs) == 1 and outputs[0].is_final and outputs[0].status == "ok":
             content = outputs[0].content
         else:
-            windowed = self._context_policy.select_messages(state.get("messages", []))
-            synth_messages: list[BaseMessage] = [
-                SystemMessage(content=build_synthesizer_prompt(outputs)),
-                *windowed,
-            ]
             call_cfg = with_nostream(config) if self._has_blocking_guards else config
-            response = await self._llm.ainvoke(synth_messages, config=call_cfg)
+            response, turn_usage, forced_summary = await self._invoke_with_overflow_recovery(
+                state=state,
+                config=config,
+                system_prompt=build_synthesizer_prompt(outputs),
+                call_cfg=call_cfg,
+                budget=resolve_turn_budget(state),
+            )
             content = extract_text(response.content)
-            turn_usage = RunUsage.from_message(response)
             merged_citations = select_indexed_citations(
                 content,
                 merged_citations,
                 allow_legacy_fallback=False,
             )
 
-        return {
+        updates: dict[str, Any] = {
             "final_response": content,
             "citations": merged_citations,
             "artifacts": merged_artifacts,
             "usage": turn_usage,
         }
+        if forced_summary is not None:
+            updates["session_summary"] = forced_summary
+        return updates
 
     async def output_guard(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
         """Run sequential `OutputGuard` validators over draft text, citations, and artifacts."""

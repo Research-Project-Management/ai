@@ -170,7 +170,12 @@ def render_space_memory(request_context: Mapping[str, Any]) -> list[str]:
     ws_memory = request_context.get("workspace_memory")
     if not (isinstance(ws_memory, Mapping) and ws_memory):
         return []
-    mem_parts = [f"{k}={dict(v)}" for k, v in list(ws_memory.items())[:5] if isinstance(v, Mapping)]
+    mem_parts: list[str] = []
+    for k, v in list(ws_memory.items())[:12]:
+        if isinstance(v, Mapping):
+            mem_parts.append(f"{k}={dict(v)}")
+        elif isinstance(v, str) and v.strip():
+            mem_parts.append(f"{k}={v.strip()}")
     if not mem_parts:
         return []
     return [f"- Persistent space preferences: {'; '.join(mem_parts)}"]

@@ -31,6 +31,7 @@ class ChatRequest(BaseModel):
     page_id: str | None = None
     document_ids: list[str] = Field(default_factory=list)
     intent_hint: str | None = None
+    model_id: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -44,6 +45,7 @@ class ResumeRequest(BaseModel):
     chat_id: str = Field(..., min_length=1)
     page_id: str | None = None
     document_ids: list[str] = Field(default_factory=list)
+    model_id: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -69,7 +71,9 @@ class ThreadStateResponse(BaseModel):
     chat_id: str
     space_id: str
     exists: bool
-    status: Literal["empty", "idle", "interrupted"]
+    status: Literal["empty", "idle", "running", "interrupted"]
+    active_run_id: str | None = None
+    last_seq: int = 0
     message_count: int = 0
     route: str | None = None
     interrupts: list[Any] = Field(default_factory=list)

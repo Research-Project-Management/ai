@@ -7,9 +7,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from ai.shared.contracts.interaction import TodoItem, coerce_todo_items, validate_todo_list
+from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.spill import SpillStore
+from ai.shared.extensions.skills import SkillRegistry
+from ai.shared.workflow.events import TODO_UPDATED, LangGraphToolEvents
 
 
 @dataclass(frozen=True)
@@ -97,4 +101,171 @@ def read_spill_tool(store: SpillStore) -> SharedToolSpec:
         ),
         args_schema=ReadSpillArgs,
         handler=_handle,
+    )
+
+
+class RememberPreferenceArgs(BaseModel):
+    """Arguments for saving a durable workspace preference across sessions."""
+
+    key: str = Field(
+        ...,
+        min_length=2,
+        max_length=64,
+        description="Short snake_case key (e.g. citation_style, language, latex_template).",
+    )
+    value: str = Field(
+        ...,
+        min_length=1,
+        max_length=500,
+        description="Concise preference value to remember for future turns in this workspace.",
+    )
+
+
+def remember_preference_tool(memory: SpaceMemory) -> SharedToolSpec:
+    """Build the space-isolated `remember_preference` tool backed by `SpaceMemory`."""
+
+    async def _handle(raw_args: BaseModel, config: RunnableConfig) -> SharedToolResult:
+        args = RememberPreferenceArgs.model_validate(raw_args.model_dump())
+        space_id = str((config.get("configurable") or {}).get("space_id") or "").strip()
+        if not space_id:
+            return SharedToolResult(
+                tool="remember_preference",
+                status="error",
+                error="Missing space_id in run configuration.",
+            )
+        try:
+            saved = await memory.put(space_id, key=args.key, value=args.value, source="agent")
+        except ValueError as exc:
+            # Return validation or cap errors as a tool observation so the planner can adjust.
+            return SharedToolResult(
+                tool="remember_preference",
+                status="error",
+                error=str(exc),
+            )
+        return SharedToolResult(
+            tool="remember_preference",
+            status="ok",
+            data=saved.model_dump(),
+        )
+
+    return SharedToolSpec(
+        name="remember_preference",
+        description=(
+            "Save a durable workspace preference (such as citation style, language, or formatting "
+            "rules) so future conversations in this space remember it automatically."
+        ),
+        args_schema=RememberPreferenceArgs,
+        handler=_handle,
+        risk_tier="safe_write",
+        idempotent=True,
+    )
+
+
+class TodoWriteArgs(BaseModel):
+    """Arguments for replacing the live visible task checklist."""
+
+    todos: list[TodoItem] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Full ordered checklist (at most 1 item may be in_progress).",
+    )
+
+    @field_validator("todos", mode="before")
+    @classmethod
+    def _coerce_todos(cls, value: Any) -> Any:
+        return coerce_todo_items(value)
+
+
+def todo_write_tool() -> SharedToolSpec:
+    """Build the `todo_write` shared tool for publishing visible multi-step task progress."""
+
+    async def _handle(raw_args: BaseModel, config: RunnableConfig) -> SharedToolResult:
+        args = TodoWriteArgs.model_validate(raw_args.model_dump())
+        try:
+            validated, summary = validate_todo_list(
+                args.todos,
+                allow_parallel_in_progress=False,
+            )
+        except ValueError as exc:
+            # Return validation failure to the planner so it can fix checklist invariants.
+            return SharedToolResult(tool="todo_write", status="error", error=str(exc))
+
+        serialized = [item.model_dump() for item in validated]
+        await LangGraphToolEvents("shared").dispatch(
+            TODO_UPDATED,
+            {"todos": serialized},
+            config,
+        )
+        in_progress = [item.content for item in validated if item.status == "in_progress"]
+        done_count = sum(1 for item in validated if item.status == "completed")
+        return SharedToolResult(
+            tool="todo_write",
+            status="ok",
+            data={
+                "summary": summary,
+                "total": len(validated),
+                "completed": done_count,
+                "in_progress": in_progress[0] if in_progress else None,
+                "todos": serialized,
+            },
+        )
+
+    return SharedToolSpec(
+        name="todo_write",
+        description=(
+            "Create or update the visible multi-step checklist for the current task. "
+            "Always send the complete list; at most one item may be 'in_progress'."
+        ),
+        args_schema=TodoWriteArgs,
+        handler=_handle,
+        risk_tier="read",
+        idempotent=True,
+    )
+
+
+class LoadSkillArgs(BaseModel):
+    """Arguments for loading a specialized domain skill on demand."""
+
+    name: str = Field(
+        ...,
+        min_length=2,
+        max_length=64,
+        description="Exact skill name from <available_skills>.",
+    )
+
+
+def load_skill_tool(registry: SkillRegistry) -> SharedToolSpec:
+    """Build the progressive-disclosure `load_skill` shared tool backed by `SkillRegistry`."""
+
+    async def _handle(raw_args: BaseModel, config: RunnableConfig) -> SharedToolResult:
+        del config
+        args = LoadSkillArgs.model_validate(raw_args.model_dump())
+        skill = registry.get(args.name)
+        if skill is None or not skill.model_invocable:
+            known = ", ".join(s.name for s in registry.list_summaries())
+            return SharedToolResult(
+                tool="load_skill",
+                status="error",
+                error=f"Unknown skill '{args.name}'. Available skills: {known}",
+            )
+        return SharedToolResult(
+            tool="load_skill",
+            status="ok",
+            data={
+                "name": skill.name,
+                "description": skill.description,
+                "instructions": skill.instructions,
+            },
+        )
+
+    return SharedToolSpec(
+        name="load_skill",
+        description=(
+            "Load full step-by-step instructions for a specialized skill listed in "
+            "<available_skills> when the task matches its domain."
+        ),
+        args_schema=LoadSkillArgs,
+        handler=_handle,
+        risk_tier="read",
+        idempotent=True,
     )

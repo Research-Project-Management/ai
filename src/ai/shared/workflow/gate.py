@@ -12,6 +12,7 @@ from ai.shared.contracts.hitl import (
     is_blocked_by_policy,
     parse_hitl_approval,
     requires_confirmation,
+    resolve_hitl_policy,
 )
 from ai.shared.workflow.guard import (
     CALL_SIG_KEY,
@@ -21,6 +22,57 @@ from ai.shared.workflow.guard import (
 from ai.shared.workflow.registry import ToolSpec
 
 ConfirmationBuilder = Callable[[Any, str, dict[str, Any]], dict[str, Any]]
+
+_ENTITY_ID_FIELDS = frozenset(
+    {
+        "item_id",
+        "page_id",
+        "work_item_id",
+        "document_id",
+        "file_id",
+        "collection_id",
+    }
+)
+
+
+_KNOWN_ID_KEYS = _ENTITY_ID_FIELDS | {"id", "source_id", "project_id"}
+
+
+def extract_known_entity_ids(
+    observations: Sequence[Mapping[str, Any]],
+    context: Mapping[str, Any] | None = None,
+) -> frozenset[str]:
+    """Collect verified entity IDs seen in prior observations or request context in O(N)."""
+    found: set[str] = set()
+
+    def _walk(node: object) -> None:
+        if isinstance(node, Mapping):
+            for k, v in node.items():
+                if k in _KNOWN_ID_KEYS and isinstance(v, str) and v.strip():
+                    found.add(v.strip())
+                elif isinstance(v, Mapping | list | tuple):
+                    _walk(v)
+        elif isinstance(node, list | tuple):
+            for item in node:
+                _walk(item)
+
+    _walk(observations)
+    if context is not None:
+        _walk(context)
+    return frozenset(found)
+
+
+def _find_hallucinated_id(
+    validated_args: Mapping[str, Any],
+    known_ids: frozenset[str],
+) -> tuple[str, str] | None:
+    for field_name in _ENTITY_ID_FIELDS:
+        raw = validated_args.get(field_name)
+        if isinstance(raw, str):
+            val = raw.strip()
+            if val and val not in known_ids:
+                return field_name, val
+    return None
 
 
 def build_confirmation_payload(
@@ -48,12 +100,15 @@ def run_policy_gate(
     step: int,
     id_prefix: str,
     build_confirmation: ConfirmationBuilder,
+    known_entity_ids: frozenset[str] | None = None,
+    autonomy_level: str | None = None,
 ) -> dict[str, Any]:
     """Return the `policy_gate` state delta for one batch of planned calls.
 
     `build_confirmation(spec, interrupt_id, validated_args)` renders the HITL payload, so each
     agent keeps its own confirmation wording while sharing validation and approval flow.
     """
+    effective_policy = resolve_hitl_policy(policy, autonomy_level)
     approved: list[dict[str, Any]] = []
     new_observations: list[dict[str, Any]] = []
     has_rejection = False
@@ -68,7 +123,8 @@ def run_policy_gate(
 
     for idx, call in enumerate(pending):
         tool_name = str(call.get("tool") or "").strip()
-        raw_args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        raw_args_val = call.get("args")
+        raw_args: dict[str, Any] = raw_args_val if isinstance(raw_args_val, dict) else {}
         spec: ToolSpec | None = get_spec(tool_name)
         if spec is None:
             _record_denied(
@@ -96,7 +152,7 @@ def run_policy_gate(
             )
             continue
 
-        if is_blocked_by_policy(spec.risk_tier, policy):
+        if is_blocked_by_policy(spec.risk_tier, effective_policy):
             _record_denied(
                 spec.name,
                 raw_args,
@@ -109,7 +165,24 @@ def run_policy_gate(
             continue
 
         validated_dict = validated.model_dump()
-        if requires_confirmation(spec.risk_tier, policy):
+        if known_entity_ids is not None and spec.risk_tier != "read":
+            bad_id = _find_hallucinated_id(validated_dict, known_entity_ids)
+            if bad_id is not None:
+                field_name, bad_val = bad_id
+                _record_denied(
+                    spec.name,
+                    validated_dict,
+                    {
+                        "tool": spec.name,
+                        "status": "error",
+                        "error": (
+                            f"Unverified entity ID '{bad_val}' for '{field_name}'. "
+                            "List or read the entity first to obtain its exact ID."
+                        ),
+                    },
+                )
+                continue
+        if requires_confirmation(spec.risk_tier, effective_policy):
             interrupt_id = f"{id_prefix}-{step}-{idx}-{spec.name}"
             decision = interrupt(build_confirmation(spec, interrupt_id, validated_dict))
             if not parse_hitl_approval(decision, interrupt_id=interrupt_id):

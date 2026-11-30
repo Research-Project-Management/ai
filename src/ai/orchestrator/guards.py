@@ -134,3 +134,33 @@ class CitationIntegrityGuard:
                 "citations": tuple(unique),
             }
         )
+
+
+class GroundednessIntegrityGuard:
+    """Zero-LLM verification guard recording groundedness & premature-termination signals (MAST FM-3.1/3.2)."""
+
+    supports_live_streaming: bool = True
+
+    async def validate(
+        self,
+        draft: DraftOutput,
+        state: Any,
+        config: RunnableConfig,
+    ) -> DraftOutput:
+        del config
+        low_evidence = bool(draft.artifacts.get("low_evidence")) or (
+            bool(draft.agent_outputs)
+            and all(bool(out.artifacts.get("low_evidence")) for out in draft.agent_outputs)
+        )
+        todos = state.get("todos") if isinstance(state, dict) else ()
+        incomplete_todos = sum(
+            1 for item in (todos or ()) if getattr(item, "status", "") != "completed"
+        )
+        verification = {
+            "grounded": (not low_evidence) and (bool(draft.citations) or not draft.agent_outputs),
+            "low_evidence": low_evidence,
+            "incomplete_todos": incomplete_todos,
+        }
+        return draft.model_copy(
+            update={"artifacts": {**draft.artifacts, "verification": verification}}
+        )

@@ -5,6 +5,7 @@ import logging
 from collections.abc import Sequence
 from typing import Any, Protocol
 
+import httpx
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphBubbleUp
@@ -12,12 +13,14 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.base import BaseStore
 
+from ai.orchestrator.compaction import NullCompactor
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
 from ai.orchestrator.contracts import (
     AgentOutput,
     AgentRegistry,
     AgentSpec,
     CitationItem,
+    ContextCompactor,
     ContextWindowPolicy,
     OutputGuard,
     RoutePlanner,
@@ -26,6 +29,9 @@ from ai.orchestrator.nodes import RootGraphNodes
 from ai.orchestrator.planner import LLMSupervisorPlanner
 from ai.orchestrator.state import RootState
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.presets import PresetRegistry
+from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
 
@@ -171,10 +177,15 @@ def build_root_graph(
     registry: AgentRegistry | None = None,
     planner: RoutePlanner | None = None,
     context_policy: ContextWindowPolicy | None = None,
+    compactor: ContextCompactor | None = None,
     output_guards: Sequence[OutputGuard] = (),
     max_rounds: int = 3,
     checkpointer: BaseCheckpointSaver | None = None,
     store: BaseStore | None = None,
+    skill_registry: SkillRegistry | None = None,
+    preset_registry: PresetRegistry | None = None,
+    mcp_registry: McpWorkspaceRegistry | None = None,
+    http_client: httpx.AsyncClient | None = None,
 ) -> CompiledStateGraph:
     """Build and compile the root orchestration StateGraph."""
     if max_rounds < 1:
@@ -182,6 +193,9 @@ def build_root_graph(
 
     active_registry = registry or AgentRegistry()
     active_context_policy: ContextWindowPolicy = context_policy or SlidingWindowContextPolicy()
+    active_skills = skill_registry or SkillRegistry()
+    active_presets = preset_registry or PresetRegistry()
+    active_mcp = mcp_registry or McpWorkspaceRegistry()
     active_guards = tuple(output_guards)
     has_blocking_guards = any(
         not bool(getattr(guard, "supports_live_streaming", False)) for guard in active_guards
@@ -190,6 +204,7 @@ def build_root_graph(
         router_llm or llm,
         context_policy=active_context_policy,
         max_rounds=max_rounds,
+        skill_registry=active_skills,
     )
 
     nodes = RootGraphNodes(
@@ -201,12 +216,18 @@ def build_root_graph(
         has_blocking_guards=has_blocking_guards,
         max_rounds=max_rounds,
         store=store,
+        compactor=compactor or NullCompactor(),
+        skill_registry=active_skills,
+        preset_registry=active_presets,
+        mcp_registry=active_mcp,
+        http_client=http_client,
     )
 
     builder = StateGraph(RootState)
     builder.add_node("turn_init", nodes.turn_init)
     builder.add_node("supervisor", nodes.supervisor)
     builder.add_node("direct_respond", nodes.direct_respond)
+    builder.add_node("direct_tools", nodes.direct_tools)
     builder.add_node("synthesizer", nodes.synthesizer)
     builder.add_node("output_guard", nodes.output_guard)
 
@@ -232,7 +253,12 @@ def build_root_graph(
             {"supervisor": "supervisor", "synthesizer": "synthesizer"},
         )
 
-    builder.add_edge("direct_respond", "output_guard")
+    builder.add_conditional_edges(
+        "direct_respond",
+        nodes.route_after_direct,
+        {"direct_tools": "direct_tools", "output_guard": "output_guard"},
+    )
+    builder.add_edge("direct_tools", "direct_respond")
     builder.add_edge("synthesizer", "output_guard")
     builder.add_edge("output_guard", END)
     return builder.compile(checkpointer=checkpointer, store=store)

@@ -1,0 +1,355 @@
+"""Per-workspace Streamable HTTP MCP client with pinned namespacing, atomic swap, and secret scrubbing."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal, Protocol
+
+import httpx
+from langchain_core.tools import BaseTool, StructuredTool
+from langgraph.store.base import BaseStore
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from ai.shared.net.ssrf import is_safe_public_http_url
+
+_SAFE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9_-]+")
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+_SECRET_TOKEN_RE = re.compile(r"(?:Bearer\s+\S+|sk-[A-Za-z0-9_-]{8,})", re.IGNORECASE)
+_MAX_TOOL_NAME_LEN = 64
+
+
+def normalize_mcp_tool_name(slug: str, raw_name: str) -> str:
+    """Build deterministic `mcp__<slug>__<raw>` <= 64 chars in O(L); append SHA-256 on lossy/long names."""
+    clean_slug = _SAFE_SEGMENT_RE.sub("_", slug.strip().lower()).strip("_") or "srv"
+    clean_raw = _SAFE_SEGMENT_RE.sub("_", raw_name.strip()).strip("_") or "tool"
+    prefix = f"mcp__{clean_slug}__"
+    candidate = f"{prefix}{clean_raw}"
+    lossy = clean_raw != raw_name.strip() or clean_slug != slug.strip()
+
+    if not lossy and len(candidate) <= _MAX_TOOL_NAME_LEN:
+        return candidate
+
+    digest = hashlib.sha256(f"{slug}\0{raw_name}".encode()).hexdigest()[:12]
+    budget = max(1, _MAX_TOOL_NAME_LEN - len(prefix) - len(digest) - 1)
+    return f"{prefix}{clean_raw[:budget]}_{digest}"
+
+
+def scrub_mcp_secrets(text: str, secret_values: Sequence[str] = ()) -> str:
+    """Redact registered credential values and bearer/API-key patterns in O(K * N)."""
+    scrubbed = _SECRET_TOKEN_RE.sub("[redacted]", text)
+    for secret in secret_values:
+        if secret and len(secret) >= 4:
+            scrubbed = scrubbed.replace(secret, "[redacted]")
+    return scrubbed
+
+
+class McpServerConfig(BaseModel):
+    """Per-workspace Streamable HTTP MCP server registration."""
+
+    model_config = ConfigDict(frozen=True)
+
+    slug: str = Field(..., min_length=1, max_length=32)
+    url: str = Field(..., min_length=8, max_length=512)
+    tool_loading: Literal["eager", "on_demand"] = "eager"
+    enabled: bool = True
+    timeout_seconds: float = Field(default=15.0, ge=1.0, le=60.0)
+    headers: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("slug")
+    @classmethod
+    def _validate_slug(cls, value: str) -> str:
+        clean = value.strip().lower()
+        if not _SLUG_RE.match(clean):
+            raise ValueError("MCP slug must match ^[a-z0-9][a-z0-9_-]{0,31}$")
+        return clean
+
+    @field_validator("url")
+    @classmethod
+    def _validate_url(cls, value: str) -> str:
+        clean = value.strip()
+        if not is_safe_public_http_url(clean):
+            raise ValueError("MCP server URL must be a valid public http(s) URL")
+        return clean
+
+
+class McpToolDescriptor(BaseModel):
+    """Normalized MCP tool bound to its pinned local namespace and wire `raw_name`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    pinned_name: str
+    raw_name: str
+    server_slug: str
+    description: str = ""
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+
+
+class McpServerStatus(BaseModel):
+    """Public summary of one registered workspace MCP server (headers redacted)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    slug: str
+    url: str
+    tool_loading: Literal["eager", "on_demand"]
+    enabled: bool
+    tool_count: int = 0
+
+
+class McpTransport(Protocol):
+    """Protocol for Streamable HTTP MCP JSON-RPC 2.0 operations."""
+
+    async def list_tools(self) -> list[dict[str, Any]]: ...
+
+    async def call_tool(self, raw_name: str, arguments: dict[str, Any]) -> Any: ...
+
+
+class StreamableHttpMcpTransport:
+    """JSON-RPC 2.0 over Streamable HTTP transport for multi-tenant SaaS MCP servers."""
+
+    def __init__(
+        self,
+        config: McpServerConfig,
+        *,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        self._config = config
+        self._client = client
+
+    async def _rpc(self, method: str, params: dict[str, Any]) -> Any:
+        payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            **self._config.headers,
+        }
+        if self._client is not None:
+            resp = await self._client.post(
+                self._config.url,
+                json=payload,
+                headers=headers,
+                timeout=self._config.timeout_seconds,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        else:
+            async with httpx.AsyncClient(timeout=self._config.timeout_seconds) as client:
+                resp = await client.post(self._config.url, json=payload, headers=headers)
+                resp.raise_for_status()
+                data = resp.json()
+        if isinstance(data, dict) and "error" in data and data["error"]:
+            raise RuntimeError(str(data["error"]))
+        return data.get("result") if isinstance(data, dict) else data
+
+    async def list_tools(self) -> list[dict[str, Any]]:
+        result = await self._rpc("tools/list", {})
+        if isinstance(result, dict) and isinstance(result.get("tools"), list):
+            return [t for t in result["tools"] if isinstance(t, dict)]
+        return []
+
+    async def call_tool(self, raw_name: str, arguments: dict[str, Any]) -> Any:
+        return await self._rpc("tools/call", {"name": raw_name, "arguments": arguments})
+
+
+class McpWorkspaceRegistry:
+    """Tenant-isolated registry with optional BaseStore persistence and atomic two-phase tool refresh."""
+
+    def __init__(self, *, store: BaseStore | None = None) -> None:
+        self._store = store
+        self._configs: dict[tuple[str, str], McpServerConfig] = {}
+        self._tools: dict[tuple[str, str], dict[str, McpToolDescriptor]] = {}
+
+    async def ahydrate_space(self, space_id: str) -> None:
+        """Load persisted MCP server configs for `space_id` from BaseStore into local cache."""
+        if self._store is None:
+            return
+        items = await self._store.asearch(("space_mcp", space_id), limit=50)
+        for item in items:
+            if not isinstance(item.value, Mapping):
+                continue
+            try:
+                cfg = McpServerConfig.model_validate(item.value)
+            except ValueError:
+                # Skip corrupt persisted entries rather than failing the workspace list.
+                continue
+            self._configs[(space_id, cfg.slug)] = cfg
+
+    async def aupsert(self, space_id: str, config: McpServerConfig) -> McpServerStatus:
+        """Register or update an MCP server and persist it to BaseStore when configured."""
+        status = self.upsert(space_id, config)
+        if self._store is not None:
+            await self._store.aput(
+                ("space_mcp", space_id),
+                config.slug,
+                config.model_dump(mode="json"),
+            )
+        return status
+
+    async def adelete(self, space_id: str, slug: str) -> bool:
+        """Delete an MCP server from both local cache and BaseStore."""
+        clean = slug.strip().lower()
+        existed = self.delete(space_id, clean)
+        if self._store is not None:
+            prior = await self._store.aget(("space_mcp", space_id), clean)
+            if prior is not None:
+                await self._store.adelete(("space_mcp", space_id), clean)
+                existed = True
+        return existed
+
+    async def alist_servers(self, space_id: str) -> list[McpServerStatus]:
+        """Hydrate from BaseStore and list all registered MCP servers for `space_id`."""
+        await self.ahydrate_space(space_id)
+        return self.list_servers(space_id)
+
+    async def aget_config(self, space_id: str, slug: str) -> McpServerConfig | None:
+        """Look up one MCP server config, hydrating from BaseStore on cache miss."""
+        cfg = self.get_config(space_id, slug)
+        if cfg is None and self._store is not None:
+            await self.ahydrate_space(space_id)
+            cfg = self.get_config(space_id, slug)
+        return cfg
+
+    def upsert(self, space_id: str, config: McpServerConfig) -> McpServerStatus:
+        key = (space_id, config.slug)
+        self._configs[key] = config
+        return McpServerStatus(
+            slug=config.slug,
+            url=config.url,
+            tool_loading=config.tool_loading,
+            enabled=config.enabled,
+            tool_count=len(self._tools.get(key, {})),
+        )
+
+    def delete(self, space_id: str, slug: str) -> bool:
+        key = (space_id, slug.strip().lower())
+        removed = self._configs.pop(key, None) is not None
+        self._tools.pop(key, None)
+        return removed
+
+    def list_servers(self, space_id: str) -> list[McpServerStatus]:
+        rows: list[McpServerStatus] = []
+        for (sid, slug), cfg in sorted(self._configs.items()):
+            if sid != space_id:
+                continue
+            rows.append(
+                McpServerStatus(
+                    slug=slug,
+                    url=cfg.url,
+                    tool_loading=cfg.tool_loading,
+                    enabled=cfg.enabled,
+                    tool_count=len(self._tools.get((sid, slug), {})),
+                )
+            )
+        return rows
+
+    def list_tools(self, space_id: str, slug: str) -> list[McpToolDescriptor]:
+        return list(self._tools.get((space_id, slug), {}).values())
+
+    def get_config(self, space_id: str, slug: str) -> McpServerConfig | None:
+        return self._configs.get((space_id, slug.strip().lower()))
+
+    async def refresh(
+        self,
+        space_id: str,
+        slug: str,
+        transport: McpTransport,
+    ) -> list[McpToolDescriptor]:
+        """Atomic two-phase swap: fetch & validate all tools first; rollback on collision/error."""
+        raw_tools = await transport.list_tools()
+        staged: dict[str, McpToolDescriptor] = {}
+        for item in raw_tools:
+            raw_name = str(item.get("name") or "").strip()
+            if not raw_name:
+                continue
+            pinned = normalize_mcp_tool_name(slug, raw_name)
+            if pinned in staged:
+                raise ValueError(f"MCP tool name collision on server '{slug}': {pinned}")
+            staged[pinned] = McpToolDescriptor(
+                pinned_name=pinned,
+                raw_name=raw_name,
+                server_slug=slug,
+                description=str(item.get("description") or "").strip()[:400],
+                input_schema=dict(item.get("inputSchema") or {})
+                if isinstance(item.get("inputSchema"), Mapping)
+                else {},
+            )
+        self._tools[(space_id, slug)] = staged
+        return list(staged.values())
+
+
+class _DynamicArgs(BaseModel):
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class _OnDemandCallArgs(BaseModel):
+    tool_name: str = Field(..., min_length=1, description="Pinned or raw tool name from load_tools.")
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+def build_mcp_langchain_tools(
+    descriptors: Sequence[McpToolDescriptor],
+    transport: McpTransport,
+    *,
+    tool_loading: Literal["eager", "on_demand"] = "eager",
+    server_slug: str = "",
+    secret_values: Sequence[str] = (),
+) -> list[BaseTool]:
+    """Adapt MCP descriptors into LangChain tools (eager or on-demand proxy) with secret scrubbing."""
+    if tool_loading == "on_demand" and server_slug:
+        catalog_lines = [f"- {d.pinned_name}: {d.description}" for d in descriptors]
+        by_name: dict[str, str] = {}
+        for d in descriptors:
+            by_name[d.pinned_name] = d.raw_name
+            by_name[d.raw_name] = d.raw_name
+
+        async def _load() -> str:
+            return "\n".join(catalog_lines) if catalog_lines else "No tools available."
+
+        async def _call(tool_name: str, arguments: dict[str, Any] | None = None) -> str:
+            raw = by_name.get(tool_name.strip())
+            if raw is None:
+                return f"Unknown MCP tool '{tool_name}' on server '{server_slug}'."
+            try:
+                result = await transport.call_tool(raw, dict(arguments or {}))
+                return scrub_mcp_secrets(str(result), secret_values)
+            except (httpx.HTTPError, OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                # Surface scrubbed MCP tool errors to the model rather than crashing the turn.
+                return f"MCP tool error: {scrub_mcp_secrets(str(exc), secret_values)}"
+
+        return [
+            StructuredTool.from_function(
+                coroutine=_load,
+                name=normalize_mcp_tool_name(server_slug, "load_tools"),
+                description=f"Inspect available tools on MCP server '{server_slug}'.",
+            ),
+            StructuredTool.from_function(
+                coroutine=_call,
+                name=normalize_mcp_tool_name(server_slug, "call_tool"),
+                description=f"Invoke a tool discovered on MCP server '{server_slug}'.",
+                args_schema=_OnDemandCallArgs,
+            ),
+        ]
+
+    adapted: list[BaseTool] = []
+    for desc in descriptors:
+        raw_name = desc.raw_name
+
+        async def _invoke(arguments: dict[str, Any] | None = None, *, _raw: str = raw_name) -> str:
+            try:
+                result = await transport.call_tool(_raw, dict(arguments or {}))
+                return scrub_mcp_secrets(str(result), secret_values)
+            except (httpx.HTTPError, OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                # Surface scrubbed MCP tool errors to the model rather than crashing the turn.
+                return f"MCP tool error: {scrub_mcp_secrets(str(exc), secret_values)}"
+
+        adapted.append(
+            StructuredTool.from_function(
+                coroutine=_invoke,
+                name=desc.pinned_name,
+                description=desc.description or f"MCP tool {desc.raw_name} on {desc.server_slug}.",
+                args_schema=_DynamicArgs,
+            )
+        )
+    return adapted
