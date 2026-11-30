@@ -124,6 +124,60 @@ class EditorReviewSuggestion(BaseModel):
     to_line: int | None = None
 
 
+class EditorCompileDiagnostic(BaseModel):
+    """Structured LaTeX compiler diagnostic parsed from CLSI output."""
+
+    model_config = ConfigDict(frozen=True)
+
+    severity: str = "error"
+    message: str
+    file: str = ""
+    line: int | None = None
+
+
+class EditorCompileResult(BaseModel):
+    """Compact CLSI compilation outcome with bounded diagnostics and log excerpt."""
+
+    model_config = ConfigDict(frozen=True)
+
+    success: bool
+    status: str = "failure"
+    outcome: str = ""
+    error: str = ""
+    duration_ms: int = 0
+    timed_out: bool = False
+    error_count: int = 0
+    warning_count: int = 0
+    diagnostics: tuple[EditorCompileDiagnostic, ...] = ()
+    log_excerpt: str = ""
+
+
+class EditorWordCount(BaseModel):
+    """Structured TeXcount word count returned by CLSI."""
+
+    model_config = ConfigDict(frozen=True)
+
+    total_words: int = 0
+    text_words: int = 0
+    header_words: int = 0
+    caption_words: int = 0
+    math_inline: int = 0
+    math_display: int = 0
+
+
+class EditorPresenceUser(BaseModel):
+    """Active real-time collaborator cursor snapshot for live conflict detection."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    user_id: str = ""
+    name: str = "Collaborator"
+    file_id: str | None = None
+    line: int | None = None
+    column: int | None = None
+
+
 class EditorGateway(Protocol):
     """Protocol between `editor_agent` and the Flux Pages Backend."""
 
@@ -232,3 +286,32 @@ class EditorGateway(Protocol):
         content: str | None = None,
         template_type: str | None = None,
     ) -> dict[str, Any]: ...
+
+
+class EditorClsiGateway(Protocol):
+    """Optional CLSI compilation and TeXcount capability implemented by `HttpEditorGateway`."""
+
+    async def compile_page(
+        self,
+        scope: EditorScope,
+        *,
+        main_file: str | None = None,
+        source: str | None = None,
+        syntax_only: bool = True,
+        draft: bool = False,
+        engine: Literal["pdflatex", "xelatex", "lualatex", "latex"] | None = None,
+        timeout_ms: int | None = None,
+    ) -> EditorCompileResult: ...
+
+    async def get_word_count(
+        self,
+        scope: EditorScope,
+        *,
+        main_file: str | None = None,
+    ) -> EditorWordCount: ...
+
+
+class EditorPresenceGateway(Protocol):
+    """Optional real-time collaboration presence capability implemented by `HttpEditorGateway`."""
+
+    async def get_presence(self, scope: EditorScope) -> list[EditorPresenceUser]: ...

@@ -207,7 +207,7 @@ def _walk_file(
         if not before_begin_doc:
             sec_m = _SECTION_RE.search(line)
             if sec_m:
-                title_clean = re.sub(r"\s+", " ", sec_m.group(2)).strip()
+                title_clean = " ".join(sec_m.group(2).split())
                 draft = OutlineDraft(
                     file_path=path,
                     line=idx,

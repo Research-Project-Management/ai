@@ -12,8 +12,8 @@ from ai.agents.project.gateway.http import HttpProjectGateway
 from ai.agents.project.tools.contracts import ProjectToolRegistry
 from ai.agents.project.tools.registry import build_default_project_tool_registry
 from ai.agents.project.workflow.graph import build_project_agent_spec
-from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.agents import ProjectConfig
+from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.plan import ToolAgentConfig

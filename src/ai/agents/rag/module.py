@@ -17,8 +17,8 @@ from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.rag.retrieval.reranker import build_reranker
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_agent_spec
-from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.rag import IngestionConfig, RerankConfig
+from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.llm.factory import ChatRunnable
 

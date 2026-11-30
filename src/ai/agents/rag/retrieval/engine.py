@@ -14,6 +14,7 @@ from ai.agents.rag.retrieval.contracts import (
 )
 from ai.shared.contracts.knowledge import KnowledgeHit, KnowledgeStore
 from ai.shared.resilience.tool_runner import execute_tool_safely
+from ai.shared.retrieval.ordering import DEFAULT_RELATIVE_CUTOFF, pack_evidence
 
 _TIMELINE_DIGEST_BOOST: Final[float] = 1.35
 _SUPERSEDED_DECAY: Final[float] = 0.65
@@ -27,12 +28,16 @@ def filter_and_repack(
     *,
     min_score: float,
     top_k: int,
+    relative_ratio: float = DEFAULT_RELATIVE_CUTOFF,
 ) -> tuple[tuple[RankedPassage, ...], tuple[RankedPassage, ...]]:
-    """Filter low-relevance passages and return `(reverse_repacked, descending)` views."""
-    filtered = [passage for passage in ranked_desc if passage.rerank_score >= min_score]
-    top_desc = tuple(filtered[: max(0, top_k)])
-    repacked = tuple(reversed(top_desc))
-    return repacked, top_desc
+    """Filter distractors (abs + relative floor) and return `(edge_repacked, descending)` views."""
+    return pack_evidence(
+        ranked_desc,
+        score_fn=lambda p: p.rerank_score,
+        min_score=min_score,
+        relative_ratio=relative_ratio,
+        max_items=max(0, top_k),
+    )
 
 
 _CURRENT_STATE_CUES: tuple[str, ...] = (
@@ -361,6 +366,7 @@ class RetrievalEngine:
             final_candidates,
             min_score=min_score,
             top_k=top_k,
+            relative_ratio=0.0 if len(distinct_sources) > 1 else DEFAULT_RELATIVE_CUTOFF,
         )
         return RetrievalBatch(
             passages=repacked,

@@ -42,7 +42,7 @@ from ai.agents.web_search.workflow.prompts import (
     format_web_evidence_block,
 )
 from ai.agents.web_search.workflow.state import WebSearchState
-from ai.orchestrator.citations import select_indexed_citations
+from ai.shared.citations import select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream

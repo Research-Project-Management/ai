@@ -12,8 +12,7 @@ from ai.agents.library.tools.contracts import LibraryToolRegistry
 from ai.agents.library.tools.registry import build_default_tool_registry
 from ai.agents.library.workflow.nodes import build_library_nodes
 from ai.agents.library.workflow.state import LibraryState
-from ai.orchestrator.contracts import AgentSpec
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import AgentSpec, RootState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.contracts.sources import parse_attached_sources
 from ai.shared.llm.factory import ChatRunnable

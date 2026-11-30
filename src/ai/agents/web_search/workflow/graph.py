@@ -16,8 +16,7 @@ from ai.agents.web_search.search.registry import SearchProviderRegistry
 from ai.agents.web_search.workflow.contracts import VALID_MODES, SearchMode, WebSearchAgentConfig
 from ai.agents.web_search.workflow.nodes import build_web_search_nodes
 from ai.agents.web_search.workflow.state import WebSearchState
-from ai.orchestrator.contracts import AgentOutput, AgentSpec
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.turn import latest_query, recent_tail

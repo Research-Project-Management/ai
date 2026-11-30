@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from ai.orchestrator.citations import CITATION_INSTRUCTIONS
+from ai.shared.citations import CITATION_INSTRUCTIONS
 from ai.shared.workflow.synthesize import format_peer_findings, format_tool_observations
 
 
@@ -63,9 +63,15 @@ def build_planner_prompt(
         "collaborator feedback. Prefer `propose_edit` for interactive CodeMirror diffs unless the user "
         "explicitly asks for a `.bib` update (`add_bibtex_entries`, `resolve_citation`, "
         "`sync_library_citations`) or a Track Changes suggestion (`create_review_suggestion`).\n"
-        "9. If `propose_edit` returns an anchor or LaTeX syntax error, fix your arguments using the error "
-        "message and retry.\n"
-        "10. Once ready to answer the user (patches verified, write done, or question answerable), return "
+        "9. Compile-Verify-Fix & Word Count: When the user reports a LaTeX compilation failure or asks to "
+        "fix build errors, call `compile_page` (fast `syntax_only=True`) first to read real CLSI compiler "
+        "diagnostics (`file`, `line`, `message`), then call `propose_edit` for the exact fix (and optionally "
+        "`compile_page(source=...)` to verify zero errors). Use `get_word_count` when asked for accurate "
+        "document word counts.\n"
+        "10. If `propose_edit` returns an anchor or LaTeX syntax error, fix your arguments using the error "
+        "message and retry. If `propose_edit` reports `live_coauthor_conflict`, mention the active co-author "
+        "in your response.\n"
+        "11. Once ready to answer the user (patches verified, write done, or question answerable), return "
         '"action": "respond" with "answer": "" so the streaming synthesizer presents the response.\n\n'
         f"Current step: {step}/{max_steps}."
     )

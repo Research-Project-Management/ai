@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from ai.agents.library.gateway.contracts import LibraryGateway, LibraryScope
 from ai.agents.library.tools.contracts import LibraryToolSpec, ToolResult
-from ai.orchestrator.contracts import CitationItem
+from ai.shared.contracts.agent_spec import CitationItem
 
 
 class SearchItemsArgs(BaseModel):

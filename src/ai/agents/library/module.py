@@ -12,8 +12,8 @@ from ai.agents.library.gateway.http import HttpLibraryGateway
 from ai.agents.library.tools.contracts import LibraryToolRegistry
 from ai.agents.library.tools.registry import build_default_tool_registry
 from ai.agents.library.workflow.graph import build_library_agent_spec
-from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.agents import LibraryConfig
+from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import ToolEventPublisher

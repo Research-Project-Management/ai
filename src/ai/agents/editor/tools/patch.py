@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+from typing import Any
+
 from pydantic import BaseModel, Field
 
+from ai.agents.editor.gateway.contracts import EditorGatewayError, EditorPresenceUser
 from ai.agents.editor.patching.contracts import PatchKind
 from ai.agents.editor.patching.pipeline import build_verified_patch
 from ai.agents.editor.tools.contracts import (
@@ -12,6 +16,43 @@ from ai.agents.editor.tools.contracts import (
     EditorToolSpec,
 )
 from ai.agents.editor.tools.file_ops import resolve_and_cache_file
+
+logger = logging.getLogger(__name__)
+_LIVE_CONFLICT_LINE_RADIUS = 3
+
+
+async def _detect_live_presence_conflicts(
+    runtime: EditorToolRuntime,
+    *,
+    file_id: str | None,
+    from_line: int,
+    to_line: int,
+) -> list[str]:
+    """Check active collaborator cursors near `[from_line, to_line]` (fail-open on network errors)."""
+    presence_fn: Any = getattr(runtime.gateway, "get_presence", None)
+    if presence_fn is None or not runtime.scope.page_id.strip():
+        return []
+    try:
+        users: list[EditorPresenceUser] = await presence_fn(runtime.scope)
+    except (EditorGatewayError, OSError, TimeoutError) as exc:
+        logger.debug("Presence check skipped for patch conflict guard: %s", exc)
+        return []
+
+    low = max(1, from_line - _LIVE_CONFLICT_LINE_RADIUS)
+    high = to_line + _LIVE_CONFLICT_LINE_RADIUS
+    warnings: list[str] = []
+    for user in users:
+        if user.line is None:
+            continue
+        if user.file_id is not None and file_id and user.file_id != file_id:
+            continue
+        if low <= user.line <= high:
+            warnings.append(
+                f"live_coauthor_conflict: {user.name} is actively editing near line {user.line} "
+                f"(patch targets L{from_line}-L{to_line}). Consider Track Changes "
+                "(`create_review_suggestion`) or confirming before applying."
+            )
+    return warnings
 
 
 class ProposeEditArgs(BaseModel):
@@ -80,6 +121,16 @@ async def handle_propose_edit(
         return EditorToolResult(tool="propose_edit", status="error", error=outcome.error)
 
     final_patch = outcome.patch
+    live_conflicts = await _detect_live_presence_conflicts(
+        runtime,
+        file_id=cached.file_id,
+        from_line=final_patch.from_line,
+        to_line=final_patch.to_line,
+    )
+    if live_conflicts:
+        final_patch = final_patch.model_copy(
+            update={"warnings": (*final_patch.warnings, *live_conflicts)}
+        )
     runtime.patches.append(final_patch)
 
     return EditorToolResult(
@@ -93,6 +144,7 @@ async def handle_propose_edit(
             "to_line": final_patch.to_line,
             "match_strategy": final_patch.match_strategy,
             "warnings": list(final_patch.warnings),
+            **({"live_conflicts": live_conflicts} if live_conflicts else {}),
         },
     )
 

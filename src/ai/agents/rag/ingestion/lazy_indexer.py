@@ -21,38 +21,25 @@ from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.sources import AttachedSource
+from ai.shared.net.ssrf import is_unsafe_ip as _is_unsafe_redirect_ip
 
 logger = logging.getLogger(__name__)
 
 _REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
 _FILENAME_STAR_RE = re.compile(r"filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;\s]+)", re.IGNORECASE)
 _FILENAME_RE = re.compile(r'filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\s]+)', re.IGNORECASE)
-_CGNAT_NETWORK: Final[ipaddress.IPv4Network] = ipaddress.IPv4Network("100.64.0.0/10")
 _FORBIDDEN_REDIRECT_HOSTS: Final[frozenset[str]] = frozenset(
     {
         "localhost",
         "ip6-localhost",
         "ip6-loopback",
+        "host.docker.internal",
+        "gateway.docker.internal",
         "metadata.google.internal",
         "metadata.goog",
         "169.254.169.254",
     }
 )
-
-
-def _is_unsafe_redirect_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
-        return _is_unsafe_redirect_ip(ip_obj.ipv4_mapped)
-    if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
-        return True
-    return bool(
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_reserved
-        or ip_obj.is_unspecified
-    )
 
 
 def _lookup_redirect_ips(host: str) -> list[str]:
