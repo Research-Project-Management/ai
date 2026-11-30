@@ -82,6 +82,15 @@ class ToolRegistry[S: ToolSpec]:
     def get(self, name: str) -> S | None:
         return self._by_name.get(name)
 
+    def with_tools(self, tools: Iterable[ToolSpec]) -> ToolRegistry[Any]:
+        """Return a new registry adding non-colliding shared tools (local tools take precedence)."""
+        extras = [t for t in tools if t.name not in self._by_name]
+        if not extras:
+            return self
+        merged: ToolRegistry[Any] = ToolRegistry([*self._specs, *extras])
+        merged.label = self.label
+        return merged
+
     def format_catalog(self) -> str:
         return "\n".join(
             f"- `{s.name}` [{s.risk_tier}] ({format_args_hint(s.args_schema)}): {s.description}"

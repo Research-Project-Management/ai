@@ -29,7 +29,6 @@ ModelRole = Literal["default", "router", "agent"]
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
 _BYOK_CLIENT_CACHE_CAPACITY = 64
 _BOUND_CACHE_CAPACITY = 64
-_key_rotation_counter = itertools.count()
 
 
 def _extract_token_counts(message: Any) -> tuple[int, int]:
@@ -511,7 +510,7 @@ def build_chat_model(
 
     active_model = _resolve_model(config, role, model)
     active_base_url = config.effective_base_url(role) or None
-    rotation_idx = next(_key_rotation_counter) if key_index is None else key_index
+    rotation_idx = 0 if key_index is None else key_index
     primary_key, backup_keys = _rotate_key_pool(config.role_api_key_pool(role), rotation_idx)
 
     primary = _make_chat_openai(

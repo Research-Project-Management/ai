@@ -72,11 +72,24 @@ def _normalize_agent_output(agent_name: str, raw: Any) -> AgentOutput:
 
         status = "error" if raw.get("status") == "error" else "ok"
         error = str(raw["error"]) if raw.get("error") is not None else None
+        raw_stop = raw.get("stop_reason")
+        stop_reason = (
+            raw_stop
+            if raw_stop
+            in {"completed", "timed_out", "cancelled", "max_steps", "interrupted", "error"}
+            else ("error" if status == "error" else "completed")
+        )
+        raw_src = raw.get("error_source")
+        error_source = (
+            raw_src if raw_src in {"upstream_llm", "backend_api", "tool", "internal"} else None
+        )
         raw_usage = raw.get("usage")
         return AgentOutput(
             agent=agent_name,
             content=content,
             status=status,
+            stop_reason=stop_reason,
+            error_source=error_source,
             error=error,
             citations=_normalize_citations(raw.get("citations")),
             artifacts=dict(raw.get("artifacts") or {}),
@@ -115,26 +128,35 @@ def _make_specialist_node(
             return {"agent_outputs": [out], "usage": out.usage}
         except GraphBubbleUp:
             raise
+        except asyncio.CancelledError:
+            raise
         except TimeoutError:
+            # Report specialist timeout orthogonally so the synthesizer/UI can recover cleanly.
             return {
                 "agent_outputs": [
                     AgentOutput(
                         agent=spec.name,
                         content="",
                         status="error",
+                        stop_reason="timed_out",
+                        error_source="upstream_llm",
                         error=f"TimeoutError: specialist exceeded {spec.timeout_seconds}s",
                     )
                 ]
             }
         except Exception as exc:
             logger.warning("Specialist '%s' failed: %s", spec.name, exc, exc_info=True)
+            exc_name = type(exc).__name__
+            source = "backend_api" if "Gateway" in exc_name or "HTTP" in exc_name else "internal"
             return {
                 "agent_outputs": [
                     AgentOutput(
                         agent=spec.name,
                         content="",
                         status="error",
-                        error=f"{type(exc).__name__}: {exc}",
+                        stop_reason="error",
+                        error_source=source,
+                        error=f"{exc_name}: {exc}",
                     )
                 ]
             }

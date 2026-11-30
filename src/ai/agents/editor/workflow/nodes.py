@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -37,6 +37,7 @@ from ai.agents.editor.workflow.prompts import (
     format_observations_block,
 )
 from ai.agents.editor.workflow.state import EditorState
+from ai.shared.contracts.hooks import ToolHook
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.execute import run_tool_batch
@@ -82,11 +83,13 @@ class EditorWorkflowNodes:
         tool_registry: EditorToolRegistry,
         agent_config: EditorAgentConfig,
         event_publisher: LangGraphEditorEvents | NullEditorEvents | None = None,
+        hooks: Sequence[ToolHook] = (),
     ) -> None:
         self._llm = llm
         self._gateway = gateway
         self._tool_registry = tool_registry
         self._agent_config = agent_config
+        self._hooks = tuple(hooks)
         self._events: LangGraphEditorEvents | NullEditorEvents = (
             event_publisher or LangGraphEditorEvents()
         )
@@ -286,7 +289,8 @@ class EditorWorkflowNodes:
     ) -> dict[str, Any]:
         runtime = self._build_runtime(state)
 
-        async def preview_patch(result: EditorToolResult) -> None:
+        async def preview_patch_hook(ctx: Any) -> None:
+            result = ctx.result
             if result.status == "ok" and result.patch is not None:
                 await self._events.emit_patch_preview(result.patch, len(runtime.patches), config)
 
@@ -301,7 +305,7 @@ class EditorWorkflowNodes:
             timeout_seconds=self._agent_config.tool_timeout_seconds,
             observations=state.get("observations") or [],
             citations=state.get("citations") or [],
-            after_result=preview_patch,
+            hooks=(preview_patch_hook, *self._hooks),
         )
         return {
             "approved_calls": [],
@@ -368,6 +372,7 @@ def build_editor_nodes(
     tool_registry: EditorToolRegistry,
     agent_config: EditorAgentConfig,
     event_publisher: LangGraphEditorEvents | NullEditorEvents | None = None,
+    hooks: Sequence[ToolHook] = (),
 ) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     """Build pure async LangGraph node callables for `editor_agent`."""
     runner = EditorWorkflowNodes(
@@ -376,6 +381,7 @@ def build_editor_nodes(
         tool_registry=tool_registry,
         agent_config=agent_config,
         event_publisher=event_publisher,
+        hooks=hooks,
     )
     return {
         "hydrate_context": runner.hydrate_context,

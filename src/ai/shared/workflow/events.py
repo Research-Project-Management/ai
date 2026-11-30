@@ -69,6 +69,8 @@ class ToolEventPublisher(Protocol):
         config: RunnableConfig,
         *,
         error: str | None = None,
+        spilled: dict[str, Any] | None = None,
+        advisory: str | None = None,
     ) -> None: ...
 
 
@@ -106,11 +108,17 @@ class LangGraphToolEvents:
         config: RunnableConfig,
         *,
         error: str | None = None,
+        spilled: dict[str, Any] | None = None,
+        advisory: str | None = None,
     ) -> None:
         payload: dict[str, Any] = {"tool": tool, "status": status}
         clean_err = error.strip()[:200] if isinstance(error, str) and error.strip() else ""
         if clean_err:
             payload["error"] = clean_err
+        if spilled:
+            payload["spilled"] = spilled
+        if isinstance(advisory, str) and advisory.strip():
+            payload["advisory"] = advisory.strip()[:300]
         await self.dispatch(TOOL_COMPLETED, payload, config)
 
 
@@ -133,5 +141,7 @@ class NullToolEvents:
         config: RunnableConfig,
         *,
         error: str | None = None,
+        spilled: dict[str, Any] | None = None,
+        advisory: str | None = None,
     ) -> None:
-        del tool, status, config, error
+        del tool, status, config, error, spilled, advisory

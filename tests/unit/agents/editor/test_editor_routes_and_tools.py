@@ -216,3 +216,26 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
     assert not any("/citations/validate" in p for p in called_paths)
     assert not any("/diagnostics/" in p for p in called_paths)
     assert ("POST", "/api/v1/pages/spaces/space-1/docs") in [(m, p) for m, p, _, _ in seen]
+
+
+@pytest.mark.asyncio
+async def test_http_editor_gateway_get_symbols_prefers_space_route() -> None:
+    seen: list[tuple[str, str, dict[str, str]]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append((req.method, req.url.path, dict(req.url.params)))
+        return httpx.Response(200, json={"labels": [], "citations": [], "commands": [], "environments": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        gw = HttpEditorGateway(
+            base_url="http://backend.local",
+            http_client=client,
+            token_provider=lambda: "jwt-token",
+        )
+        await gw.get_symbols(EditorScope(page_id="page-1", space_id="space-1"))
+        await gw.get_symbols(EditorScope(page_id="page-1", space_id=""))
+
+    assert seen == [
+        ("GET", "/api/v1/pages/spaces/space-1/structure/symbols", {"pageId": "page-1"}),
+        ("GET", "/api/v1/pages/pages/page-1/structure/symbols", {}),
+    ]

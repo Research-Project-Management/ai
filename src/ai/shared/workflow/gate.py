@@ -13,6 +13,11 @@ from ai.shared.contracts.hitl import (
     parse_hitl_approval,
     requires_confirmation,
 )
+from ai.shared.workflow.guard import (
+    CALL_SIG_KEY,
+    call_signature,
+    check_repeat,
+)
 from ai.shared.workflow.registry import ToolSpec
 
 ConfirmationBuilder = Callable[[Any, str, dict[str, Any]], dict[str, Any]]
@@ -53,39 +58,53 @@ def run_policy_gate(
     new_observations: list[dict[str, Any]] = []
     has_rejection = False
 
+    def _record_denied(tool: str, args: Mapping[str, Any], entry: dict[str, Any]) -> None:
+        prior = [*observations, *new_observations]
+        entry[CALL_SIG_KEY] = call_signature(tool, args)
+        advisory = check_repeat(tool=tool, args=args, prior_observations=prior)
+        if advisory is not None:
+            entry["advisory"] = advisory
+        new_observations.append(entry)
+
     for idx, call in enumerate(pending):
         tool_name = str(call.get("tool") or "").strip()
         raw_args = call.get("args") if isinstance(call.get("args"), dict) else {}
         spec: ToolSpec | None = get_spec(tool_name)
         if spec is None:
-            new_observations.append(
+            _record_denied(
+                tool_name or "unknown",
+                raw_args,
                 {
                     "tool": tool_name or "unknown",
                     "status": "error",
                     "error": f"Unknown tool '{tool_name}'. Use only tools from Available Tools.",
-                }
+                },
             )
             continue
 
         try:
             validated = spec.args_schema.model_validate(raw_args)
         except ValidationError as exc:
-            new_observations.append(
+            _record_denied(
+                spec.name,
+                raw_args,
                 {
                     "tool": spec.name,
                     "status": "error",
                     "error": f"Invalid arguments: {exc.errors()[0].get('msg', str(exc))}",
-                }
+                },
             )
             continue
 
         if is_blocked_by_policy(spec.risk_tier, policy):
-            new_observations.append(
+            _record_denied(
+                spec.name,
+                raw_args,
                 {
                     "tool": spec.name,
                     "status": "error",
                     "error": f"Tool '{spec.name}' is blocked under active readonly policy.",
-                }
+                },
             )
             continue
 
@@ -95,13 +114,15 @@ def run_policy_gate(
             decision = interrupt(build_confirmation(spec, interrupt_id, validated_dict))
             if not parse_hitl_approval(decision, interrupt_id=interrupt_id):
                 has_rejection = True
-                new_observations.append(
+                _record_denied(
+                    spec.name,
+                    validated_dict,
                     {
                         "tool": spec.name,
                         "status": "rejected",
                         "args": validated_dict,
                         "error": "Action was rejected by the user during confirmation.",
-                    }
+                    },
                 )
                 continue
 

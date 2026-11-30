@@ -36,8 +36,8 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         src_paths=("src/ai/agents/editor",),
         test_paths=(
             "tests/unit/agents/editor",
-            "tests/test_editor_agent.py",
-            "tests/test_tabular_e2p.py",
+            "tests/integration/test_editor_agent.py",
+            "tests/integration/test_tabular_e2p.py",
         ),
     ),
     "library": SubsystemSpec(
@@ -45,7 +45,7 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         src_paths=("src/ai/agents/library",),
         test_paths=(
             "tests/unit/agents/library",
-            "tests/test_library_agent.py",
+            "tests/integration/test_library_agent.py",
         ),
     ),
     "project": SubsystemSpec(
@@ -53,7 +53,7 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         src_paths=("src/ai/agents/project",),
         test_paths=(
             "tests/unit/agents/project",
-            "tests/test_project_agent.py",
+            "tests/integration/test_project_agent.py",
         ),
     ),
     "rag": SubsystemSpec(
@@ -61,9 +61,9 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         src_paths=("src/ai/agents/rag",),
         test_paths=(
             "tests/unit/agents/rag",
-            "tests/test_rag_agent.py",
-            "tests/test_ingestion_jobs.py",
-            "tests/test_attached_sources.py",
+            "tests/integration/test_rag_agent.py",
+            "tests/integration/test_ingestion_jobs.py",
+            "tests/integration/test_attached_sources.py",
         ),
     ),
     "web-search": SubsystemSpec(
@@ -71,7 +71,7 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         src_paths=("src/ai/agents/web_search",),
         test_paths=(
             "tests/unit/agents/web_search",
-            "tests/test_web_search_agent.py",
+            "tests/integration/test_web_search_agent.py",
         ),
     ),
     "orchestrator": SubsystemSpec(
@@ -79,8 +79,8 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         src_paths=("src/ai/orchestrator",),
         test_paths=(
             "tests/unit/orchestrator",
-            "tests/test_orchestrator.py",
-            "tests/test_citations.py",
+            "tests/integration/test_orchestrator.py",
+            "tests/integration/test_citations.py",
         ),
     ),
     "api": SubsystemSpec(
@@ -88,8 +88,8 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         src_paths=("src/ai/api",),
         test_paths=(
             "tests/unit/api",
-            "tests/test_serve.py",
-            "tests/test_rate_limit_and_health.py",
+            "tests/integration/test_serve.py",
+            "tests/integration/test_rate_limit_and_health.py",
         ),
     ),
     "shared": SubsystemSpec(
@@ -97,14 +97,14 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         src_paths=("src/ai/shared",),
         test_paths=(
             "tests/unit/shared",
-            "tests/test_shared_toolkit.py",
-            "tests/test_config.py",
-            "tests/test_checkpointer.py",
-            "tests/test_foundation_pillars.py",
-            "tests/test_model_catalog.py",
-            "tests/test_observability.py",
-            "tests/test_resilience_shield.py",
-            "tests/test_skeleton.py",
+            "tests/integration/test_shared_toolkit.py",
+            "tests/integration/test_config.py",
+            "tests/integration/test_checkpointer.py",
+            "tests/integration/test_foundation_pillars.py",
+            "tests/integration/test_model_catalog.py",
+            "tests/integration/test_observability.py",
+            "tests/integration/test_resilience_shield.py",
+            "tests/integration/test_skeleton.py",
         ),
     ),
 }

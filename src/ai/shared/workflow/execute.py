@@ -12,6 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphBubbleUp
 from pydantic import BaseModel
 
+from ai.shared.contracts.hooks import HookContext, ToolHook
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.workflow.batch import (
     BatchTracker,
@@ -21,7 +22,13 @@ from ai.shared.workflow.batch import (
     observation_of,
 )
 from ai.shared.workflow.events import ToolEventPublisher, summarize_tool_input
+from ai.shared.workflow.guard import (
+    CALL_SIG_KEY,
+    call_signature,
+    repeat_guard_hook,
+)
 from ai.shared.workflow.registry import ToolSpec
+from ai.shared.workflow.tools import SharedToolSpec
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +54,9 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
     timeout_seconds: float,
     observations: Sequence[dict[str, Any]],
     citations: Sequence[C],
-    after_result: Callable[[R], Awaitable[None]] | None = None,
+    hooks: Sequence[ToolHook] = (),
 ) -> BatchOutcome[C]:
-    """Run approved calls in order with timeout/retry, failure isolation, and live events.
+    """Run approved calls in order with timeout/retry, failure isolation, and post-execute hooks.
 
     `invoke(spec, args)` performs the agent-specific call. Failures become `failure(tool, msg)`
     results so one bad tool never aborts the batch; `GraphBubbleUp` (HITL) always propagates.
@@ -57,6 +64,7 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
     obs = list(observations)
     cites = list(citations)
     batch = BatchTracker(expected_calls=len(approved))
+    active_hooks: tuple[ToolHook, ...] = (repeat_guard_hook(), *hooks)
 
     async def _run_one(
         spec: ToolSpec,
@@ -69,14 +77,24 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
             tool_input=summarize_tool_input(args_mapping) or None,
         )
         try:
-            result = await execute_tool_safely(
-                invoke,
-                spec,
-                args,
-                timeout_seconds=timeout_seconds,
-                max_retries=1 if spec.idempotent else 0,
-                tool_name=spec.name,
-            )
+            if isinstance(spec, SharedToolSpec):
+                result = await execute_tool_safely(
+                    spec.handler,
+                    args,
+                    config,
+                    timeout_seconds=timeout_seconds,
+                    max_retries=1 if spec.idempotent else 0,
+                    tool_name=spec.name,
+                )
+            else:
+                result = await execute_tool_safely(
+                    invoke,
+                    spec,
+                    args,
+                    timeout_seconds=timeout_seconds,
+                    max_retries=1 if spec.idempotent else 0,
+                    tool_name=spec.name,
+                )
         except GraphBubbleUp:
             raise
         except gateway_error as exc:
@@ -86,13 +104,43 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
             result = failure(spec.name, f"{type(exc).__name__}: {exc}")
         return result
 
-    async def _record_one(spec: ToolSpec, result: R) -> None:
+    async def _record_one(spec: ToolSpec, args_mapping: Mapping[str, Any], result: R) -> None:
         nonlocal cites
         batch.observe(risk_tier=spec.risk_tier, status=result.status)
-        if after_result is not None:
-            await after_result(result)
-        await events.emit_tool_completed(spec.name, result.status, config, error=result.error)
-        obs.append(observation_of(result))
+        current_obs = observation_of(result)
+        current_obs[CALL_SIG_KEY] = call_signature(spec.name, args_mapping)
+        advisory: str | None = None
+        spilled_payload: dict[str, Any] | None = None
+
+        for hook in active_hooks:
+            patch = await hook(
+                HookContext(
+                    tool=spec.name,
+                    args=args_mapping,
+                    result=result,
+                    observation=current_obs,
+                    prior_observations=obs,
+                    config=config,
+                )
+            )
+            if patch is None:
+                continue
+            if patch.observation is not None:
+                current_obs = patch.observation
+            if patch.advisory is not None:
+                advisory = patch.advisory
+            if patch.spilled is not None:
+                spilled_payload = patch.spilled.model_dump()
+
+        await events.emit_tool_completed(
+            spec.name,
+            result.status,
+            config,
+            error=result.error,
+            spilled=spilled_payload,
+            advisory=advisory,
+        )
+        obs.append(current_obs)
         cites = dedupe_citations(cites, list(result.citations))
 
     idx = 0
@@ -117,18 +165,20 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
                 idx += 1
             if len(read_group) == 1:
                 single_spec, single_args = read_group[0]
-                await _record_one(single_spec, await _run_one(single_spec, single_args))
+                await _record_one(
+                    single_spec, single_args, await _run_one(single_spec, single_args)
+                )
             else:
                 results = await asyncio.gather(
                     *(_run_one(s, a) for s, a in read_group),
                 )
-                for (g_spec, _), res in zip(read_group, results, strict=True):
-                    await _record_one(g_spec, res)
+                for (g_spec, g_args), res in zip(read_group, results, strict=True):
+                    await _record_one(g_spec, g_args, res)
             continue
 
         raw_args = call.get("args")
         args_mapping = raw_args if isinstance(raw_args, Mapping) else {}
-        await _record_one(spec, await _run_one(spec, args_mapping))
+        await _record_one(spec, args_mapping, await _run_one(spec, args_mapping))
         idx += 1
 
     return BatchOutcome(observations=obs, citations=cites, is_terminal=batch.is_terminal)
