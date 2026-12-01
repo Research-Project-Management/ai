@@ -20,10 +20,15 @@ class RagState(TypedDict, total=False):
     source_types: tuple[str, ...]
     attempt: int
     search_queries: list[str]
+    follow_up_queries: list[str]
+    missing_info: str
     passages: list[RankedPassage]
     ranked_desc: list[RankedPassage]
+    seen_passages: list[RankedPassage]
     total_candidates: int
     abstain: bool
+    complexity: Literal["simple", "complex"]
+    verified: bool
     next_route: Literal["retry", "answer"]
     usage: RunUsage
     final_answer: str

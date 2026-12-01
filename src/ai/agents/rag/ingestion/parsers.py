@@ -20,11 +20,19 @@ from ai.agents.rag.ingestion.contracts import (
 
 _H1_RE = re.compile(r"^\s*#\s+(.+?)\s*$", re.MULTILINE)
 _HEADING_STYLE_RE = re.compile(r"^Heading\s+(\d)$", re.IGNORECASE)
+_HYPHEN_BREAK_RE = re.compile(r"([A-Za-z]{2,})-\n([a-z]{2,})")
+_EXCESS_NEWLINES_RE = re.compile(r"\n{3,}")
 
 
 def _extract_markdown_title(text: str) -> str:
     match = _H1_RE.search(text)
     return match.group(1).strip() if match else ""
+
+
+def _normalize_academic_markdown(text: str) -> str:
+    """Rejoin 2-column PDF hyphenated line breaks and collapse excessive blank lines."""
+    rejoined = _HYPHEN_BREAK_RE.sub(r"\1\2", text)
+    return _EXCESS_NEWLINES_RE.sub("\n\n", rejoined).strip()
 
 
 class MarkdownTextParser:
@@ -52,7 +60,14 @@ class PdfMarkdownParser:
         doc = pymupdf.open(stream=data, filetype="pdf")
         try:
             meta: dict[str, Any] = dict(doc.metadata or {})
-            raw_chunks = pymupdf4llm.to_markdown(doc, page_chunks=True)
+            try:
+                raw_chunks = pymupdf4llm.to_markdown(
+                    doc,
+                    page_chunks=True,
+                    show_progress=False,
+                )
+            except (RuntimeError, ValueError, TypeError, KeyError):
+                raw_chunks = None
             pages: list[ParsedPage] = []
 
             if isinstance(raw_chunks, list) and raw_chunks:
@@ -63,14 +78,18 @@ class PdfMarkdownParser:
                     page_num = idx
                     if isinstance(chunk_meta, dict) and chunk_meta.get("page") is not None:
                         page_num = int(chunk_meta["page"])
-                    md_text = str(chunk.get("text") or "").strip()
+                    md_text = _normalize_academic_markdown(str(chunk.get("text") or ""))
                     if not md_text and 1 <= page_num <= doc.page_count:
-                        md_text = str(doc.load_page(page_num - 1).get_text("text") or "").strip()
+                        md_text = _normalize_academic_markdown(
+                            str(doc.load_page(page_num - 1).get_text("text", sort=True) or "")
+                        )
                     if md_text:
                         pages.append(ParsedPage(page_number=page_num, markdown=md_text))
             else:
                 for page_idx in range(doc.page_count):
-                    txt = str(doc.load_page(page_idx).get_text("text") or "").strip()
+                    txt = _normalize_academic_markdown(
+                        str(doc.load_page(page_idx).get_text("text", sort=True) or "")
+                    )
                     if txt:
                         pages.append(ParsedPage(page_number=page_idx + 1, markdown=txt))
 

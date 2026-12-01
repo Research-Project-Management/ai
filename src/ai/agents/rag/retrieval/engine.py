@@ -80,6 +80,22 @@ _SYNTHESIS_TIMELINE_CUES: tuple[str, ...] = (
     "quarter",
 )
 
+_OVERVIEW_CUES: tuple[str, ...] = (
+    "tóm tắt",
+    "tổng quan",
+    "đóng góp chính",
+    "cấu trúc bài",
+    "nội dung chính",
+    "ý chính",
+    "summarize",
+    "summary",
+    "overview",
+    "main contributions",
+    "key takeaways",
+    "paper structure",
+    "outline",
+)
+
 
 def _compile_cue_pattern(cues: Sequence[str]) -> re.Pattern[str]:
     return re.compile(
@@ -91,6 +107,12 @@ def _compile_cue_pattern(cues: Sequence[str]) -> re.Pattern[str]:
 _CURRENT_STATE_CUE_RE: Final[re.Pattern[str]] = _compile_cue_pattern(_CURRENT_STATE_CUES)
 _TIMELINE_CUE_RE: Final[re.Pattern[str]] = _compile_cue_pattern(_TIMELINE_CUES)
 _SYNTHESIS_TIMELINE_CUE_RE: Final[re.Pattern[str]] = _compile_cue_pattern(_SYNTHESIS_TIMELINE_CUES)
+_OVERVIEW_CUE_RE: Final[re.Pattern[str]] = _compile_cue_pattern(_OVERVIEW_CUES)
+
+
+def _is_overview_query(query: str) -> bool:
+    """Return True when query requests a full-document summary, outline, or main contributions."""
+    return bool(_OVERVIEW_CUE_RE.search(query))
 
 
 def _is_current_state_query(query: str) -> bool:
@@ -335,6 +357,36 @@ class RetrievalEngine:
             return RetrievalBatch(passages=(), ranked_desc=(), total_candidates=0)
 
         combined_query = " ".join((query.primary_query, *query.expanded_queries))
+        is_short_doc_overview = (
+            1 <= len(distinct_sources) <= 2 and _is_overview_query(combined_query)
+        )
+        if is_short_doc_overview:
+            overview_limit = max(top_k, self._max_multi_doc_top_k)
+            ordered_hits = sorted(
+                fused_candidates[:overview_limit],
+                key=lambda h: (h.source_id, h.chunk_index),
+            )
+            overview_passages = tuple(
+                RankedPassage(
+                    source_id=h.source_id,
+                    source_type=h.source_type,
+                    title=h.title,
+                    content=h.content,
+                    rerank_score=max(h.score, min_score),
+                    retrieval_score=h.score,
+                    chunk_index=h.chunk_index,
+                    page=h.page,
+                    url=h.url,
+                    metadata=h.metadata,
+                )
+                for h in ordered_hits
+            )
+            return RetrievalBatch(
+                passages=overview_passages,
+                ranked_desc=overview_passages,
+                total_candidates=len(fused_candidates),
+            )
+
         is_current_query = _is_current_state_query(combined_query)
         is_timeline_query = (not is_current_query) and _is_timeline_query(combined_query)
         rerank_k = (

@@ -9,8 +9,10 @@ from langgraph.graph.state import CompiledStateGraph
 from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.rag.workflow.contracts import RagAgentConfig
+from ai.agents.rag.workflow.grader import EvidenceGrader
 from ai.agents.rag.workflow.nodes import build_rag_nodes
 from ai.agents.rag.workflow.state import RagState
+from ai.agents.rag.workflow.verifier import AnswerVerifier
 from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
@@ -23,10 +25,18 @@ def build_rag_subgraph(
     retrieval_engine: RetrievalEngine,
     *,
     config: RagAgentConfig | None = None,
+    grader: EvidenceGrader | None = None,
+    verifier: AnswerVerifier | None = None,
 ) -> CompiledStateGraph:
     """Compile the 4-node Corrective Hybrid RAG StateGraph."""
     cfg = config or RagAgentConfig()
-    nodes = build_rag_nodes(llm=llm, retrieval_engine=retrieval_engine, agent_config=cfg)
+    nodes = build_rag_nodes(
+        llm=llm,
+        retrieval_engine=retrieval_engine,
+        agent_config=cfg,
+        grader=grader,
+        verifier=verifier,
+    )
 
     def _route_after_eval(state: RagState) -> str:
         return state.get("next_route", "answer")
@@ -55,10 +65,18 @@ def build_rag_agent_spec(
     *,
     config: RagAgentConfig | None = None,
     lazy_indexer: LazyPdfIndexer | None = None,
+    grader: EvidenceGrader | None = None,
+    verifier: AnswerVerifier | None = None,
 ) -> AgentSpec:
     """Build the pluggable `rag_agent` AgentSpec backed by its isolated CRAG subgraph."""
     cfg = config or RagAgentConfig()
-    subgraph = build_rag_subgraph(llm, retrieval_engine, config=cfg)
+    subgraph = build_rag_subgraph(
+        llm,
+        retrieval_engine,
+        config=cfg,
+        grader=grader,
+        verifier=verifier,
+    )
 
     async def _run_rag_agent(state: RootState, run_config: RunnableConfig) -> AgentOutput:
         configurable: dict[str, Any] = dict(run_config.get("configurable") or {})
@@ -122,20 +140,27 @@ def build_rag_agent_spec(
         }
         result = await subgraph.ainvoke(sub_input, config=run_config)
         raw_usage = result.get("usage")
+        abstained = bool(result.get("abstain", False))
+        missing_info = str(result.get("missing_info") or "")
+        unresolved = (missing_info,) if (abstained and missing_info) else ()
         return AgentOutput(
             agent="rag_agent",
             content=str(result.get("final_answer") or ""),
             status="ok",
             citations=tuple(result.get("citations") or ()),
             artifacts={
-                "abstained": bool(result.get("abstain", False)),
-                "low_evidence": bool(result.get("abstain", False)),
+                "abstained": abstained,
+                "low_evidence": abstained,
+                "missing_info": missing_info,
+                "unresolved_questions": unresolved,
+                "complexity": str(result.get("complexity") or "simple"),
+                "verified": bool(result.get("verified", True)),
                 "attempts": int(result.get("attempt", 1)),
                 "total_candidates": int(result.get("total_candidates", 0)),
                 **lazy_report_artifacts,
             },
             usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),
-            is_final=True,
+            is_final=not bool(unresolved),
         )
 
     return AgentSpec(
