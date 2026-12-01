@@ -14,6 +14,7 @@ from ai.orchestrator.citations import (
 from ai.orchestrator.contracts import AgentOutput, CitationItem, DraftOutput
 from ai.orchestrator.guards import CitationIntegrityGuard
 from ai.orchestrator.prompts import build_synthesizer_prompt
+from ai.shared.citations import format_citation_snippet
 from ai.shared.contracts.knowledge import KnowledgeHit
 
 
@@ -191,3 +192,27 @@ async def test_citation_integrity_guard_strips_phantom_citations() -> None:
     validated = await guard.validate(draft, state={}, config=RunnableConfig())
     assert "[[cite:8]]" not in validated.content
     assert "[[cite:1]]" in validated.content
+
+
+def test_format_citation_snippet_trims_glued_headings_and_sentence_or_paren_cutoffs() -> None:
+    uganda_raw = (
+        "Introduction Hypertension is a leading driver of cardiovascular disease globally, "
+        "accounting for over 10.8 million deaths each year. In sub-Saharan Africa, more than "
+        "46% of adults are hypertensive, yet diagnosis and control rates remain critically low. "
+        "In Uganda, the 2023 WHO STEPS survey examined 5,412 adults."
+    )
+    assert format_citation_snippet(uganda_raw, max_chars=280) == (
+        "Hypertension is a leading driver of cardiovascular disease globally, accounting for "
+        "over 10.8 million deaths each year. In sub-Saharan Africa, more than 46% of adults "
+        "are hypertensive, yet diagnosis and control rates remain critically low."
+    )
+
+    nhis_raw = (
+        "Arthritis, a common chronic disease encompassing multiple subtypes of osteoarthritis "
+        "and rheumatoid arthritis, was explored in this study as a risk-related factor based "
+        "on data from the 2023 U.S. National Health Interview Survey (NHIS). "
+        + ("The study included 26,031 participants (6,842 cases and 19,189 controls) " * 3)
+    )
+    truncated = format_citation_snippet(nhis_raw, max_chars=280)
+    assert "(6,8" not in truncated
+    assert truncated.endswith((".", "…"))

@@ -94,6 +94,34 @@ class SearchProviderRegistry:
         merged: list[SearchHit] = []
         for batch in batches:
             merged.extend(batch)
+
+        # Fallback: if web providers returned 0 hits (e.g., local SearXNG offline),
+        # retry with scholarly providers so research queries still succeed.
+        if not merged and any(q.category == "web" for q in queries):
+            scholarly = self.by_category("scholar")
+            if scholarly:
+                fallback_coros = [
+                    self._run_provider_safe(
+                        provider,
+                        SearchQuery(
+                            query=q.query,
+                            category="scholar",
+                            max_results=q.max_results,
+                        ),
+                        sem=self._provider_sems.setdefault(
+                            provider.name, asyncio.Semaphore(self._provider_concurrency)
+                        ),
+                        timeout_seconds=timeout_seconds,
+                    )
+                    for q in queries
+                    if q.category == "web"
+                    for provider in scholarly
+                ]
+                if fallback_coros:
+                    fb_batches = await asyncio.gather(*fallback_coros)
+                    for batch in fb_batches:
+                        merged.extend(batch)
+
         return tuple(merged)
 
     @staticmethod

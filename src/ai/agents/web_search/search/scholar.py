@@ -19,6 +19,7 @@ from ai.agents.web_search.search.scholar_parsers import (
     parse_arxiv_entry,
 )
 from ai.agents.web_search.search.scope import url_matches_domain_scope
+from ai.shared.citations import format_citation_snippet
 
 
 class OpenAlexSearchProvider:
@@ -100,7 +101,7 @@ class OpenAlexSearchProvider:
                     category=self.category,
                     title=work.title,
                     url=work.url,
-                    snippet=work.abstract[:400],
+                    snippet=format_citation_snippet(work.abstract, max_chars=400),
                     content=work.abstract,
                     doi=work.doi,
                     pmid=work.pmid,
@@ -179,7 +180,7 @@ class ArxivSearchProvider:
                     category=self.category,
                     title=work.title,
                     url=work.url,
-                    snippet=work.abstract[:400],
+                    snippet=format_citation_snippet(work.abstract, max_chars=400),
                     content=work.abstract,
                     doi=work.doi,
                     arxiv_id=work.arxiv_id,
@@ -257,7 +258,7 @@ class CrossrefSearchProvider:
                     category=self.category,
                     title=work.title,
                     url=work.url,
-                    snippet=work.abstract[:400],
+                    snippet=format_citation_snippet(work.abstract, max_chars=400),
                     content=work.abstract,
                     doi=work.doi,
                     authors=work.authors,

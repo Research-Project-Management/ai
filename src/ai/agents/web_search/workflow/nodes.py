@@ -355,7 +355,7 @@ class WebSearchNodes:
         )
         response = await self._llm.ainvoke(
             [
-                SystemMessage(content=build_web_synthesis_prompt()),
+                SystemMessage(content=build_web_synthesis_prompt(has_blocked_sources=bool(blocked))),
                 HumanMessage(content=user_prompt),
             ],
             config=config,

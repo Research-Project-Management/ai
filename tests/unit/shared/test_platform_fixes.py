@@ -178,7 +178,9 @@ def test_build_revert_artifact_includes_space_id_strips_internals_and_unique_mut
     assert artifact is not None
     assert artifact["space_id"] == "sp-42"
     for item in artifact["items"]:
-        assert {"entity_type", "entity_id", "summary", "agent"} <= set(item.keys())
+        assert {"mutation_id", "tool", "entity_type", "entity_id", "label", "summary", "agent"} <= set(item.keys())
+        assert item["tool"] == "update_work_item"
+        assert item["label"] in {"Rename step 1", "Rename step 2"}
         assert "undo_body" not in item
         assert "undo_path" not in item
         assert "undo_method" not in item

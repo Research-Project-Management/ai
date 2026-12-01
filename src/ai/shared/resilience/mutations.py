@@ -124,8 +124,10 @@ def build_revert_artifact(
         "items": [
             {
                 "mutation_id": m.mutation_id,
+                "tool": m.tool,
                 "entity_type": m.entity_type,
                 "entity_id": m.entity_id,
+                "label": m.label or m.summary,
                 "summary": m.summary or m.label,
                 "agent": m.agent,
             }

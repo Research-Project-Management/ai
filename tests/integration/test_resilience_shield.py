@@ -489,7 +489,7 @@ def test_prompts_preserve_static_prefix_across_steps_for_kv_cache() -> None:
         "- editor_agent: edit latex",
         request_context={"page_id": "p-99", "cursor_line": 480},
     )
-    rules_anchor = "6. Preserve the user's language in each target instruction."
+    rules_anchor = "6. STRICTLY preserve the user's original language in every target `instruction`"
     prefix_end_a = sup_a.index(rules_anchor) + len(rules_anchor)
     prefix_end_b = sup_b.index(rules_anchor) + len(rules_anchor)
     assert sup_a[:prefix_end_a] == sup_b[:prefix_end_b]
