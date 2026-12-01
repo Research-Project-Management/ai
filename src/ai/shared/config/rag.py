@@ -54,3 +54,19 @@ class RerankConfig(EnvConfigBase):
     @classmethod
     def _validate_http_url(cls, value: str) -> str:
         return validate_http_url(value, label="RERANK_BASE_URL")
+
+
+class RagWorkflowConfig(EnvConfigBase):
+    """Adaptive & Corrective RAG workflow settings (`RAG_*`)."""
+
+    model_config = SettingsConfigDict(env_prefix="RAG_")
+
+    max_attempts: int = Field(default=2, ge=1, le=3)
+    max_queries: int = Field(default=3, ge=1, le=4)
+    min_passages: int = Field(default=1, ge=1)
+    timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
+    enable_adaptive_routing: bool = Field(default=True)
+    enable_semantic_grading: bool = Field(default=False)
+    enable_faithfulness_check: bool = Field(default=False)
+    max_grade_passages: int = Field(default=5, ge=1, le=10)
+    max_merged_passages: int = Field(default=10, ge=1, le=20)

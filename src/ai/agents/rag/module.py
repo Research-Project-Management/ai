@@ -17,7 +17,7 @@ from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.rag.retrieval.reranker import build_reranker
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_agent_spec
-from ai.shared.config.rag import IngestionConfig, RerankConfig
+from ai.shared.config.rag import IngestionConfig, RagWorkflowConfig, RerankConfig
 from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.llm.factory import ChatRunnable
@@ -42,6 +42,7 @@ def build_rag_module(
     knowledge_store: KnowledgeStore,
     ingestion_config: IngestionConfig | None = None,
     rerank_config: RerankConfig | None = None,
+    workflow_config: RagWorkflowConfig | None = None,
     agent_config: RagAgentConfig | None = None,
     parser_registry: ParserRegistry | None = None,
     chunker: MarkdownStructureChunker | None = None,
@@ -97,10 +98,19 @@ def build_rag_module(
             max_per_turn=ing_cfg.lazy_max_per_turn,
             per_file_timeout_seconds=ing_cfg.lazy_per_file_timeout_seconds,
         )
+    resolved_agent_cfg = (
+        agent_config
+        if agent_config is not None
+        else (
+            RagAgentConfig.model_validate(workflow_config.model_dump())
+            if workflow_config is not None
+            else None
+        )
+    )
     spec = build_rag_agent_spec(
         llm,
         retrieval_engine,
-        config=agent_config,
+        config=resolved_agent_cfg,
         lazy_indexer=active_lazy_indexer,
     )
     return RagModule(

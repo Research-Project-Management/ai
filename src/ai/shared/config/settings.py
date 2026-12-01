@@ -8,7 +8,7 @@ from ai.shared.config.agents import EditorConfig, LibraryConfig, ProjectConfig
 from ai.shared.config.database import DatabaseConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
-from ai.shared.config.rag import IngestionConfig, RerankConfig
+from ai.shared.config.rag import IngestionConfig, RagWorkflowConfig, RerankConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import ServerConfig
 from ai.shared.config.web_search import WebSearchConfig
@@ -26,6 +26,7 @@ class Settings(BaseModel):
     rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
     ingestion: IngestionConfig = Field(default_factory=IngestionConfig)
     rerank: RerankConfig = Field(default_factory=RerankConfig)
+    rag: RagWorkflowConfig = Field(default_factory=RagWorkflowConfig)
     web_search: WebSearchConfig = Field(default_factory=WebSearchConfig)
     library: LibraryConfig = Field(default_factory=LibraryConfig)
     editor: EditorConfig = Field(default_factory=EditorConfig)

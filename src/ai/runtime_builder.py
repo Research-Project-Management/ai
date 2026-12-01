@@ -201,6 +201,7 @@ def build_agents(
         knowledge_store=infra.knowledge_store,
         ingestion_config=settings.ingestion,
         rerank_config=settings.rerank,
+        workflow_config=settings.rag,
         parser_registry=parser_registry,
         reranker=reranker,
         allow_remote_rerank=allow_remote,

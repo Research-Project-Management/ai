@@ -72,11 +72,17 @@ def build_structured_handoff(
     escalated: list[str] = []
     for out in prior_outputs:
         raw_q = out.artifacts.get("unresolved_questions")
+        added = False
         if isinstance(raw_q, list | tuple):
             for item in raw_q:
                 text = str(item or "").strip()
                 if text:
                     escalated.append(f"[{out.agent}] {text}")
+                    added = True
+        if not added and out.artifacts.get("abstained"):
+            missing = str(out.artifacts.get("missing_info") or "").strip()
+            if missing:
+                escalated.append(f"[{out.agent}] {missing}")
     if escalated:
         sections.append("Unresolved Questions (ask user via ask_user_question): " + "; ".join(escalated[:4]))
 
