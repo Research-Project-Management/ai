@@ -19,6 +19,7 @@ from ai.agents.web_search.ranking.deduplicator import (
     deduplicate_hits,
 )
 from ai.agents.web_search.search.contracts import SearchHit
+from ai.shared.citations import format_citation_snippet
 
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}|[\u00c0-\u1ef9]{2,}", re.IGNORECASE)
 _INJECTION_TAG_RE = re.compile(
@@ -227,7 +228,8 @@ def _enrich_hits(
                 category=hit.category,
                 title=fetched.title or hit.title,
                 url=fetched.final_url or hit.url,
-                snippet=hit.snippet or fetched.markdown[:_DIRECT_SNIPPET_MAX_CHARS],
+                snippet=hit.snippet
+                or format_citation_snippet(fetched.markdown, max_chars=_DIRECT_SNIPPET_MAX_CHARS),
                 content=fetched.markdown,
                 doi=hit.doi or fetched.identifiers.doi,
                 arxiv_id=hit.arxiv_id or fetched.identifiers.arxiv_id,
@@ -276,7 +278,7 @@ def _promote_standalone_fetches(
             category="scholar" if is_scholar else "web",
             title=res.title or res.url,
             url=res.final_url or res.url,
-            snippet=res.markdown[:_DIRECT_SNIPPET_MAX_CHARS],
+            snippet=format_citation_snippet(res.markdown, max_chars=_DIRECT_SNIPPET_MAX_CHARS),
             content=res.markdown,
             doi=derived.doi,
             arxiv_id=derived.arxiv_id,
@@ -309,7 +311,8 @@ def _project_ranked_evidence(
                 source_id=source_id,
                 title=hit.title,
                 url=hit.url,
-                snippet=hit.snippet or body_raw[:_PREVIEW_SNIPPET_MAX_CHARS],
+                snippet=hit.snippet
+                or format_citation_snippet(sanitized or body_raw, max_chars=_PREVIEW_SNIPPET_MAX_CHARS),
                 content=sanitized,
                 provider=hit.provider,
                 category=hit.category,

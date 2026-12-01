@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai.agents.web_search.fetch.contracts import BlockedReason
+from ai.shared.citations import format_citation_snippet
 from ai.shared.contracts.agent_spec import CitationItem
 
 
@@ -29,7 +30,7 @@ class RankedWebEvidence(BaseModel):
 
     def to_citation(self) -> CitationItem:
         """Project to an orchestrator `CitationItem` with verified external provenance."""
-        preview = (self.snippet or self.content)[:280].strip()
+        preview = format_citation_snippet(self.snippet or self.content, max_chars=280)
         return CitationItem(
             source_id=self.source_id,
             title=self.title,
