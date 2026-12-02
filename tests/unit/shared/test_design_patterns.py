@@ -36,7 +36,7 @@ from ai.orchestrator.policies import (
     PolicyChain,
     PolicyContext,
 )
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.workflow.events import PATCH_PREVIEW, TOOL_COMPLETED, TOOL_STARTED
 

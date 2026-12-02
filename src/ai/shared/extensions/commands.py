@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -82,11 +82,106 @@ DEFAULT_COMMANDS: tuple[SlashCommandInfo, ...] = (
 )
 
 
-class CommandRegistry:
-    """O(1) lookup registry mapping slash command names to deterministic dispatch specs."""
+CommandHandler = Callable[[str], CommandDispatch]
 
-    def __init__(self, commands: Sequence[SlashCommandInfo] = DEFAULT_COMMANDS) -> None:
+
+def _handle_plan(args: str) -> CommandDispatch:
+    lower = args.lower()
+    if lower == "off":
+        return CommandDispatch(
+            handled=True,
+            reply="Plan Mode disabled.",
+            context_patch={"plan_mode": False},
+        )
+    steer = args if lower not in {"", "on"} else None
+    return CommandDispatch(
+        handled=steer is None,
+        reply="Plan Mode enabled." if steer is None else "",
+        context_patch={"plan_mode": True},
+        steer_text=steer,
+    )
+
+
+def _handle_compact(args: str) -> CommandDispatch:
+    del args
+    return CommandDispatch(
+        handled=True,
+        reply="Session history compacted.",
+        force_compact=True,
+    )
+
+
+def _handle_remember(args: str) -> CommandDispatch:
+    if "=" not in args:
+        return CommandDispatch(
+            handled=True,
+            reply="Usage: /remember key=value (example: /remember citation_style=IEEE)",
+        )
+    key, val = args.split("=", 1)
+    key_c, val_c = key.strip(), val.strip()
+    if not key_c or not val_c:
+        return CommandDispatch(
+            handled=True,
+            reply="Both key and value are required: /remember key=value",
+        )
+    return CommandDispatch(
+        handled=True,
+        reply=f"Saved workspace preference `{key_c}`.",
+        remember_kv=(key_c, val_c),
+    )
+
+
+def _handle_review(args: str) -> CommandDispatch:
+    steer = args or "Review the current draft for rigor, clarity, and gaps."
+    return CommandDispatch(
+        handled=False,
+        context_patch={"preset_id": "reviewer"},
+        steer_text=steer,
+    )
+
+
+def _handle_cite(args: str) -> CommandDispatch:
+    steer = args or "Verify citations and find supporting references in the library."
+    return CommandDispatch(
+        handled=False,
+        context_patch={"preset_id": "researcher"},
+        steer_text=steer,
+    )
+
+
+_DEFAULT_HANDLERS: dict[str, CommandHandler] = {
+    "plan": _handle_plan,
+    "compact": _handle_compact,
+    "remember": _handle_remember,
+    "review": _handle_review,
+    "cite": _handle_cite,
+}
+
+
+class CommandRegistry:
+    """O(1) lookup registry mapping slash command names to deterministic dispatch handlers."""
+
+    def __init__(
+        self,
+        commands: Sequence[SlashCommandInfo] = DEFAULT_COMMANDS,
+        *,
+        handlers: Mapping[str, CommandHandler] | None = None,
+    ) -> None:
         self._by_name: dict[str, SlashCommandInfo] = {c.name: c for c in commands}
+        self._handlers: dict[str, CommandHandler] = {
+            name: _DEFAULT_HANDLERS[name]
+            for name in self._by_name
+            if name in _DEFAULT_HANDLERS
+        }
+        if handlers:
+            for name, handler in handlers.items():
+                if name in self._by_name:
+                    self._handlers[name] = handler
+
+    def register(self, info: SlashCommandInfo, handler: CommandHandler) -> None:
+        """Register or replace a slash command and its dispatch handler."""
+        self._by_name[info.name] = info
+        self._handlers[info.name] = handler
 
     def list(self) -> tuple[SlashCommandInfo, ...]:
         return tuple(self._by_name.values())
@@ -97,65 +192,9 @@ class CommandRegistry:
     def dispatch(self, text: str) -> CommandDispatch | None:
         """Resolve a user slash command in O(L + 1) without mutating model history."""
         parsed = parse_slash_command(text)
-        if parsed is None or parsed.name not in self._by_name:
+        if parsed is None:
             return None
-
-        if parsed.name == "plan":
-            lower = parsed.args.lower()
-            if lower == "off":
-                return CommandDispatch(
-                    handled=True,
-                    reply="Plan Mode disabled.",
-                    context_patch={"plan_mode": False},
-                )
-            steer = parsed.args if lower not in {"", "on"} else None
-            return CommandDispatch(
-                handled=steer is None,
-                reply="Plan Mode enabled." if steer is None else "",
-                context_patch={"plan_mode": True},
-                steer_text=steer,
-            )
-
-        if parsed.name == "compact":
-            return CommandDispatch(
-                handled=True,
-                reply="Session history compacted.",
-                force_compact=True,
-            )
-
-        if parsed.name == "remember":
-            if "=" not in parsed.args:
-                return CommandDispatch(
-                    handled=True,
-                    reply="Usage: /remember key=value (example: /remember citation_style=IEEE)",
-                )
-            key, val = parsed.args.split("=", 1)
-            key_c, val_c = key.strip(), val.strip()
-            if not key_c or not val_c:
-                return CommandDispatch(
-                    handled=True,
-                    reply="Both key and value are required: /remember key=value",
-                )
-            return CommandDispatch(
-                handled=True,
-                reply=f"Saved workspace preference `{key_c}`.",
-                remember_kv=(key_c, val_c),
-            )
-
-        if parsed.name == "review":
-            steer = parsed.args or "Review the current draft for rigor, clarity, and gaps."
-            return CommandDispatch(
-                handled=False,
-                context_patch={"preset_id": "reviewer"},
-                steer_text=steer,
-            )
-
-        if parsed.name == "cite":
-            steer = parsed.args or "Verify citations and find supporting references in the library."
-            return CommandDispatch(
-                handled=False,
-                context_patch={"preset_id": "researcher"},
-                steer_text=steer,
-            )
-
-        return None
+        handler = self._handlers.get(parsed.name)
+        if handler is None:
+            return None
+        return handler(parsed.args)

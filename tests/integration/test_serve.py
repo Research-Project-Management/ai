@@ -12,7 +12,8 @@ def test_compute_worker_count_scales_and_caps_safely() -> None:
     assert compute_worker_count(cpu_count=2, ram_gb=4.0) == 2
     assert compute_worker_count(cpu_count=4, ram_gb=8.0) == 4
     assert compute_worker_count(cpu_count=16, ram_gb=4.0) == 5
-    assert compute_worker_count(cpu_count=16, ram_gb=32.0) == 8
+    assert compute_worker_count(cpu_count=16, ram_gb=32.0) == 16
+    assert compute_worker_count(cpu_count=128, ram_gb=128.0) == 64
     assert compute_worker_count(cpu_count=2, ram_gb=1.0, env_override=3) == 3
     assert compute_worker_count(cpu_count=4, ram_gb=None) == 4
 

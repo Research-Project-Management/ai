@@ -1,17 +1,20 @@
 """System prompts for the abstract Supervisor planner and Synthesizer."""
 
+from __future__ import annotations
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.orchestrator.citations import (
+from ai.orchestrator.context_sections import render_request_context, render_space_memory
+from ai.orchestrator.contracts import AgentOutput, CitationItem
+from ai.shared.citations import (
     CITATION_INSTRUCTIONS,
     format_evidence_tag,
     remap_citation_markers,
 )
-from ai.orchestrator.context_sections import render_request_context, render_space_memory
-from ai.orchestrator.contracts import AgentOutput
 from ai.shared.contracts.interaction import PlanState
 from ai.shared.extensions.presets import PresetRegistry
+from ai.shared.workflow.spill import prune_head_tail
 
 _PRESET_REGISTRY = PresetRegistry()
 
@@ -79,6 +82,13 @@ def build_direct_system_prompt(
     sections = [DIRECT_RESPOND_SYSTEM_PROMPT]
     if skill_catalog.strip():
         sections.append(skill_catalog.strip())
+    if isinstance(request_context, Mapping):
+        preset_id = request_context.get("preset_id")
+        if isinstance(preset_id, str):
+            active_presets = preset_registry or _PRESET_REGISTRY
+            preset = active_presets.get(preset_id)
+            if preset is not None and preset.prompt_addendum:
+                sections.append(preset.prompt_addendum)
     user_line = format_user_profile_line(request_context)
     if user_line:
         sections.append(user_line)
@@ -86,12 +96,6 @@ def build_direct_system_prompt(
         pref_lines = render_space_memory(request_context)
         if pref_lines:
             sections.append("\n".join(pref_lines))
-        preset_id = request_context.get("preset_id")
-        if isinstance(preset_id, str):
-            active_presets = preset_registry or _PRESET_REGISTRY
-            preset = active_presets.get(preset_id)
-            if preset is not None and preset.prompt_addendum:
-                sections.append(preset.prompt_addendum)
     if plan_state is not None:
         plan_section = plan_state.render_prompt_sections()
         if plan_section:
@@ -202,10 +206,19 @@ def build_supervisor_prompt(
     return static_prefix + "\n\n" + "\n\n".join(volatile_parts)
 
 
-def build_synthesizer_prompt(outputs: Sequence[AgentOutput]) -> str:
-    """Build the Synthesizer system prompt from specialist AgentOutput records."""
+_SYNTHESIS_MAX_CHARS_PER_SPECIALIST = 12_000
+
+
+def prepare_synthesis_bundle(
+    outputs: Sequence[AgentOutput],
+    *,
+    max_per_specialist_chars: int = _SYNTHESIS_MAX_CHARS_PER_SPECIALIST,
+) -> tuple[str, list[CitationItem]]:
+    """Build Synthesizer prompt + O(N)-deduplicated global citations with aligned indices."""
     sections: list[str] = []
-    global_cite_idx = 0
+    global_citations: list[CitationItem] = []
+    dedupe_index: dict[tuple[str, int | None, str], int] = {}
+
     for out in outputs:
         if out.status == "error":
             sections.append(
@@ -216,12 +229,21 @@ def build_synthesizer_prompt(outputs: Sequence[AgentOutput]) -> str:
         local_to_global: dict[int, int] = {}
         citation_lines: list[str] = []
         for pos, cite in enumerate(out.citations, start=1):
-            global_cite_idx += 1
             local_key = cite.index if cite.index is not None else pos
-            local_to_global[local_key] = global_cite_idx
-            local_to_global.setdefault(pos, global_cite_idx)
+            dedupe_key = (cite.source_id.strip(), cite.page, (cite.url or "").strip())
+            existing_idx = dedupe_index.get(dedupe_key) if dedupe_key[0] else None
+            if existing_idx is not None:
+                assigned_idx = existing_idx
+            else:
+                assigned_idx = len(global_citations) + 1
+                if dedupe_key[0]:
+                    dedupe_index[dedupe_key] = assigned_idx
+                global_citations.append(cite.model_copy(update={"index": assigned_idx}))
 
-            parts = [f"{format_evidence_tag(global_cite_idx)} (id={cite.source_id})"]
+            local_to_global[local_key] = assigned_idx
+            local_to_global.setdefault(pos, assigned_idx)
+
+            parts = [f"{format_evidence_tag(assigned_idx)} (id={cite.source_id})"]
             if cite.title:
                 parts.append(cite.title)
             if cite.page is not None:
@@ -237,6 +259,15 @@ def build_synthesizer_prompt(outputs: Sequence[AgentOutput]) -> str:
             citation_lines.append(" ".join(parts))
 
         raw_body = out.content.strip()
+        if raw_body and max_per_specialist_chars > 0 and len(raw_body) > max_per_specialist_chars:
+            head = int(max_per_specialist_chars * 0.7)
+            tail = max(500, max_per_specialist_chars - head)
+            raw_body, _ = prune_head_tail(
+                raw_body,
+                threshold_chars=max_per_specialist_chars,
+                head_chars=head,
+                tail_chars=tail,
+            )
         remapped_body = (
             remap_citation_markers(raw_body, local_to_global) if raw_body else "(empty output)"
         )
@@ -246,7 +277,7 @@ def build_synthesizer_prompt(outputs: Sequence[AgentOutput]) -> str:
         sections.append("\n".join(lines))
 
     findings = "\n\n---\n\n".join(sections) if sections else "(no specialist findings)"
-    return (
+    prompt = (
         "You are the final response synthesizer. Combine the specialist findings below into a "
         "clear, coherent, accurate answer in the user's language.\n\n"
         "## Grounding Rules\n"
@@ -259,3 +290,10 @@ def build_synthesizer_prompt(outputs: Sequence[AgentOutput]) -> str:
         "in headings, bullets, or tables; use plain Markdown only.\n\n"
         f"## Specialist Findings\n{findings}"
     )
+    return prompt, global_citations
+
+
+def build_synthesizer_prompt(outputs: Sequence[AgentOutput]) -> str:
+    """Build the Synthesizer system prompt from specialist AgentOutput records."""
+    prompt, _ = prepare_synthesis_bundle(outputs)
+    return prompt

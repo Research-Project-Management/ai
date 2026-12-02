@@ -1,5 +1,7 @@
 """Root StateGraph assembly for the multi-agent orchestrator."""
 
+from __future__ import annotations
+
 import asyncio
 import logging
 from collections.abc import Sequence
@@ -25,9 +27,9 @@ from ai.orchestrator.contracts import (
     OutputGuard,
     RoutePlanner,
 )
-from ai.orchestrator.nodes import RootGraphNodes
+from ai.orchestrator.nodes import OrchestratorExtensions, RootGraphNodes
 from ai.orchestrator.planner import LLMSupervisorPlanner
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
@@ -109,7 +111,7 @@ def _make_specialist_node(
     spec: AgentSpec,
     *,
     has_guards: bool = False,
-    max_rounds: int = 3,
+    max_rounds: int = 4,
 ) -> SpecialistNode:
     async def _run_specialist(state: RootState, config: RunnableConfig) -> dict[str, Any]:
         decision = state.get("routing_decision")
@@ -179,8 +181,9 @@ def build_root_graph(
     context_policy: ContextWindowPolicy | None = None,
     compactor: ContextCompactor | None = None,
     output_guards: Sequence[OutputGuard] = (),
-    max_rounds: int = 3,
+    max_rounds: int = 4,
     checkpointer: BaseCheckpointSaver | None = None,
+    extensions: OrchestratorExtensions | None = None,
     store: BaseStore | None = None,
     skill_registry: SkillRegistry | None = None,
     preset_registry: PresetRegistry | None = None,
@@ -191,20 +194,22 @@ def build_root_graph(
     if max_rounds < 1:
         raise ValueError("max_rounds must be >= 1")
 
+    base_ext = extensions or OrchestratorExtensions()
+    active_extensions = OrchestratorExtensions(
+        store=store if store is not None else base_ext.store,
+        skill_registry=skill_registry if skill_registry is not None else base_ext.skill_registry,
+        preset_registry=preset_registry if preset_registry is not None else base_ext.preset_registry,
+        mcp_registry=mcp_registry if mcp_registry is not None else base_ext.mcp_registry,
+        http_client=http_client if http_client is not None else base_ext.http_client,
+    )
     active_registry = registry or AgentRegistry()
     active_context_policy: ContextWindowPolicy = context_policy or SlidingWindowContextPolicy()
-    active_skills = skill_registry or SkillRegistry()
-    active_presets = preset_registry or PresetRegistry()
-    active_mcp = mcp_registry or McpWorkspaceRegistry()
     active_guards = tuple(output_guards)
-    has_blocking_guards = any(
-        not bool(getattr(guard, "supports_live_streaming", False)) for guard in active_guards
-    )
     active_planner: RoutePlanner = planner or LLMSupervisorPlanner(
         router_llm or llm,
         context_policy=active_context_policy,
         max_rounds=max_rounds,
-        skill_registry=active_skills,
+        skill_registry=active_extensions.skill_registry,
     )
 
     nodes = RootGraphNodes(
@@ -213,14 +218,9 @@ def build_root_graph(
         planner=active_planner,
         context_policy=active_context_policy,
         output_guards=active_guards,
-        has_blocking_guards=has_blocking_guards,
         max_rounds=max_rounds,
-        store=store,
         compactor=compactor or NullCompactor(),
-        skill_registry=active_skills,
-        preset_registry=active_presets,
-        mcp_registry=active_mcp,
-        http_client=http_client,
+        extensions=active_extensions,
     )
 
     builder = StateGraph(RootState)
@@ -242,7 +242,7 @@ def build_root_graph(
                 spec.name,
                 _make_specialist_node(
                     spec,
-                    has_guards=has_blocking_guards,
+                    has_guards=nodes.has_blocking_guards,
                     max_rounds=max_rounds,
                 ),
             )
@@ -261,4 +261,4 @@ def build_root_graph(
     builder.add_edge("direct_tools", "direct_respond")
     builder.add_edge("synthesizer", "output_guard")
     builder.add_edge("output_guard", END)
-    return builder.compile(checkpointer=checkpointer, store=store)
+    return builder.compile(checkpointer=checkpointer, store=active_extensions.store)

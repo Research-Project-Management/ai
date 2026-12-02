@@ -17,7 +17,7 @@ from ai.orchestrator.contracts import (
 from ai.orchestrator.nodes import RootGraphNodes
 from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.run_control import RunUsage
 
 

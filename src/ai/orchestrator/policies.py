@@ -56,6 +56,10 @@ _SOURCE_REFERENCE_RE: Final[re.Pattern[str]] = re.compile(
     r"|đính\s*kèm|tài\s*liệu|bài\s*báo|nguồn)",
     re.IGNORECASE,
 )
+_COMPILE_FIX_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:fix|resolve|error)\b|sửa",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -67,6 +71,7 @@ class PolicyContext:
     prior_outputs: Sequence[AgentOutput]
     registry: AgentRegistry
     intent_hint: str | None = None
+    has_delegation_token: bool | None = None
 
 
 class RoutingPolicy(Protocol):
@@ -107,9 +112,7 @@ def _is_pure_editor_local_turn(query: str, request_context: Mapping[str, Any] | 
     has_compile_errors = isinstance(request_context, Mapping) and bool(
         request_context.get("compile_errors")
     )
-    return bool(
-        has_compile_errors and re.search(r"\b(?:fix|resolve|error)\b|sửa", query, re.IGNORECASE)
-    )
+    return bool(has_compile_errors and _COMPILE_FIX_RE.search(query))
 
 
 class ActiveEditorEditPolicy:
@@ -201,7 +204,12 @@ class DelegationTokenPolicy:
     """Drops backend-auth-gated specialists when no user delegation token is active."""
 
     def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
-        if decision.mode != "delegate" or not decision.targets or get_delegation_token():
+        has_token = (
+            ctx.has_delegation_token
+            if ctx.has_delegation_token is not None
+            else bool(get_delegation_token())
+        )
+        if decision.mode != "delegate" or not decision.targets or has_token:
             return decision
         if not any(target.agent in _DELEGATION_REQUIRED_AGENTS for target in decision.targets):
             return decision
@@ -227,6 +235,33 @@ class DelegationTokenPolicy:
         )
 
 
+_SELF_RETRYING_AGENTS = frozenset({AgentName.RAG, AgentName.WEB_SEARCH})
+
+
+class NoRedundantRetrievalPolicy:
+    """Prevents re-dispatching self-retrying retrieval agents that already abstained in a prior round."""
+
+    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+        if decision.mode != "delegate" or not decision.targets or not ctx.prior_outputs:
+            return decision
+        abstained_agents = {
+            out.agent
+            for out in ctx.prior_outputs
+            if out.agent in _SELF_RETRYING_AGENTS and bool(out.artifacts.get("abstained"))
+        }
+        if not abstained_agents:
+            return decision
+        remaining = tuple(t for t in decision.targets if t.agent not in abstained_agents)
+        if len(remaining) == len(decision.targets):
+            return decision
+        if remaining:
+            return decision.model_copy(update={"targets": remaining})
+        return RoutingDecision(
+            mode="direct",
+            reasoning="retrieval agent already abstained after internal retries",
+        )
+
+
 class PolicyChain:
     """Ordered pipeline applying deterministic RoutingPolicy rules sequentially."""
 
@@ -241,7 +276,12 @@ class PolicyChain:
 
 
 DEFAULT_POLICIES = PolicyChain(
-    (ActiveEditorEditPolicy(), AttachedSourcePolicy(), DelegationTokenPolicy())
+    (
+        ActiveEditorEditPolicy(),
+        AttachedSourcePolicy(),
+        DelegationTokenPolicy(),
+        NoRedundantRetrievalPolicy(),
+    )
 )
 
 __all__ = [
@@ -249,6 +289,7 @@ __all__ = [
     "ActiveEditorEditPolicy",
     "AttachedSourcePolicy",
     "DelegationTokenPolicy",
+    "NoRedundantRetrievalPolicy",
     "PolicyChain",
     "PolicyContext",
     "RoutingPolicy",

@@ -6,15 +6,15 @@ from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.workflow.prompts import build_grounded_answer_prompt, format_evidence_block
 from ai.agents.web_search.workflow.prompts import build_web_synthesis_prompt
-from ai.orchestrator.citations import (
-    extract_cited_indices,
-    sanitize_citation_markers,
-    select_indexed_citations,
-)
 from ai.orchestrator.contracts import AgentOutput, CitationItem, DraftOutput
 from ai.orchestrator.guards import CitationIntegrityGuard
 from ai.orchestrator.prompts import build_synthesizer_prompt
-from ai.shared.citations import format_citation_snippet
+from ai.shared.citations import (
+    extract_cited_indices,
+    format_citation_snippet,
+    sanitize_citation_markers,
+    select_indexed_citations,
+)
 from ai.shared.contracts.knowledge import KnowledgeHit
 
 

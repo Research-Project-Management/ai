@@ -1,5 +1,7 @@
 """Bounded context projection policy with head/tail pruning and dynamic per-request budget."""
 
+from __future__ import annotations
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -12,10 +14,17 @@ from ai.shared.llm.override import get_llm_override
 from ai.shared.workflow.spill import prune_head_tail
 
 
-def resolve_turn_budget(state: Mapping[str, Any]) -> ContextBudget | None:
+def resolve_turn_budget(
+    state: Mapping[str, Any],
+    *,
+    override_model_id: str | None = None,
+) -> ContextBudget | None:
     """Resolve a per-request `ContextBudget` from active BYOK/model override or explicit `model_id`."""
-    override = get_llm_override()
-    model_id = (override.model or "").strip() if override is not None else ""
+    if override_model_id is not None:
+        model_id = override_model_id.strip()
+    else:
+        override = get_llm_override()
+        model_id = (override.model or "").strip() if override is not None else ""
     if not model_id:
         model_id = str(state.get("model_id") or "").strip()
     if not model_id:
@@ -77,7 +86,7 @@ class SlidingWindowContextPolicy:
         self._prune_tail = prune_tail_chars
 
     @classmethod
-    def from_budget(cls, budget: ContextBudget) -> "SlidingWindowContextPolicy":
+    def from_budget(cls, budget: ContextBudget) -> SlidingWindowContextPolicy:
         """Build a context policy derived from a unified `ContextBudget`."""
         return cls(
             max_messages=budget.max_history_messages,

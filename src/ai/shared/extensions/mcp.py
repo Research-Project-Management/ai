@@ -158,7 +158,7 @@ class McpWorkspaceRegistry:
 
     def __init__(self, *, store: BaseStore | None = None) -> None:
         self._store = store
-        self._configs: dict[tuple[str, str], McpServerConfig] = {}
+        self._configs: dict[str, dict[str, McpServerConfig]] = {}
         self._tools: dict[tuple[str, str], dict[str, McpToolDescriptor]] = {}
 
     async def ahydrate_space(self, space_id: str) -> None:
@@ -166,6 +166,7 @@ class McpWorkspaceRegistry:
         if self._store is None:
             return
         items = await self._store.asearch(("space_mcp", space_id), limit=50)
+        space_configs = self._configs.setdefault(space_id, {})
         for item in items:
             if not isinstance(item.value, Mapping):
                 continue
@@ -174,7 +175,7 @@ class McpWorkspaceRegistry:
             except ValueError:
                 # Skip corrupt persisted entries rather than failing the workspace list.
                 continue
-            self._configs[(space_id, cfg.slug)] = cfg
+            space_configs[cfg.slug] = cfg
 
     async def aupsert(self, space_id: str, config: McpServerConfig) -> McpServerStatus:
         """Register or update an MCP server and persist it to BaseStore when configured."""
@@ -212,43 +213,45 @@ class McpWorkspaceRegistry:
         return cfg
 
     def upsert(self, space_id: str, config: McpServerConfig) -> McpServerStatus:
-        key = (space_id, config.slug)
-        self._configs[key] = config
+        self._configs.setdefault(space_id, {})[config.slug] = config
         return McpServerStatus(
             slug=config.slug,
             url=config.url,
             tool_loading=config.tool_loading,
             enabled=config.enabled,
-            tool_count=len(self._tools.get(key, {})),
+            tool_count=len(self._tools.get((space_id, config.slug), {})),
         )
 
     def delete(self, space_id: str, slug: str) -> bool:
-        key = (space_id, slug.strip().lower())
-        removed = self._configs.pop(key, None) is not None
-        self._tools.pop(key, None)
+        clean = slug.strip().lower()
+        space_configs = self._configs.get(space_id)
+        removed = space_configs is not None and space_configs.pop(clean, None) is not None
+        if space_configs is not None and not space_configs:
+            self._configs.pop(space_id, None)
+        self._tools.pop((space_id, clean), None)
         return removed
 
     def list_servers(self, space_id: str) -> list[McpServerStatus]:
-        rows: list[McpServerStatus] = []
-        for (sid, slug), cfg in sorted(self._configs.items()):
-            if sid != space_id:
-                continue
-            rows.append(
-                McpServerStatus(
-                    slug=slug,
-                    url=cfg.url,
-                    tool_loading=cfg.tool_loading,
-                    enabled=cfg.enabled,
-                    tool_count=len(self._tools.get((sid, slug), {})),
-                )
+        space_configs = self._configs.get(space_id)
+        if not space_configs:
+            return []
+        return [
+            McpServerStatus(
+                slug=slug,
+                url=cfg.url,
+                tool_loading=cfg.tool_loading,
+                enabled=cfg.enabled,
+                tool_count=len(self._tools.get((space_id, slug), {})),
             )
-        return rows
+            for slug, cfg in sorted(space_configs.items())
+        ]
 
     def list_tools(self, space_id: str, slug: str) -> list[McpToolDescriptor]:
         return list(self._tools.get((space_id, slug), {}).values())
 
     def get_config(self, space_id: str, slug: str) -> McpServerConfig | None:
-        return self._configs.get((space_id, slug.strip().lower()))
+        space_configs = self._configs.get(space_id)
+        return space_configs.get(slug.strip().lower()) if space_configs is not None else None
 
     async def refresh(
         self,

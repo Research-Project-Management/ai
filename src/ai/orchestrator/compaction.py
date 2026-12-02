@@ -58,14 +58,6 @@ def _msg_role(msg: BaseMessage) -> str:
     return "system"
 
 
-def _msg_chars(msg: BaseMessage) -> int:
-    return len(extract_text(msg.content))
-
-
-def _msg_tokens(msg: BaseMessage) -> int:
-    return estimate_tokens(extract_text(msg.content))
-
-
 def find_safe_cut_index(messages: Sequence[BaseMessage], target: int) -> int:
     """Adjust `target` so the cut never splits an AIMessage(tool_calls) from its ToolMessages."""
     n = len(messages)
@@ -143,18 +135,18 @@ class RollingSummaryCompactor:
             safe_cut = find_safe_cut_index(messages, raw_cut)
             return safe_cut if safe_cut > start else None
 
-        active_chars = sum(_msg_chars(m) for m in active_slice)
-        active_tokens = sum(_msg_tokens(m) for m in active_slice)
-        over_msgs = len(active_slice) >= cfg.trigger_messages
-        over_chars = (
-            active_chars >= cfg.trigger_chars
-            and len(active_slice) > cfg.keep_recent_messages
-        )
-        over_tokens = (
-            active_tokens >= cfg.trigger_tokens
-            and len(active_slice) > cfg.keep_recent_messages
-        )
-        if not (over_msgs or over_chars or over_tokens):
+        should_compact = len(active_slice) >= cfg.trigger_messages
+        if not should_compact and len(active_slice) > cfg.keep_recent_messages:
+            active_chars = 0
+            active_tokens = 0
+            for m in active_slice:
+                text = extract_text(m.content)
+                active_chars += len(text)
+                active_tokens += estimate_tokens(text)
+                if active_chars >= cfg.trigger_chars or active_tokens >= cfg.trigger_tokens:
+                    should_compact = True
+                    break
+        if not should_compact:
             return None
 
         raw_cut = len(messages) - cfg.keep_recent_messages

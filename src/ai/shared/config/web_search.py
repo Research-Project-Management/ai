@@ -29,6 +29,14 @@ class WebSearchConfig(EnvConfigBase):
     max_fetch_bytes: int = Field(default=2 * 1024 * 1024, ge=4096, le=20 * 1024 * 1024)
     cache_ttl_seconds: int = Field(default=1800, ge=0, le=86400)
     min_relevance_score: float = Field(default=0.05, ge=0.0, le=1.0)
+    max_rounds: int = Field(default=2, ge=1, le=4)
+    enable_semantic_grading: bool = Field(default=False)
+    reader_base_url: str = ""
+    reader_api_key: SecretStr = Field(default=SecretStr(""))
+
+    @property
+    def has_reader(self) -> bool:
+        return bool(self.reader_base_url.strip())
 
     @property
     def has_searxng(self) -> bool:
@@ -50,6 +58,7 @@ class WebSearchConfig(EnvConfigBase):
         "arxiv_base_url",
         "crossref_base_url",
         "europepmc_base_url",
+        "reader_base_url",
     )
     @classmethod
     def _validate_http_url(cls, value: str) -> str:

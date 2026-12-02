@@ -18,7 +18,7 @@ _MEM_MAX_PATH = Path("/sys/fs/cgroup/memory.max")
 _PROC_MEMINFO_PATH = Path("/proc/meminfo")
 _BYTES_PER_GIB = 1024.0**3
 _WORKER_RAM_BUDGET_GB = 0.75
-_DEFAULT_MAX_WORKERS = 8
+_DEFAULT_MAX_WORKERS = 64
 
 
 def _read_cgroup_cpu_quota(cpu_max_path: Path) -> int | None:

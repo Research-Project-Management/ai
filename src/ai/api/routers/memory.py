@@ -66,7 +66,7 @@ async def put_space_memory(
         return await memory.put(space_id, key=key, value=payload.value, source="user")
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 

@@ -93,6 +93,14 @@ class SseTranslator:
             "on_chat_model_stream": self._on_chat_stream,
             "on_chat_model_end": self._on_chat_end,
         }
+        self._custom_handlers: dict[
+            str, Callable[[dict[str, Any]], list[tuple[str, dict[str, Any]]]]
+        ] = {
+            TOOL_STARTED: self._on_custom_tool_started,
+            TOOL_COMPLETED: self._on_custom_tool_completed,
+            TODO_UPDATED: self._on_custom_todo_updated,
+            PATCH_PREVIEW: self._on_custom_patch_preview,
+        }
 
     def translate_pairs(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         """Translate a single LangGraph event into zero or more `(event_type, data)` pairs."""
@@ -198,62 +206,65 @@ class SseTranslator:
         raw_data = event.get("data")
         if not isinstance(raw_data, dict):
             return []
-        data: dict[str, Any] = dict(raw_data)
-
-        if name == TOOL_STARTED:
-            raw_input = data.get("input")
-            payload: dict[str, Any] = {
-                "tool": str(data.get("tool") or ""),
-                "agent": str(data.get("agent") or ""),
-            }
-            call_id = data.get("call_id")
-            if isinstance(call_id, str) and call_id.strip():
-                payload["call_id"] = call_id.strip()
-            if isinstance(raw_input, dict) and raw_input:
-                payload["input"] = to_json_safe(raw_input)
-            return [*self.close_open_block(), ("tool.called", payload)]
-
-        if name == TOOL_COMPLETED:
-            err_val = data.get("error")
-            done_payload: dict[str, Any] = {
-                "tool": str(data.get("tool") or ""),
-                "agent": str(data.get("agent") or ""),
-                "status": str(data.get("status") or "ok"),
-            }
-            call_id = data.get("call_id")
-            if isinstance(call_id, str) and call_id.strip():
-                done_payload["call_id"] = call_id.strip()
-            if isinstance(err_val, str) and err_val.strip():
-                done_payload["error"] = err_val.strip()[:200]
-            spilled_val = data.get("spilled")
-            if isinstance(spilled_val, dict) and spilled_val:
-                done_payload["spilled"] = to_json_safe(spilled_val)
-            advisory_val = data.get("advisory")
-            if isinstance(advisory_val, str) and advisory_val.strip():
-                done_payload["advisory"] = advisory_val.strip()[:300]
-            return [("tool.completed", done_payload)]
-
-        if name == TODO_UPDATED:
-            raw_todos = data.get("todos")
-            if isinstance(raw_todos, list):
-                return [(TODO_UPDATED, {"todos": to_json_safe(raw_todos)})]
+        handler = self._custom_handlers.get(name)
+        if handler is None:
             return []
+        return handler(dict(raw_data))
 
-        if name == PATCH_PREVIEW:
-            patch_payload = data.get("patch")
-            if patch_payload:
-                return [
-                    *self.close_open_block(),
-                    (
-                        PATCH_PREVIEW,
-                        {
-                            "patch": to_json_safe(patch_payload),
-                            "total_patches": int(data.get("total_patches") or 1),
-                            "agent": str(data.get("agent") or AgentName.EDITOR),
-                        },
-                    ),
-                ]
+    def _on_custom_tool_started(self, data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+        raw_input = data.get("input")
+        payload: dict[str, Any] = {
+            "tool": str(data.get("tool") or ""),
+            "agent": str(data.get("agent") or ""),
+        }
+        call_id = data.get("call_id")
+        if isinstance(call_id, str) and call_id.strip():
+            payload["call_id"] = call_id.strip()
+        if isinstance(raw_input, dict) and raw_input:
+            payload["input"] = to_json_safe(raw_input)
+        return [*self.close_open_block(), ("tool.called", payload)]
+
+    def _on_custom_tool_completed(self, data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+        err_val = data.get("error")
+        done_payload: dict[str, Any] = {
+            "tool": str(data.get("tool") or ""),
+            "agent": str(data.get("agent") or ""),
+            "status": str(data.get("status") or "ok"),
+        }
+        call_id = data.get("call_id")
+        if isinstance(call_id, str) and call_id.strip():
+            done_payload["call_id"] = call_id.strip()
+        if isinstance(err_val, str) and err_val.strip():
+            done_payload["error"] = err_val.strip()[:200]
+        spilled_val = data.get("spilled")
+        if isinstance(spilled_val, dict) and spilled_val:
+            done_payload["spilled"] = to_json_safe(spilled_val)
+        advisory_val = data.get("advisory")
+        if isinstance(advisory_val, str) and advisory_val.strip():
+            done_payload["advisory"] = advisory_val.strip()[:300]
+        return [("tool.completed", done_payload)]
+
+    def _on_custom_todo_updated(self, data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+        raw_todos = data.get("todos")
+        if isinstance(raw_todos, list):
+            return [(TODO_UPDATED, {"todos": to_json_safe(raw_todos)})]
         return []
+
+    def _on_custom_patch_preview(self, data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+        patch_payload = data.get("patch")
+        if not patch_payload:
+            return []
+        return [
+            *self.close_open_block(),
+            (
+                PATCH_PREVIEW,
+                {
+                    "patch": to_json_safe(patch_payload),
+                    "total_patches": int(data.get("total_patches") or 1),
+                    "agent": str(data.get("agent") or AgentName.EDITOR),
+                },
+            ),
+        ]
 
     @property
     def observed_text(self) -> str:

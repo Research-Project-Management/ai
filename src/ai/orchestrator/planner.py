@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
+from ai.orchestrator.compaction import is_context_overflow_error
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy, resolve_turn_budget
 from ai.orchestrator.contracts import (
     AgentRegistry,
@@ -15,18 +17,24 @@ from ai.orchestrator.contracts import (
     RoutingDecision,
 )
 from ai.orchestrator.prompts import build_supervisor_prompt
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 
 
-def latest_user_query(messages: Sequence[BaseMessage]) -> str:
-    """Return the trimmed text of the most recent HumanMessage, or empty string."""
+def latest_user_query(messages: Sequence[Any]) -> str:
+    """Return the trimmed text of the most recent user message (HumanMessage or dict), or empty string."""
     for msg in reversed(messages):
         if isinstance(msg, HumanMessage):
-            return extract_text(msg.content).strip()
+            text = extract_text(msg.content).strip()
+            if text:
+                return text
+        elif isinstance(msg, Mapping) and msg.get("role") == "user":
+            text = extract_text(msg.get("content", "")).strip()
+            if text:
+                return text
     return ""
 
 
@@ -88,7 +96,7 @@ class LLMSupervisorPlanner:
         router_llm: ChatRunnable,
         *,
         context_policy: ContextWindowPolicy | None = None,
-        max_rounds: int = 3,
+        max_rounds: int = 4,
         skill_registry: SkillRegistry | None = None,
     ) -> None:
         self._router_llm = router_llm
@@ -137,7 +145,17 @@ class LLMSupervisorPlanner:
         )
 
         prompt_messages: list[BaseMessage] = [SystemMessage(content=system_prompt), *recent]
-        response = await self._router_llm.ainvoke(prompt_messages, config=with_nostream(config))
+        call_cfg = with_nostream(config)
+        try:
+            response = await self._router_llm.ainvoke(prompt_messages, config=call_cfg)
+        except Exception as exc:
+            if not is_context_overflow_error(exc) or len(recent) <= 2:
+                raise
+            trimmed_prompt: list[BaseMessage] = [
+                SystemMessage(content=system_prompt),
+                *recent[-2:],
+            ]
+            response = await self._router_llm.ainvoke(trimmed_prompt, config=call_cfg)
         router_usage = RunUsage.from_message(response)
         raw_text = extract_text(response.content)
         decision = parse_routing_decision(

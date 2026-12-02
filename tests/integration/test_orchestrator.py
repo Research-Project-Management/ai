@@ -35,11 +35,11 @@ from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.planner import parse_routing_decision
 from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import build_supervisor_prompt
-from ai.orchestrator.state import RootState
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.llm.factory import ChatRunnable
 
 

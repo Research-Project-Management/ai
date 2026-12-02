@@ -24,13 +24,13 @@ from ai.api.routers import threads
 from ai.api.sse import stream_graph_events
 from ai.main import create_app
 from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec
-from ai.orchestrator.state import RootState
 from ai.shared.config.agents import EditorConfig, LibraryConfig, ProjectConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.llm.factory import get_llm_override
 from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
 from ai.shared.resilience.observability import InMemoryTokenBudget

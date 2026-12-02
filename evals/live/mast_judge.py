@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from evals.bench.metrics import MAST_CODES, MastCode
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from ai.shared.llm.output import extract_text, parse_json_object
-from evals.bench.metrics import MAST_CODES, MastCode
 
 MAST_DEFINITIONS = """
 MAST 14 Failure Modes (Cemri et al., UC Berkeley, NeurIPS 2025):

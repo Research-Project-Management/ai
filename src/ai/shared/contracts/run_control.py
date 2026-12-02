@@ -13,21 +13,37 @@ class RunUsage(BaseModel):
     input_tokens: int = Field(default=0, ge=0)
     output_tokens: int = Field(default=0, ge=0)
     total_tokens: int = Field(default=0, ge=0)
+    cached_tokens: int = Field(default=0, ge=0)
     latency_ms: float = Field(default=0.0, ge=0.0)
+
+    @property
+    def cache_hit_ratio(self) -> float:
+        """Fraction of input tokens served from provider prompt cache (0.0 to 1.0)."""
+        if self.input_tokens <= 0:
+            return 0.0
+        return round(min(1.0, self.cached_tokens / self.input_tokens), 4)
 
     @classmethod
     def from_message(cls, message: Any) -> "RunUsage":
-        """Extract token usage metadata from a LangChain message object."""
+        """Extract token usage metadata (including prompt-cache hits) from a LangChain message."""
         meta = getattr(message, "usage_metadata", None)
         if not isinstance(meta, dict):
             return cls()
         input_tokens = max(0, int(meta.get("input_tokens") or 0))
         output_tokens = max(0, int(meta.get("output_tokens") or 0))
         total_tokens = max(0, int(meta.get("total_tokens") or (input_tokens + output_tokens)))
+        details = meta.get("input_token_details")
+        raw_cached = (
+            details.get("cache_read")
+            if isinstance(details, dict)
+            else meta.get("cached_tokens")
+        )
+        cached_tokens = max(0, int(raw_cached or 0))
         return cls(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             total_tokens=total_tokens,
+            cached_tokens=cached_tokens,
         )
 
     def merge(self, other: "RunUsage") -> "RunUsage":
@@ -36,6 +52,7 @@ class RunUsage(BaseModel):
             input_tokens=self.input_tokens + other.input_tokens,
             output_tokens=self.output_tokens + other.output_tokens,
             total_tokens=self.total_tokens + other.total_tokens,
+            cached_tokens=self.cached_tokens + other.cached_tokens,
             latency_ms=max(self.latency_ms, other.latency_ms),
         )
 
@@ -45,6 +62,7 @@ class RunUsage(BaseModel):
             input_tokens=self.input_tokens,
             output_tokens=self.output_tokens,
             total_tokens=self.total_tokens,
+            cached_tokens=self.cached_tokens,
             latency_ms=max(0.0, round(latency_ms, 2)),
         )
 

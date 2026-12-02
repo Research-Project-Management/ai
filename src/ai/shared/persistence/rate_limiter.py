@@ -4,7 +4,7 @@ import asyncio
 import logging
 import math
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 from uuid import uuid4
 
 from redis.asyncio import Redis
@@ -75,18 +75,21 @@ class InMemorySlidingWindowRateLimiter:
         self._limit = limit
         self._window_seconds = window_seconds
         self._max_buckets = max(64, max_buckets)
-        self._buckets: dict[str, deque[float]] = defaultdict(deque)
+        self._buckets: OrderedDict[str, deque[float]] = OrderedDict()
         self._lock = asyncio.Lock()
 
     async def check(self, key: str) -> RateLimitResult:
         now = time.monotonic()
         cutoff = now - self._window_seconds
         async with self._lock:
-            if len(self._buckets) >= self._max_buckets and key not in self._buckets:
-                stale = [k for k, b in self._buckets.items() if not b or b[-1] <= cutoff]
-                for k in stale:
-                    del self._buckets[k]
-            bucket = self._buckets[key]
+            bucket = self._buckets.get(key)
+            if bucket is not None:
+                self._buckets.move_to_end(key)
+            else:
+                while len(self._buckets) >= self._max_buckets:
+                    self._buckets.popitem(last=False)
+                bucket = deque()
+                self._buckets[key] = bucket
             while bucket and bucket[0] <= cutoff:
                 bucket.popleft()
 
@@ -179,23 +182,39 @@ class RedisSlidingWindowRateLimiter:
             )
 
 
+def _create_rate_limiter(
+    config: RateLimitConfig,
+    redis_client: Redis | None,
+    *,
+    limit: int,
+    key_prefix: str,
+) -> RateLimiter:
+    if not config.enabled:
+        return NoOpRateLimiter(limit=limit)
+    if redis_client is None:
+        return InMemorySlidingWindowRateLimiter(
+            limit=limit,
+            window_seconds=config.window_seconds,
+        )
+    return RedisSlidingWindowRateLimiter(
+        redis_client=redis_client,
+        limit=limit,
+        window_seconds=config.window_seconds,
+        fail_open=config.fail_open,
+        key_prefix=key_prefix,
+    )
+
+
 def build_rate_limiter(
     config: RateLimitConfig,
     redis_client: Redis | None,
 ) -> RateLimiter:
     """Construct the configured per-space RateLimiter implementation."""
-    if not config.enabled:
-        return NoOpRateLimiter(limit=config.requests_per_window)
-    if redis_client is None:
-        return InMemorySlidingWindowRateLimiter(
-            limit=config.requests_per_window,
-            window_seconds=config.window_seconds,
-        )
-    return RedisSlidingWindowRateLimiter(
-        redis_client=redis_client,
+    return _create_rate_limiter(
+        config,
+        redis_client,
         limit=config.requests_per_window,
-        window_seconds=config.window_seconds,
-        fail_open=config.fail_open,
+        key_prefix="ai:rl:space",
     )
 
 
@@ -204,17 +223,9 @@ def build_user_rate_limiter(
     redis_client: Redis | None,
 ) -> RateLimiter:
     """Construct the configured per-user fair-share RateLimiter within each space."""
-    if not config.enabled:
-        return NoOpRateLimiter(limit=config.user_requests_per_window)
-    if redis_client is None:
-        return InMemorySlidingWindowRateLimiter(
-            limit=config.user_requests_per_window,
-            window_seconds=config.window_seconds,
-        )
-    return RedisSlidingWindowRateLimiter(
-        redis_client=redis_client,
+    return _create_rate_limiter(
+        config,
+        redis_client,
         limit=config.user_requests_per_window,
-        window_seconds=config.window_seconds,
-        fail_open=config.fail_open,
         key_prefix="ai:rl:user",
     )

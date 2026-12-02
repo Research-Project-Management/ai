@@ -29,7 +29,7 @@ class ChatRequest(BaseModel):
     chat_id: str | None = None
     stateless: bool = False
     page_id: str | None = None
-    document_ids: list[str] = Field(default_factory=list)
+    document_ids: list[str] = Field(default_factory=list, max_length=5)
     intent_hint: str | None = None
     model_id: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
@@ -44,7 +44,7 @@ class ResumeRequest(BaseModel):
     space_id: str = Field(..., min_length=1)
     chat_id: str = Field(..., min_length=1)
     page_id: str | None = None
-    document_ids: list[str] = Field(default_factory=list)
+    document_ids: list[str] = Field(default_factory=list, max_length=5)
     model_id: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 

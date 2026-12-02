@@ -66,6 +66,83 @@ async def _commit_interrupted_prefix(spec: RunSpec, partial: str) -> None:
         logger.warning("Failed to commit interrupted prefix for %s: %s", spec.trace_id, exc)
 
 
+async def _handle_cancellation(
+    spec: RunSpec,
+    translator: SseTranslator,
+    finalize_once: Any,
+) -> list[tuple[str, dict[str, Any]]]:
+    if spec.cancel_registry is not None:
+        await spec.cancel_registry.clear(spec.space_id, spec.chat_id)
+    frames = list(translator.close_open_block())
+    partial = translator.observed_text.strip()
+    await _commit_interrupted_prefix(spec, partial)
+    final_usage = await finalize_once()
+    revert_art = build_revert_artifact(
+        spec.mutation_journal,
+        space_id=spec.space_id,
+        trace_id=spec.trace_id,
+    )
+    cancel_arts = {"revertible_turn": revert_art} if revert_art is not None else {}
+    frames.append(
+        (
+            "run.cancelled",
+            {
+                "trace_id": spec.trace_id,
+                "chat_id": spec.chat_id,
+                "interrupted": bool(partial),
+                **({"artifacts": cancel_arts} if cancel_arts else {}),
+                "usage": final_usage.model_dump(),
+            },
+        )
+    )
+    return frames
+
+
+async def _emit_completion_or_interrupt(
+    spec: RunSpec,
+    translator: SseTranslator,
+    finalize_once: Any,
+) -> tuple[str, dict[str, Any]]:
+    route = translator.observed_route
+    citations = translator.observed_citations
+    artifacts = translator.observed_artifacts
+    if spec.graph.checkpointer is not None:
+        snapshot = await spec.graph.aget_state(spec.run_config)
+        if snapshot.interrupts:
+            await finalize_once()
+            return (
+                "hitl.interrupted",
+                {
+                    "trace_id": spec.trace_id,
+                    "chat_id": spec.chat_id,
+                    "interrupts": [item.value for item in snapshot.interrupts],
+                },
+            )
+        values = snapshot.values or {}
+        if isinstance(values, dict):
+            route = str(values.get("route") or route or "direct")
+            citations = serialize_citations(values.get("citations")) or citations
+            artifacts = serialize_artifacts(values.get("artifacts")) or artifacts
+
+    final_usage = await finalize_once()
+    revert_art = build_revert_artifact(
+        spec.mutation_journal, space_id=spec.space_id, trace_id=spec.trace_id
+    )
+    if revert_art is not None:
+        artifacts = {**artifacts, "revertible_turn": revert_art}
+    return (
+        "run.finished",
+        {
+            "trace_id": spec.trace_id,
+            "route": route,
+            "reason": "completed",
+            "citations": citations,
+            **({"artifacts": artifacts} if artifacts else {}),
+            "usage": final_usage.model_dump(),
+        },
+    )
+
+
 async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str, Any]]]:
     """Yield canonical `(event_type, data)` pairs for a LangGraph run and always release lease."""
     started = time.perf_counter()
@@ -108,30 +185,10 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
                     if not is_token or (now - last_cancel_check) >= CANCEL_CHECK_INTERVAL_SECONDS:
                         last_cancel_check = now
                         if await spec.cancel_registry.is_cancelled(spec.space_id, spec.chat_id):
-                            await spec.cancel_registry.clear(spec.space_id, spec.chat_id)
-                            for pair in translator.close_open_block():
+                            for pair in await _handle_cancellation(
+                                spec, translator, _finalize_once
+                            ):
                                 yield pair
-                            partial = translator.observed_text.strip()
-                            await _commit_interrupted_prefix(spec, partial)
-                            final_usage = await _finalize_once()
-                            revert_art = build_revert_artifact(
-                                spec.mutation_journal,
-                                space_id=spec.space_id,
-                                trace_id=spec.trace_id,
-                            )
-                            cancel_arts = (
-                                {"revertible_turn": revert_art} if revert_art is not None else {}
-                            )
-                            yield (
-                                "run.cancelled",
-                                {
-                                    "trace_id": spec.trace_id,
-                                    "chat_id": spec.chat_id,
-                                    "interrupted": bool(partial),
-                                    **({"artifacts": cancel_arts} if cancel_arts else {}),
-                                    "usage": final_usage.model_dump(),
-                                },
-                            )
                             return
 
                 for pair in translator.translate_pairs(event):
@@ -140,45 +197,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             for pair in translator.close_open_block():
                 yield pair
 
-            route = translator.observed_route
-            citations = translator.observed_citations
-            artifacts = translator.observed_artifacts
-            if spec.graph.checkpointer is not None:
-                snapshot = await spec.graph.aget_state(spec.run_config)
-                if snapshot.interrupts:
-                    await _finalize_once()
-                    yield (
-                        "hitl.interrupted",
-                        {
-                            "trace_id": spec.trace_id,
-                            "chat_id": spec.chat_id,
-                            "interrupts": [item.value for item in snapshot.interrupts],
-                        },
-                    )
-                    return
-                values = snapshot.values or {}
-                if isinstance(values, dict):
-                    route = str(values.get("route") or route or "direct")
-                    citations = serialize_citations(values.get("citations")) or citations
-                    artifacts = serialize_artifacts(values.get("artifacts")) or artifacts
-
-            final_usage = await _finalize_once()
-            revert_art = build_revert_artifact(
-                spec.mutation_journal, space_id=spec.space_id, trace_id=spec.trace_id
-            )
-            if revert_art is not None:
-                artifacts = {**artifacts, "revertible_turn": revert_art}
-            yield (
-                "run.finished",
-                {
-                    "trace_id": spec.trace_id,
-                    "route": route,
-                    "reason": "completed",
-                    "citations": citations,
-                    **({"artifacts": artifacts} if artifacts else {}),
-                    "usage": final_usage.model_dump(),
-                },
-            )
+            yield await _emit_completion_or_interrupt(spec, translator, _finalize_once)
         except asyncio.CancelledError:
             await _finalize_once()
             raise
@@ -187,10 +206,12 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             await _finalize_once()
             yield "run.error", {"trace_id": spec.trace_id, "message": _sanitize_sse_error(exc)}
         finally:
-            if spec.concurrency_permit is not None:
-                await spec.concurrency_permit.release()
-            if spec.lease is not None:
-                await spec.lease.release()
+            try:
+                if spec.concurrency_permit is not None:
+                    await spec.concurrency_permit.release()
+            finally:
+                if spec.lease is not None:
+                    await spec.lease.release()
             if not usage_finalized:
                 try:
                     await _finalize_once()

@@ -12,7 +12,6 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.constants import TAG_NOSTREAM
 
-from ai.orchestrator.citations import sanitize_citation_markers
 from ai.orchestrator.contracts import (
     AgentName,
     AgentOutput,
@@ -27,7 +26,8 @@ from ai.orchestrator.guards import DefaultInputGuard
 from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT, build_synthesizer_prompt
 from ai.orchestrator.rewind import list_thread_checkpoints
-from ai.orchestrator.state import RootState
+from ai.shared.citations import sanitize_citation_markers
+from ai.shared.contracts.agent_spec import RootState
 
 
 @pytest.mark.asyncio

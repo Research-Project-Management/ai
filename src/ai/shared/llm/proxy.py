@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import AsyncIterator, Iterator
+from contextlib import AsyncExitStack
 from typing import Any
 
 from langchain_core.language_models import LanguageModelInput
@@ -96,6 +98,12 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
             error=error,
         )
 
+    def _concurrency_semaphore(self) -> asyncio.Semaphore | None:
+        return None
+
+    def _on_rate_limit(self, target: ChatRunnable) -> None:
+        del target
+
     async def ainvoke(
         self,
         input: LanguageModelInput,
@@ -106,12 +114,21 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         response: AIMessage | None = None
         err_msg: str | None = None
         ok = False
+        sem = self._concurrency_semaphore()
+        target = self._resolve_target()
         try:
-            response = await self._resolve_target().ainvoke(input, config=config, **kwargs)
+            if sem is not None:
+                async with sem:
+                    response = await target.ainvoke(input, config=config, **kwargs)
+            else:
+                response = await target.ainvoke(input, config=config, **kwargs)
             ok = True
             return response
         except Exception as exc:
             err_msg = f"{type(exc).__name__}: {exc}"
+            status_code = getattr(exc, "status_code", None)
+            if status_code == 429 or "ratelimit" in type(exc).__name__.lower():
+                self._on_rate_limit(target)
             raise
         finally:
             in_tok, out_tok = _extract_token_counts(response) if response is not None else (0, 0)
@@ -170,21 +187,34 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         err_msg: str | None = None
         ok = False
         closing = False
+        sem = self._concurrency_semaphore()
+        target: ChatRunnable | None = None
         try:
-            async for chunk in self._resolve_target().astream(input, config=config, **kwargs):
-                last_chunk = chunk
-                c_in, c_out = _extract_token_counts(chunk)
-                in_tok += c_in
-                out_tok += c_out
-                part = extract_text(getattr(chunk, "content", ""))
-                if part:
-                    text_parts.append(part)
-                yield chunk
+            async with AsyncExitStack() as stack:
+                if sem is not None:
+                    await stack.enter_async_context(sem)
+                target = self._resolve_target()
+                async for chunk in target.astream(
+                    input, config=config, **kwargs
+                ):
+                    last_chunk = chunk
+                    c_in, c_out = _extract_token_counts(chunk)
+                    in_tok += c_in
+                    out_tok += c_out
+                    part = extract_text(getattr(chunk, "content", ""))
+                    if part:
+                        text_parts.append(part)
+                    yield chunk
             ok = True
-        except GeneratorExit:
+        except (GeneratorExit, asyncio.CancelledError):
             closing = True
             raise
         except Exception as exc:
+            status_code = getattr(exc, "status_code", None)
+            if target is not None and (
+                status_code == 429 or "ratelimit" in type(exc).__name__.lower()
+            ):
+                self._on_rate_limit(target)
             err_msg = f"{type(exc).__name__}: {exc}"
             raise
         finally:

@@ -41,10 +41,12 @@ class BackgroundRunRunner:
             await hub.start_run(active_spec.space_id, active_spec.chat_id, run_id)
             task = asyncio.create_task(self._execute(run_id=run_id, hub=hub, spec=active_spec))
         except Exception:
-            if active_spec.concurrency_permit is not None:
-                await active_spec.concurrency_permit.release()
-            if active_spec.lease is not None:
-                await active_spec.lease.release()
+            try:
+                if active_spec.concurrency_permit is not None:
+                    await active_spec.concurrency_permit.release()
+            finally:
+                if active_spec.lease is not None:
+                    await active_spec.lease.release()
             raise
         self._tasks.track(task)
         return run_id

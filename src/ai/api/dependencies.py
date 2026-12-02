@@ -180,6 +180,36 @@ def rate_limit_headers(result: RateLimitResult) -> dict[str, str]:
     }
 
 
+def _raise_rate_limit_exceeded(
+    space_id: str,
+    result: RateLimitResult,
+    *,
+    scope: str,
+    reason: str,
+    user_id: str | None = None,
+) -> None:
+    headers = {
+        "Retry-After": str(max(1, result.reset_after_seconds)),
+        **rate_limit_headers(result),
+    }
+    detail: dict[str, object] = {
+        "error": "rate_limit_exceeded",
+        "scope": scope,
+        "space_id": space_id,
+        "limit": result.limit,
+        "remaining": result.remaining,
+        "reset_after_seconds": result.reset_after_seconds,
+        "reason": reason,
+    }
+    if user_id is not None:
+        detail["user_id"] = user_id
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=detail,
+        headers=headers,
+    )
+
+
 async def enforce_space_rate_limit(
     space_id: str,
     limiter: RateLimiter,
@@ -192,43 +222,21 @@ async def enforce_space_rate_limit(
     if clean_user and user_limiter is not None:
         user_result = await user_limiter.check(f"{space_id}:{clean_user}")
         if not user_result.allowed:
-            headers = {
-                "Retry-After": str(max(1, user_result.reset_after_seconds)),
-                **rate_limit_headers(user_result),
-            }
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail={
-                    "error": "rate_limit_exceeded",
-                    "scope": "user",
-                    "space_id": space_id,
-                    "user_id": clean_user,
-                    "limit": user_result.limit,
-                    "remaining": user_result.remaining,
-                    "reset_after_seconds": user_result.reset_after_seconds,
-                    "reason": "user_rate_limit_exceeded",
-                },
-                headers=headers,
+            _raise_rate_limit_exceeded(
+                space_id,
+                user_result,
+                scope="user",
+                user_id=clean_user,
+                reason="user_rate_limit_exceeded",
             )
 
     result = await limiter.check(space_id)
     if not result.allowed:
-        headers = {
-            "Retry-After": str(max(1, result.reset_after_seconds)),
-            **rate_limit_headers(result),
-        }
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={
-                "error": "rate_limit_exceeded",
-                "scope": "space",
-                "space_id": space_id,
-                "limit": result.limit,
-                "remaining": result.remaining,
-                "reset_after_seconds": result.reset_after_seconds,
-                "reason": result.reason,
-            },
-            headers=headers,
+        _raise_rate_limit_exceeded(
+            space_id,
+            result,
+            scope="space",
+            reason=result.reason,
         )
     return result
 

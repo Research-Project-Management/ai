@@ -36,16 +36,10 @@ def _append_metric_family(
         lines.append(f"{name}{_format_labels(labels)} {value}")
 
 
-def render_prometheus_metrics(
-    *,
+def _append_tool_metrics(
+    lines: list[str],
     tool_metrics: Mapping[str, Mapping[str, Any]],
-    llm_metrics: Mapping[str, Mapping[str, Any]],
-    circuit_breakers: Mapping[str, str],
-    ingestion_queue: Mapping[str, int],
-) -> str:
-    """Render tool, LLM, circuit breaker, and ingestion queue stats in Prometheus 0.0.4 format."""
-    lines: list[str] = []
-
+) -> None:
     tool_calls: list[tuple[dict[str, str], int | float]] = []
     tool_errors: list[tuple[dict[str, str], int | float]] = []
     tool_cache_hits: list[tuple[dict[str, str], int | float]] = []
@@ -78,6 +72,11 @@ def render_prometheus_metrics(
         tool_latency,
     )
 
+
+def _append_llm_metrics(
+    lines: list[str],
+    llm_metrics: Mapping[str, Mapping[str, Any]],
+) -> None:
     llm_calls: list[tuple[dict[str, str], int | float]] = []
     llm_errors: list[tuple[dict[str, str], int | float]] = []
     llm_tokens: list[tuple[dict[str, str], int | float]] = []
@@ -111,6 +110,12 @@ def render_prometheus_metrics(
         llm_latency,
     )
 
+
+def _append_infra_metrics(
+    lines: list[str],
+    circuit_breakers: Mapping[str, str],
+    ingestion_queue: Mapping[str, int],
+) -> None:
     breaker_samples: list[tuple[dict[str, str], int | float]] = [
         ({"service": str(service)}, _BREAKER_STATE_VALUES.get(str(state).lower(), 0))
         for service, state in sorted(circuit_breakers.items())
@@ -140,4 +145,17 @@ def render_prometheus_metrics(
         [({}, max_queue_size)],
     )
 
+
+def render_prometheus_metrics(
+    *,
+    tool_metrics: Mapping[str, Mapping[str, Any]],
+    llm_metrics: Mapping[str, Mapping[str, Any]],
+    circuit_breakers: Mapping[str, str],
+    ingestion_queue: Mapping[str, int],
+) -> str:
+    """Render tool, LLM, circuit breaker, and ingestion queue stats in Prometheus 0.0.4 format."""
+    lines: list[str] = []
+    _append_tool_metrics(lines, tool_metrics)
+    _append_llm_metrics(lines, llm_metrics)
+    _append_infra_metrics(lines, circuit_breakers, ingestion_queue)
     return "\n".join(lines) + "\n"

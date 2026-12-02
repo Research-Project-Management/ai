@@ -1,13 +1,15 @@
 """Built-in input validation and output integrity guardrails."""
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 from typing import Any
 
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.citations import sanitize_citation_markers
 from ai.orchestrator.contracts import CitationItem, DraftOutput, InputGuardViolation
+from ai.shared.citations import sanitize_citation_markers
 
 
 def _strip_null_bytes(content: Any) -> tuple[Any, int]:

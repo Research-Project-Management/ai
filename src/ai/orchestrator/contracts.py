@@ -1,5 +1,7 @@
 """Immutable contracts, registry, context policy, and guard protocols for orchestration."""
 
+from __future__ import annotations
+
 from collections.abc import Iterable, Sequence
 from enum import StrEnum
 from typing import Any, Protocol

@@ -208,6 +208,7 @@ def build_agents(
         backend_url=settings.library.backend_url,
         internal_api_key=internal_key,
         http_client=infra.http,
+        redis_client=infra.redis,
     )
     web_search = build_web_search_module(
         llm=models.agent,

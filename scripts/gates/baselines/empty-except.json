@@ -6,14 +6,10 @@
     "767c80def72e7f25": 1
   },
   "src/ai/agents/editor/tools/analysis.py": {
-    "8ba8b24930a3b1cf": 1,
-    "f7136818cc148593": 1
+    "8ba8b24930a3b1cf": 1
   },
   "src/ai/agents/editor/tools/table.py": {
     "598951111a642ea6": 1
-  },
-  "src/ai/agents/library/gateway/reader.py": {
-    "127e6dd2304449bc": 1
   },
   "src/ai/agents/library/tools/write.py": {
     "f2e0b698bd77f943": 1

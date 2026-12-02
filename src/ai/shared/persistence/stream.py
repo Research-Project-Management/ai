@@ -244,6 +244,23 @@ class RedisStreamHub:
         except (RedisError, OSError, TimeoutError) as exc:
             logger.warning("Redis stream start_run failed: %s", type(exc).__name__)
 
+    def _enqueue_publish(
+        self,
+        target: Any,
+        *,
+        seq_key: str,
+        stream_key: str,
+        meta_key: str,
+        payload: dict[str, str],
+        meta: str,
+    ) -> tuple[Any, ...]:
+        return (
+            target.expire(seq_key, self._ttl),
+            target.xadd(stream_key, payload, maxlen=self._max_events, approximate=True),
+            target.expire(stream_key, self._ttl),
+            target.set(meta_key, meta, ex=self._ttl),
+        )
+
     async def publish(
         self,
         space_id: str,
@@ -259,31 +276,29 @@ class RedisStreamHub:
             seq = int(await await_redis(self._redis.incr(seq_key)))
             env = StreamEnvelope(seq=seq, run_id=run_id, type=event_type, data=data)
             meta = RunStreamState(run_id=run_id, status="running", last_seq=seq).model_dump_json()
+            payload = {"seq": str(seq), "payload": env.model_dump_json()}
             pipeline_fn = getattr(self._redis, "pipeline", None)
             if callable(pipeline_fn):
                 pipe: Any = pipeline_fn(transaction=False)
-                pipe.expire(seq_key, self._ttl)
-                pipe.xadd(
-                    stream_key,
-                    {"seq": str(seq), "payload": env.model_dump_json()},
-                    maxlen=self._max_events,
-                    approximate=True,
+                self._enqueue_publish(
+                    pipe,
+                    seq_key=seq_key,
+                    stream_key=stream_key,
+                    meta_key=meta_key,
+                    payload=payload,
+                    meta=meta,
                 )
-                pipe.expire(stream_key, self._ttl)
-                pipe.set(meta_key, meta, ex=self._ttl)
                 await await_redis(pipe.execute())
             else:
-                await await_redis(self._redis.expire(seq_key, self._ttl))
-                await await_redis(
-                    self._redis.xadd(
-                        stream_key,
-                        {"seq": str(seq), "payload": env.model_dump_json()},
-                        maxlen=self._max_events,
-                        approximate=True,
-                    )
-                )
-                await await_redis(self._redis.expire(stream_key, self._ttl))
-                await await_redis(self._redis.set(meta_key, meta, ex=self._ttl))
+                for cmd in self._enqueue_publish(
+                    self._redis,
+                    seq_key=seq_key,
+                    stream_key=stream_key,
+                    meta_key=meta_key,
+                    payload=payload,
+                    meta=meta,
+                ):
+                    await await_redis(cmd)
             return env
         except (RedisError, OSError, TimeoutError) as exc:
             logger.warning("Redis stream publish failed: %s", type(exc).__name__)

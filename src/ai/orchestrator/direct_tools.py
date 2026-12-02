@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
@@ -16,7 +17,7 @@ from langgraph.errors import GraphBubbleUp
 from langgraph.store.base import BaseStore
 from pydantic import BaseModel, Field
 
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.interaction import (
     PlanState,
     TodoItem,
@@ -41,6 +42,7 @@ from ai.shared.workflow.interaction import (
 logger = logging.getLogger(__name__)
 
 MAX_DIRECT_TOOL_ROUNDS = 3
+_SEQUENTIAL_DIRECT_TOOLS = frozenset({"ask_user_question", "exit_plan_mode"})
 
 
 class _RememberArgs(BaseModel):
@@ -55,6 +57,69 @@ class DirectToolExecutionResult:
     tool_messages: list[ToolMessage]
     todos: list[TodoItem] | None = None
     plan_state: PlanState | None = None
+
+
+@dataclass(frozen=True)
+class DirectToolStateDelta:
+    """Typed state update produced by a stateful direct tool reducer."""
+
+    todos: list[TodoItem] | None = None
+    plan_state: PlanState | None = None
+
+
+class DirectToolStateReducer(Protocol):
+    """Protocol mapping a direct tool invocation result to optional RootState updates."""
+
+    def __call__(
+        self,
+        raw_args: Any,
+        result_text: str,
+        current_plan_state: PlanState | None,
+    ) -> DirectToolStateDelta: ...
+
+
+def _reduce_todo_write(
+    raw_args: Any,
+    result_text: str,
+    current_plan_state: PlanState | None,
+) -> DirectToolStateDelta:
+    del result_text, current_plan_state
+    if not (isinstance(raw_args, dict) and isinstance(raw_args.get("todos"), list)):
+        return DirectToolStateDelta()
+    try:
+        coerced = coerce_todo_items(raw_args["todos"])
+        parsed = [TodoItem.model_validate(item) for item in coerced]
+        validated, _ = validate_todo_list(parsed, allow_parallel_in_progress=False)
+        return DirectToolStateDelta(todos=list(validated))
+    except (ValueError, TypeError):
+        # Invalid todo payloads are already reported back to the model by the tool.
+        return DirectToolStateDelta()
+
+
+def _reduce_exit_plan_mode(
+    raw_args: Any,
+    result_text: str,
+    current_plan_state: PlanState | None,
+) -> DirectToolStateDelta:
+    lowered = result_text.lower()
+    if "approved" not in lowered or "rejected" in lowered:
+        return DirectToolStateDelta()
+    base_plan = current_plan_state or PlanState(active=True, entered=True)
+    plan_md = str(raw_args.get("plan") or "") if isinstance(raw_args, dict) else ""
+    return DirectToolStateDelta(
+        plan_state=PlanState(
+            active=False,
+            entered=True,
+            approved=True,
+            draft=plan_md or base_plan.draft,
+        )
+    )
+
+
+DEFAULT_DIRECT_TOOL_REDUCERS: Mapping[str, DirectToolStateReducer] = {
+    "todo_write": _reduce_todo_write,
+    "exit_plan_mode": _reduce_exit_plan_mode,
+}
 
 
 def _create_remember_tool(store: BaseStore, space_id: str) -> BaseTool:
@@ -79,11 +144,15 @@ def _create_remember_tool(store: BaseStore, space_id: str) -> BaseTool:
     )
 
 
-def _resolve_space_id(state: RootState, config: RunnableConfig) -> str:
+def resolve_space_id(state: RootState, config: RunnableConfig) -> str:
+    """Resolve active workspace/space ID from RunnableConfig or RootState context."""
     configurable = config.get("configurable") or {}
     ctx = state.get("context") or {}
     raw = configurable.get("space_id") or (ctx.get("space_id") if isinstance(ctx, dict) else "")
     return str(raw or "").strip()
+
+
+_resolve_space_id = resolve_space_id
 
 
 def build_direct_tools(
@@ -157,60 +226,79 @@ async def invoke_direct_model(
     return response, RunUsage.from_message(response)
 
 
+async def _invoke_single_direct_tool(
+    call: Mapping[str, Any],
+    tool_map: Mapping[str, BaseTool],
+    config: RunnableConfig,
+) -> tuple[str, Any, ToolMessage]:
+    name = str(call.get("name") or "")
+    call_id = str(call.get("id") or name)
+    raw_args = call.get("args") or {}
+    tool = tool_map.get(name)
+    if tool is None:
+        return name, raw_args, ToolMessage(content=f"Unknown tool: {name}", tool_call_id=call_id)
+    try:
+        result = await tool.ainvoke(raw_args, config=config)
+    except GraphBubbleUp:
+        raise
+    except (ValueError, TypeError, RuntimeError, KeyError, OSError, httpx.HTTPError) as exc:
+        # Surface recoverable tool errors back to the model as a ToolMessage.
+        logger.warning("Direct tool '%s' failed: %s", name, exc)
+        result = f"Tool error ({name}): {exc}"
+
+    text = result if isinstance(result, str) else json.dumps(result, default=str)
+    return name, raw_args, ToolMessage(content=text, tool_call_id=call_id)
+
+
 async def execute_direct_tool_calls(
     *,
     tool_calls: Sequence[Mapping[str, Any]],
     tools: Sequence[BaseTool],
     config: RunnableConfig,
     current_plan_state: PlanState | None = None,
+    state_reducers: Mapping[str, DirectToolStateReducer] = DEFAULT_DIRECT_TOOL_REDUCERS,
 ) -> DirectToolExecutionResult:
     """Execute one batch of direct tool calls in a dedicated graph node so `interrupt()` never replays LLM."""
     tool_map = {tool.name: tool for tool in tools}
+    executed: list[tuple[str, Any, ToolMessage]] = []
+
+    idx = 0
+    total = len(tool_calls)
+    while idx < total:
+        call = tool_calls[idx]
+        name = str(call.get("name") or "")
+        if name in _SEQUENTIAL_DIRECT_TOOLS:
+            executed.append(await _invoke_single_direct_tool(call, tool_map, config))
+            idx += 1
+            continue
+
+        batch: list[Mapping[str, Any]] = []
+        while idx < total and str(tool_calls[idx].get("name") or "") not in _SEQUENTIAL_DIRECT_TOOLS:
+            batch.append(tool_calls[idx])
+            idx += 1
+
+        if len(batch) == 1:
+            executed.append(await _invoke_single_direct_tool(batch[0], tool_map, config))
+        else:
+            batch_results = await asyncio.gather(
+                *(_invoke_single_direct_tool(c, tool_map, config) for c in batch)
+            )
+            executed.extend(batch_results)
+
     tool_messages: list[ToolMessage] = []
     updated_todos: list[TodoItem] | None = None
     updated_plan: PlanState | None = None
 
-    for call in tool_calls:
-        name = str(call.get("name") or "")
-        call_id = str(call.get("id") or name)
-        raw_args = call.get("args") or {}
-        tool = tool_map.get(name)
-        if tool is None:
-            tool_messages.append(
-                ToolMessage(content=f"Unknown tool: {name}", tool_call_id=call_id)
-            )
-            continue
-        try:
-            result = await tool.ainvoke(raw_args, config=config)
-        except GraphBubbleUp:
-            raise
-        except (ValueError, TypeError, RuntimeError, KeyError, OSError) as exc:
-            # Surface recoverable tool errors back to the model as a ToolMessage.
-            logger.warning("Direct tool '%s' failed: %s", name, exc)
-            result = f"Tool error ({name}): {exc}"
-
-        text = result if isinstance(result, str) else json.dumps(result, default=str)
-        tool_messages.append(ToolMessage(content=text, tool_call_id=call_id))
-
-        if name == "todo_write" and isinstance(raw_args, dict) and isinstance(raw_args.get("todos"), list):
-            try:
-                coerced = coerce_todo_items(raw_args["todos"])
-                parsed = [TodoItem.model_validate(item) for item in coerced]
-                validated, _ = validate_todo_list(parsed, allow_parallel_in_progress=False)
-                updated_todos = list(validated)
-            except (ValueError, TypeError):
-                # Invalid todo payloads are already reported back to the model by the tool.
-                pass
-
-        if name == "exit_plan_mode" and "approved" in text.lower() and "rejected" not in text.lower():
-            base_plan = current_plan_state or PlanState(active=True, entered=True)
-            plan_md = str(raw_args.get("plan") or "") if isinstance(raw_args, dict) else ""
-            updated_plan = PlanState(
-                active=False,
-                entered=True,
-                approved=True,
-                draft=plan_md or base_plan.draft,
-            )
+    for name, raw_args, msg in executed:
+        tool_messages.append(msg)
+        reducer = state_reducers.get(name)
+        if reducer is not None:
+            text = msg.content if isinstance(msg.content, str) else str(msg.content)
+            delta = reducer(raw_args, text, updated_plan or current_plan_state)
+            if delta.todos is not None:
+                updated_todos = delta.todos
+            if delta.plan_state is not None:
+                updated_plan = delta.plan_state
 
     return DirectToolExecutionResult(
         tool_messages=tool_messages,
