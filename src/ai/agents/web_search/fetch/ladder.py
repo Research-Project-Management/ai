@@ -21,6 +21,7 @@ from ai.agents.web_search.fetch.extractor import (
 )
 from ai.agents.web_search.fetch.http_stage import SafeHttpFetchStage
 from ai.agents.web_search.fetch.mirror_stage import OpenAcademicMirrorStage
+from ai.agents.web_search.fetch.reader_stage import ReaderApiFetchStage
 from ai.agents.web_search.fetch.security import (
     DnsResolver,
 )
@@ -71,20 +72,6 @@ class UrlFetchLadder:
     ) -> FetchResult:
         derived = extract_academic_identifiers(url)
         merged_ids = derived.merge(identifiers) if identifiers is not None else derived
-        if not is_url_in_scope(
-            url,
-            allowed_domains=allowed_domains,
-            blocked_domains=blocked_domains,
-        ):
-            return FetchResult(
-                url=url,
-                final_url=url,
-                stage_resolved="scope_guard",
-                is_blocked=True,
-                blocked_reason="domain_blocked",
-                identifiers=merged_ids,
-            )
-
         request = FetchRequest(
             url=url,
             identifiers=merged_ids,
@@ -92,14 +79,33 @@ class UrlFetchLadder:
             allowed_domains=allowed_domains,
             blocked_domains=blocked_domains,
         )
+        return await self._fetch_request(request)
+
+    async def _fetch_request(self, request: FetchRequest) -> FetchResult:
+        if not is_url_in_scope(
+            request.url,
+            allowed_domains=request.allowed_domains,
+            blocked_domains=request.blocked_domains,
+        ):
+            return FetchResult.blocked(
+                request,
+                reason="domain_blocked",
+                stage="scope_guard",
+            )
 
         # Client-supplied payloads bypass shared L2 cache because they reflect caller-scoped state.
-        use_cache = self._cache is not None and self._cache_ttl_seconds > 0 and not client_sources
+        use_cache = (
+            self._cache is not None and self._cache_ttl_seconds > 0 and not request.client_sources
+        )
         cache_key = _fetch_cache_key(request)
         if use_cache and self._cache is not None:
             cached = await self._cache.get_json(cache_key)
             if cached is not None:
-                return FetchResult.model_validate(cached)
+                try:
+                    return FetchResult.model_validate(cached)
+                except ValueError:
+                    # Treat corrupt or stale-schema cached entries as a cache miss.
+                    pass
 
         last_blocked: FetchResult | None = None
         for stage in self._stages:
@@ -122,14 +128,7 @@ class UrlFetchLadder:
 
         if last_blocked is not None:
             return last_blocked
-        return FetchResult(
-            url=url,
-            final_url=url,
-            stage_resolved="",
-            is_blocked=True,
-            blocked_reason="network_error",
-            identifiers=merged_ids,
-        )
+        return FetchResult.blocked(request, reason="network_error", stage="")
 
     async def fetch_many(
         self,
@@ -143,13 +142,17 @@ class UrlFetchLadder:
 
         async def _guarded(req: FetchRequest) -> FetchResult:
             async with sem:
-                return await self.fetch_one(
-                    req.url,
-                    identifiers=req.identifiers,
-                    client_sources=req.client_sources,
-                    allowed_domains=req.allowed_domains,
-                    blocked_domains=req.blocked_domains,
+                merged_ids = (
+                    req.identifiers
+                    if req.identifiers.has_any
+                    else extract_academic_identifiers(req.url)
                 )
+                normalized = (
+                    req
+                    if merged_ids == req.identifiers
+                    else req.model_copy(update={"identifiers": merged_ids})
+                )
+                return await self._fetch_request(normalized)
 
         return tuple(await asyncio.gather(*(_guarded(req) for req in requests)))
 
@@ -186,4 +189,16 @@ def build_default_fetch_ladder(
                 ),
             )
         )
+        if config.has_reader:
+            stages.append(
+                ReaderApiFetchStage(
+                    base_url=config.reader_base_url,
+                    api_key=config.reader_api_key.get_secret_value(),
+                    timeout_seconds=config.timeout_seconds,
+                    max_fetch_bytes=config.max_fetch_bytes,
+                    user_agent=config.user_agent,
+                    dns_resolver=dns_resolver,
+                    http_client=http_client,
+                )
+            )
     return UrlFetchLadder(stages, cache=cache, cache_ttl_seconds=config.cache_ttl_seconds)

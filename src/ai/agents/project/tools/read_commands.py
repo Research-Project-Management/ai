@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+import asyncio
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from ai.agents.project.analytics.widget_builder import build_work_item_overview_widget
-from ai.agents.project.gateway.contracts import ProjectGatewayError
-from ai.agents.project.resolution.resolver import resolve_label
 from ai.agents.project.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
@@ -117,15 +116,12 @@ async def handle_get_project_overview(
     pid, err = await runtime.resolve_project_id(args.project_id)
     if err or not pid:
         return ProjectToolResult(tool="get_project_overview", status="error", error=err)
-    overview = await runtime.gateway.projects.get_project_overview(pid)
+    overview, milestones = await asyncio.gather(
+        runtime.gateway.projects.get_project_overview(pid),
+        runtime.fetch_milestones_safe(pid),
+    )
     data = overview.model_dump(mode="json")
-    milestones_fn: Any = getattr(runtime.gateway.analytics, "list_milestones", None)
-    if milestones_fn is not None:
-        try:
-            data["milestones"] = await milestones_fn(pid)
-        except (ProjectGatewayError, OSError, TimeoutError):
-            # Fail-open if milestone endpoint is unavailable in older backends or test stubs.
-            data["milestones"] = []
+    data["milestones"] = milestones
     return ProjectToolResult(
         tool="get_project_overview",
         status="ok",
@@ -140,25 +136,29 @@ async def handle_list_work_items(
     if err or not pid:
         return ProjectToolResult(tool="list_work_items", status="error", error=err)
 
-    column_id: str | None = None
-    if args.state:
-        column_id, st_err = await runtime.resolve_state_id(pid, args.state)
-        if st_err:
-            return ProjectToolResult(tool="list_work_items", status="error", error=st_err)
+    async def _noop_id() -> tuple[str | None, str | None]:
+        return None, None
 
-    assignee_id: str | None = None
-    if args.assignee:
-        assignee_id, mem_err = await runtime.resolve_member_id(pid, args.assignee)
-        if mem_err:
-            return ProjectToolResult(tool="list_work_items", status="error", error=mem_err)
+    async def _noop_label() -> tuple[str | None, str | None]:
+        return None, None
 
-    label_id: str | None = None
-    if args.label:
-        labels = await runtime.get_labels(pid)
-        lb_res = resolve_label(args.label, labels)
+    async def _resolve_label_id(label: str) -> tuple[str | None, str | None]:
+        lb_res = await runtime.resolve_label(pid, label)
         if not lb_res.ok or lb_res.match is None:
-            return ProjectToolResult(tool="list_work_items", status="error", error=lb_res.error)
-        label_id = lb_res.match.id
+            return None, lb_res.error
+        return lb_res.match.id, None
+
+    (column_id, st_err), (assignee_id, mem_err), (label_id, lb_err) = await asyncio.gather(
+        runtime.resolve_state_id(pid, args.state) if args.state else _noop_id(),
+        runtime.resolve_member_id(pid, args.assignee) if args.assignee else _noop_id(),
+        _resolve_label_id(args.label) if args.label else _noop_label(),
+    )
+    if st_err:
+        return ProjectToolResult(tool="list_work_items", status="error", error=st_err)
+    if mem_err:
+        return ProjectToolResult(tool="list_work_items", status="error", error=mem_err)
+    if lb_err:
+        return ProjectToolResult(tool="list_work_items", status="error", error=lb_err)
 
     items = await runtime.gateway.work_items.list_work_items(
         pid,

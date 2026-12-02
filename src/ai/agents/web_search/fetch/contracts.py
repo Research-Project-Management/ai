@@ -84,6 +84,26 @@ class FetchResult(BaseModel):
     published_year: int | None = None
     open_access_pdf_url: str | None = None
 
+    @classmethod
+    def blocked(
+        cls,
+        request: FetchRequest,
+        *,
+        reason: BlockedReason,
+        stage: str,
+        final_url: str | None = None,
+        identifiers: AcademicIdentifiers | None = None,
+    ) -> "FetchResult":
+        """Construct a standardized blocked `FetchResult` for a `FetchRequest`."""
+        return cls(
+            url=request.url,
+            final_url=final_url if final_url is not None else request.url,
+            stage_resolved=stage,
+            is_blocked=True,
+            blocked_reason=reason,
+            identifiers=identifiers if identifiers is not None else request.identifiers,
+        )
+
 
 class UrlFetchStage(Protocol):
     """Single stage in the ordered URL fetch escalation ladder."""

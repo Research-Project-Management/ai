@@ -11,6 +11,7 @@ from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.grader import EvidenceGrader
 from ai.agents.rag.workflow.nodes import build_rag_nodes
+from ai.agents.rag.workflow.response_cache import RagResponseCache
 from ai.agents.rag.workflow.state import RagState
 from ai.agents.rag.workflow.verifier import AnswerVerifier
 from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
@@ -59,6 +60,34 @@ def build_rag_subgraph(
     return builder.compile()
 
 
+async def _resolve_source_scope(
+    *,
+    space_id: str,
+    context: dict[str, Any],
+    configurable: dict[str, Any],
+    lazy_indexer: LazyPdfIndexer | None,
+) -> tuple[tuple[str, ...], dict[str, Any], bool]:
+    """Resolve scoped source IDs, running lazy PDF indexing for attached sources when configured."""
+    raw_doc_ids = tuple(
+        str(item).strip()
+        for item in (configurable.get("document_ids") or context.get("document_ids") or ())
+        if str(item).strip()
+    )
+    attached = parse_attached_sources(context.get("attached_sources"))
+    if not attached:
+        return raw_doc_ids, {}, False
+
+    lazy_report_artifacts: dict[str, Any] = {}
+    if lazy_indexer is not None:
+        report = await lazy_indexer.ensure_indexed(space_id=space_id, sources=attached)
+        source_ids = report.resolve_source_ids(attached, raw_doc_ids)
+        lazy_report_artifacts = report.to_artifacts()
+    else:
+        source_ids = collect_rag_source_ids(attached, raw_doc_ids)
+
+    return source_ids, lazy_report_artifacts, not bool(source_ids)
+
+
 def build_rag_agent_spec(
     llm: ChatRunnable,
     retrieval_engine: RetrievalEngine,
@@ -67,6 +96,7 @@ def build_rag_agent_spec(
     lazy_indexer: LazyPdfIndexer | None = None,
     grader: EvidenceGrader | None = None,
     verifier: AnswerVerifier | None = None,
+    response_cache: RagResponseCache | None = None,
 ) -> AgentSpec:
     """Build the pluggable `rag_agent` AgentSpec backed by its isolated CRAG subgraph."""
     cfg = config or RagAgentConfig()
@@ -88,35 +118,23 @@ def build_rag_agent_spec(
                 "rag_agent requires a non-empty space_id in RunnableConfig.configurable"
             )
 
-        raw_doc_ids = tuple(
-            str(item).strip()
-            for item in (configurable.get("document_ids") or context.get("document_ids") or ())
-            if str(item).strip()
+        source_ids, lazy_report_artifacts, attached_empty = await _resolve_source_scope(
+            space_id=space_id,
+            context=context,
+            configurable=configurable,
+            lazy_indexer=lazy_indexer,
         )
-        attached = parse_attached_sources(context.get("attached_sources"))
-        lazy_report_artifacts: dict[str, Any] = {}
-
-        if attached:
-            if lazy_indexer is not None:
-                report = await lazy_indexer.ensure_indexed(space_id=space_id, sources=attached)
-                source_ids = report.resolve_source_ids(attached, raw_doc_ids)
-                lazy_report_artifacts = report.to_artifacts()
-            else:
-                source_ids = collect_rag_source_ids(attached, raw_doc_ids)
-
-            if not source_ids:
-                return AgentOutput(
-                    agent="rag_agent",
-                    content=(
-                        "Các tài liệu được đính kèm hiện chưa có toàn văn PDF được index trong kho tri thức "
-                        "(hoặc chỉ có metadata/ghi chú). Hãy thử hỏi về thông tin thư mục, trích dẫn hoặc ghi chú."
-                    ),
-                    status="ok",
-                    artifacts={"abstained": True, **lazy_report_artifacts},
-                    is_final=True,
-                )
-        else:
-            source_ids = raw_doc_ids
+        if attached_empty:
+            return AgentOutput(
+                agent="rag_agent",
+                content=(
+                    "Các tài liệu được đính kèm hiện chưa có toàn văn PDF được index trong kho tri thức "
+                    "(hoặc chỉ có metadata/ghi chú). Hãy thử hỏi về thông tin thư mục, trích dẫn hoặc ghi chú."
+                ),
+                status="ok",
+                artifacts={"abstained": True, **lazy_report_artifacts},
+                is_final=True,
+            )
 
         raw_source_types = context.get("source_types") or ()
         source_types = tuple(str(item).strip() for item in raw_source_types if str(item).strip())
@@ -130,9 +148,20 @@ def build_rag_agent_spec(
                 error="empty query",
             )
 
+        tail = recent_tail(list(state.get("messages") or ()))
+        if response_cache is not None and not tail:
+            cached = await response_cache.get(
+                space_id=space_id,
+                query=query,
+                source_ids=source_ids,
+                source_types=source_types,
+            )
+            if cached is not None:
+                return cached
+
         sub_input: RagState = {
             "query": query,
-            "conversation_tail": recent_tail(list(state.get("messages") or ())),
+            "conversation_tail": tail,
             "space_id": space_id,
             "source_ids": source_ids,
             "source_types": source_types,
@@ -143,7 +172,7 @@ def build_rag_agent_spec(
         abstained = bool(result.get("abstain", False))
         missing_info = str(result.get("missing_info") or "")
         unresolved = (missing_info,) if (abstained and missing_info) else ()
-        return AgentOutput(
+        output = AgentOutput(
             agent="rag_agent",
             content=str(result.get("final_answer") or ""),
             status="ok",
@@ -162,6 +191,15 @@ def build_rag_agent_spec(
             usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),
             is_final=not bool(unresolved),
         )
+        if response_cache is not None and not tail:
+            await response_cache.set(
+                space_id=space_id,
+                query=query,
+                source_ids=source_ids,
+                source_types=source_types,
+                output=output,
+            )
+        return output
 
     return AgentSpec(
         name="rag_agent",

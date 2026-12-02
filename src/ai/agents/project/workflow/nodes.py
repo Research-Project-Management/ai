@@ -8,14 +8,12 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel
 
 from ai.agents.project.gateway.contracts import (
     ProjectGateway,
     ProjectGatewayError,
     ProjectLabel,
     ProjectMember,
-    ProjectScope,
     ProjectSummary,
     WorkflowState,
 )
@@ -43,18 +41,6 @@ from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesi
 logger = logging.getLogger(__name__)
 
 
-def _restore_models[T: BaseModel](raw_list: Any, cls: type[T]) -> list[T]:
-    if not isinstance(raw_list, list):
-        return []
-    return [cls.model_validate(item) for item in raw_list if isinstance(item, dict)]
-
-
-def _restore_model_map[T: BaseModel](raw_map: Any, cls: type[T]) -> dict[str, list[T]]:
-    if not isinstance(raw_map, dict):
-        return {}
-    return {str(k): _restore_models(v, cls) for k, v in raw_map.items() if isinstance(v, list)}
-
-
 class ProjectWorkflowNodes:
     """Encapsulates injected dependencies and node handlers for the `project_agent` subgraph."""
 
@@ -79,23 +65,8 @@ class ProjectWorkflowNodes:
             llm, tool_registry.to_openai_tools()
         )
 
-    def _build_scope(self, state: ProjectState) -> ProjectScope:
-        return ProjectScope(
-            space_id=str(state.get("space_id") or ""),
-            project_id=state.get("project_id"),
-            user_id=str(state.get("user_id") or ""),
-        )
-
     def _build_runtime(self, state: ProjectState) -> ProjectToolRuntime:
-        return ProjectToolRuntime(
-            gateway=self._gateway,
-            scope=self._build_scope(state),
-            projects=_restore_models(state.get("projects_cache"), ProjectSummary),
-            states_by_project=_restore_model_map(state.get("states_cache"), WorkflowState),
-            members_by_project=_restore_model_map(state.get("members_cache"), ProjectMember),
-            labels_by_project=_restore_model_map(state.get("labels_cache"), ProjectLabel),
-            widgets=list(state.get("widgets") or ()),
-        )
+        return ProjectToolRuntime.from_state(state, self._gateway)
 
     async def hydrate_context(self, state: ProjectState, config: RunnableConfig) -> dict[str, Any]:
         del config
@@ -105,15 +76,15 @@ class ProjectWorkflowNodes:
         raw_pid = state.get("project_id") or raw_ctx.get("project_id")
         project_id = str(raw_pid).strip() if isinstance(raw_pid, str) and raw_pid.strip() else None
 
-        projects: list[ProjectSummary] = _restore_models(
-            state.get("projects_cache"), ProjectSummary
-        )
+        runtime = self._build_runtime(state)
+        projects = runtime.projects
         if not projects:
             try:
                 projects = await self._gateway.projects.list_projects()
             except (ProjectGatewayError, TimeoutError, OSError) as exc:
                 logger.warning("project_agent hydration failed to list projects: %s", exc)
                 projects = []
+            runtime.projects = projects
 
         if not project_id and len(projects) == 1:
             project_id = projects[0].id
@@ -151,24 +122,20 @@ class ProjectWorkflowNodes:
         )
         snapshot_text = format_project_context(snapshot)
 
-        states_cache = dict(state.get("states_cache") or {})
-        members_cache = dict(state.get("members_cache") or {})
-        labels_cache = dict(state.get("labels_cache") or {})
         if project_id:
             if states:
-                states_cache[project_id] = [s.model_dump(mode="json") for s in states]
+                runtime.states_by_project[project_id] = states
             if members:
-                members_cache[project_id] = [m.model_dump(mode="json") for m in members]
+                runtime.members_by_project[project_id] = members
             if labels:
-                labels_cache[project_id] = [lb.model_dump(mode="json") for lb in labels]
+                runtime.labels_by_project[project_id] = labels
 
+        cache_updates = runtime.to_state_updates()
+        cache_updates.pop("widgets", None)
         return {
             "project_id": project_id,
             "context_snapshot_text": snapshot_text,
-            "projects_cache": [p.model_dump(mode="json") for p in projects],
-            "states_cache": states_cache,
-            "members_cache": members_cache,
-            "labels_cache": labels_cache,
+            **cache_updates,
         }
 
     async def plan_and_act(self, state: ProjectState, config: RunnableConfig) -> dict[str, Any]:
@@ -230,20 +197,7 @@ class ProjectWorkflowNodes:
         return {
             "approved_calls": [],
             "observations": outcome.observations,
-            "projects_cache": [p.model_dump(mode="json") for p in runtime.projects],
-            "states_cache": {
-                k: [s.model_dump(mode="json") for s in v]
-                for k, v in runtime.states_by_project.items()
-            },
-            "members_cache": {
-                k: [m.model_dump(mode="json") for m in v]
-                for k, v in runtime.members_by_project.items()
-            },
-            "labels_cache": {
-                k: [lb.model_dump(mode="json") for lb in v]
-                for k, v in runtime.labels_by_project.items()
-            },
-            "widgets": runtime.widgets,
+            **runtime.to_state_updates(),
             "citations": outcome.citations,
             "done": outcome.is_terminal,
         }

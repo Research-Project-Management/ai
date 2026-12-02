@@ -14,14 +14,14 @@ from ai.agents.rag.workflow.contracts import (
     RagAgentConfig,
 )
 from ai.agents.rag.workflow.grader import (
+    AdaptiveEvidenceGrader,
     EvidenceGrader,
-    HeuristicGrader,
-    LlmEvidenceGrader,
     build_grader,
 )
 from ai.agents.rag.workflow.prompts import (
     build_grounded_answer_prompt,
     build_query_transform_prompt,
+    dedupe_str_list,
     format_evidence_block,
 )
 from ai.agents.rag.workflow.router import classify_complexity
@@ -46,18 +46,7 @@ def _parse_query_transform(
         )
 
     standalone = str(payload.get("standalone_query") or fallback_query).strip() or fallback_query
-    raw_queries = payload.get("search_queries")
-    queries: list[str] = []
-    seen: set[str] = set()
-    if isinstance(raw_queries, list):
-        for item in raw_queries:
-            q = str(item or "").strip()
-            low = q.lower()
-            if q and low not in seen:
-                seen.add(low)
-                queries.append(q)
-                if len(queries) >= max_queries:
-                    break
+    queries = dedupe_str_list(payload.get("search_queries"), max_items=max_queries)
 
     if not queries:
         queries = [standalone]
@@ -95,14 +84,7 @@ def build_rag_nodes(
     verifier: AnswerVerifier | None = None,
 ) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     """Build pure async LangGraph node callables for `rag_agent`."""
-    heuristic_grader = HeuristicGrader(min_passages=agent_config.min_passages)
-    semantic_grader: EvidenceGrader = grader or LlmEvidenceGrader(
-        llm=llm,
-        max_passages=agent_config.max_grade_passages,
-        max_queries=agent_config.max_queries,
-        fallback=heuristic_grader,
-    )
-    default_grader = grader or build_grader(llm, agent_config)
+    active_grader: EvidenceGrader = build_grader(llm, agent_config, complex_grader=grader)
     active_verifier: AnswerVerifier = verifier or build_verifier(llm, agent_config)
 
     async def transform_query(state: RagState, config: RunnableConfig) -> dict[str, Any]:
@@ -189,11 +171,24 @@ def build_rag_nodes(
                 "total_candidates": int(state.get("total_candidates", 0)) + batch.total_candidates,
             }
 
-        seen = curr_ranked if curr_ranked else prior_seen
+        if not curr_ranked and prior_seen:
+            repacked, ranked_desc = filter_and_repack(
+                prior_seen,
+                min_score=0.0,
+                top_k=agent_config.max_merged_passages,
+                relative_ratio=0.0,
+            )
+            return {
+                "passages": list(repacked),
+                "ranked_desc": list(ranked_desc),
+                "seen_passages": list(ranked_desc),
+                "total_candidates": int(state.get("total_candidates", 0)) + batch.total_candidates,
+            }
+
         return {
             "passages": list(batch.passages),
             "ranked_desc": curr_ranked,
-            "seen_passages": seen,
+            "seen_passages": curr_ranked,
             "total_candidates": int(state.get("total_candidates", 0)) + batch.total_candidates,
         }
 
@@ -205,19 +200,21 @@ def build_rag_nodes(
             query=query,
             source_ids=tuple(state.get("source_ids") or ()),
         )
-        if agent_config.enable_adaptive_routing:
-            step_grader: EvidenceGrader = (
-                semantic_grader if complexity == "complex" else heuristic_grader
+        if isinstance(active_grader, AdaptiveEvidenceGrader):
+            verdict = await active_grader.grade_for_complexity(
+                complexity=complexity,
+                query=query,
+                passages=ranked_desc,
+                attempt=attempt,
+                config=config,
             )
         else:
-            step_grader = default_grader
-
-        verdict = await step_grader.grade(
-            query=query,
-            passages=ranked_desc,
-            attempt=attempt,
-            config=config,
-        )
+            verdict = await active_grader.grade(
+                query=query,
+                passages=ranked_desc,
+                attempt=attempt,
+                config=config,
+            )
         prior_usage = state.get("usage") or RunUsage()
         merged_usage = prior_usage.merge(verdict.usage)
 

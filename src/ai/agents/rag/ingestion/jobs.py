@@ -102,6 +102,8 @@ class RedisIngestionJobStore:
 
     async def get(self, job_id: str) -> IngestionJobRecord | None:
         raw = await await_redis(self._redis.get(self._key(job_id)))
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8", errors="ignore")
         if not isinstance(raw, str) or not raw.strip():
             return None
         try:

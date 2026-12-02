@@ -126,6 +126,7 @@ def format_observations_block(
     observations: Sequence[dict[str, Any]],
     patches: Sequence[dict[str, Any]] = (),
     peer_findings: Sequence[dict[str, Any]] = (),
+    for_synthesis: bool = True,
 ) -> str:
     """Assemble request, active LaTeX context, peer findings, verified patches, and tool outputs."""
     sections: list[str] = [f"User request: {query}"]
@@ -148,7 +149,7 @@ def format_observations_block(
             for obs in observations
             if obs.get("status") != "ok"
         ]
-        if patches
+        if (for_synthesis and patches)
         else observations
     )
     if filtered_observations:

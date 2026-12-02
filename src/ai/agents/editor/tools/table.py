@@ -16,7 +16,7 @@ from ai.agents.editor.github.contracts import (
 )
 from ai.agents.editor.patching.contracts import PatchKind
 from ai.agents.editor.patching.pipeline import build_verified_patch
-from ai.agents.editor.tabular.builder import _escape_latex_text, render_latex_booktabs
+from ai.agents.editor.tabular.builder import escape_latex_text, render_latex_booktabs
 from ai.agents.editor.tabular.contracts import TableStyleOptions, TabularMatrix
 from ai.agents.editor.tabular.parser import TabularDataParser
 from ai.agents.editor.tools.contracts import (
@@ -70,17 +70,16 @@ class InsertExperimentTableArgs(BaseModel):
     )
 
 
+_SECTION_ANCHOR_RE = re.compile(r"\\(?:sub)*section\*?\{([^}]+)\}", re.IGNORECASE)
+
+
 def _find_section_anchor(content: str, section_title: str) -> str | None:
     norm_title = section_title.strip().lower()
-    pattern = re.compile(
-        r"\\(?:sub)*section\*?\{([^}]+)\}",
-        re.IGNORECASE,
-    )
     for line in content.splitlines():
         uncommented = strip_latex_comments(line)
         if not uncommented.strip():
             continue
-        match = pattern.search(uncommented)
+        match = _SECTION_ANCHOR_RE.search(uncommented)
         if match and norm_title in match.group(1).strip().lower():
             return line
     return None
@@ -98,8 +97,8 @@ def _render_table(
     matrix: TabularMatrix,
     args: InsertExperimentTableArgs,
 ) -> str:
-    safe_repo = _escape_latex_text(artifact.repo)
-    safe_sha = _escape_latex_text(artifact.commit_sha[:7])
+    safe_repo = escape_latex_text(artifact.repo)
+    safe_sha = escape_latex_text(artifact.commit_sha[:7])
     notes = (
         f"Generated from GitHub repository \\texttt{{{safe_repo}}} "
         f"at commit \\texttt{{{safe_sha}}}."

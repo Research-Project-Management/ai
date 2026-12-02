@@ -6,7 +6,6 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from ai.agents.project.resolution.resolver import resolve_label, resolve_member
 from ai.agents.project.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
@@ -152,7 +151,7 @@ async def handle_remove_member(
     if err or not pid:
         return ProjectToolResult(tool="remove_project_member", status="error", error=err)
 
-    mem_res = resolve_member(args.member, await runtime.get_members(pid))
+    mem_res = await runtime.resolve_member(pid, args.member)
     if not mem_res.ok or mem_res.match is None:
         return ProjectToolResult(tool="remove_project_member", status="error", error=mem_res.error)
 
@@ -172,7 +171,7 @@ async def handle_delete_label(
     if err or not pid:
         return ProjectToolResult(tool="delete_label", status="error", error=err)
 
-    lb_res = resolve_label(args.label, await runtime.get_labels(pid))
+    lb_res = await runtime.resolve_label(pid, args.label)
     if not lb_res.ok or lb_res.match is None:
         return ProjectToolResult(tool="delete_label", status="error", error=lb_res.error)
 

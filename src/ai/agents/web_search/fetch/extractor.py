@@ -27,14 +27,35 @@ _PMCID_RE = re.compile(
 
 
 def extract_urls_from_text(text: str) -> tuple[str, ...]:
-    """Extract normalized HTTP(S) URLs from user messages without trailing punctuation."""
+    """Extract HTTP(S) URLs plus canonical URLs for bare arXiv IDs, DOIs, and PMIDs."""
     urls: list[str] = []
     seen: set[str] = set()
-    for match in _URL_RE.finditer(text):
-        cleaned = match.group(0).rstrip(".,;:!?)]}>\"'")
+
+    def _add(url: str) -> None:
+        cleaned = url.rstrip(".,;:!?)]}>\"'")
         if cleaned and cleaned not in seen:
             seen.add(cleaned)
             urls.append(cleaned)
+
+    for match in _URL_RE.finditer(text):
+        _add(match.group(0))
+
+    existing_lower = " ".join(urls).lower()
+    for match in _ARXIV_RE.finditer(text):
+        arxiv_id = match.group(1).removesuffix(".pdf")
+        if arxiv_id and arxiv_id.lower() not in existing_lower:
+            _add(f"https://arxiv.org/abs/{arxiv_id}")
+
+    for match in _RAW_DOI_RE.finditer(text):
+        doi = match.group(1).rstrip(".,;:!?)]}>\"'").lower().removesuffix(".pdf")
+        if doi and doi not in existing_lower:
+            _add(f"https://doi.org/{doi}")
+
+    for match in _PMID_RE.finditer(text):
+        pmid = match.group(1)
+        if pmid and pmid not in existing_lower:
+            _add(f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/")
+
     return tuple(urls)
 
 

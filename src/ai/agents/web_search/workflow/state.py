@@ -27,11 +27,14 @@ class WebSearchState(TypedDict, total=False):
     standalone_query: str
     planned_mode: SearchMode
     sub_queries: list[str]
+    follow_up_queries: list[str]
+    missing_info: str
     raw_hits: list[SearchHit]
     repacked_evidence: list[RankedWebEvidence]
     ranked_desc: list[RankedWebEvidence]
     blocked_sources: list[BlockedSourceReport]
     abstain: bool
+    verified: bool
     next_route: Literal["retry", "answer"]
     usage: RunUsage
     final_answer: str

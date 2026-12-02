@@ -6,7 +6,9 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from ai.agents.web_search.fetch.extractor import extract_academic_identifiers
 from ai.agents.web_search.search.contracts import SearchHit
+from ai.agents.web_search.search.scholar_parsers import normalize_doi
 
+_ARXIV_VERSION_RE = re.compile(r"v\d+$")
 _TRACKING_PARAM_PREFIXES = ("utm_", "mtm_", "pk_")
 _TRACKING_PARAMS = frozenset(
     {"fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "ref", "source"}
@@ -40,6 +42,11 @@ def canonicalize_url(raw_url: str) -> str:
     return urlunparse((scheme, netloc, path, "", query, ""))
 
 
+def strip_arxiv_version(arxiv_id: str) -> str:
+    """Strip trailing version suffix (e.g. `v2`) from a normalized arXiv identifier."""
+    return _ARXIV_VERSION_RE.sub("", arxiv_id.strip().lower())
+
+
 def compute_canonical_id(
     *,
     url: str,
@@ -47,9 +54,7 @@ def compute_canonical_id(
     arxiv_id: str | None = None,
 ) -> str:
     """Compute a unified identity key so Web and Scholar hits collapse cleanly."""
-    clean_doi = (doi or "").strip().lower()
-    if clean_doi.startswith(("http://", "https://")):
-        clean_doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", clean_doi)
+    clean_doi = normalize_doi(doi) or ""
     clean_arxiv = (arxiv_id or "").strip().lower()
 
     if not clean_doi or not clean_arxiv:
@@ -60,7 +65,7 @@ def compute_canonical_id(
     if clean_doi:
         return f"doi:{clean_doi}"
     if clean_arxiv:
-        return f"arxiv:{re.sub(r'v\d+$', '', clean_arxiv)}"
+        return f"arxiv:{strip_arxiv_version(clean_arxiv)}"
     return canonicalize_url(url) or url.strip()
 
 

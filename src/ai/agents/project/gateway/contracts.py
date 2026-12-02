@@ -355,9 +355,13 @@ class WorkItemsPort(Protocol):
 
 
 class AnalyticsPort(Protocol):
-    """Project KPIs."""
+    """Project KPIs, milestones, and CPM schedule analysis."""
 
     async def get_project_analytics(self, project_id: str) -> ProjectAnalytics: ...
+
+    async def list_milestones(self, project_id: str) -> list[dict[str, Any]]: ...
+
+    async def get_project_cpm(self, project_id: str) -> dict[str, Any]: ...
 
 
 class ProjectGateway(Protocol):

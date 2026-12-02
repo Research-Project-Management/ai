@@ -8,9 +8,11 @@ from urllib.parse import quote
 
 import httpx
 
-from ai.agents.editor.context.citation_audit import audit_citation_gaps
 from ai.agents.editor.context.latex_scanner import is_tex_or_sty_path
-from ai.agents.editor.context.structure_audit import audit_page_structure
+from ai.agents.editor.context.project_lint import (
+    build_citation_validation_report,
+    lint_tex_files,
+)
 from ai.agents.editor.gateway.contracts import (
     EditorCitationEntry,
     EditorCompileResult,
@@ -38,7 +40,6 @@ from ai.agents.editor.gateway.mapping import (
     project_symbol_catalog,
     project_word_count,
 )
-from ai.agents.editor.patching.validator import lint_latex_syntax
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.gateway.transport import BackendTransport, encode_seg
 
@@ -206,31 +207,7 @@ class HttpEditorGateway:
 
     async def validate_citations(self, scope: EditorScope) -> dict[str, Any]:
         entries = await self.list_citations(scope, limit=500)
-        seen_lower: dict[str, str] = {}
-        duplicate_keys: list[str] = []
-        missing_metadata: list[dict[str, Any]] = []
-        known_keys: set[str] = set()
-
-        for entry in entries:
-            known_keys.add(entry.key)
-            low = entry.key.lower()
-            if low in seen_lower and entry.key not in duplicate_keys:
-                duplicate_keys.append(entry.key)
-            else:
-                seen_lower[low] = entry.key
-
-            missing_fields: list[str] = []
-            if not entry.title.strip():
-                missing_fields.append("title")
-            if not entry.authors.strip():
-                missing_fields.append("authors")
-            if not entry.year.strip():
-                missing_fields.append("year")
-            if missing_fields:
-                missing_metadata.append({"key": entry.key, "missing": missing_fields})
-
-        undefined_keys: set[str] = set()
-        used_lower: set[str] = set()
+        tex_files: dict[str, str] = {}
         if scope.page_id.strip():
             try:
                 files = await self.list_files(scope, include_content=True)
@@ -238,32 +215,12 @@ class HttpEditorGateway:
                 files = []
             for f in files:
                 if f.content and is_tex_or_sty_path(f.path, is_root=f.is_root):
-                    if f.path.lower().endswith(".sty"):
-                        continue
-                    gap = audit_citation_gaps(
-                        f.content,
-                        file_path=f.path,
-                        known_bib_keys=frozenset(known_keys),
-                    )
-                    undefined_keys.update(gap.undefined_keys)
-                    unused_set = {u.lower() for u in gap.unused_bib_keys}
-                    for k in known_keys:
-                        if k.lower() not in unused_set:
-                            used_lower.add(k.lower())
-
-        unused_keys = (
-            sorted(k for k in known_keys if k.lower() not in used_lower)
-            if scope.page_id.strip()
-            else []
+                    tex_files[f.path] = f.content
+        return build_citation_validation_report(
+            entries,
+            tex_files,
+            include_unused=bool(scope.page_id.strip()),
         )
-        return {
-            "valid": not duplicate_keys and not undefined_keys,
-            "totalEntries": len(entries),
-            "duplicateKeys": duplicate_keys,
-            "missingMetadata": missing_metadata,
-            "undefinedKeys": sorted(undefined_keys),
-            "unusedKeys": unused_keys,
-        }
 
     async def lint_pages(
         self,
@@ -289,57 +246,11 @@ class HttpEditorGateway:
                     if f.is_root:
                         root_hint = clean_path
 
-        errors: list[dict[str, Any]] = []
-        warnings: list[dict[str, Any]] = []
-        for path, text in tex_files.items():
-            if path.lower().endswith(".sty"):
-                continue
-            f_errs, f_warns = lint_latex_syntax(text, file_path=path)
-            errors.extend(f_errs)
-            warnings.extend(f_warns)
-
-        if tex_files:
-            struct = audit_page_structure(
-                tex_files,
-                root_file_hint=root_hint or scope.active_file_path,
-            )
-            for dup in struct.duplicate_labels:
-                warnings.append(
-                    {
-                        "file": root_hint or "main.tex",
-                        "line": None,
-                        "severity": "warning",
-                        "message": f"Duplicate label `{dup.label}` at {', '.join(dup.locations)}",
-                    }
-                )
-            for uref in struct.undefined_refs:
-                warnings.append(
-                    {
-                        "file": uref.file_path,
-                        "line": uref.line,
-                        "severity": "warning",
-                        "message": f"Undefined reference `{uref.command}{{{uref.key}}}`",
-                    }
-                )
-            for minc in struct.missing_includes:
-                errors.append(
-                    {
-                        "file": minc.file_path,
-                        "line": minc.line,
-                        "severity": "error",
-                        "message": f"Missing included file `{minc.target}`",
-                    }
-                )
-            for mpkg in struct.missing_packages:
-                warnings.append(
-                    {
-                        "file": mpkg.file_path,
-                        "line": mpkg.line,
-                        "severity": "warning",
-                        "message": f"Missing `\\usepackage{{{mpkg.package}}}` for {mpkg.trigger}",
-                    }
-                )
-
+        errors, warnings = lint_tex_files(
+            tex_files,
+            root_file_hint=root_hint or scope.active_file_path,
+            fallback_file=root_hint or "main.tex",
+        )
         return {"errors": errors, "warnings": warnings}
 
     async def list_review_comments(
@@ -380,6 +291,27 @@ class HttpEditorGateway:
         )
         return project_review_suggestions(raw)
 
+    async def _post_space_citation(
+        self,
+        scope: EditorScope,
+        suffix: str,
+        body: dict[str, Any],
+        target_bib_file: str,
+    ) -> dict[str, Any]:
+        encoded_space = self._encoded_space_id(scope)
+        payload: dict[str, Any] = {
+            **body,
+            "targetBibFile": target_bib_file.strip() or "references.bib",
+        }
+        if scope.page_id.strip():
+            payload["pageId"] = scope.page_id.strip()
+        raw = await self._transport.request(
+            "POST",
+            f"/api/v1/pages/spaces/{encoded_space}/citations/{suffix}",
+            json_body=payload,
+        )
+        return raw if isinstance(raw, dict) else {"result": raw}
+
     async def add_bibtex_entries(
         self,
         scope: EditorScope,
@@ -388,22 +320,12 @@ class HttpEditorGateway:
         entries: Sequence[dict[str, Any]] = (),
         target_bib_file: str = "references.bib",
     ) -> dict[str, Any]:
-        encoded_space = self._encoded_space_id(scope)
-        body: dict[str, Any] = {
-            "targetBibFile": target_bib_file.strip() or "references.bib",
-        }
-        if scope.page_id.strip():
-            body["pageId"] = scope.page_id.strip()
+        body: dict[str, Any] = {}
         if raw_bibtex and raw_bibtex.strip():
             body["rawBibtex"] = raw_bibtex.strip()
         if entries:
             body["entries"] = list(entries)
-        raw = await self._transport.request(
-            "POST",
-            f"/api/v1/pages/spaces/{encoded_space}/citations/entries",
-            json_body=body,
-        )
-        return raw if isinstance(raw, dict) else {"result": raw}
+        return await self._post_space_citation(scope, "entries", body, target_bib_file)
 
     async def resolve_citation(
         self,
@@ -412,19 +334,12 @@ class HttpEditorGateway:
         identifier: str,
         target_bib_file: str = "references.bib",
     ) -> dict[str, Any]:
-        encoded_space = self._encoded_space_id(scope)
-        body: dict[str, Any] = {
-            "identifier": identifier.strip(),
-            "targetBibFile": target_bib_file.strip() or "references.bib",
-        }
-        if scope.page_id.strip():
-            body["pageId"] = scope.page_id.strip()
-        raw = await self._transport.request(
-            "POST",
-            f"/api/v1/pages/spaces/{encoded_space}/citations/resolve",
-            json_body=body,
+        return await self._post_space_citation(
+            scope,
+            "resolve",
+            {"identifier": identifier.strip()},
+            target_bib_file,
         )
-        return raw if isinstance(raw, dict) else {"result": raw}
 
     async def sync_library_citations(
         self,
@@ -433,19 +348,12 @@ class HttpEditorGateway:
         collection_id: str,
         target_bib_file: str = "references.bib",
     ) -> dict[str, Any]:
-        encoded_space = self._encoded_space_id(scope)
-        body: dict[str, Any] = {
-            "collectionId": collection_id.strip(),
-            "targetBibFile": target_bib_file.strip() or "references.bib",
-        }
-        if scope.page_id.strip():
-            body["pageId"] = scope.page_id.strip()
-        raw = await self._transport.request(
-            "POST",
-            f"/api/v1/pages/spaces/{encoded_space}/citations/sync-library",
-            json_body=body,
+        return await self._post_space_citation(
+            scope,
+            "sync-library",
+            {"collectionId": collection_id.strip()},
+            target_bib_file,
         )
-        return raw if isinstance(raw, dict) else {"result": raw}
 
     async def create_review_suggestion(
         self,

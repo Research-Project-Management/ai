@@ -46,23 +46,9 @@ class ItemSummary(BaseModel):
     collections: tuple[str, ...] = ()
 
 
-class ItemDetail(BaseModel):
+class ItemDetail(ItemSummary):
     """Full item detail projection with truncated abstract, notes, and relations."""
 
-    model_config = ConfigDict(frozen=True)
-
-    id: str
-    title: str = "Untitled"
-    authors: tuple[str, ...] = ()
-    year: int | None = None
-    venue: str = ""
-    item_type: str = ""
-    doi: str | None = None
-    arxiv_id: str | None = None
-    url: str | None = None
-    read_status: str = ""
-    tags: tuple[str, ...] = ()
-    collections: tuple[str, ...] = ()
     abstract: str = ""
     citation_key: str = ""
     notes: tuple[dict[str, Any], ...] = ()
@@ -132,6 +118,7 @@ class LibraryReadPort(Protocol):
         *,
         include_notes: bool = True,
         include_relations: bool = True,
+        include_annotations: bool = True,
     ) -> ItemDetail: ...
 
     async def audit_health(

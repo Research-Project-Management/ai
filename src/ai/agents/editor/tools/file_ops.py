@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from pydantic import BaseModel, Field
 
+from ai.agents.editor.gateway.contracts import EditorFileInfo
 from ai.agents.editor.tools.contracts import (
     CachedFile,
     EditorToolResult,
@@ -49,6 +51,15 @@ class SearchPagesArgs(BaseModel):
     max_results: int = Field(default=20, ge=1, le=50)
 
 
+def find_file_by_path(
+    files: Sequence[EditorFileInfo],
+    target_path: str,
+) -> list[EditorFileInfo]:
+    """Return files matching `target_path` by normalized relative path or title."""
+    clean = target_path.lstrip("/")
+    return [f for f in files if f.path.lstrip("/") == clean or f.title == clean]
+
+
 async def resolve_and_cache_file(
     runtime: EditorToolRuntime,
     *,
@@ -65,7 +76,7 @@ async def resolve_and_cache_file(
 
     if not target_id and target_path:
         files = await runtime.gateway.list_files(runtime.scope, include_content=False)
-        exact = [f for f in files if f.path.lstrip("/") == target_path or f.title == target_path]
+        exact = find_file_by_path(files, target_path)
         if len(exact) == 1:
             target_id = exact[0].id
         elif "/" not in target_path:

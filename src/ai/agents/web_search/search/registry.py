@@ -27,6 +27,8 @@ from ai.agents.web_search.search.scholar import (
 )
 from ai.shared.config.web_search import WebSearchConfig
 
+logger = logging.getLogger(__name__)
+
 
 class SearchProviderRegistry:
     """Runtime registry supporting hot-swap, addition, removal, and parallel fan-out."""
@@ -107,6 +109,8 @@ class SearchProviderRegistry:
                             query=q.query,
                             category="scholar",
                             max_results=q.max_results,
+                            allowed_domains=q.allowed_domains,
+                            blocked_domains=q.blocked_domains,
                         ),
                         sem=self._provider_sems.setdefault(
                             provider.name, asyncio.Semaphore(self._provider_concurrency)
@@ -136,7 +140,7 @@ class SearchProviderRegistry:
             async with sem:
                 return await asyncio.wait_for(provider.search(query), timeout=timeout_seconds)
         except (httpx.HTTPError, TimeoutError, ValueError, RuntimeError, OSError) as exc:
-            logging.getLogger(__name__).warning(
+            logger.warning(
                 "Provider '%s' degraded during parallel search: %s: %s",
                 provider.name,
                 type(exc).__name__,

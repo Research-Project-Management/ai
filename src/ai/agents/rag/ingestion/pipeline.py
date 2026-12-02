@@ -26,16 +26,22 @@ class IngestionPipeline:
         parser_registry: ParserRegistry,
         chunker: MarkdownStructureChunker,
         knowledge_store: KnowledgeStore,
-        max_file_bytes: int = 50 * 1024 * 1024,
+        max_file_bytes: int = 20 * 1024 * 1024,
+        max_pages: int = 300,
     ) -> None:
         self._parser_registry = parser_registry
         self._chunker = chunker
         self._knowledge_store = knowledge_store
         self._max_file_bytes = max_file_bytes
+        self._max_pages = max_pages
 
     @property
     def max_file_bytes(self) -> int:
         return self._max_file_bytes
+
+    @property
+    def max_pages(self) -> int:
+        return self._max_pages
 
     def _parse_and_chunk(
         self,
@@ -47,6 +53,10 @@ class IngestionPipeline:
                 mime_type=request.mime_type,
             )
             parsed = parser.parse_bytes(request.raw_bytes, filename=request.filename)
+            if len(parsed.pages) > self._max_pages:
+                raise ValueError(
+                    f"Document has {len(parsed.pages)} pages, exceeding max_pages={self._max_pages}"
+                )
         else:
             parsed = ParsedDocument(
                 title=request.title,

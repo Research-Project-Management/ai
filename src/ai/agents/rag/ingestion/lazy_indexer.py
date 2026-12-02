@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import logging
 import re
-import socket
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Literal, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 from urllib.parse import quote, unquote, urljoin, urlparse
 
 import httpx
@@ -21,93 +19,13 @@ from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.sources import AttachedSource
-from ai.shared.net.ssrf import is_unsafe_ip as _is_unsafe_redirect_ip
+from ai.shared.net.ssrf import validate_public_http_url
 
 logger = logging.getLogger(__name__)
 
 _REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
 _FILENAME_STAR_RE = re.compile(r"filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;\s]+)", re.IGNORECASE)
 _FILENAME_RE = re.compile(r'filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\s]+)', re.IGNORECASE)
-_FORBIDDEN_REDIRECT_HOSTS: Final[frozenset[str]] = frozenset(
-    {
-        "localhost",
-        "ip6-localhost",
-        "ip6-loopback",
-        "host.docker.internal",
-        "gateway.docker.internal",
-        "metadata.google.internal",
-        "metadata.goog",
-        "169.254.169.254",
-    }
-)
-
-
-def _lookup_redirect_ips(host: str) -> list[str]:
-    infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-    ips: list[str] = []
-    seen: set[str] = set()
-    for info in infos:
-        sockaddr = info[4]
-        if sockaddr and isinstance(sockaddr[0], str):
-            ip_str = sockaddr[0].split("%", 1)[0]
-            if ip_str not in seen:
-                seen.add(ip_str)
-                ips.append(ip_str)
-    return ips
-
-
-async def validate_safe_public_url(
-    url: str,
-    *,
-    dns_resolver: Callable[[str], Sequence[str]] | None = None,
-) -> str:
-    """Validate redirect URL scheme, hostname, and resolved IPs against SSRF vectors."""
-    cleaned = url.strip()
-    if not cleaned:
-        raise ValueError("Redirect URL is empty")
-
-    parsed = urlparse(cleaned)
-    scheme = (parsed.scheme or "").lower()
-    if scheme not in {"http", "https"}:
-        raise ValueError(f"Unsupported redirect URL scheme: '{scheme or 'none'}'")
-
-    host = (parsed.hostname or "").strip(".").lower()
-    if not host:
-        raise ValueError("Redirect URL has no hostname")
-
-    if host in _FORBIDDEN_REDIRECT_HOSTS or host.endswith((".localhost", ".local", ".internal")):
-        raise ValueError(f"Blocked internal redirect hostname: '{host}'")
-
-    try:
-        ip_literal = ipaddress.ip_address(host.split("%", 1)[0])
-    except ValueError:
-        ip_literal = None
-
-    if ip_literal is not None:
-        if _is_unsafe_redirect_ip(ip_literal):
-            raise ValueError(f"Blocked non-public redirect IP target: '{host}'")
-        return cleaned
-
-    if dns_resolver is not None:
-        resolved_ips = dns_resolver(host)
-    else:
-        try:
-            resolved_ips = await asyncio.to_thread(_lookup_redirect_ips, host)
-        except OSError as exc:
-            raise ValueError(f"DNS resolution failed for redirect host '{host}': {exc}") from exc
-
-    if not resolved_ips:
-        raise ValueError(f"Redirect host '{host}' resolved to no IP addresses")
-
-    for raw_ip in resolved_ips:
-        try:
-            parsed_ip = ipaddress.ip_address(str(raw_ip).split("%", 1)[0])
-        except ValueError as exc:
-            raise ValueError(f"Invalid IP '{raw_ip}' resolved for redirect host '{host}'") from exc
-        if _is_unsafe_redirect_ip(parsed_ip):
-            raise ValueError(f"Redirect host '{host}' resolves to blocked IP '{raw_ip}'")
-
-    return cleaned
 
 
 @runtime_checkable
@@ -186,6 +104,14 @@ class HttpFileContentFetcher:
         if self._internal_api_key:
             same_origin_headers["X-Internal-Key"] = self._internal_api_key
         headers: dict[str, str] = dict(same_origin_headers)
+        async_resolver = None
+        if self._dns_resolver is not None:
+            sync_resolver = self._dns_resolver
+
+            async def _resolve_sync(host: str) -> list[str]:
+                return list(sync_resolver(host))
+
+            async_resolver = _resolve_sync
 
         for _ in range(5):
             async with client.stream(
@@ -205,9 +131,9 @@ class HttpFileContentFetcher:
                         base_parsed.netloc,
                     )
                     if not same_origin:
-                        next_url = await validate_safe_public_url(
+                        next_url = await validate_public_http_url(
                             next_url,
-                            dns_resolver=self._dns_resolver,
+                            dns_resolver=async_resolver,
                         )
                     # Never forward Flux Bearer or internal keys to external presigned S3/R2 URLs.
                     headers = dict(same_origin_headers) if same_origin else {}
@@ -272,12 +198,13 @@ class LazyIndexReport:
             s.item_id for s in attached if s.item_id and not s.effective_source_id
         }
         failed_ids = {f["source_id"] for f in self.failed if f.get("source_id")}
+        ready_set = set(self.ready_source_ids)
         extra_fallbacks = tuple(
             doc_id
             for doc_id in raw_doc_ids
             if doc_id not in metadata_only_items
             and doc_id not in failed_ids
-            and doc_id not in self.ready_source_ids
+            and doc_id not in ready_set
         )
         return (*self.ready_source_ids, *extra_fallbacks)
 
@@ -324,7 +251,6 @@ class LazyPdfIndexer:
     ) -> None:
         self._ingestion_pipeline = ingestion_pipeline
         self._knowledge_store = knowledge_store
-        self._store = knowledge_store
         self._file_fetcher = file_fetcher
         self._max_per_turn = max(1, max_per_turn)
         self._per_file_timeout_seconds = per_file_timeout_seconds
@@ -339,12 +265,12 @@ class LazyPdfIndexer:
             return lock
         lock = asyncio.Lock()
         self._locks[key] = lock
-        while len(self._locks) > 512:
-            oldest_key, oldest_lock = next(iter(self._locks.items()))
-            if not oldest_lock.locked():
-                del self._locks[oldest_key]
-            else:
-                break
+        if len(self._locks) > 512:
+            for candidate_key, candidate_lock in list(self._locks.items()):
+                if len(self._locks) <= 512:
+                    break
+                if candidate_key != key and not candidate_lock.locked():
+                    del self._locks[candidate_key]
         return lock
 
     async def _index_one(
@@ -412,19 +338,35 @@ class LazyPdfIndexer:
         pending: list[tuple[int, str, str, AttachedSource]] = []
         pending_sids: set[str] = set()
 
+        candidates: list[tuple[int, str, AttachedSource]] = []
         for idx, src in enumerate(sources):
             sid = src.effective_source_id
             if not sid:
                 label = src.item_id or src.title or "unknown"
                 skipped_metadata.append(label)
                 continue
+            candidates.append((idx, sid, src))
 
-            try:
-                if await self._store.has_source(space_id=space_id, source_id=sid):
-                    outcomes[idx] = _FileIndexOutcome(status="ready", source_id=sid)
-                    continue
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("has_source check failed for %s: %s", sid, exc)
+        semaphore = asyncio.Semaphore(self._max_concurrency)
+
+        async def _check_has_source(sid: str) -> bool:
+            async with semaphore:
+                try:
+                    return await self._knowledge_store.has_source(
+                        space_id=space_id, source_id=sid
+                    )
+                except (RuntimeError, OSError, TimeoutError, ValueError, TypeError) as exc:
+                    logger.warning("has_source check failed for %s: %s", sid, exc)
+                    return False
+
+        unique_sids = list(dict.fromkeys(sid for _, sid, _ in candidates))
+        exists_flags = await asyncio.gather(*(_check_has_source(sid) for sid in unique_sids))
+        exists_by_sid = dict(zip(unique_sids, exists_flags, strict=True))
+
+        for idx, sid, src in candidates:
+            if exists_by_sid.get(sid, False):
+                outcomes[idx] = _FileIndexOutcome(status="ready", source_id=sid)
+                continue
 
             file_id = src.file_id
             if not file_id:
@@ -439,8 +381,6 @@ class LazyPdfIndexer:
             if sid not in pending_sids:
                 pending_sids.add(sid)
                 pending.append((idx, sid, file_id, src))
-
-        semaphore = asyncio.Semaphore(self._max_concurrency)
 
         indexed_count = 0
         pos = 0
@@ -477,6 +417,7 @@ class LazyPdfIndexer:
         ready: list[str] = []
         ready_seen: set[str] = set()
         newly_indexed: list[str] = []
+        newly_indexed_seen: set[str] = set()
         failed: list[dict[str, str]] = []
 
         for idx in sorted(outcomes):
@@ -485,7 +426,8 @@ class LazyPdfIndexer:
                 if outcome.source_id not in ready_seen:
                     ready_seen.add(outcome.source_id)
                     ready.append(outcome.source_id)
-                if outcome.status == "indexed" and outcome.source_id not in newly_indexed:
+                if outcome.status == "indexed" and outcome.source_id not in newly_indexed_seen:
+                    newly_indexed_seen.add(outcome.source_id)
                     newly_indexed.append(outcome.source_id)
             else:
                 failed.append(outcome.to_failure_dict())

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ai.agents.editor.gateway.contracts import EditorGatewayError, EditorPresenceUser
+from ai.agents.editor.gateway.contracts import (
+    EditorGatewayError,
+    EditorPresenceGateway,
+)
 from ai.agents.editor.patching.contracts import PatchKind
 from ai.agents.editor.patching.pipeline import build_verified_patch
 from ai.agents.editor.tools.contracts import (
@@ -29,11 +31,10 @@ async def _detect_live_presence_conflicts(
     to_line: int,
 ) -> list[str]:
     """Check active collaborator cursors near `[from_line, to_line]` (fail-open on network errors)."""
-    presence_fn: Any = getattr(runtime.gateway, "get_presence", None)
-    if presence_fn is None or not runtime.scope.page_id.strip():
+    if not isinstance(runtime.gateway, EditorPresenceGateway) or not runtime.scope.page_id.strip():
         return []
     try:
-        users: list[EditorPresenceUser] = await presence_fn(runtime.scope)
+        users = await runtime.gateway.get_presence(runtime.scope)
     except (EditorGatewayError, OSError, TimeoutError) as exc:
         logger.debug("Presence check skipped for patch conflict guard: %s", exc)
         return []
@@ -160,7 +161,7 @@ def build_patch_tools() -> tuple[EditorToolSpec, ...]:
             ),
             args_schema=ProposeEditArgs,
             risk_tier="propose",
-            idempotent=True,
+            idempotent=False,
             handler=handle_propose_edit,
         ),
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -99,13 +100,23 @@ async def _resolve_work_item_project(
     runtime: ProjectToolRuntime,
     work_item_id: str,
     explicit_project: str | None,
+    *,
+    existing_item: WorkItemSummary | None = None,
 ) -> tuple[str | None, str | None]:
     if explicit_project or runtime.scope.project_id:
         return await runtime.resolve_project_id(explicit_project)
-    item = await runtime.gateway.work_items.get_work_item(work_item_id)
+    item = existing_item or await runtime.gateway.work_items.get_work_item(work_item_id)
     if item.project_id:
         return item.project_id, None
     return await runtime.resolve_project_id(None)
+
+
+async def _noop_id() -> tuple[str | None, str | None]:
+    return None, None
+
+
+async def _noop_labels() -> tuple[list[str], list[str]]:
+    return [], []
 
 
 async def handle_create_work_item(
@@ -115,22 +126,17 @@ async def handle_create_work_item(
     if err or not pid:
         return ProjectToolResult(tool="create_work_item", status="error", error=err)
 
-    column_id: str | None = None
-    if args.state:
-        column_id, st_err = await runtime.resolve_state_id(pid, args.state)
-        if st_err:
-            return ProjectToolResult(tool="create_work_item", status="error", error=st_err)
-
-    assignee_id: str | None = None
-    if args.assignee:
-        assignee_id, mem_err = await runtime.resolve_member_id(pid, args.assignee)
-        if mem_err:
-            return ProjectToolResult(tool="create_work_item", status="error", error=mem_err)
-
-    label_ids: list[str] = []
-    raw_label_names: list[str] = []
-    if args.labels:
-        label_ids, raw_label_names = await runtime.resolve_label_ids(pid, args.labels)
+    (column_id, st_err), (assignee_id, mem_err), (label_ids, raw_label_names) = (
+        await asyncio.gather(
+            runtime.resolve_state_id(pid, args.state) if args.state else _noop_id(),
+            runtime.resolve_member_id(pid, args.assignee) if args.assignee else _noop_id(),
+            runtime.resolve_label_ids(pid, args.labels) if args.labels else _noop_labels(),
+        )
+    )
+    if st_err:
+        return ProjectToolResult(tool="create_work_item", status="error", error=st_err)
+    if mem_err:
+        return ProjectToolResult(tool="create_work_item", status="error", error=mem_err)
 
     created = await runtime.gateway.work_items.create_work_item(
         pid,
@@ -210,29 +216,34 @@ async def handle_update_work_item(
     needs_project = bool(args.state or args.assignee or args.labels is not None)
     pid: str | None = None
     if needs_project:
-        pid, err = await _resolve_work_item_project(runtime, args.work_item_id, args.project_id)
+        pid, err = await _resolve_work_item_project(
+            runtime, args.work_item_id, args.project_id, existing_item=before
+        )
         if err or not pid:
             return ProjectToolResult(tool="update_work_item", status="error", error=err)
 
-    if args.state and pid:
-        column_id, st_err = await runtime.resolve_state_id(pid, args.state)
-        if st_err:
-            return ProjectToolResult(tool="update_work_item", status="error", error=st_err)
-
-    if args.assignee and pid:
-        assignee_id, mem_err = await runtime.resolve_member_id(pid, args.assignee)
-        if mem_err:
-            return ProjectToolResult(tool="update_work_item", status="error", error=mem_err)
-
     effective_label_ids: list[str] | None = None
     effective_label_names: list[str] | None = None
-    if args.labels is not None and pid:
-        label_ids, label_names = await runtime.resolve_label_ids(pid, args.labels)
-        if not args.labels:
-            effective_label_ids = []
-        else:
-            effective_label_ids = label_ids if label_ids else None
-            effective_label_names = label_names if label_names else None
+    if pid:
+        (column_id, st_err), (assignee_id, mem_err), (label_ids, label_names) = (
+            await asyncio.gather(
+                runtime.resolve_state_id(pid, args.state) if args.state else _noop_id(),
+                runtime.resolve_member_id(pid, args.assignee) if args.assignee else _noop_id(),
+                runtime.resolve_label_ids(pid, args.labels)
+                if args.labels is not None
+                else _noop_labels(),
+            )
+        )
+        if st_err:
+            return ProjectToolResult(tool="update_work_item", status="error", error=st_err)
+        if mem_err:
+            return ProjectToolResult(tool="update_work_item", status="error", error=mem_err)
+        if args.labels is not None:
+            if not args.labels:
+                effective_label_ids = []
+            else:
+                effective_label_ids = label_ids if label_ids else None
+                effective_label_names = label_names if label_names else None
 
     updated = await runtime.gateway.work_items.update_work_item(
         args.work_item_id,

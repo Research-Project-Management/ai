@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+import asyncio
 
 from pydantic import BaseModel, Field
 
@@ -11,8 +11,7 @@ from ai.agents.project.analytics.widget_builder import (
     build_metric_summary_widget,
     build_work_item_overview_widget,
 )
-from ai.agents.project.gateway.contracts import ProjectAnalytics, ProjectGatewayError
-from ai.agents.project.resolution.resolver import resolve_member
+from ai.agents.project.gateway.contracts import ProjectAnalytics
 from ai.agents.project.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
@@ -75,8 +74,12 @@ async def handle_audit_project_health(
     if err or not pid:
         return ProjectToolResult(tool="audit_project_health", status="error", error=err)
 
-    items = await runtime.gateway.work_items.list_work_items(pid, limit=200)
-    analytics = await runtime.gateway.analytics.get_project_analytics(pid)
+    items, analytics, milestones, cpm_data = await asyncio.gather(
+        runtime.gateway.work_items.list_work_items(pid, limit=200),
+        runtime.gateway.analytics.get_project_analytics(pid),
+        runtime.fetch_milestones_safe(pid),
+        runtime.fetch_cpm_safe(pid),
+    )
     report = audit_project_health(items, analytics, project_id=pid)
     runtime.add_widget(
         build_metric_summary_widget(
@@ -94,22 +97,9 @@ async def handle_audit_project_health(
         )
     )
     data = report.model_dump(mode="json")
-    milestones_fn: Any = getattr(runtime.gateway.analytics, "list_milestones", None)
-    if milestones_fn is not None:
-        try:
-            data["milestones"] = await milestones_fn(pid)
-        except (ProjectGatewayError, OSError, TimeoutError):
-            # Fail-open if milestone endpoint is unavailable.
-            data["milestones"] = []
-    cpm_fn: Any = getattr(runtime.gateway.analytics, "get_project_cpm", None)
-    if cpm_fn is not None:
-        try:
-            cpm_data = await cpm_fn(pid)
-            if cpm_data:
-                data["cpm"] = cpm_data
-        except (ProjectGatewayError, OSError, TimeoutError):
-            # Fail-open if CPM endpoint is unavailable.
-            pass
+    data["milestones"] = milestones
+    if cpm_data:
+        data["cpm"] = cpm_data
     return ProjectToolResult(
         tool="audit_project_health",
         status="ok",
@@ -124,8 +114,7 @@ async def handle_summarize_member_work_items(
     if err or not pid:
         return ProjectToolResult(tool="summarize_member_work_items", status="error", error=err)
 
-    members = await runtime.get_members(pid)
-    mem_res = resolve_member(args.member, members)
+    mem_res = await runtime.resolve_member(pid, args.member)
     if not mem_res.ok or mem_res.match is None:
         return ProjectToolResult(
             tool="summarize_member_work_items",

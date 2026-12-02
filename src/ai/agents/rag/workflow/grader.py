@@ -11,14 +11,17 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.workflow.contracts import GradeResult, RagAgentConfig
-from ai.agents.rag.workflow.prompts import build_grade_prompt
+from ai.agents.rag.workflow.prompts import (
+    build_grade_prompt,
+    dedupe_str_list,
+    format_passage_snippets,
+)
+from ai.agents.rag.workflow.router import classify_complexity
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 
 logger = logging.getLogger(__name__)
-
-_MAX_SNIPPET_CHARS = 360
 
 
 class EvidenceGrader(Protocol):
@@ -64,11 +67,12 @@ def _format_grade_input(
     *,
     max_passages: int,
 ) -> str:
-    lines: list[str] = [f"Question: {query}", "", "Retrieved passages:"]
-    for idx, p in enumerate(passages[:max_passages], start=1):
-        snippet = p.content.strip().replace("\n", " ")[:_MAX_SNIPPET_CHARS]
-        title = p.title or p.source_id
-        lines.append(f"[{idx}] ({title}) {snippet}")
+    lines: list[str] = [
+        f"Question: {query}",
+        "",
+        "Retrieved passages:",
+        *format_passage_snippets(passages, max_passages=max_passages, include_title=True),
+    ]
     return "\n".join(lines)
 
 
@@ -79,18 +83,7 @@ def _parse_grade(raw_text: str, *, max_queries: int) -> GradeResult | None:
 
     sufficient = bool(payload.get("sufficient"))
     missing = str(payload.get("missing") or "").strip()
-    raw_queries = payload.get("follow_up_queries")
-    queries: list[str] = []
-    seen: set[str] = set()
-    if isinstance(raw_queries, list):
-        for item in raw_queries:
-            q = str(item or "").strip()
-            low = q.lower()
-            if q and low not in seen:
-                seen.add(low)
-                queries.append(q)
-                if len(queries) >= max_queries:
-                    break
+    queries = dedupe_str_list(payload.get("follow_up_queries"), max_items=max_queries)
 
     return GradeResult(
         sufficient=sufficient,
@@ -152,9 +145,68 @@ class LlmEvidenceGrader:
         return parsed.model_copy(update={"usage": usage})
 
 
-def build_grader(llm: ChatRunnable, cfg: RagAgentConfig) -> EvidenceGrader:
+class AdaptiveEvidenceGrader:
+    """Routes grading to a fast simple grader or semantic complex grader by query complexity."""
+
+    def __init__(
+        self,
+        *,
+        simple_grader: EvidenceGrader,
+        complex_grader: EvidenceGrader,
+    ) -> None:
+        self._simple_grader = simple_grader
+        self._complex_grader = complex_grader
+
+    async def grade_for_complexity(
+        self,
+        *,
+        complexity: str,
+        query: str,
+        passages: Sequence[RankedPassage],
+        attempt: int,
+        config: RunnableConfig,
+    ) -> GradeResult:
+        delegate = self._complex_grader if complexity == "complex" else self._simple_grader
+        return await delegate.grade(
+            query=query, passages=passages, attempt=attempt, config=config
+        )
+
+    async def grade(
+        self,
+        *,
+        query: str,
+        passages: Sequence[RankedPassage],
+        attempt: int,
+        config: RunnableConfig,
+    ) -> GradeResult:
+        complexity = classify_complexity(query=query)
+        return await self.grade_for_complexity(
+            complexity=complexity,
+            query=query,
+            passages=passages,
+            attempt=attempt,
+            config=config,
+        )
+
+
+def build_grader(
+    llm: ChatRunnable,
+    cfg: RagAgentConfig,
+    *,
+    complex_grader: EvidenceGrader | None = None,
+) -> EvidenceGrader:
     """Factory creating the configured EvidenceGrader strategy."""
     heuristic = HeuristicGrader(min_passages=cfg.min_passages)
+    if cfg.enable_adaptive_routing:
+        semantic: EvidenceGrader = complex_grader or LlmEvidenceGrader(
+            llm=llm,
+            max_passages=cfg.max_grade_passages,
+            max_queries=cfg.max_queries,
+            fallback=heuristic,
+        )
+        return AdaptiveEvidenceGrader(simple_grader=heuristic, complex_grader=semantic)
+    if complex_grader is not None:
+        return complex_grader
     if not cfg.enable_semantic_grading:
         return heuristic
     return LlmEvidenceGrader(

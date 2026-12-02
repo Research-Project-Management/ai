@@ -59,6 +59,8 @@ class PdfMarkdownParser:
     def parse_bytes(self, data: bytes, *, filename: str = "") -> ParsedDocument:
         doc = pymupdf.open(stream=data, filetype="pdf")
         try:
+            if getattr(doc, "needs_pass", False):
+                raise ValueError("PDF is password-protected/encrypted and cannot be indexed.")
             meta: dict[str, Any] = dict(doc.metadata or {})
             try:
                 raw_chunks = pymupdf4llm.to_markdown(

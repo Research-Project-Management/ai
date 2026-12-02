@@ -25,7 +25,11 @@ from ai.shared.workflow.events import LangGraphToolEvents, ToolEventPublisher
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import extract_known_entity_ids, run_policy_gate
 from ai.shared.workflow.plan import ToolAgentConfig, bind_planner_tools, run_plan_step
-from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
+from ai.shared.workflow.synthesize import (
+    format_conversation_tail,
+    format_peer_findings,
+    run_synthesize_step,
+)
 
 
 def _collect_known_titles(value: Any, out: dict[str, str]) -> None:
@@ -71,6 +75,7 @@ class LibraryWorkflowNodes:
     async def plan_and_act(self, state: LibraryState, config: RunnableConfig) -> dict[str, Any]:
         query = str(state.get("query") or "")
         next_step = int(state.get("step", 0)) + 1
+        peer_block = format_peer_findings(state.get("peer_findings"))
         return await run_plan_step(
             self._planner_llm,
             system_prompt=build_planner_prompt(
@@ -79,6 +84,7 @@ class LibraryWorkflowNodes:
                 max_steps=self._agent_config.max_steps,
             ),
             user_content=format_conversation_tail(state.get("conversation_tail"))
+            + peer_block
             + format_observations_block(
                 query=query,
                 observations=state.get("observations") or [],
@@ -146,11 +152,13 @@ class LibraryWorkflowNodes:
     async def synthesize_response(
         self, state: LibraryState, config: RunnableConfig
     ) -> dict[str, Any]:
+        peer_block = format_peer_findings(state.get("peer_findings"))
         return await run_synthesize_step(
             self._llm,
             draft_answer=state.get("draft_answer"),
             system_prompt=build_synthesizer_prompt(),
-            user_content=format_observations_block(
+            user_content=peer_block
+            + format_observations_block(
                 query=str(state.get("query") or ""),
                 observations=state.get("observations") or [],
                 attached_items=state.get("attached_items") or (),
@@ -161,27 +169,11 @@ class LibraryWorkflowNodes:
         )
 
 
-def build_library_nodes(
-    *,
-    llm: ChatRunnable,
-    gateway: LibraryGateway,
-    tool_registry: LibraryToolRegistry,
-    agent_config: ToolAgentConfig,
-    event_publisher: ToolEventPublisher | None = None,
-    hooks: Sequence[ToolHook] = (),
-) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
-    """Build pure async LangGraph node callables backed by `LibraryWorkflowNodes`."""
-    runner = LibraryWorkflowNodes(
-        llm=llm,
-        gateway=gateway,
-        tool_registry=tool_registry,
-        agent_config=agent_config,
-        event_publisher=event_publisher,
-        hooks=hooks,
-    )
-    return {
-        "plan_and_act": runner.plan_and_act,
-        "policy_gate": runner.policy_gate,
-        "execute_and_verify": runner.execute_and_verify,
-        "synthesize_response": runner.synthesize_response,
-    }
+    def as_node_map(self) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
+        """Return pure async LangGraph node callables for this workflow runner."""
+        return {
+            "plan_and_act": self.plan_and_act,
+            "policy_gate": self.policy_gate,
+            "execute_and_verify": self.execute_and_verify,
+            "synthesize_response": self.synthesize_response,
+        }

@@ -102,10 +102,10 @@ def _strip_contextual_header(content: str) -> str:
     return _CONTEXTUAL_HEADER_RE.sub("", content, count=1)
 
 
-def _is_bibliography_chunk(hit: KnowledgeHit) -> bool:
+def _is_bibliography_chunk(hit: KnowledgeHit, *, body: str | None = None) -> bool:
     section = str(hit.metadata.get("section") or "")
-    body = _strip_contextual_header(hit.content)
-    return bool(_REF_SECTION_RE.search(section)) or len(_REF_ENTRY_RE.findall(body)) >= 3
+    text = _strip_contextual_header(hit.content) if body is None else body
+    return bool(_REF_SECTION_RE.search(section)) or len(_REF_ENTRY_RE.findall(text)) >= 3
 
 
 class LexicalHybridReranker:
@@ -168,22 +168,9 @@ class LexicalHybridReranker:
                 + _SECTION_OVERLAP_WEIGHT * section_overlap
                 + _TITLE_OVERLAP_WEIGHT * title_overlap
             )
-            if not wants_refs and _is_bibliography_chunk(hit):
+            if not wants_refs and _is_bibliography_chunk(hit, body=body_text):
                 combined *= _BIBLIOGRAPHY_PENALTY_FACTOR
-            scored.append(
-                RankedPassage(
-                    source_id=hit.source_id,
-                    source_type=hit.source_type,
-                    title=hit.title,
-                    content=hit.content,
-                    rerank_score=round(combined, 6),
-                    retrieval_score=hit.score,
-                    chunk_index=hit.chunk_index,
-                    page=hit.page,
-                    url=hit.url,
-                    metadata=hit.metadata,
-                )
-            )
+            scored.append(RankedPassage.from_hit(hit, rerank_score=round(combined, 6)))
 
         scored.sort(key=lambda item: item.rerank_score, reverse=True)
         return scored[:top_k]
@@ -253,20 +240,7 @@ class HttpCrossEncoderReranker:
                 seen_indices.add(idx)
                 hit = candidates[idx]
                 score = float(entry.get("relevance_score", entry.get("score", 0.0)))
-                ranked.append(
-                    RankedPassage(
-                        source_id=hit.source_id,
-                        source_type=hit.source_type,
-                        title=hit.title,
-                        content=hit.content,
-                        rerank_score=score,
-                        retrieval_score=hit.score,
-                        chunk_index=hit.chunk_index,
-                        page=hit.page,
-                        url=hit.url,
-                        metadata=hit.metadata,
-                    )
-                )
+                ranked.append(RankedPassage.from_hit(hit, rerank_score=score))
 
             if not ranked:
                 return await self._fallback.rerank(query, candidates, top_k=top_k)

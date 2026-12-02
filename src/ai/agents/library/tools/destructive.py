@@ -47,10 +47,9 @@ def _label(item_id: str, known_titles: dict[str, str]) -> str:
 
 
 def _describe_trash_confirmation(
-    interrupt_id: str,
     validated_args: dict[str, Any],
     known_titles: dict[str, str],
-) -> dict[str, Any]:
+) -> tuple[str, dict[str, Any]]:
     display_args: dict[str, Any] = dict(validated_args)
     ids = [str(i) for i in validated_args.get("item_ids", ())]
     resolved_items = [{"id": i, "title": known_titles.get(i, "")} for i in ids]
@@ -60,21 +59,13 @@ def _describe_trash_confirmation(
         summary += f" (+{len(ids) - 5} more)"
     noun = "item" if len(ids) == 1 else "items"
     description = f"Move {len(ids)} library {noun} to Trash: {summary}"
-
-    return {
-        "id": interrupt_id,
-        "tool": "trash_items",
-        "description": description,
-        "args": display_args,
-        "allowed_decisions": ["approve", "reject"],
-    }
+    return description, display_args
 
 
 def _describe_merge_confirmation(
-    interrupt_id: str,
     validated_args: dict[str, Any],
     known_titles: dict[str, str],
-) -> dict[str, Any]:
+) -> tuple[str, dict[str, Any]]:
     display_args: dict[str, Any] = dict(validated_args)
     primary_id = str(validated_args.get("primary_item_id") or "")
     dup_ids = [str(i) for i in validated_args.get("duplicate_item_ids", ())]
@@ -85,14 +76,7 @@ def _describe_merge_confirmation(
         f"Merge {len(dup_ids)} {dup_noun} [{', '.join(_label(i, known_titles) for i in dup_ids[:3])}] "
         f"into primary item {_label(primary_id, known_titles)}"
     )
-
-    return {
-        "id": interrupt_id,
-        "tool": "merge_duplicates",
-        "description": description,
-        "args": display_args,
-        "allowed_decisions": ["approve", "reject"],
-    }
+    return description, display_args
 
 
 def build_destructive_tools() -> tuple[LibraryToolSpec, ...]:

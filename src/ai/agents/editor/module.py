@@ -9,6 +9,7 @@ import httpx
 
 from ai.agents.editor.gateway.contracts import EditorGateway
 from ai.agents.editor.gateway.http import HttpEditorGateway
+from ai.agents.editor.github.client import HttpGitHubArtifactClient
 from ai.agents.editor.github.contracts import GitHubArtifactGateway
 from ai.agents.editor.tools.contracts import EditorToolRegistry
 from ai.agents.editor.tools.registry import build_default_editor_tool_registry
@@ -51,8 +52,12 @@ def build_editor_module(
         http_client=http_client,
         internal_api_key=internal_api_key,
     )
+    active_artifact_client: GitHubArtifactGateway = artifact_client or HttpGitHubArtifactClient(
+        http_client=http_client,
+    )
     active_tools = (
-        tool_registry or build_default_editor_tool_registry(artifact_client=artifact_client)
+        tool_registry
+        or build_default_editor_tool_registry(artifact_client=active_artifact_client)
     ).with_tools(shared_tools)
     eff_agent_cfg = agent_config or EditorAgentConfig(
         max_steps=cfg.max_steps,

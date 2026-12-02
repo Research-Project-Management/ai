@@ -26,6 +26,7 @@ from ai.agents.editor.tools.contracts import (
     EditorToolResult,
     EditorToolRuntime,
 )
+from ai.agents.editor.tools.file_ops import find_file_by_path
 from ai.agents.editor.workflow.contracts import EditorAgentConfig
 from ai.agents.editor.workflow.events import (
     LangGraphEditorEvents,
@@ -140,11 +141,7 @@ class EditorWorkflowNodes:
             resolved_path = active_file_path
             if not target_id:
                 files = await self._gateway.list_files(scope, include_content=False)
-                exact = [
-                    f
-                    for f in files
-                    if f.path.lstrip("/") == active_file_path or f.title == active_file_path
-                ]
+                exact = find_file_by_path(files, active_file_path)
                 if exact:
                     target_id = exact[0].id
                     resolved_path = exact[0].path.lstrip("/") or active_file_path
@@ -308,7 +305,16 @@ class EditorWorkflowNodes:
             citations=state.get("citations") or [],
             hooks=(preview_patch_hook, *self._hooks),
         )
+        new_page_id = str(state.get("page_id") or "")
+        for obs in outcome.observations:
+            if obs.get("tool") == "create_page" and obs.get("status") == "ok":
+                data = obs.get("data")
+                if isinstance(data, dict):
+                    created_id = str(data.get("page_id") or data.get("id") or "").strip()
+                    if created_id:
+                        new_page_id = created_id
         return {
+            "page_id": new_page_id,
             "approved_calls": [],
             "observations": outcome.observations,
             "file_cache": _serialize_file_cache(runtime.file_cache),

@@ -29,3 +29,37 @@ def library_route(scope: LibraryScope, suffix: str) -> str:
         return f"/api/v1/library/{clean_suffix}"
     encoded_space = quote(scope.space_id.strip(), safe="")
     return f"/api/v1/spaces/{encoded_space}/library/{clean_suffix}"
+
+
+def _encode_id(entity_id: str) -> str:
+    return quote(entity_id.strip(), safe="")
+
+
+def collection_route(scope: LibraryScope, collection_id: str) -> str:
+    """Build the REST path for a specific library collection."""
+    return library_route(scope, f"collections/{_encode_id(collection_id)}")
+
+
+def collection_items_route(scope: LibraryScope, collection_id: str) -> str:
+    """Build the REST path for assigning items to a library collection."""
+    return library_route(scope, f"collections/{_encode_id(collection_id)}/items")
+
+
+def collection_bulk_detach_route(scope: LibraryScope, collection_id: str) -> str:
+    """Build the REST path for detaching items from a library collection."""
+    return library_route(scope, f"collections/{_encode_id(collection_id)}/items/bulk-detach")
+
+
+def item_route(scope: LibraryScope, item_id: str) -> str:
+    """Build the REST path for a specific library item."""
+    return library_route(scope, f"items/{_encode_id(item_id)}")
+
+
+def item_state_route(scope: LibraryScope, item_id: str) -> str:
+    """Build the REST path for a library item's reading/starred state."""
+    return library_route(scope, f"items/{_encode_id(item_id)}/state")
+
+
+def note_route(scope: LibraryScope, note_id: str) -> str:
+    """Build the REST path for a specific library note."""
+    return library_route(scope, f"notes/{_encode_id(note_id)}")

@@ -23,7 +23,10 @@ def apply_site_operators(
 
 
 def _host_matches(host: str, domain: str) -> bool:
-    return host == domain or host.endswith(f".{domain}")
+    clean = domain.strip(".").lower()
+    if not clean:
+        return False
+    return host == clean or host.endswith(f".{clean}")
 
 
 def url_matches_domain_scope(
@@ -36,10 +39,10 @@ def url_matches_domain_scope(
     host = (urlparse(url).hostname or "").strip(".").lower()
     if not host:
         return False
+    if blocked_domains and any(_host_matches(host, domain) for domain in blocked_domains):
+        return False
     if allowed_domains:
         return any(_host_matches(host, domain) for domain in allowed_domains)
-    if blocked_domains:
-        return not any(_host_matches(host, domain) for domain in blocked_domains)
     return True
 
 

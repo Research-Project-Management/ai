@@ -19,7 +19,7 @@ def _escape_plain_segment(segment: str) -> str:
     return _TILDE_RE.sub(r"\\textasciitilde{}", escaped)
 
 
-def _escape_latex_text(text: str) -> str:
+def escape_latex_text(text: str) -> str:
     """Escape unescaped LaTeX special characters (_, %, &, #, $, ^, ~) outside `$...$` math spans."""
     if not text:
         return text
@@ -28,6 +28,9 @@ def _escape_latex_text(text: str) -> str:
     return "".join(
         part if idx % 2 else _escape_plain_segment(part) for idx, part in enumerate(parts)
     )
+
+
+_escape_latex_text = escape_latex_text
 
 
 def render_latex_booktabs(

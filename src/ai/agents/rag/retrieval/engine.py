@@ -357,36 +357,56 @@ class RetrievalEngine:
             return RetrievalBatch(passages=(), ranked_desc=(), total_candidates=0)
 
         combined_query = " ".join((query.primary_query, *query.expanded_queries))
-        is_short_doc_overview = (
-            1 <= len(distinct_sources) <= 2 and _is_overview_query(combined_query)
-        )
-        if is_short_doc_overview:
-            overview_limit = max(top_k, self._max_multi_doc_top_k)
-            ordered_hits = sorted(
-                fused_candidates[:overview_limit],
-                key=lambda h: (h.source_id, h.chunk_index),
-            )
-            overview_passages = tuple(
-                RankedPassage(
-                    source_id=h.source_id,
-                    source_type=h.source_type,
-                    title=h.title,
-                    content=h.content,
-                    rerank_score=max(h.score, min_score),
-                    retrieval_score=h.score,
-                    chunk_index=h.chunk_index,
-                    page=h.page,
-                    url=h.url,
-                    metadata=h.metadata,
-                )
-                for h in ordered_hits
-            )
-            return RetrievalBatch(
-                passages=overview_passages,
-                ranked_desc=overview_passages,
-                total_candidates=len(fused_candidates),
+        if 1 <= len(distinct_sources) <= 2 and _is_overview_query(combined_query):
+            return self._build_overview_batch(
+                fused_candidates,
+                top_k=top_k,
+                min_score=min_score,
             )
 
+        return await self._rerank_and_pack(
+            primary_query=query.primary_query,
+            combined_query=combined_query,
+            fused_candidates=fused_candidates,
+            distinct_sources=distinct_sources,
+            pool_limit=pool_limit,
+            top_k=top_k,
+            min_score=min_score,
+        )
+
+    def _build_overview_batch(
+        self,
+        fused_candidates: Sequence[KnowledgeHit],
+        *,
+        top_k: int,
+        min_score: float,
+    ) -> RetrievalBatch:
+        overview_limit = max(top_k, self._max_multi_doc_top_k)
+        ordered_hits = sorted(
+            fused_candidates[:overview_limit],
+            key=lambda h: (h.source_id, h.chunk_index),
+        )
+        overview_passages = tuple(
+            RankedPassage.from_hit(h, rerank_score=max(h.score, min_score))
+            for h in ordered_hits
+        )
+        return RetrievalBatch(
+            passages=overview_passages,
+            ranked_desc=overview_passages,
+            total_candidates=len(fused_candidates),
+        )
+
+    async def _rerank_and_pack(
+        self,
+        *,
+        primary_query: str,
+        combined_query: str,
+        fused_candidates: Sequence[KnowledgeHit],
+        distinct_sources: Sequence[str],
+        pool_limit: int,
+        top_k: int,
+        min_score: float,
+    ) -> RetrievalBatch:
         is_current_query = _is_current_state_query(combined_query)
         is_timeline_query = (not is_current_query) and _is_timeline_query(combined_query)
         rerank_k = (
@@ -395,7 +415,7 @@ class RetrievalEngine:
             else min(top_k, len(fused_candidates))
         )
         reranked = await self._reranker.rerank(
-            query.primary_query,
+            primary_query,
             fused_candidates[:pool_limit],
             top_k=rerank_k,
         )
@@ -404,16 +424,16 @@ class RetrievalEngine:
             is_current_query=is_current_query,
             is_timeline_query=is_timeline_query,
         )
-        final_candidates: Sequence[RankedPassage]
-        if len(distinct_sources) > 1:
-            final_candidates = _stratify_passages_by_source(
+        final_candidates: Sequence[RankedPassage] = (
+            _stratify_passages_by_source(
                 adjusted_reranked,
                 distinct_sources,
                 min_score=min_score,
                 top_k=top_k,
             )
-        else:
-            final_candidates = adjusted_reranked
+            if len(distinct_sources) > 1
+            else adjusted_reranked
+        )
         repacked, ranked_desc = filter_and_repack(
             final_candidates,
             min_score=min_score,

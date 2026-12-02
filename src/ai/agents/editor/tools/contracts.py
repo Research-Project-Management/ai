@@ -28,9 +28,6 @@ class CachedFile(BaseModel):
     content: str = ""
 
 
-CachedEditorFile = CachedFile
-
-
 @dataclass
 class EditorToolRuntime:
     """Mutable per-turn execution context passed to Editor tools (and synced back to State)."""

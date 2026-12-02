@@ -63,11 +63,13 @@ def build_web_search_module(
         http_client=http_client,
     )
     eff_agent_cfg = agent_config or WebSearchAgentConfig(
+        max_rounds=ws_cfg.max_rounds,
         top_k_evidence=ws_cfg.top_k_evidence,
         max_deep_fetch_urls=ws_cfg.max_deep_fetch_urls,
         max_results_per_provider=ws_cfg.max_results_per_provider,
         min_relevance_score=ws_cfg.min_relevance_score,
         search_timeout_seconds=ws_cfg.timeout_seconds,
+        enable_semantic_grading=ws_cfg.enable_semantic_grading,
     )
     spec = build_web_search_agent_spec(
         llm,

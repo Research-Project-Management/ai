@@ -1,14 +1,12 @@
 """Fetch stage serving content the caller already holds."""
 
-import re
-
 from ai.agents.web_search.fetch.contracts import (
     AcademicIdentifiers,
     ClientSourcePayload,
     FetchRequest,
     FetchResult,
 )
-from ai.agents.web_search.ranking.deduplicator import canonicalize_url
+from ai.agents.web_search.ranking.deduplicator import canonicalize_url, strip_arxiv_version
 from ai.agents.web_search.search.scope import is_url_in_scope
 
 
@@ -22,9 +20,9 @@ def _matches_client_source(request: FetchRequest, source: ClientSourcePayload) -
     ):
         return True
     if request.identifiers.arxiv_id and source.arxiv_id:
-        lhs = re.sub(r"v\d+$", "", request.identifiers.arxiv_id.lower())
-        rhs = re.sub(r"v\d+$", "", source.arxiv_id.strip().lower())
-        if lhs == rhs:
+        if strip_arxiv_version(request.identifiers.arxiv_id) == strip_arxiv_version(
+            source.arxiv_id
+        ):
             return True
     return False
 
@@ -42,14 +40,7 @@ class ClientSuppliedFetchStage:
             allowed_domains=request.allowed_domains,
             blocked_domains=request.blocked_domains,
         ):
-            return FetchResult(
-                url=request.url,
-                final_url=request.url,
-                stage_resolved=self.name,
-                is_blocked=True,
-                blocked_reason="domain_blocked",
-                identifiers=request.identifiers,
-            )
+            return FetchResult.blocked(request, reason="domain_blocked", stage=self.name)
 
         for source in request.client_sources:
             if not is_url_in_scope(

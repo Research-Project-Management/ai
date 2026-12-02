@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import uuid
 import zlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from ai.agents.editor.context.latex_scanner import normalize_newlines
@@ -212,7 +212,10 @@ def _resolve_preamble_patch(
             ),
         )
     preamble_slice = norm_content[: match.start()]
-    if clean_addition in preamble_slice:
+    active_preamble = "\n".join(
+        line for line in preamble_slice.splitlines() if not line.lstrip().startswith("%")
+    )
+    if clean_addition in active_preamble:
         return (
             None,
             norm_content,
@@ -241,6 +244,41 @@ def _resolve_preamble_patch(
         patched,
         None,
     )
+
+
+def _synthesize_insert_after(canonical_search: str, norm_replace: str) -> str:
+    sep = (
+        "\n"
+        if canonical_search
+        and not canonical_search.endswith("\n")
+        and norm_replace
+        and not norm_replace.startswith("\n")
+        else ""
+    )
+    return canonical_search + sep + norm_replace
+
+
+def _synthesize_insert_before(canonical_search: str, norm_replace: str) -> str:
+    sep = (
+        "\n"
+        if norm_replace
+        and not norm_replace.endswith("\n")
+        and canonical_search
+        and not canonical_search.startswith("\n")
+        else ""
+    )
+    return norm_replace + sep + canonical_search
+
+
+def _synthesize_replace(_canonical_search: str, norm_replace: str) -> str:
+    return norm_replace
+
+
+_ANCHOR_SYNTHESIZERS: dict[PatchKind, Callable[[str, str], str]] = {
+    "insert_after": _synthesize_insert_after,
+    "insert_before": _synthesize_insert_before,
+    "replace": _synthesize_replace,
+}
 
 
 def resolve_patch(
@@ -302,28 +340,8 @@ def resolve_patch(
     start_idx, end_idx = chosen_span
     canonical_search = norm_content[start_idx:end_idx]
 
-    if kind == "insert_after":
-        sep = (
-            "\n"
-            if canonical_search
-            and not canonical_search.endswith("\n")
-            and norm_replace
-            and not norm_replace.startswith("\n")
-            else ""
-        )
-        effective_replace = canonical_search + sep + norm_replace
-    elif kind == "insert_before":
-        sep = (
-            "\n"
-            if norm_replace
-            and not norm_replace.endswith("\n")
-            and canonical_search
-            and not canonical_search.startswith("\n")
-            else ""
-        )
-        effective_replace = norm_replace + sep + canonical_search
-    else:
-        effective_replace = norm_replace
+    synthesizer = _ANCHOR_SYNTHESIZERS.get(kind, _synthesize_replace)
+    effective_replace = synthesizer(canonical_search, norm_replace)
 
     if effective_replace == canonical_search:
         return None, norm_content, "No-op edit: replacement is identical to existing text."
@@ -356,15 +374,25 @@ def _extract_preamble_addition(patch: EditorPatchProposal) -> str:
     return patch.replace_text.strip()
 
 
+def _targets_same_file(prior: EditorPatchProposal, candidate: EditorPatchProposal) -> bool:
+    p_id = (prior.file_id or "").strip()
+    c_id = (candidate.file_id or "").strip()
+    if p_id and c_id:
+        return p_id == c_id
+    p_path = prior.file_path.strip()
+    c_path = candidate.file_path.strip()
+    if p_path and c_path:
+        return p_path == c_path
+    return (p_id or p_path) == (c_id or c_path)
+
+
 def check_patch_overlap(
     existing: Sequence[EditorPatchProposal],
     candidate: EditorPatchProposal,
 ) -> str | None:
     """Reject overlapping hunks targeting the same file within one turn (allowing distinct preamble inserts)."""
-    cand_key = (candidate.file_id or "").strip() or candidate.file_path.strip()
     for prior in existing:
-        prior_key = (prior.file_id or "").strip() or prior.file_path.strip()
-        if prior_key != cand_key:
+        if not _targets_same_file(prior, candidate):
             continue
         if prior.kind == "insert_preamble" and candidate.kind == "insert_preamble":
             cand_addition = _extract_preamble_addition(candidate)

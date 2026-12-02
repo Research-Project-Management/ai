@@ -9,7 +9,7 @@ from ai.shared.contracts.run_control import RunUsage
 
 
 class LibraryState(TypedDict, total=False):
-    """JSON/msgpack-safe state passing through `plan_action -> policy_gate -> execute_tools -> synthesize_response`."""
+    """JSON/msgpack-safe state passing through `plan_and_act -> policy_gate -> execute_and_verify -> synthesize_response`."""
 
     query: str
     conversation_tail: list[str]
@@ -17,6 +17,7 @@ class LibraryState(TypedDict, total=False):
     user_id: str
     scope_type: Literal["auto", "personal", "project"]
     attached_items: list[dict[str, Any]]
+    peer_findings: list[dict[str, Any]]
     step: int
     pending_calls: list[dict[str, Any]]
     approved_calls: list[dict[str, Any]]

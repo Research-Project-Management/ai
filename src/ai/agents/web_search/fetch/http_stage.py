@@ -104,13 +104,11 @@ class SafeHttpFetchStage:
         final_url: str,
         reason: BlockedReason,
     ) -> FetchResult:
-        return FetchResult(
-            url=request.url,
+        return FetchResult.blocked(
+            request,
+            reason=reason,
+            stage=self.name,
             final_url=final_url,
-            stage_resolved=self.name,
-            is_blocked=True,
-            blocked_reason=reason,
-            identifiers=request.identifiers,
         )
 
     async def _validate_url(

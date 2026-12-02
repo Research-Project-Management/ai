@@ -63,6 +63,47 @@ class _ChunkBuffer:
         self.section = ""
 
 
+def _consume_fence(lines: list[str], start: int, marker: str) -> tuple[str, int]:
+    total = len(lines)
+    fence_lines = [lines[start]]
+    idx = start + 1
+    while idx < total:
+        fence_lines.append(lines[idx])
+        if lines[idx].strip().startswith(marker):
+            idx += 1
+            break
+        idx += 1
+    return "\n".join(fence_lines).strip(), idx
+
+
+def _consume_table(lines: list[str], start: int) -> tuple[str, int]:
+    total = len(lines)
+    table_lines = [lines[start]]
+    idx = start + 1
+    while idx < total and lines[idx].strip().startswith("|"):
+        table_lines.append(lines[idx])
+        idx += 1
+    return "\n".join(table_lines).strip(), idx
+
+
+def _consume_prose(lines: list[str], start: int) -> tuple[str, int]:
+    total = len(lines)
+    prose_lines = [lines[start]]
+    idx = start + 1
+    while idx < total:
+        nxt = lines[idx].strip()
+        if (
+            not nxt
+            or _HEADING_RE.match(nxt)
+            or _FENCE_START_RE.match(nxt)
+            or nxt.startswith("|")
+        ):
+            break
+        prose_lines.append(lines[idx])
+        idx += 1
+    return "\n".join(prose_lines).strip(), idx
+
+
 def _split_blocks(
     markdown: str,
     *,
@@ -104,58 +145,19 @@ def _split_blocks(
 
         fence_match = _FENCE_START_RE.match(stripped)
         if fence_match:
-            marker = fence_match.group(1)
-            fence_lines = [line]
-            idx += 1
-            while idx < total:
-                fence_lines.append(lines[idx])
-                if lines[idx].strip().startswith(marker):
-                    idx += 1
-                    break
-                idx += 1
-            blocks.append(
-                _Block(
-                    kind="fence",
-                    text="\n".join(fence_lines).strip(),
-                    section=current_section(),
-                    page_number=page_number,
-                )
-            )
-            continue
+            text, idx = _consume_fence(lines, idx, fence_match.group(1))
+            kind = "fence"
+        elif stripped.startswith("|"):
+            text, idx = _consume_table(lines, idx)
+            kind = "table"
+        else:
+            text, idx = _consume_prose(lines, idx)
+            kind = "prose"
 
-        if stripped.startswith("|"):
-            table_lines = [line]
-            idx += 1
-            while idx < total and lines[idx].strip().startswith("|"):
-                table_lines.append(lines[idx])
-                idx += 1
-            blocks.append(
-                _Block(
-                    kind="table",
-                    text="\n".join(table_lines).strip(),
-                    section=current_section(),
-                    page_number=page_number,
-                )
-            )
-            continue
-
-        prose_lines = [line]
-        idx += 1
-        while idx < total:
-            nxt = lines[idx].strip()
-            if (
-                not nxt
-                or _HEADING_RE.match(nxt)
-                or _FENCE_START_RE.match(nxt)
-                or nxt.startswith("|")
-            ):
-                break
-            prose_lines.append(lines[idx])
-            idx += 1
         blocks.append(
             _Block(
-                kind="prose",
-                text="\n".join(prose_lines).strip(),
+                kind=kind,
+                text=text,
                 section=current_section(),
                 page_number=page_number,
             )
@@ -306,6 +308,29 @@ class MarkdownStructureChunker:
             splits.append("\n".join([*header_rows, *current_rows]))
         return splits or [table_text]
 
+    def _split_oversized_block(
+        self,
+        block: _Block,
+        *,
+        block_tokens: int,
+        budget: int,
+    ) -> list[str] | None:
+        if block.kind == "table":
+            parts = self._split_oversize_table(
+                block.text,
+                total_tokens=block_tokens,
+                max_tokens=budget,
+            )
+            return parts if (len(parts) > 1 or block_tokens > budget) else None
+        if block_tokens <= budget:
+            return None
+        splitters = {
+            "fence": self._split_long_fence,
+            "prose": self._split_long_prose,
+        }
+        splitter = splitters.get(block.kind)
+        return splitter(block.text, max_tokens=budget) if splitter is not None else None
+
     def chunk(self, document: ParsedDocument, *, title: str = "") -> list[KnowledgeChunkInput]:
         doc_title = (title or document.title).strip()
         headings: dict[int, str] = {}
@@ -343,28 +368,18 @@ class MarkdownStructureChunker:
             block_tokens = self.count_tokens(block.text)
             projected_tokens = buf.projected_tokens(block_tokens)
 
-            if block.kind == "table":
-                if buf and projected_tokens > budget:
-                    buf.flush(raw_chunks)
-                table_parts = self._split_oversize_table(
-                    block.text,
-                    total_tokens=block_tokens,
-                    max_tokens=budget,
-                )
-                if len(table_parts) > 1 or block_tokens > budget:
-                    buf.flush(raw_chunks)
-                    for part in table_parts:
-                        raw_chunks.append((block.page_number, block.section, part))
-                    continue
-
-            if block.kind in {"prose", "fence"} and block_tokens > budget:
+            if block.kind == "table" and buf and projected_tokens > budget:
                 buf.flush(raw_chunks)
-                if block.kind == "fence":
-                    for part in self._split_long_fence(block.text, max_tokens=budget):
-                        raw_chunks.append((block.page_number, block.section, part))
-                else:
-                    for part in self._split_long_prose(block.text, max_tokens=budget):
-                        raw_chunks.append((block.page_number, block.section, part))
+
+            oversized_parts = self._split_oversized_block(
+                block,
+                block_tokens=block_tokens,
+                budget=budget,
+            )
+            if oversized_parts is not None:
+                buf.flush(raw_chunks)
+                for part in oversized_parts:
+                    raw_chunks.append((block.page_number, block.section, part))
                 continue
 
             if buf and projected_tokens > budget:

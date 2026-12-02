@@ -2,18 +2,26 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal, Self
-from urllib.parse import quote
 
 from pydantic import BaseModel, Field, model_validator
 
-from ai.agents.library.gateway.client_base import library_route
+from ai.agents.library.gateway.client_base import (
+    collection_bulk_detach_route,
+    collection_items_route,
+    collection_route,
+    item_route,
+    item_state_route,
+    note_route,
+)
 from ai.agents.library.gateway.contracts import (
     ItemDetail,
     LibraryGateway,
     LibraryGatewayError,
     LibraryScope,
 )
+from ai.agents.library.gateway.mapping import clean_str_list
 from ai.agents.library.tools.contracts import LibraryToolSpec, ToolResult
 from ai.shared.resilience.mutations import (
     MutationRecord,
@@ -92,6 +100,70 @@ class SaveNoteArgs(BaseModel):
     tags: list[str] | None = None
 
 
+class AddPapersArgs(BaseModel):
+    items: list[AddPaperArgs] = Field(..., min_length=1, max_length=10)
+    collection_id: str | None = None
+
+
+_BATCH_CONCURRENCY = 3
+
+
+def _dedupe_papers(items: list[AddPaperArgs]) -> list[AddPaperArgs]:
+    unique: list[AddPaperArgs] = []
+    seen: set[tuple[str, str]] = set()
+    for item in items:
+        effective = (item.identifier or item.url or "").strip().lower()
+        key = (item.source, effective)
+        if key not in seen:
+            seen.add(key)
+            unique.append(item)
+    return unique
+
+
+async def _handle_add_papers(
+    gateway: LibraryGateway,
+    scope: LibraryScope,
+    args: AddPapersArgs,
+) -> ToolResult:
+    unique_items = _dedupe_papers(args.items)
+    sem = asyncio.Semaphore(_BATCH_CONCURRENCY)
+
+    async def _ingest_one(item: AddPaperArgs) -> tuple[bool, dict[str, Any]]:
+        async with sem:
+            try:
+                data = await gateway.write.add_paper(
+                    scope,
+                    source=item.source,
+                    identifier=item.identifier,
+                    url=item.url,
+                    collection_id=item.collection_id or args.collection_id,
+                )
+                return True, data
+            except (LibraryGatewayError, OSError, TimeoutError, ValueError) as exc:
+                # Isolate per-item ingestion failures so remaining papers in the batch still succeed.
+                return False, {
+                    "source": item.source,
+                    "identifier": item.identifier or item.url or "",
+                    "error": str(exc),
+                }
+
+    results = await asyncio.gather(*(_ingest_one(item) for item in unique_items))
+    added = [payload for ok, payload in results if ok]
+    failed = [payload for ok, payload in results if not ok]
+    status: Literal["ok", "error"] = "ok" if added or not failed else "error"
+    return ToolResult(
+        tool="add_papers",
+        status=status,
+        data={
+            "total": len(unique_items),
+            "added_count": len(added),
+            "failed_count": len(failed),
+            "added": added,
+            "failed": failed,
+        },
+    )
+
+
 async def _handle_add_paper(
     gateway: LibraryGateway,
     scope: LibraryScope,
@@ -144,21 +216,21 @@ async def _handle_manage_collection(
                     entity_id=col_id,
                     label=args.name or col_id,
                     undo_method="DELETE",
-                    undo_path=library_route(scope, f"collections/{quote(col_id, safe='')}"),
+                    undo_path=collection_route(scope, col_id),
                 )
             )
     elif args.collection_id and args.collection_id.strip() and args.item_ids:
-        enc_col = quote(args.collection_id.strip(), safe="")
-        clean_items = [str(i).strip() for i in args.item_ids if str(i).strip()]
+        clean_col_id = args.collection_id.strip()
+        clean_items = clean_str_list(args.item_ids)
         if clean_items and args.action == "assign":
             record_turn_mutation(
                 MutationRecord(
                     tool="manage_collection",
                     entity_type="collection_items",
-                    entity_id=f"{args.collection_id.strip()}:assign",
+                    entity_id=f"{clean_col_id}:assign",
                     label=f"Assign {len(clean_items)} item(s)",
                     undo_method="POST",
-                    undo_path=library_route(scope, f"collections/{enc_col}/items/bulk-detach"),
+                    undo_path=collection_bulk_detach_route(scope, clean_col_id),
                     undo_body={"itemIds": clean_items},
                 )
             )
@@ -167,10 +239,10 @@ async def _handle_manage_collection(
                 MutationRecord(
                     tool="manage_collection",
                     entity_type="collection_items",
-                    entity_id=f"{args.collection_id.strip()}:detach",
+                    entity_id=f"{clean_col_id}:detach",
                     label=f"Detach {len(clean_items)} item(s)",
                     undo_method="POST",
-                    undo_path=library_route(scope, f"collections/{enc_col}/items"),
+                    undo_path=collection_items_route(scope, clean_col_id),
                     undo_body={"itemIds": clean_items},
                 )
             )
@@ -188,6 +260,7 @@ async def _safe_get_existing_item(
             item_id,
             include_notes=False,
             include_relations=False,
+            include_annotations=False,
         )
     except (LibraryGatewayError, KeyError, TimeoutError, OSError):
         return None
@@ -199,12 +272,19 @@ async def _handle_organize_item(
     args: OrganizeItemArgs,
 ) -> ToolResult:
     existing: ItemDetail | None = None
-    if args.tags is not None or is_turn_journal_bound():
+    needs_existing = (args.tags is not None and not args.replace_tags) or is_turn_journal_bound()
+    if needs_existing:
         existing = await _safe_get_existing_item(gateway, scope, args.item_id)
 
     effective_tags: list[str] | None = args.tags
     if args.tags is not None:
-        incoming = [str(t).strip() for t in args.tags if str(t).strip()]
+        incoming = clean_str_list(args.tags)
+        if not args.replace_tags and existing is None:
+            return ToolResult(
+                tool="organize_item",
+                status="error",
+                error="Could not load existing item tags to merge safely; retry or pass replace_tags=true explicitly.",
+            )
         if existing is not None and not args.replace_tags and incoming:
             merged = list(existing.tags)
             seen_lower = {t.lower() for t in merged}
@@ -227,14 +307,14 @@ async def _handle_organize_item(
     )
 
     if existing is not None:
-        enc_id = quote(args.item_id.strip(), safe="")
+        clean_item_id = args.item_id.strip()
         if args.tags is not None:
             record_patch_undo(
                 tool="organize_item",
                 entity_type="library_item",
-                entity_id=args.item_id.strip(),
+                entity_id=clean_item_id,
                 label=existing.title or args.item_id,
-                path=library_route(scope, f"items/{enc_id}"),
+                path=item_route(scope, clean_item_id),
                 before_state={"tags": list(existing.tags)},
                 method="PATCH",
             )
@@ -242,9 +322,9 @@ async def _handle_organize_item(
             record_patch_undo(
                 tool="organize_item",
                 entity_type="library_item_state",
-                entity_id=args.item_id.strip(),
+                entity_id=clean_item_id,
                 label=existing.title or args.item_id,
-                path=library_route(scope, f"items/{enc_id}/state"),
+                path=item_state_route(scope, clean_item_id),
                 before_state={"readStatus": existing.read_status},
                 method="PATCH",
             )
@@ -275,7 +355,7 @@ async def _handle_save_note(
                     entity_id=note_id,
                     label=args.title or "Note",
                     undo_method="DELETE",
-                    undo_path=library_route(scope, f"notes/{quote(note_id, safe='')}"),
+                    undo_path=note_route(scope, note_id),
                 )
             )
     return ToolResult(tool="save_note", status="ok", data=data)
@@ -291,6 +371,14 @@ def build_write_tools() -> tuple[LibraryToolSpec, ...]:
             risk_tier="safe_write",
             idempotent=False,
             handler=_handle_add_paper,
+        ),
+        LibraryToolSpec(
+            name="add_papers",
+            description="Batch-ingest 1 to 10 papers into the Flux Library (deduplicated, partial-failure safe, single HITL approval).",
+            args_schema=AddPapersArgs,
+            risk_tier="safe_write",
+            idempotent=False,
+            handler=_handle_add_papers,
         ),
         LibraryToolSpec(
             name="manage_collection",

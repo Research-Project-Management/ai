@@ -1,9 +1,47 @@
 """Isolated system prompts and evidence formatting for `rag_agent`."""
 
 from collections.abc import Sequence
+from typing import Final
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.shared.citations import CITATION_INSTRUCTIONS, format_evidence_tag
+
+MAX_SNIPPET_CHARS: Final[int] = 360
+
+
+def format_passage_snippets(
+    passages: Sequence[RankedPassage],
+    *,
+    max_passages: int,
+    include_title: bool = False,
+) -> list[str]:
+    """Format compact numbered passage snippets for grading and verification prompts."""
+    lines: list[str] = []
+    for idx, p in enumerate(passages[:max_passages], start=1):
+        snippet = p.content.strip().replace("\n", " ")[:MAX_SNIPPET_CHARS]
+        if include_title:
+            title = p.title or p.source_id
+            lines.append(f"[{idx}] ({title}) {snippet}")
+        else:
+            lines.append(f"[{idx}] {snippet}")
+    return lines
+
+
+def dedupe_str_list(raw: object, *, max_items: int) -> list[str]:
+    """Extract up to `max_items` non-empty, case-insensitively unique strings from a JSON list."""
+    if not isinstance(raw, list) or max_items <= 0:
+        return []
+    items: list[str] = []
+    seen: set[str] = set()
+    for entry in raw:
+        text = str(entry or "").strip()
+        low = text.lower()
+        if text and low not in seen:
+            seen.add(low)
+            items.append(text)
+            if len(items) >= max_items:
+                break
+    return items
 
 
 def build_query_transform_prompt(

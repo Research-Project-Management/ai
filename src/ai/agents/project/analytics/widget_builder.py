@@ -62,11 +62,12 @@ def build_metric_summary_widget(
     extra_metrics: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
     """Build a JSON-ready `MetricSummaryWidget` payload matching Frontend `WidgetsPart.tsx`."""
-    rate_pct = (
-        round(analytics.completion_rate * 100)
-        if analytics.completion_rate <= 1.0
-        else round(analytics.completion_rate)
+    is_ratio = 0.0 <= analytics.completion_rate < 1.0 or (
+        analytics.completion_rate == 1.0
+        and analytics.total_items > 0
+        and analytics.completed_items == analytics.total_items
     )
+    rate_pct = round(analytics.completion_rate * 100) if is_ratio else round(analytics.completion_rate)
     metrics: list[dict[str, Any]] = [
         {"label": "Total Items", "value": analytics.total_items, "tone": "default"},
         {"label": "Completed", "value": analytics.completed_items, "tone": "good"},
