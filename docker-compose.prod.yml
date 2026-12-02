@@ -23,12 +23,18 @@ services:
       PORT: ${PORT:-18420}
       DATABASE_URL: "postgresql://${POSTGRES_USER:-ai_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@ai-pgbouncer:5432/${POSTGRES_DB:-ai_db}"
       REDIS_URL: "redis://ai-redis:6379"
+      REDIS_CACHE_URL: "redis://ai-redis-cache:6379"
       QDRANT_URL: "http://ai-qdrant:6333"
+      QDRANT_PREFER_GRPC: "${QDRANT_PREFER_GRPC:-true}"
+      INGESTION_WORKER_MODE: "${INGESTION_WORKER_MODE:-worker}"
+      INGESTION_SPOOL_DIR: "/tmp/ai-ingest-spool"
       LIBRARY_BACKEND_URL: "${LIBRARY_BACKEND_URL:-https://api.example.com}"
       EDITOR_BACKEND_URL: "${EDITOR_BACKEND_URL:-${LIBRARY_BACKEND_URL:-https://api.example.com}}"
       PROJECT_BACKEND_URL: "${PROJECT_BACKEND_URL:-${LIBRARY_BACKEND_URL:-https://api.example.com}}"
     expose:
       - "18420"
+    volumes:
+      - ai_ingest_spool:/tmp/ai-ingest-spool
     depends_on:
       ai-pgbouncer:
         condition: service_started
@@ -36,8 +42,56 @@ services:
         condition: service_healthy
       ai-redis:
         condition: service_healthy
+      ai-redis-cache:
+        condition: service_healthy
       ai-qdrant:
         condition: service_healthy
+    networks:
+      - ai_network
+
+  ai-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "ai.worker"]
+    mem_limit: ${AI_WORKER_MEM_LIMIT:-1024m}
+    cpus: ${AI_WORKER_CPU_LIMIT:-1.0}
+    logging: *default-logging
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-ai_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@ai-pgbouncer:5432/${POSTGRES_DB:-ai_db}"
+      REDIS_URL: "redis://ai-redis:6379"
+      REDIS_CACHE_URL: "redis://ai-redis-cache:6379"
+      QDRANT_URL: "http://ai-qdrant:6333"
+      QDRANT_PREFER_GRPC: "${QDRANT_PREFER_GRPC:-true}"
+      INGESTION_WORKER_MODE: "worker"
+      INGESTION_SPOOL_DIR: "/tmp/ai-ingest-spool"
+      LIBRARY_BACKEND_URL: "${LIBRARY_BACKEND_URL:-https://api.example.com}"
+      EDITOR_BACKEND_URL: "${EDITOR_BACKEND_URL:-${LIBRARY_BACKEND_URL:-https://api.example.com}}"
+      PROJECT_BACKEND_URL: "${PROJECT_BACKEND_URL:-${LIBRARY_BACKEND_URL:-https://api.example.com}}"
+    volumes:
+      - ai_ingest_spool:/tmp/ai-ingest-spool
+    depends_on:
+      ai-pgbouncer:
+        condition: service_started
+      ai-postgres:
+        condition: service_healthy
+      ai-redis:
+        condition: service_healthy
+      ai-redis-cache:
+        condition: service_healthy
+      ai-qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'ai.worker' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - ai_network
 
@@ -85,6 +139,12 @@ services:
     restart: unless-stopped
     mem_limit: ${PROMETHEUS_MEM_LIMIT:-256m}
     logging: *default-logging
+    environment:
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY:-}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - printf '%s' "$$INTERNAL_API_KEY" > /tmp/internal_api_key && exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
@@ -132,20 +192,46 @@ services:
 
   ai-redis:
     image: redis:7-alpine
-    container_name: ai_redis_prod
+    container_name: ai_redis_state_prod
     restart: unless-stopped
-    mem_limit: ${REDIS_MEM_LIMIT:-256m}
+    mem_limit: ${REDIS_STATE_MEM_LIMIT:-128m}
     logging: *default-logging
     command:
       - redis-server
       - --appendonly
       - "yes"
+      - --appendfsync
+      - everysec
       - --maxmemory
-      - ${REDIS_MAXMEMORY:-200mb}
+      - ${REDIS_STATE_MAXMEMORY:-96mb}
       - --maxmemory-policy
-      - allkeys-lru
+      - noeviction
     volumes:
       - ai_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - ai_network
+
+  ai-redis-cache:
+    image: redis:7-alpine
+    container_name: ai_redis_cache_prod
+    restart: unless-stopped
+    mem_limit: ${REDIS_CACHE_MEM_LIMIT:-256m}
+    logging: *default-logging
+    command:
+      - redis-server
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --maxmemory
+      - ${REDIS_CACHE_MAXMEMORY:-200mb}
+      - --maxmemory-policy
+      - allkeys-lru
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -158,6 +244,7 @@ volumes:
   ai_postgres_data:
   ai_qdrant_data:
   ai_redis_data:
+  ai_ingest_spool:
 
 networks:
   ai_network:

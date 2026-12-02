@@ -5,5 +5,8 @@ global:
 scrape_configs:
   - job_name: "flux-ai-api"
     metrics_path: "/metrics"
+    authorization:
+      type: Bearer
+      credentials_file: /tmp/internal_api_key
     static_configs:
       - targets: ["ai-api:18420"]

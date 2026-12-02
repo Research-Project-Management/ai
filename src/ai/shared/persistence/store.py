@@ -17,8 +17,25 @@ async def create_memory_store(config: PostgresConfig) -> AsyncIterator[BaseStore
         return
 
     from langgraph.store.postgres.aio import AsyncPostgresStore
+    from psycopg import AsyncConnection
+    from psycopg.rows import DictRow, dict_row
+    from psycopg_pool import AsyncConnectionPool
 
-    async with AsyncPostgresStore.from_conn_string(config.database_url.get_secret_value()) as store:
+    pool = AsyncConnectionPool(
+        conninfo=config.database_url.get_secret_value(),
+        connection_class=AsyncConnection[DictRow],
+        min_size=config.pg_pool_min_size,
+        max_size=config.pg_pool_max_size,
+        timeout=config.pg_pool_timeout_seconds,
+        open=False,
+        kwargs={
+            "autocommit": True,
+            "prepare_threshold": 0,
+            "row_factory": dict_row,
+        },
+    )
+    async with pool:
+        store = AsyncPostgresStore(pool)
         if config.pg_setup_on_startup:
             await store.setup()
         yield store

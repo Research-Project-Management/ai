@@ -10,6 +10,7 @@ from pathlib import Path
 import uvicorn
 
 from ai.shared.config.server import ServerConfig
+from ai.shared.resilience.logging import configure_logging
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ _PROC_MEMINFO_PATH = Path("/proc/meminfo")
 _BYTES_PER_GIB = 1024.0**3
 _WORKER_RAM_BUDGET_GB = 0.75
 _DEFAULT_MAX_WORKERS = 64
+_DEFAULT_GRACEFUL_SHUTDOWN_SECONDS = 30
 
 
 def _read_cgroup_cpu_quota(cpu_max_path: Path) -> int | None:
@@ -133,11 +135,15 @@ def _parse_optional_positive_int(raw: str | None) -> int | None:
 
 def main() -> None:
     """Launch uvicorn with hardware-adaptive concurrency and proxy header support."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     server_cfg = ServerConfig()
+    configure_logging(app_env=server_cfg.app_env.value)
     host = server_cfg.host
     port = server_cfg.port
     override = _parse_optional_positive_int(os.getenv("UVICORN_WORKERS"))
+    graceful_shutdown = (
+        _parse_optional_positive_int(os.getenv("UVICORN_GRACEFUL_SHUTDOWN_SECONDS"))
+        or _DEFAULT_GRACEFUL_SHUTDOWN_SECONDS
+    )
 
     cpu_count = detect_cpu_count()
     ram_gb = detect_ram_gb()
@@ -145,13 +151,14 @@ def main() -> None:
 
     ram_label = f"{ram_gb:.2f} GiB" if ram_gb is not None else "unknown"
     logger.info(
-        "Starting Flux AI service on %s:%s (cpus=%d, ram=%s, workers=%d, override=%s)",
+        "Starting Flux AI service on %s:%s (cpus=%d, ram=%s, workers=%d, override=%s, drain=%ds)",
         host,
         port,
         cpu_count,
         ram_label,
         workers,
         override,
+        graceful_shutdown,
     )
     uvicorn.run(
         "ai.main:app",
@@ -160,6 +167,7 @@ def main() -> None:
         workers=workers,
         proxy_headers=True,
         forwarded_allow_ips="*",
+        timeout_graceful_shutdown=graceful_shutdown,
     )
 
 

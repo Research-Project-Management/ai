@@ -21,16 +21,22 @@ async def await_redis[T](value: T | Awaitable[T]) -> T:
 async def create_redis_client(
     config: RedisConfig,
     *,
+    url_override: str | None = None,
     max_connections: int | None = None,
     socket_timeout: float | None = None,
 ) -> AsyncIterator[Redis | None]:
-    """Yield a managed async Redis client, or `None` when `REDIS_URL` is empty."""
-    if not config.is_configured:
+    """Yield a managed async Redis client, or `None` when the target URL is empty."""
+    target_url = (
+        url_override.strip()
+        if url_override is not None
+        else config.redis_url.get_secret_value().strip()
+    )
+    if not target_url:
         yield None
         return
 
     client: Redis = Redis.from_url(
-        config.redis_url.get_secret_value(),
+        target_url,
         decode_responses=True,
         socket_connect_timeout=config.redis_socket_connect_timeout,
         socket_timeout=(

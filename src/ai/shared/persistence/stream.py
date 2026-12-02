@@ -24,6 +24,26 @@ from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
 
+_PUBLISH_LUA = """
+local seq_key = KEYS[1]
+local stream_key = KEYS[2]
+local meta_key = KEYS[3]
+local ttl = tonumber(ARGV[1])
+local max_events = tonumber(ARGV[2])
+local run_id_json = ARGV[3]
+local event_type_json = ARGV[4]
+local data_json = ARGV[5]
+
+local seq = redis.call('INCR', seq_key)
+redis.call('EXPIRE', seq_key, ttl)
+local env_json = '{"seq":' .. seq .. ',"run_id":' .. run_id_json .. ',"type":' .. event_type_json .. ',"data":' .. data_json .. '}'
+local meta_json = '{"run_id":' .. run_id_json .. ',"status":"running","last_seq":' .. seq .. '}'
+redis.call('XADD', stream_key, 'MAXLEN', '~', max_events, '*', 'seq', tostring(seq), 'payload', env_json)
+redis.call('EXPIRE', stream_key, ttl)
+redis.call('SET', meta_key, meta_json, 'EX', ttl)
+return seq
+"""
+
 
 def _decode_str(value: Any) -> str:
     if isinstance(value, bytes):
@@ -273,6 +293,25 @@ class RedisStreamHub:
         seq_key = self._seq_key(space_id, chat_id)
         meta_key = self._meta_key(space_id, chat_id)
         try:
+            eval_fn = getattr(self._redis, "eval", None)
+            if callable(eval_fn):
+                raw_seq: Any = await await_redis(
+                    eval_fn(
+                        _PUBLISH_LUA,
+                        3,
+                        seq_key,
+                        stream_key,
+                        meta_key,
+                        self._ttl,
+                        self._max_events,
+                        json.dumps(run_id),
+                        json.dumps(event_type),
+                        json.dumps(data, separators=(",", ":"), default=str),
+                    )
+                )
+                seq = int(raw_seq)
+                return StreamEnvelope(seq=seq, run_id=run_id, type=event_type, data=data)
+
             seq = int(await await_redis(self._redis.incr(seq_key)))
             env = StreamEnvelope(seq=seq, run_id=run_id, type=event_type, data=data)
             meta = RunStreamState(run_id=run_id, status="running", last_seq=seq).model_dump_json()
@@ -446,15 +485,23 @@ class BackgroundTaskTracker:
     def __init__(self) -> None:
         self._tasks: set[asyncio.Task[Any]] = set()
 
+    @property
+    def active_count(self) -> int:
+        return len(self._tasks)
+
     def track(self, task: asyncio.Task[Any]) -> None:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def shutdown(self) -> None:
+    async def shutdown(self, *, drain_timeout_seconds: float = 0.0) -> None:
         if not self._tasks:
             return
         pending = list(self._tasks)
+        if drain_timeout_seconds > 0.0:
+            _done, still_pending = await asyncio.wait(pending, timeout=drain_timeout_seconds)
+            pending = list(still_pending)
         for task in pending:
             task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
         self._tasks.clear()

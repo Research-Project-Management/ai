@@ -1,6 +1,8 @@
 """RAG ingestion and reranking configuration."""
 
-from typing import Self
+import tempfile
+from pathlib import Path
+from typing import Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import SettingsConfigDict
@@ -22,6 +24,13 @@ class IngestionConfig(EnvConfigBase):
     job_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
     lazy_max_per_turn: int = Field(default=5, ge=1, le=32)
     lazy_per_file_timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
+    worker_mode: Literal["inline", "worker"] = Field(default="inline")
+    queue_stream_key: str = Field(default="ai:ingest:queue", min_length=1)
+    queue_group_name: str = Field(default="ai-ingest-workers", min_length=1)
+    spool_dir: str = Field(
+        default_factory=lambda: str(Path(tempfile.gettempdir()) / "ai-ingest-spool"),
+        min_length=1,
+    )
 
     @model_validator(mode="after")
     def _validate_overlap_window(self) -> Self:

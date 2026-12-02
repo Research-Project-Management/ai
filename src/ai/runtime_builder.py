@@ -73,6 +73,7 @@ class InfraBundle:
     memory_store: BaseStore
     knowledge_store: KnowledgeStore
     redis_stream: Redis | None = None
+    redis_cache: Redis | None = None
 
 
 @dataclass(frozen=True)
@@ -140,9 +141,19 @@ async def enter_infra(
     )
     checkpointer = await stack.enter_async_context(create_checkpointer(settings.database.postgres))
     redis = await stack.enter_async_context(create_redis_client(settings.database.redis))
+    cache_url = settings.database.redis.effective_cache_url
+    state_url = settings.database.redis.redis_url.get_secret_value().strip()
+    redis_cache = (
+        redis
+        if cache_url == state_url
+        else await stack.enter_async_context(
+            create_redis_client(settings.database.redis, url_override=cache_url)
+        )
+    )
     redis_stream = await stack.enter_async_context(
         create_redis_client(
             settings.database.redis,
+            url_override=cache_url,
             max_connections=settings.database.redis.redis_stream_max_connections,
         )
     )
@@ -169,6 +180,7 @@ async def enter_infra(
         http=http,
         checkpointer=checkpointer,
         redis=redis,
+        redis_cache=redis_cache,
         redis_stream=redis_stream,
         qdrant=qdrant,
         memory_store=active_memory,
@@ -196,6 +208,7 @@ def build_agents(
     allow_remote = settings.server.app_env != AppEnvironment.TEST
     internal_key = settings.server.internal_api_key.get_secret_value().strip()
 
+    cache_redis = infra.redis_cache or infra.redis
     rag = build_rag_module(
         llm=models.agent,
         knowledge_store=infra.knowledge_store,
@@ -208,19 +221,20 @@ def build_agents(
         backend_url=settings.library.backend_url,
         internal_api_key=internal_key,
         http_client=infra.http,
-        redis_client=infra.redis,
+        redis_client=cache_redis,
+        lock_redis_client=infra.redis,
     )
     web_search = build_web_search_module(
         llm=models.agent,
         config=settings.web_search,
-        redis_client=infra.redis,
+        redis_client=cache_redis,
         search_registry=search_registry,
         fetch_ladder=fetch_ladder,
         http_client=infra.http,
         allow_remote=allow_remote,
     )
-    tool_cache = create_tool_cache(infra.redis)
-    spill_store = create_spill_store(infra.redis)
+    tool_cache = create_tool_cache(cache_redis)
+    spill_store = create_spill_store(cache_redis)
     active_memory = space_memory or StoreSpaceMemory(infra.memory_store)
     active_budget = context_budget or ContextBudget.for_context_window(
         resolve_context_window(settings.llm.model)
@@ -248,6 +262,7 @@ def build_agents(
             gateway=library_gateway,
             http_client=infra.http,
             internal_api_key=internal_key,
+            circuit_breaker=circuit_breakers.get_or_create("backend:library"),
             hooks=tool_hooks,
             shared_tools=shared_tools,
         )
@@ -259,6 +274,7 @@ def build_agents(
             gateway=editor_gateway,
             http_client=infra.http,
             internal_api_key=internal_key,
+            circuit_breaker=circuit_breakers.get_or_create("backend:pages"),
             artifact_client=github_client,
             hooks=tool_hooks,
             shared_tools=shared_tools,
@@ -271,6 +287,7 @@ def build_agents(
             gateway=project_gateway,
             http_client=infra.http,
             internal_api_key=internal_key,
+            circuit_breaker=circuit_breakers.get_or_create("backend:project"),
             hooks=tool_hooks,
             shared_tools=shared_tools,
         )

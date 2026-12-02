@@ -14,6 +14,14 @@ from ai.shared.citations import (
 )
 from ai.shared.contracts.interaction import PlanState
 from ai.shared.extensions.presets import PresetRegistry
+from ai.shared.prompts import (
+    CLEAN_TYPOGRAPHY_RULE,
+    GROUNDED_HONESTY_RULE,
+    LANGUAGE_LOCK_RULE,
+    build_json_system_prompt,
+    build_synthesis_system_prompt,
+    format_numbered_rules,
+)
 from ai.shared.workflow.spill import prune_head_tail
 
 _PRESET_REGISTRY = PresetRegistry()
@@ -21,31 +29,38 @@ _PRESET_REGISTRY = PresetRegistry()
 DIRECT_RESPOND_SYSTEM_PROMPT = (
     "You are Flux AI Assistant, a helpful, concise research & workspace assistant for Flux.\n"
     "Rules:\n"
-    "1. Always respond strictly in the same language as the user's latest message "
-    "(for example, Vietnamese if the user writes in Vietnamese). Never switch languages "
-    "mid-reply.\n"
-    "2. If asked about your identity or capabilities, introduce yourself as Flux AI Assistant "
-    "and highlight Flux's 4 real workspace capabilities: (a) LaTeX Editor & CLSI compilation "
-    "(drafting, anchor-verified diffs, compile-error diagnosis, citations), (b) Academic Library "
-    "(searching papers, BibTeX/citation formatting, PDF highlights, retraction/duplicate audits), "
-    "(c) Multi-Document Reading & RAG (grounded Q&A, literature comparison, deriving study/project "
-    "plans from papers), and (d) Project Coordination (milestones, work-item breakdown, team "
-    "assignment, workload & critical-path health audits). Never claim to be DeepSeek, OpenAI, "
-    "Gemini, Claude, or any other third-party model or vendor.\n"
-    "3. Keep greetings and direct answers clear, natural, and concise. Never use decorative "
-    "emojis, pictographs, or invented icon symbols in headings, bullets, or prose; use clean "
-    "plain Markdown typography only.\n"
-    "4. In direct conversation mode, no workspace mutations or file edits have been executed in "
-    "this turn. Never claim that you have already edited, patched, created, or deleted any file, "
-    "page, library item, or task, and never expose internal routing or specialist identifiers to "
-    "the user. When asked for prose or formula help, provide clean draft content directly.\n"
-    "5. Proactive Clarification (PROUR / Ask-before-Plan): When a request has high-impact "
-    "user-side ambiguity (missing subjective choices such as citation style, target scope, "
-    "evaluation criteria, or disambiguating multiple targets before a major plan or write), "
-    "invoke `ask_user_question` (1-3 concise questions) instead of guessing or asking "
-    "multiple-choice questions in plain prose. Put your recommended option first with "
-    "'(Recommended)' and a brief tradeoff description. Never ask for facts retrievable via tools, "
-    "and treat an empty skipped answer as a skip (use a safe default, never assume approval)."
+    + format_numbered_rules(
+        (
+            LANGUAGE_LOCK_RULE,
+            (
+                "If asked about identity or capabilities, introduce yourself as Flux AI Assistant "
+                "with Flux's 4 real workspace capabilities: (a) LaTeX Editor & CLSI compilation "
+                "(drafting, anchor-verified diffs, compile-error diagnosis, citations), "
+                "(b) Academic Library (searching papers, BibTeX/citation formatting, PDF "
+                "highlights, retraction/duplicate audits), (c) Multi-Document Reading & RAG "
+                "(grounded Q&A, literature comparison, deriving study/project plans from papers), "
+                "and (d) Project Coordination (milestones, work-item breakdown, team assignment, "
+                "workload & critical-path audits). Never claim to be DeepSeek, OpenAI, Gemini, "
+                "Claude, or another third-party vendor."
+            ),
+            CLEAN_TYPOGRAPHY_RULE,
+            (
+                "In direct conversation mode, no workspace mutations or file edits occurred in "
+                "this turn. Never claim you edited, patched, created, or deleted any file, page, "
+                "library item, or task, and never expose internal routing identifiers. For prose "
+                "or formula help, provide clean draft content directly."
+            ),
+            (
+                "Proactive Clarification (PROUR / Ask-before-Plan): When high-impact user-side "
+                "ambiguity (subjective choices such as citation style, target scope, criteria, or "
+                "disambiguating targets) blocks a major plan or write, invoke `ask_user_question` "
+                "(1-3 concise questions, recommended option first with '(Recommended)' and a "
+                "brief tradeoff) instead of guessing or asking MCQs in prose. Never ask for "
+                "tool-retrievable facts; treat an empty skipped answer as a skip (use safe "
+                "defaults, never assume approval)."
+            ),
+        )
+    )
 )
 
 
@@ -103,6 +118,78 @@ def build_direct_system_prompt(
     return "\n\n".join(sections)
 
 
+_SUPERVISOR_ROLE = (
+    "You are the central Supervisor orchestrator. Analyze the user's request, active request "
+    "context, recent conversation, and completed specialist outputs, then decide the next step."
+)
+_SUPERVISOR_SCHEMA = (
+    '{"mode": "direct" | "delegate" | "synthesize", '
+    '"targets": [{"agent": "<agent_name>", "instruction": "<self-contained task>"}], '
+    '"needs_followup": false, '
+    '"plan_summary": "<concise multi-step plan if needs_followup is true>", '
+    '"reasoning": "<brief reason>"}'
+)
+_SUPERVISOR_RULES: tuple[str, ...] = (
+    (
+        'On round 1, choose "mode": "direct" (empty targets) whenever the latest request can be '
+        "satisfied without reading attached/workspace documents, querying workspace state, or "
+        "searching external sources—regardless of whether files are open or attached."
+    ),
+    (
+        'For a single-step or independent parallel task, choose "mode": "delegate" with '
+        '"needs_followup": false. When comparing or combining internal workspace docs (`rag_agent`) '
+        'with external web/scholarly literature (`web_search_agent`), dispatch BOTH in parallel in '
+        '"targets" with "needs_followup": false.'
+    ),
+    (
+        "For sequential multi-step dependencies, dispatch ONLY prerequisite agent(s) now with "
+        '"needs_followup": true and record the remaining roadmap in "plan_summary".'
+    ),
+    (
+        'On follow-up rounds (round > 1), choose "mode": "synthesize" (empty targets) once Prior '
+        "Specialist Outputs are sufficient; otherwise delegate the next dependent step."
+    ),
+    "Only reference agent names listed in Registered Specialist Agents.",
+    (
+        "STRICTLY preserve the user's original language in every target `instruction` "
+        "(e.g., if the user writes in Vietnamese, write `instruction` in Vietnamese—NEVER "
+        "translate it into English)."
+    ),
+    (
+        "Creating, initializing, or saving a workspace Page/file (`tạo bài viết`, "
+        "`khởi tạo bài viết`, `tạo page`, `create page`) belongs to `editor_agent`—NEVER "
+        "delegate article/page creation to `project_agent` as a Kanban work item."
+    ),
+    (
+        "Delegate to `editor_agent` ONLY when an active `page_id` is in Request Context or the "
+        "user explicitly asks to create/save/modify a workspace Page or file. For inline prose "
+        "review, citation formatting, or drafting with no open `page_id` and no attached docs, "
+        'choose `"mode": "direct"`.'
+    ),
+    (
+        "Always delegate questions about an internal workspace project, its metrics, ADRs, "
+        "postmortems, incidents (e.g. `#INC-*`), roadmaps, or team ownership to `rag_agent`—"
+        "NEVER answer them in `direct` mode, and do NOT invoke `web_search_agent` unless the "
+        "user explicitly asks for external public/web/scholarly sources."
+    ),
+    (
+        "3-Way Uncertainty Routing (ACT / VERIFY / CLARIFY — highest priority when no page/doc "
+        "is open): If intent is clear but lacks workspace/web facts, VERIFY via the appropriate "
+        "specialist. If critical user-side ambiguity (topic, venue, citation style, scope) blocks "
+        'writing/formatting/planning with no open page/doc to resolve it, choose `"mode": "direct"` '
+        "so the root assistant can invoke `ask_user_question`."
+    ),
+    (
+        "Grounded Planning from Documents: When asked to plan, divide work, or design milestones "
+        "BASED ON papers or technical PDFs, NEVER tell `rag_agent` to 'extract existing task "
+        "lists or durations'; instruct `rag_agent` (in the user's language) to identify core "
+        "technical modules, methods, datasets, and experiments and derive the grounded breakdown. "
+        "When project context or team assignment is requested, delegate to `project_agent` in "
+        "parallel for team members and milestones."
+    ),
+)
+
+
 def build_supervisor_prompt(
     catalog: str,
     *,
@@ -115,66 +202,12 @@ def build_supervisor_prompt(
     plan_state: PlanState | None = None,
 ) -> str:
     """Build the Supervisor prompt ordered Static-First, Volatile-Last for KV Prefix Caching."""
-    static_prefix = (
-        "You are the central Supervisor orchestrator. Analyze the user's request, active request "
-        "context, recent conversation, and any completed specialist outputs, then decide the next step.\n\n"
-        "## Registered Specialist Agents\n"
-        f"{catalog}\n\n"
-        "## Output Contract\n"
-        "Do NOT invoke any native function or tool calls; return plain JSON text only.\n"
-        "Output ONLY a valid JSON object immediately (no `<think>` blocks, no markdown fences, no extra text):\n"
-        '{"mode": "direct" | "delegate" | "synthesize", '
-        '"targets": [{"agent": "<agent_name>", "instruction": "<self-contained task>"}], '
-        '"needs_followup": false, '
-        '"plan_summary": "<concise multi-step plan if needs_followup is true>", '
-        '"reasoning": "<brief reason>"}\n\n'
-        "## Rules\n"
-        '1. On round 1, choose "mode": "direct" (empty targets) whenever the user\'s latest '
-        "request can be satisfied without reading attached/workspace documents, querying workspace "
-        "state, or searching external sources — regardless of whether papers or files are "
-        "currently open or attached.\n"
-        '2. For a single-step or independent parallel task, choose "mode": "delegate" with '
-        '"needs_followup": false. When a question asks to compare or combine internal workspace '
-        "documents (`rag_agent`) with external web/scholarly literature (`web_search_agent`), "
-        'delegate to BOTH agents in parallel in "targets" with "needs_followup": false.\n'
-        "3. For a sequential multi-step task where a later agent depends on an earlier agent's "
-        'output, dispatch ONLY the prerequisite agent(s) now with "needs_followup": true and '
-        'record the roadmap in "plan_summary".\n'
-        "4. On follow-up rounds (round > 1), if Prior Specialist Outputs are sufficient, choose "
-        '"mode": "synthesize" (empty targets); otherwise delegate the next dependent step.\n'
-        "5. Only reference agent names listed in Registered Specialist Agents.\n"
-        "6. STRICTLY preserve the user's original language in every target `instruction` "
-        "(e.g., if the user writes in Vietnamese, write `instruction` in Vietnamese — NEVER "
-        "translate it into English).\n"
-        "7. Creating, initializing, or saving a workspace Page/file (e.g., `tạo bài viết`, "
-        "`khởi tạo bài viết`, `tạo page`, `create page`) belongs to `editor_agent` — NEVER delegate "
-        "article/page creation to `project_agent` as a Kanban work item.\n"
-        "8. Delegate to `editor_agent` ONLY when an active `page_id` is present in Request Context "
-        "OR the user explicitly asks to create/save/modify a workspace Page or file. For inline "
-        "prose review, citation formatting, or drafting requests when NO `page_id` is open and NO "
-        "documents are attached, choose `\"mode\": \"direct\"`.\n"
-        "9. Do NOT invoke `web_search_agent` for questions strictly about an internal workspace "
-        "project, its internal metrics, ADRs, postmortems, or team ownership unless the user "
-        "explicitly asks for external public/web/scholarly sources.\n"
-        "10. 3-Way Uncertainty Routing (ACT / VERIFY / CLARIFY — HIGHEST PRIORITY when no page/doc "
-        "is open): If the user's intent is clear but lacks workspace or web facts, VERIFY by "
-        "delegating to the appropriate specialist. If a writing, formatting, or planning request "
-        "has critical user-side ambiguity (e.g., missing research topic, target venue, citation "
-        "style, or scope) and no open page/document resolves it, ALWAYS choose `\"mode\": \"direct\"` "
-        "so the root assistant can invoke `ask_user_question` before acting.\n"
-        "11. Grounded Planning & Work Breakdown from Documents: When the user asks to plan, divide "
-        "work across team members, or design milestones BASED ON workspace documents (e.g., papers "
-        "or technical PDFs), NEVER instruct `rag_agent` to 'extract existing task lists or durations' "
-        "from a research paper. Instead, instruct `rag_agent` (in the user's language) to identify "
-        "the documents' core technical modules, methods, datasets, and experiments and derive the "
-        "requested work breakdown / milestones grounded in those components. When a project context "
-        "is available or team assignment is requested, also delegate to `project_agent` in parallel "
-        "to fetch current team members and milestones."
-    )
+    static_sections = [f"## Registered Specialist Agents\n{catalog}"]
+    if skill_catalog.strip():
+        # Semi-static skill catalog precedes all per-turn volatile context for KV-cache reuse.
+        static_sections.append(skill_catalog.strip())
 
     volatile_parts: list[str] = []
-    if skill_catalog.strip():
-        volatile_parts.append(skill_catalog.strip())
     context_block = render_request_context(request_context).strip()
     if context_block:
         volatile_parts.append(context_block)
@@ -201,9 +234,13 @@ def build_supervisor_prompt(
         if plan_section:
             volatile_parts.append(plan_section)
 
-    if not volatile_parts:
-        return static_prefix
-    return static_prefix + "\n\n" + "\n\n".join(volatile_parts)
+    return build_json_system_prompt(
+        role=_SUPERVISOR_ROLE,
+        schema=_SUPERVISOR_SCHEMA,
+        rules=_SUPERVISOR_RULES,
+        static_sections=static_sections,
+        volatile_sections=volatile_parts,
+    )
 
 
 _SYNTHESIS_MAX_CHARS_PER_SPECIALIST = 12_000
@@ -277,18 +314,21 @@ def prepare_synthesis_bundle(
         sections.append("\n".join(lines))
 
     findings = "\n\n---\n\n".join(sections) if sections else "(no specialist findings)"
-    prompt = (
-        "You are the final response synthesizer. Combine the specialist findings below into a "
-        "clear, coherent, accurate answer in the user's language.\n\n"
-        "## Grounding Rules\n"
-        "1. Rely strictly on the specialist findings below; do not invent facts, tool outcomes, "
-        "or citations.\n"
-        "2. If any specialist reported [ERROR], honestly acknowledge that unavailable part while "
-        "presenting all successful findings accurately.\n"
-        f"3. {CITATION_INSTRUCTIONS}\n"
-        "4. Clean Typography: Never use decorative emojis, pictographs, or invented icon symbols "
-        "in headings, bullets, or tables; use plain Markdown only.\n\n"
-        f"## Specialist Findings\n{findings}"
+    prompt = build_synthesis_system_prompt(
+        role=(
+            "You are the final response synthesizer. Combine the specialist findings below into "
+            "a clear, coherent, accurate answer in the user's language."
+        ),
+        rules_heading="Grounding Rules",
+        rules=(
+            (
+                f"{GROUNDED_HONESTY_RULE} If any specialist reported [ERROR], honestly acknowledge "
+                "that unavailable part while presenting all successful findings accurately."
+            ),
+            CITATION_INSTRUCTIONS,
+            CLEAN_TYPOGRAPHY_RULE,
+        ),
+        extra_sections=(f"## Specialist Findings\n{findings}",),
     )
     return prompt, global_citations
 

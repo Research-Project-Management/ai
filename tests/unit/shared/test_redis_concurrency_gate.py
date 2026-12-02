@@ -17,26 +17,36 @@ from ai.shared.resilience.concurrency import (
 class _FakeRedisEval:
     def __init__(self, *, fail: bool = False) -> None:
         self._fail = fail
-        self._counts: dict[str, int] = {}
+        self.now: float = 1000.0
+        self._zsets: dict[str, dict[str, float]] = {}
+
+    def _prune(self, key: str) -> dict[str, float]:
+        zset = self._zsets.setdefault(key, {})
+        expired = [m for m, score in zset.items() if score <= self.now]
+        for m in expired:
+            del zset[m]
+        return zset
 
     async def eval(self, script: str, numkeys: int, *args: Any) -> Any:
         del numkeys
         if self._fail:
             raise OSError("redis connection refused")
         gkey, skey = str(args[0]), str(args[1])
-        if "INCR" in script:
-            max_g, max_s = int(args[2]), int(args[3])
-            cur_g = self._counts.get(gkey, 0)
-            if cur_g >= max_g:
-                return [0, 1, cur_g]
-            cur_s = self._counts.get(skey, 0)
-            if cur_s >= max_s:
-                return [0, 2, cur_s]
-            self._counts[gkey] = cur_g + 1
-            self._counts[skey] = cur_s + 1
-            return [1, self._counts[gkey], self._counts[skey]]
-        self._counts[gkey] = max(0, self._counts.get(gkey, 0) - 1)
-        self._counts[skey] = max(0, self._counts.get(skey, 0) - 1)
+        if "ZADD" in script:
+            max_g, max_s, ttl, member = int(args[2]), int(args[3]), int(args[4]), str(args[5])
+            gz = self._prune(gkey)
+            sz = self._prune(skey)
+            if len(gz) >= max_g:
+                return [0, 1, len(gz)]
+            if len(sz) >= max_s:
+                return [0, 2, len(sz)]
+            expires_at = self.now + ttl
+            gz[member] = expires_at
+            sz[member] = expires_at
+            return [1, len(gz), len(sz)]
+        member = str(args[2])
+        self._zsets.get(gkey, {}).pop(member, None)
+        self._zsets.get(skey, {}).pop(member, None)
         return 1
 
 
@@ -72,3 +82,18 @@ async def test_redis_concurrency_gate_falls_back_locally_on_redis_error() -> Non
     with pytest.raises(ConcurrencyLimitError):
         await failing_gate.acquire("sp-x")
     await p1.release()
+
+
+async def test_redis_concurrency_gate_reaps_expired_crashed_slots() -> None:
+    redis = _FakeRedisEval()
+    gate = RedisRunConcurrencyGate(redis, max_global=1, max_per_space=1, lease_ttl_seconds=30)
+
+    # Simulate a worker acquiring a slot and crashing without calling release()
+    await gate.acquire("sp-crash")
+    with pytest.raises(ConcurrencyLimitError):
+        await gate.acquire("sp-crash")
+
+    # Advance clock past lease_ttl_seconds; new acquire should reap the leaked slot
+    redis.now += 31.0
+    permit = await gate.acquire("sp-crash")
+    await permit.release()

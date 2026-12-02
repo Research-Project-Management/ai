@@ -25,6 +25,35 @@ ModelRole = Literal["default", "router", "agent"]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
 _BYOK_CLIENT_CACHE_CAPACITY = 64
+_EVICTED_CLOSE_TASKS: set[asyncio.Task[Any]] = set()
+
+
+def _schedule_close_chat_runnable(runnable: Any) -> None:
+    """Best-effort cleanup of sync/async HTTP clients owned by an evicted BYOK runnable."""
+    for attr in ("root_client", "http_client"):
+        sync_client = getattr(runnable, attr, None)
+        close_fn = getattr(sync_client, "close", None)
+        if callable(close_fn):
+            try:
+                close_fn()
+            except (OSError, RuntimeError):
+                # Evicted sync client may already be closed during teardown.
+                pass
+
+    for attr in ("root_async_client", "http_async_client"):
+        async_client = getattr(runnable, attr, None)
+        aclose_fn = getattr(async_client, "aclose", None)
+        if callable(aclose_fn):
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                # No running event loop (e.g. synchronous teardown); skip async close scheduling.
+                return
+            coro = aclose_fn()
+            if asyncio.iscoroutine(coro):
+                task = loop.create_task(coro)
+                _EVICTED_CLOSE_TASKS.add(task)
+                task.add_done_callback(_EVICTED_CLOSE_TASKS.discard)
 _BOUND_CACHE_CAPACITY = 64
 
 
@@ -138,7 +167,8 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
                 )
                 self._byok_cache[cache_key] = built
                 if len(self._byok_cache) > _BYOK_CLIENT_CACHE_CAPACITY:
-                    self._byok_cache.popitem(last=False)
+                    _, evicted = self._byok_cache.popitem(last=False)
+                    _schedule_close_chat_runnable(evicted)
                 return ("byok", *cache_key), built
         if len(self._platform_pool) == 1:
             return ("pool", 0), self._platform_pool[0]
