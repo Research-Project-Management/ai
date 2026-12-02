@@ -31,7 +31,7 @@ from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.module import build_rag_module
 from ai.orchestrator.contracts import AgentRegistry, AgentSpec
 from ai.orchestrator.prompts import build_supervisor_prompt
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput
 from ai.shared.contracts.sources import (
@@ -404,8 +404,9 @@ async def test_library_agent_uses_attached_item_ids_directly() -> None:
             *,
             include_notes: bool = True,
             include_relations: bool = True,
+            include_annotations: bool = True,
         ) -> ItemDetail:
-            del scope, include_notes, include_relations
+            del scope, include_notes, include_relations, include_annotations
             self.got_ids.append(item_id)
             return ItemDetail(
                 id=item_id,

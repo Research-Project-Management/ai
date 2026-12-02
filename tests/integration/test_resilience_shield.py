@@ -20,8 +20,8 @@ from ai.agents.project.workflow.prompts import build_planner_prompt as build_pro
 from ai.orchestrator.contracts import AgentRegistry, AgentSpec
 from ai.orchestrator.planner import LLMSupervisorPlanner
 from ai.orchestrator.prompts import build_supervisor_prompt
-from ai.orchestrator.state import RootState
 from ai.shared.config.llm import LLMConfig
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.llm.factory import (
     ContextAwareChatRunnable,
     LLMOverride,

@@ -66,7 +66,11 @@ from ai.shared.persistence.redis import await_redis
 from ai.shared.persistence.run_control import build_run_cancellation
 from ai.shared.persistence.stream import BackgroundTaskTracker, MemoryStreamHub, create_stream_hub
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
-from ai.shared.resilience.concurrency import RunConcurrencyGate
+from ai.shared.resilience.concurrency import (
+    ConcurrencyGate,
+    RunConcurrencyGate,
+    build_concurrency_gate,
+)
 from ai.shared.resilience.mutations import JournalStore, build_journal
 from ai.shared.resilience.observability import (
     LLMCallMetrics,
@@ -116,7 +120,7 @@ class AppContainer:
     skill_registry: SkillRegistry = field(default_factory=SkillRegistry)
     mcp_registry: McpWorkspaceRegistry = field(default_factory=McpWorkspaceRegistry)
     user_rate_limiter: RateLimiter | None = None
-    concurrency_gate: RunConcurrencyGate = field(default_factory=RunConcurrencyGate)
+    concurrency_gate: ConcurrencyGate = field(default_factory=RunConcurrencyGate)
 
 
 @dataclass(frozen=True)
@@ -281,7 +285,8 @@ def build_lifespan(
                 if ov.rate_limiter is not None
                 else build_user_rate_limiter(settings.rate_limit, infra.redis)
             )
-            concurrency_gate = RunConcurrencyGate(
+            concurrency_gate = build_concurrency_gate(
+                infra.redis,
                 max_global=settings.server.max_concurrent_runs,
                 max_per_space=settings.server.max_concurrent_runs_per_space,
             )

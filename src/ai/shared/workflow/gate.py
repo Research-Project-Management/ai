@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from langgraph.types import interrupt
@@ -26,6 +27,11 @@ ConfirmationBuilder = Callable[[Any, str, dict[str, Any]], dict[str, Any]]
 _ENTITY_ID_FIELDS = frozenset(
     {
         "item_id",
+        "item_ids",
+        "primary_item_id",
+        "duplicate_item_ids",
+        "link_item_ids",
+        "unlink_item_id",
         "page_id",
         "work_item_id",
         "document_id",
@@ -72,6 +78,12 @@ def _find_hallucinated_id(
             val = raw.strip()
             if val and val not in known_ids:
                 return field_name, val
+        elif isinstance(raw, list | tuple):
+            for elem in raw:
+                if isinstance(elem, str):
+                    val = elem.strip()
+                    if val and val not in known_ids:
+                        return field_name, val
     return None
 
 
@@ -89,6 +101,104 @@ def build_confirmation_payload(
         "args": validated_args,
         "allowed_decisions": ["approve", "reject"],
     }
+
+
+@dataclass(frozen=True, slots=True)
+class _GateDecision:
+    approved_call: dict[str, Any] | None = None
+    denied_tool: str = ""
+    denied_args: Mapping[str, Any] | None = None
+    denied_entry: dict[str, Any] | None = None
+    rejected: bool = False
+
+
+def _denied(
+    tool: str,
+    args: Mapping[str, Any],
+    *,
+    error: str,
+    status: str = "error",
+    include_args: bool = False,
+    rejected: bool = False,
+) -> _GateDecision:
+    entry: dict[str, Any] = {"tool": tool, "status": status, "error": error}
+    if include_args:
+        entry["args"] = args
+    return _GateDecision(
+        denied_tool=tool,
+        denied_args=args,
+        denied_entry=entry,
+        rejected=rejected,
+    )
+
+
+def _evaluate_planned_call(
+    call: Mapping[str, Any],
+    *,
+    idx: int,
+    get_spec: Callable[[str], Any],
+    effective_policy: str,
+    step: int,
+    id_prefix: str,
+    build_confirmation: ConfirmationBuilder,
+    known_entity_ids: frozenset[str] | None,
+) -> _GateDecision:
+    tool_name = str(call.get("tool") or "").strip()
+    raw_args_val = call.get("args")
+    raw_args: dict[str, Any] = raw_args_val if isinstance(raw_args_val, dict) else {}
+    spec: ToolSpec | None = get_spec(tool_name)
+    if spec is None:
+        return _denied(
+            tool_name or "unknown",
+            raw_args,
+            error=f"Unknown tool '{tool_name}'. Use only tools from Available Tools.",
+        )
+
+    try:
+        validated = spec.args_schema.model_validate(raw_args)
+    except ValidationError as exc:
+        # Surface schema validation errors as a denied observation so the planner can retry.
+        return _denied(
+            spec.name,
+            raw_args,
+            error=f"Invalid arguments: {exc.errors()[0].get('msg', str(exc))}",
+        )
+
+    if is_blocked_by_policy(spec.risk_tier, effective_policy):
+        return _denied(
+            spec.name,
+            raw_args,
+            error=f"Tool '{spec.name}' is blocked under active readonly policy.",
+        )
+
+    validated_dict = validated.model_dump()
+    if known_entity_ids is not None and spec.risk_tier != "read":
+        bad_id = _find_hallucinated_id(validated_dict, known_entity_ids)
+        if bad_id is not None:
+            field_name, bad_val = bad_id
+            return _denied(
+                spec.name,
+                validated_dict,
+                error=(
+                    f"Unverified entity ID '{bad_val}' for '{field_name}'. "
+                    "List or read the entity first to obtain its exact ID."
+                ),
+            )
+
+    if requires_confirmation(spec.risk_tier, effective_policy):
+        interrupt_id = f"{id_prefix}-{step}-{idx}-{spec.name}"
+        decision = interrupt(build_confirmation(spec, interrupt_id, validated_dict))
+        if not parse_hitl_approval(decision, interrupt_id=interrupt_id):
+            return _denied(
+                spec.name,
+                validated_dict,
+                status="rejected",
+                include_args=True,
+                rejected=True,
+                error="Action was rejected by the user during confirmation.",
+            )
+
+    return _GateDecision(approved_call={"tool": spec.name, "args": validated_dict})
 
 
 def run_policy_gate(
@@ -113,93 +223,34 @@ def run_policy_gate(
     new_observations: list[dict[str, Any]] = []
     has_rejection = False
 
-    def _record_denied(tool: str, args: Mapping[str, Any], entry: dict[str, Any]) -> None:
-        prior = [*observations, *new_observations]
-        entry[CALL_SIG_KEY] = call_signature(tool, args)
-        advisory = check_repeat(tool=tool, args=args, prior_observations=prior)
-        if advisory is not None:
-            entry["advisory"] = advisory
-        new_observations.append(entry)
-
     for idx, call in enumerate(pending):
-        tool_name = str(call.get("tool") or "").strip()
-        raw_args_val = call.get("args")
-        raw_args: dict[str, Any] = raw_args_val if isinstance(raw_args_val, dict) else {}
-        spec: ToolSpec | None = get_spec(tool_name)
-        if spec is None:
-            _record_denied(
-                tool_name or "unknown",
-                raw_args,
-                {
-                    "tool": tool_name or "unknown",
-                    "status": "error",
-                    "error": f"Unknown tool '{tool_name}'. Use only tools from Available Tools.",
-                },
-            )
+        outcome = _evaluate_planned_call(
+            call,
+            idx=idx,
+            get_spec=get_spec,
+            effective_policy=effective_policy,
+            step=step,
+            id_prefix=id_prefix,
+            build_confirmation=build_confirmation,
+            known_entity_ids=known_entity_ids,
+        )
+        if outcome.approved_call is not None:
+            approved.append(outcome.approved_call)
             continue
-
-        try:
-            validated = spec.args_schema.model_validate(raw_args)
-        except ValidationError as exc:
-            _record_denied(
-                spec.name,
-                raw_args,
-                {
-                    "tool": spec.name,
-                    "status": "error",
-                    "error": f"Invalid arguments: {exc.errors()[0].get('msg', str(exc))}",
-                },
+        if outcome.rejected:
+            has_rejection = True
+        if outcome.denied_entry is not None and outcome.denied_args is not None:
+            entry = dict(outcome.denied_entry)
+            prior = [*observations, *new_observations]
+            entry[CALL_SIG_KEY] = call_signature(outcome.denied_tool, outcome.denied_args)
+            advisory = check_repeat(
+                tool=outcome.denied_tool,
+                args=outcome.denied_args,
+                prior_observations=prior,
             )
-            continue
-
-        if is_blocked_by_policy(spec.risk_tier, effective_policy):
-            _record_denied(
-                spec.name,
-                raw_args,
-                {
-                    "tool": spec.name,
-                    "status": "error",
-                    "error": f"Tool '{spec.name}' is blocked under active readonly policy.",
-                },
-            )
-            continue
-
-        validated_dict = validated.model_dump()
-        if known_entity_ids is not None and spec.risk_tier != "read":
-            bad_id = _find_hallucinated_id(validated_dict, known_entity_ids)
-            if bad_id is not None:
-                field_name, bad_val = bad_id
-                _record_denied(
-                    spec.name,
-                    validated_dict,
-                    {
-                        "tool": spec.name,
-                        "status": "error",
-                        "error": (
-                            f"Unverified entity ID '{bad_val}' for '{field_name}'. "
-                            "List or read the entity first to obtain its exact ID."
-                        ),
-                    },
-                )
-                continue
-        if requires_confirmation(spec.risk_tier, effective_policy):
-            interrupt_id = f"{id_prefix}-{step}-{idx}-{spec.name}"
-            decision = interrupt(build_confirmation(spec, interrupt_id, validated_dict))
-            if not parse_hitl_approval(decision, interrupt_id=interrupt_id):
-                has_rejection = True
-                _record_denied(
-                    spec.name,
-                    validated_dict,
-                    {
-                        "tool": spec.name,
-                        "status": "rejected",
-                        "args": validated_dict,
-                        "error": "Action was rejected by the user during confirmation.",
-                    },
-                )
-                continue
-
-        approved.append({"tool": spec.name, "args": validated_dict})
+            if advisory is not None:
+                entry["advisory"] = advisory
+            new_observations.append(entry)
 
     return {
         "pending_calls": [],

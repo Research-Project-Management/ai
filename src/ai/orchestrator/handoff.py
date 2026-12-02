@@ -55,21 +55,9 @@ def build_structured_handoff(
     sections: list[str] = ["[Prior Round Handoff]"]
     ids: list[str] = []
     seen_ids: set[str] = set()
-
-    for out in prior_outputs:
-        if out.status == "error":
-            continue
-        for cite in out.citations:
-            sid = cite.source_id.strip()
-            if sid and sid not in seen_ids:
-                seen_ids.add(sid)
-                ids.append(f"source_id={sid}")
-        _collect_ids(out.artifacts, ids, seen_ids)
-
-    if ids:
-        sections.append("Verified IDs: " + ", ".join(ids[:16]))
-
     escalated: list[str] = []
+    ok_outputs: list[AgentOutput] = []
+
     for out in prior_outputs:
         raw_q = out.artifacts.get("unresolved_questions")
         added = False
@@ -83,11 +71,26 @@ def build_structured_handoff(
             missing = str(out.artifacts.get("missing_info") or "").strip()
             if missing:
                 escalated.append(f"[{out.agent}] {missing}")
+
+        if out.status == "error":
+            continue
+        for cite in out.citations:
+            sid = cite.source_id.strip()
+            if sid and sid not in seen_ids:
+                seen_ids.add(sid)
+                ids.append(f"source_id={sid}")
+        _collect_ids(out.artifacts, ids, seen_ids)
+        if out.content.strip():
+            ok_outputs.append(out)
+
+    if ids:
+        sections.append("Verified IDs: " + ", ".join(ids[:16]))
     if escalated:
-        sections.append("Unresolved Questions (ask user via ask_user_question): " + "; ".join(escalated[:4]))
+        sections.append(
+            "Unresolved Questions (ask user via ask_user_question): " + "; ".join(escalated[:4])
+        )
 
     budget = max(300, max_chars - sum(len(s) for s in sections) - 40)
-    ok_outputs = [o for o in prior_outputs if o.status != "error" and o.content.strip()]
     per_agent_cap = max(250, budget // max(1, len(ok_outputs)))
     for out in ok_outputs:
         body = out.content.strip()

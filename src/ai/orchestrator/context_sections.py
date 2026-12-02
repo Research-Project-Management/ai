@@ -60,7 +60,7 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
     doc_ids = _as_seq(request_context.get("document_ids"))
     if doc_ids is not None:
         extra_docs = [
-            str(d).strip() for d in doc_ids if str(d).strip() and str(d).strip() not in covered_ids
+            s for d in doc_ids if (s := str(d).strip()) and s not in covered_ids
         ]
         if extra_docs:
             joined = ", ".join(extra_docs)

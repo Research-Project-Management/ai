@@ -5,12 +5,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, ConfigDict
 
-from ai.shared.llm.output import extract_text
+from ai.orchestrator.planner import latest_user_query
 
 
 class CheckpointNotFoundError(Exception):
@@ -34,19 +33,7 @@ class CheckpointSummary(BaseModel):
 def _extract_preview(messages: Any) -> tuple[int, str]:
     if not isinstance(messages, Sequence) or isinstance(messages, str | bytes):
         return 0, ""
-    preview = ""
-    for msg in reversed(messages):
-        is_human = isinstance(msg, HumanMessage) or (
-            isinstance(msg, dict) and msg.get("role") == "user"
-        )
-        if not is_human:
-            continue
-        raw = msg.get("content", "") if isinstance(msg, dict) else getattr(msg, "content", "")
-        text = extract_text(raw).strip()
-        if text:
-            preview = text[:120]
-            break
-    return len(messages), preview
+    return len(messages), latest_user_query(messages)[:120]
 
 
 async def list_thread_checkpoints(

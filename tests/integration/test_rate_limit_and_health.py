@@ -14,13 +14,13 @@ from redis.exceptions import RedisError
 from ai.bootstrap import _run_startup_warmup
 from ai.main import create_app
 from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec
-from ai.orchestrator.state import RootState
 from ai.runtime_builder import InfraBundle
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.health import ComponentStatus
 from ai.shared.llm.factory import ChatRunnable

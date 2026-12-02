@@ -1,7 +1,7 @@
 """Canonical inline citation formatting, prompt rules, and provenance mapping."""
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
 from ai.shared.contracts.agent_spec import CitationItem
@@ -115,19 +115,40 @@ def format_citation_snippet(raw_text: str, *, max_chars: int = 280) -> str:
     return window.rstrip(".,;:|·( \n\t") + "…"
 
 
+_DEFAULT_SENTINEL: Final[str] = "\ufffe"
+_SENTINEL_COLLAPSE_RE: Final[re.Pattern[str]] = re.compile(
+    rf"{_DEFAULT_SENTINEL}(?:[ \t]*{_DEFAULT_SENTINEL})+"
+)
+_SENTINEL_BEFORE_PUNCT_RE: Final[re.Pattern[str]] = re.compile(
+    rf"[ \t]+{_DEFAULT_SENTINEL}(?=[,.;:!?)])"
+)
+_SENTINEL_BETWEEN_SPACES_RE: Final[re.Pattern[str]] = re.compile(
+    rf"[ \t]+{_DEFAULT_SENTINEL}[ \t]+"
+)
+_SENTINEL_LINE_START_RE: Final[re.Pattern[str]] = re.compile(
+    rf"(?:(?<=^)|(?<=\n)){_DEFAULT_SENTINEL}[ \t]+"
+)
+
+
 def _collapse_sentinel_spaces(text: str, sentinel: str) -> str:
-    collapsed = re.sub(rf"{sentinel}(?:[ \t]*{sentinel})+", sentinel, text)
-    collapsed = re.sub(rf"[ \t]+{sentinel}(?=[,.;:!?)])", "", collapsed)
-    collapsed = re.sub(rf"[ \t]+{sentinel}[ \t]+", " ", collapsed)
-    collapsed = re.sub(rf"(?:(?<=^)|(?<=\n)){sentinel}[ \t]+", "", collapsed)
+    if sentinel == _DEFAULT_SENTINEL:
+        collapsed = _SENTINEL_COLLAPSE_RE.sub(sentinel, text)
+        collapsed = _SENTINEL_BEFORE_PUNCT_RE.sub("", collapsed)
+        collapsed = _SENTINEL_BETWEEN_SPACES_RE.sub(" ", collapsed)
+        collapsed = _SENTINEL_LINE_START_RE.sub("", collapsed)
+        return collapsed.replace(sentinel, "")
+    escaped = re.escape(sentinel)
+    collapsed = re.sub(rf"{escaped}(?:[ \t]*{escaped})+", sentinel, text)
+    collapsed = re.sub(rf"[ \t]+{escaped}(?=[,.;:!?)])", "", collapsed)
+    collapsed = re.sub(rf"[ \t]+{escaped}[ \t]+", " ", collapsed)
+    collapsed = re.sub(rf"(?:(?<=^)|(?<=\n)){escaped}[ \t]+", "", collapsed)
     return collapsed.replace(sentinel, "")
 
 
-def remap_citation_markers(answer_text: str, index_map: Mapping[int, int]) -> str:
-    """Rewrite local `[[cite:K]]` markers in `answer_text` to global indices via `index_map`."""
-    if not answer_text or not _CANONICAL_CITE_RE.search(answer_text):
-        return answer_text
-
+def _rewrite_citation_markers(
+    answer_text: str,
+    resolver: Callable[[int], int | None],
+) -> str:
     sentinel = "\ufffe"
     while sentinel in answer_text:
         sentinel += "_"
@@ -135,21 +156,28 @@ def remap_citation_markers(answer_text: str, index_map: Mapping[int, int]) -> st
 
     def _replace_match(match: re.Match[str]) -> str:
         nonlocal removed_any
-        remapped_tags: list[str] = []
+        tags: list[str] = []
         for raw_num in match.group(1).split(","):
             num_str = raw_num.strip()
             if not num_str.isdigit():
                 continue
-            global_idx = index_map.get(int(num_str))
-            if global_idx is not None:
-                remapped_tags.append(f"[[cite:{global_idx}]]")
-        if remapped_tags:
-            return "".join(remapped_tags)
+            resolved = resolver(int(num_str))
+            if resolved is not None:
+                tags.append(f"[[cite:{resolved}]]")
+        if tags:
+            return "".join(tags)
         removed_any = True
         return sentinel
 
     rewritten = _CANONICAL_CITE_RE.sub(_replace_match, answer_text)
     return _collapse_sentinel_spaces(rewritten, sentinel) if removed_any else rewritten
+
+
+def remap_citation_markers(answer_text: str, index_map: Mapping[int, int]) -> str:
+    """Rewrite local `[[cite:K]]` markers in `answer_text` to global indices via `index_map`."""
+    if not answer_text or not _CANONICAL_CITE_RE.search(answer_text):
+        return answer_text
+    return _rewrite_citation_markers(answer_text, index_map.get)
 
 
 def sanitize_citation_markers(
@@ -168,32 +196,16 @@ def sanitize_citation_markers(
 
     valid_count = 0
     phantom_count = 0
-    removed_full_tag = False
-    sentinel = "\ufffe"
-    while sentinel in answer_text:
-        sentinel += "_"
 
-    def _replace_match(match: re.Match[str]) -> str:
-        nonlocal valid_count, phantom_count, removed_full_tag
-        kept_tags: list[str] = []
-        for raw_num in match.group(1).split(","):
-            num_str = raw_num.strip()
-            if not num_str.isdigit():
-                continue
-            idx = int(num_str)
-            if idx in valid_indices:
-                valid_count += 1
-                kept_tags.append(f"[[cite:{idx}]]")
-            else:
-                phantom_count += 1
-        if kept_tags:
-            return "".join(kept_tags)
-        removed_full_tag = True
-        return sentinel
+    def _resolve(idx: int) -> int | None:
+        nonlocal valid_count, phantom_count
+        if idx in valid_indices:
+            valid_count += 1
+            return idx
+        phantom_count += 1
+        return None
 
-    cleaned = _CANONICAL_CITE_RE.sub(_replace_match, answer_text)
-    if removed_full_tag:
-        cleaned = _collapse_sentinel_spaces(cleaned, sentinel)
+    cleaned = _rewrite_citation_markers(answer_text, _resolve)
     return cleaned, valid_count, phantom_count
 
 
@@ -257,3 +269,36 @@ def select_indexed_citations(
         return []
 
     return [candidates[idx - 1].model_copy(update={"index": idx}) for idx in cited_indices]
+
+
+_CITE_BOUND_TAG_RE = re.compile(r"\[\[cite:(\d+)\]\]|\[(\d+)\]")
+_MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
+
+
+def strip_out_of_range_citations(answer: str, max_index: int) -> tuple[str, tuple[int, ...]]:
+    """Strip out-of-range citation indices in O(|answer|) time.
+
+    Returns ``(cleaned_answer, sorted_unique_invalid_indices)``.
+    """
+    if not answer or max_index < 0:
+        return answer, ()
+    invalid: list[int] = []
+
+    def _check(match: re.Match[str]) -> str:
+        raw = match.group(1) or match.group(2)
+        idx = int(raw)
+        if 1 <= idx <= max_index:
+            return match.group(0)
+        invalid.append(idx)
+        return ""
+
+    cleaned = _CITE_BOUND_TAG_RE.sub(_check, answer)
+    if not invalid:
+        return answer, ()
+    return _MULTI_SPACE_RE.sub(" ", cleaned).strip(), tuple(sorted(set(invalid)))
+
+
+def sanitize_citation_bounds(answer: str, max_index: int) -> tuple[str, bool]:
+    """Strip out-of-range hallucinated citation indices and return ``(cleaned, all_valid)``."""
+    cleaned, invalid = strip_out_of_range_citations(answer, max_index)
+    return cleaned, not invalid

@@ -9,6 +9,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from evals.bench.metrics import EvalSummary, TrialRecord, summarize_eval_run
+from evals.live.mast_judge import audit_trace
+from evals.live.suite import LIVE_TASKS, LiveTask
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
@@ -22,9 +25,6 @@ from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.llm.factory import build_chat_model
-from evals.bench.metrics import EvalSummary, TrialRecord, summarize_eval_run
-from evals.live.mast_judge import audit_trace
-from evals.live.suite import LIVE_TASKS, LiveTask
 
 _INTERNAL_KEY = "eval-live-key"
 _HEADERS = {"X-Internal-Key": _INTERNAL_KEY}

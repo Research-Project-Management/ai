@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import time
+from collections import OrderedDict
 from typing import Any
 
 from redis.asyncio import Redis
@@ -31,7 +32,7 @@ class InMemoryToolCache:
 
     def __init__(self, *, max_entries: int = 512) -> None:
         self._max_entries = max(1, max_entries)
-        self._store: dict[str, tuple[float, Any]] = {}
+        self._store: OrderedDict[str, tuple[float, Any]] = OrderedDict()
         self._lock = asyncio.Lock()
 
     async def get(self, key: str) -> Any | None:
@@ -44,6 +45,7 @@ class InMemoryToolCache:
             if now >= expires_at:
                 del self._store[key]
                 return None
+            self._store.move_to_end(key)
             return value
 
     async def set(self, key: str, value: Any, *, ttl_seconds: int = 300) -> None:
@@ -51,15 +53,11 @@ class InMemoryToolCache:
             return
         expires_at = time.monotonic() + ttl_seconds
         async with self._lock:
-            now = time.monotonic()
-            expired_keys = [k for k, (exp, _) in self._store.items() if now >= exp]
-            for k in expired_keys:
-                del self._store[k]
-
-            self._store.pop(key, None)
-            while len(self._store) >= self._max_entries:
-                oldest_key = next(iter(self._store))
-                del self._store[oldest_key]
+            if key in self._store:
+                self._store.move_to_end(key)
+            else:
+                while len(self._store) >= self._max_entries:
+                    self._store.popitem(last=False)
             self._store[key] = (expires_at, value)
 
     async def delete(self, key: str) -> None:

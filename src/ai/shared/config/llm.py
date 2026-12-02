@@ -26,6 +26,7 @@ class LLMConfig(EnvConfigBase):
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
     max_retries: int = Field(default=2, ge=0, le=10)
+    max_concurrent_requests: int = Field(default=0, ge=0, le=512)
     max_tokens: int = Field(default=0, ge=0, le=32768)
 
     fallback_base_url: str = ""

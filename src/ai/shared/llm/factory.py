@@ -1,5 +1,6 @@
 """Pure LLM Gateway factory with role tiering, Round-Robin Key Pool, BYOK override, and Fallback."""
 
+import asyncio
 import itertools
 import time
 from collections import OrderedDict
@@ -52,10 +53,25 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         self._metrics = metrics
         self._byok_cache: OrderedDict[tuple[str, str, str], ChatRunnable] = OrderedDict()
         self._rr_counter = itertools.count()
+        self._sem: asyncio.Semaphore | None = (
+            asyncio.Semaphore(config.max_concurrent_requests)
+            if config.max_concurrent_requests > 0
+            else None
+        )
+        self._cooldown_until: dict[int, float] = {}
         self._platform_pool: tuple[ChatRunnable, ...] = self._init_platform_pool(
             platform_runnable,
             platform_pool,
         )
+
+    def _concurrency_semaphore(self) -> asyncio.Semaphore | None:
+        return self._sem
+
+    def _on_rate_limit(self, target: ChatRunnable, *, cooldown_seconds: float = 20.0) -> None:
+        for idx, candidate in enumerate(self._platform_pool):
+            if candidate is target:
+                self._cooldown_until[idx] = time.monotonic() + cooldown_seconds
+                return
 
     def _init_platform_pool(
         self,
@@ -126,8 +142,15 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
                 return ("byok", *cache_key), built
         if len(self._platform_pool) == 1:
             return ("pool", 0), self._platform_pool[0]
-        pool_idx = next(self._rr_counter) % len(self._platform_pool)
-        return ("pool", pool_idx), self._platform_pool[pool_idx]
+        now = time.monotonic()
+        pool_size = len(self._platform_pool)
+        start_idx = next(self._rr_counter) % pool_size
+        for offset in range(pool_size):
+            idx = (start_idx + offset) % pool_size
+            if self._cooldown_until.get(idx, 0.0) <= now:
+                return ("pool", idx), self._platform_pool[idx]
+        best_idx = min(range(pool_size), key=lambda i: self._cooldown_until.get(i, 0.0))
+        return ("pool", best_idx), self._platform_pool[best_idx]
 
     def _active_target(self) -> ChatRunnable:
         _, target = self._active_target_with_key()
@@ -219,6 +242,15 @@ class _BoundContextAwareRunnable(_MeteredProxyRunnable):
         self._role = parent._role
         self._binder = binder
         self._bound_cache: OrderedDict[tuple[Any, ...], ChatRunnable] = OrderedDict()
+        self._bound_to_parent: dict[int, ChatRunnable] = {}
+
+    def _concurrency_semaphore(self) -> asyncio.Semaphore | None:
+        return self._parent._concurrency_semaphore()
+
+    def _on_rate_limit(self, target: ChatRunnable) -> None:
+        parent_target = self._bound_to_parent.get(id(target))
+        if parent_target is not None:
+            self._parent._on_rate_limit(parent_target)
 
     def _resolve_target(self) -> ChatRunnable:
         target_key, target = self._parent._active_target_with_key()
@@ -228,8 +260,10 @@ class _BoundContextAwareRunnable(_MeteredProxyRunnable):
             return cached
         bound = self._binder(target)
         self._bound_cache[target_key] = bound
+        self._bound_to_parent[id(bound)] = target
         if len(self._bound_cache) > _BOUND_CACHE_CAPACITY:
-            self._bound_cache.popitem(last=False)
+            _, evicted = self._bound_cache.popitem(last=False)
+            self._bound_to_parent.pop(id(evicted), None)
         return bound
 
     def _record_metric(

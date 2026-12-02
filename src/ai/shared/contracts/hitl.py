@@ -62,11 +62,16 @@ def parse_hitl_approval(decision: Any, interrupt_id: str | None = None) -> bool:
         if not decision:
             return False
         if interrupt_id:
+            has_explicit_ids = False
             for item in decision:
                 if isinstance(item, dict) and (
-                    item.get("interruptId") == interrupt_id or item.get("id") == interrupt_id
+                    item.get("interruptId") is not None or item.get("id") is not None
                 ):
-                    return parse_hitl_approval(item)
+                    has_explicit_ids = True
+                    if item.get("interruptId") == interrupt_id or item.get("id") == interrupt_id:
+                        return parse_hitl_approval(item)
+            if has_explicit_ids:
+                return False
         if len(decision) == 1:
             return parse_hitl_approval(decision[0], interrupt_id=None)
         return all(parse_hitl_approval(item, interrupt_id=None) for item in decision)

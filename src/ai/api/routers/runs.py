@@ -20,12 +20,12 @@ from ai.api.dependencies import (
     rate_limit_headers,
     verify_internal_key,
 )
-from ai.api.run_dispatch import prepare_run_input, start_background_run
+from ai.api.run_dispatch import build_command_events, prepare_run_input, start_background_run
 from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.bootstrap import AppContainer
 from ai.orchestrator.contracts import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
-from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
+from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.resilience.mutations import JournalStore
 from ai.shared.resilience.observability import TokenBudget
 
@@ -82,7 +82,7 @@ async def _dedup_or_launch(
                 status=run_status,
             )
 
-    space, limit_result, run_config, llm_override, graph_input, cmd_reply = await prepare_run_input(
+    prepared = await prepare_run_input(
         payload,
         raw_request,
         container,
@@ -92,39 +92,15 @@ async def _dedup_or_launch(
         x_trace_id,
         input_guards=input_guards,
     )
-    for k, v in rate_limit_headers(limit_result).items():
+    for k, v in rate_limit_headers(prepared.limit_result).items():
         response.headers[k] = v
 
-    if cmd_reply is not None:
+    space = prepared.space
+    if prepared.command_reply is not None:
         run_id = uuid4().hex
         await container.stream_hub.start_run(space.space_id, space.chat_id, run_id)
-        await container.stream_hub.publish(
-            space.space_id,
-            space.chat_id,
-            run_id,
-            "run.started",
-            {"trace_id": space.trace_id, "chat_id": space.chat_id},
-        )
-        await container.stream_hub.publish(
-            space.space_id,
-            space.chat_id,
-            run_id,
-            "text.delta",
-            {"delta": cmd_reply, "index": 0},
-        )
-        await container.stream_hub.publish(
-            space.space_id,
-            space.chat_id,
-            run_id,
-            "run.finished",
-            {
-                "trace_id": space.trace_id,
-                "route": "command",
-                "reason": "completed",
-                "citations": [],
-                "usage": RunUsage().model_dump(),
-            },
-        )
+        for ev_type, data in build_command_events(space, prepared.command_reply):
+            await container.stream_hub.publish(space.space_id, space.chat_id, run_id, ev_type, data)
         await container.stream_hub.close(space.space_id, space.chat_id, run_id, status="completed")
         if req_key is not None:
             await container.stream_hub.bind_request_run(space.space_id, space.chat_id, req_key, run_id)
@@ -138,15 +114,10 @@ async def _dedup_or_launch(
 
     run_id, _ = await start_background_run(
         container=container,
-        graph=container.root_graph,
-        graph_input=graph_input,
-        space=space,
-        run_config=run_config,
+        prepared=prepared,
         cancel_registry=cancel_registry,
         token_budget=token_budget,
-        llm_override=llm_override,
         mutation_journal=mutation_journal,
-        stateless=False,
     )
     if req_key is not None:
         await container.stream_hub.bind_request_run(space.space_id, space.chat_id, req_key, run_id)

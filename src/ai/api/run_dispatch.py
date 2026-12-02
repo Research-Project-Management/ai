@@ -2,29 +2,37 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
+from ai.api.checkpoint_diff import (
+    resolve_graph_messages,
+    select_new_checkpoint_messages,
+    to_langchain_messages,
+)
 from ai.api.dependencies import (
-    bind_run_context,
     build_space_context,
     enforce_space_rate_limit,
     enforce_space_token_budget,
 )
-from ai.api.errors import translate_upstream_error
 from ai.api.run_runner import BackgroundRunRunner
-from ai.api.schemas import ChatMessageInput, ChatRequest, ResumeRequest
+from ai.api.schemas import ChatRequest, ResumeRequest
+from ai.api.slash_commands import (
+    build_command_events,
+)
+from ai.api.slash_commands import (
+    execute_slash_command as _execute_slash_command,
+)
 from ai.api.sse import RunSpec
 from ai.bootstrap import AppContainer
 from ai.orchestrator.contracts import InputGuard, InputGuardViolation
 from ai.shared.contracts.context import SpaceContext
-from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import (
     RunCancellationRegistry,
@@ -33,29 +41,32 @@ from ai.shared.contracts.run_control import (
 )
 from ai.shared.llm.catalog import resolve_catalog_override
 from ai.shared.llm.factory import LLMOverride, parse_llm_override
-from ai.shared.llm.output import extract_text
+from ai.shared.net.ssrf import validate_public_http_url
 from ai.shared.resilience.concurrency import ConcurrencyLimitError, ConcurrencyPermit
 from ai.shared.resilience.mutations import JournalStore
 from ai.shared.resilience.observability import TokenBudget
 
 
-def to_langchain_messages(items: list[ChatMessageInput]) -> list[BaseMessage]:
-    converted: list[BaseMessage] = []
-    for item in items:
-        if item.role == "user":
-            converted.append(HumanMessage(content=item.content))
-        elif item.role == "assistant":
-            converted.append(AIMessage(content=item.content))
-        else:
-            converted.append(SystemMessage(content=item.content))
-    return converted
+@dataclass(frozen=True, slots=True)
+class PreparedRun:
+    """Validated, rate-limited, and graph-ready execution context for a chat or resume request."""
+
+    space: SpaceContext
+    limit_result: RateLimitResult
+    run_config: RunnableConfig
+    llm_override: LLMOverride | None
+    graph: CompiledStateGraph
+    graph_input: Any
+    stateless: bool
+    command_reply: str | None = None
 
 
 def build_run_config(space: SpaceContext) -> RunnableConfig:
     return {
         "configurable": space.to_configurable(),
         "metadata": {"space_id": space.space_id},
-        "recursion_limit": 25,
+        # Derived from graph topology: 3 * max_rounds(4) + 3 = 15 max valid steps + ~30% buffer
+        "recursion_limit": 20,
     }
 
 
@@ -74,103 +85,6 @@ async def validate_messages(
             detail={"error": "input_guard_rejected", "reason": str(exc)},
         ) from exc
     return validated
-
-
-def _message_role(msg: BaseMessage) -> str:
-    if isinstance(msg, HumanMessage):
-        return "user"
-    if isinstance(msg, AIMessage):
-        return "assistant"
-    return "system"
-
-
-def _message_key(msg: BaseMessage) -> tuple[str, str]:
-    return (_message_role(msg), extract_text(msg.content).strip())
-
-
-def _kmp_last_match(
-    haystack: Sequence[tuple[str, str]],
-    needle: Sequence[tuple[str, str]],
-) -> int:
-    """Find the rightmost start index of `needle` in `haystack` in O(M + N) via KMP."""
-    m = len(needle)
-    n = len(haystack)
-    if m == 0 or m > n:
-        return -1
-
-    lps = [0] * m
-    length = 0
-    i = 1
-    while i < m:
-        if needle[i] == needle[length]:
-            length += 1
-            lps[i] = length
-            i += 1
-        elif length > 0:
-            length = lps[length - 1]
-        else:
-            lps[i] = 0
-            i += 1
-
-    last_match = -1
-    j = 0
-    for idx, item in enumerate(haystack):
-        while j > 0 and item != needle[j]:
-            j = lps[j - 1]
-        if item == needle[j]:
-            j += 1
-            if j == m:
-                last_match = idx - m + 1
-                j = lps[j - 1]
-    return last_match
-
-
-def select_new_checkpoint_messages(
-    incoming: list[BaseMessage],
-    existing: Sequence[BaseMessage],
-) -> list[BaseMessage]:
-    """Return only trailing message(s) not yet persisted in `existing` in O(M + N) time."""
-    if not existing or not incoming:
-        return incoming
-
-    n_existing = len(existing)
-    if len(incoming) < n_existing:
-        return incoming
-
-    existing_keys = [_message_key(m) for m in existing]
-    incoming_keys = [_message_key(m) for m in incoming]
-
-    offset = _kmp_last_match(incoming_keys, existing_keys)
-    if offset >= 0:
-        return incoming[offset + n_existing :]
-
-    if len(incoming) > n_existing:
-        prefix = incoming[:n_existing]
-        if [_message_role(m) for m in prefix] == [_message_role(m) for m in existing] and all(
-            _message_key(inc_msg)[1] == _message_key(ex_msg)[1]
-            for inc_msg, ex_msg in zip(prefix, existing, strict=True)
-            if isinstance(ex_msg, HumanMessage)
-        ):
-            return incoming[n_existing:]
-
-    return incoming
-
-
-async def resolve_graph_messages(
-    graph: CompiledStateGraph,
-    run_config: RunnableConfig,
-    lc_messages: list[BaseMessage],
-    *,
-    stateless: bool,
-) -> list[BaseMessage]:
-    if stateless or graph.checkpointer is None:
-        return lc_messages
-    snapshot = await graph.aget_state(run_config)
-    values = snapshot.values if isinstance(snapshot.values, dict) else {}
-    existing = values.get("messages") or ()
-    if not isinstance(existing, Sequence) or isinstance(existing, str | bytes):
-        return lc_messages
-    return select_new_checkpoint_messages(lc_messages, existing)
 
 
 def build_chat_graph_input(
@@ -210,6 +124,14 @@ def _extract_user_id(payload: ChatRequest | ResumeRequest, raw_request: Request)
     return None
 
 
+def _is_stateless_chat(payload: ChatRequest) -> bool:
+    return payload.stateless or not bool((payload.chat_id or "").strip())
+
+
+def _select_graph(container: AppContainer, *, stateless: bool) -> CompiledStateGraph:
+    return container.stateless_root_graph if stateless else container.root_graph
+
+
 async def prepare_run_request(
     payload: ChatRequest | ResumeRequest,
     raw_request: Request,
@@ -228,12 +150,20 @@ async def prepare_run_request(
         user_limiter=container.user_rate_limiter,
     )
     byok_override = parse_llm_override(payload.context)
+    if byok_override is not None and byok_override.base_url:
+        try:
+            await validate_public_http_url(byok_override.base_url)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"error": "unsafe_llm_base_url", "message": str(exc)},
+            ) from exc
     if byok_override is None:
         await enforce_space_token_budget(space.space_id, token_budget)
     llm_override = byok_override or resolve_catalog_override(
         payload.model_id, container.settings.llm
     )
-    await cancel_registry.clear(space.space_id, space.chat_id)
+    del cancel_registry
     run_cfg = build_run_config(space)
     raw_autonomy = payload.context.get("autonomy_level") if isinstance(payload.context, dict) else None
     if isinstance(raw_autonomy, str) and raw_autonomy.strip().lower() in {
@@ -249,8 +179,9 @@ async def require_pending_interrupt(
     graph: CompiledStateGraph,
     run_config: RunnableConfig,
 ) -> None:
-    """Verify the thread checkpoint has at least one pending HITL interrupt before resuming."""
-    if graph.checkpointer is None:
+    """Verify the thread checkpoint has at least one pending HITL interrupt in the same space."""
+    snapshot = await graph.aget_state(run_config) if graph.checkpointer is not None else None
+    if snapshot is None or not getattr(snapshot, "interrupts", None):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
@@ -258,15 +189,40 @@ async def require_pending_interrupt(
                 "message": "This thread has no pending interrupt to resume.",
             },
         )
-    snapshot = await graph.aget_state(run_config)
-    if not getattr(snapshot, "interrupts", None):
+    req_space = (run_config.get("metadata") or {}).get("space_id")
+    snap_meta = getattr(snapshot, "metadata", None)
+    snap_space = snap_meta.get("space_id") if isinstance(snap_meta, dict) else None
+    if req_space and snap_space and snap_space != req_space:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail={
-                "error": "no_pending_interrupt",
-                "message": "This thread has no pending interrupt to resume.",
+                "error": "thread_not_found",
+                "message": "Thread not found in space.",
             },
         )
+
+
+async def execute_slash_command(
+    *,
+    container: AppContainer,
+    payload: ChatRequest,
+    space: SpaceContext,
+    graph: CompiledStateGraph,
+    run_config: RunnableConfig,
+    llm_override: LLMOverride | None = None,
+    stateless: bool = False,
+) -> tuple[str | None, ChatRequest]:
+    """Intercept user slash commands before LLM execution (outside conversation history)."""
+    return await _execute_slash_command(
+        container=container,
+        payload=payload,
+        space=space,
+        graph=graph,
+        run_config=run_config,
+        acquire_lease=acquire_thread_lease,
+        llm_override=llm_override,
+        stateless=stateless,
+    )
 
 
 async def prepare_run_input(
@@ -278,34 +234,62 @@ async def prepare_run_input(
     cancel_registry: RunCancellationRegistry,
     x_trace_id: str | None,
     input_guards: tuple[InputGuard, ...] = (),
-) -> tuple[SpaceContext, RateLimitResult, RunnableConfig, LLMOverride | None, Any, str | None]:
-    """Prepare request context, slash commands, rate-limit, input guards, and graph input."""
+) -> PreparedRun:
+    """Prepare request context, graph selection, slash commands, rate-limit, guards, and input."""
     space, limit_result, run_config, llm_override = await prepare_run_request(
         payload, raw_request, container, limiter, token_budget, cancel_registry, x_trace_id
     )
     if isinstance(payload, ChatRequest):
+        is_stateless = _is_stateless_chat(payload)
+        graph = _select_graph(container, stateless=is_stateless)
         cmd_reply, effective_payload = await execute_slash_command(
             container=container,
             payload=payload,
             space=space,
-            graph=container.root_graph,
+            graph=graph,
             run_config=run_config,
             llm_override=llm_override,
-            stateless=payload.stateless,
+            stateless=is_stateless,
         )
         if cmd_reply is not None:
-            return space, limit_result, run_config, llm_override, None, cmd_reply
+            return PreparedRun(
+                space=space,
+                limit_result=limit_result,
+                run_config=run_config,
+                llm_override=llm_override,
+                graph=graph,
+                graph_input=None,
+                stateless=is_stateless,
+                command_reply=cmd_reply,
+            )
         lc_messages = await validate_messages(
             to_langchain_messages(effective_payload.messages), input_guards, run_config
         )
         delta_messages = await resolve_graph_messages(
-            container.root_graph, run_config, lc_messages, stateless=effective_payload.stateless
+            graph, run_config, lc_messages, stateless=is_stateless
         )
         graph_input: Any = build_chat_graph_input(effective_payload, space, delta_messages)
-    else:
-        await require_pending_interrupt(container.root_graph, run_config)
-        graph_input = Command(resume=payload.decision)
-    return space, limit_result, run_config, llm_override, graph_input, None
+        return PreparedRun(
+            space=space,
+            limit_result=limit_result,
+            run_config=run_config,
+            llm_override=llm_override,
+            graph=graph,
+            graph_input=graph_input,
+            stateless=is_stateless,
+        )
+
+    graph = container.root_graph
+    await require_pending_interrupt(graph, run_config)
+    return PreparedRun(
+        space=space,
+        limit_result=limit_result,
+        run_config=run_config,
+        llm_override=llm_override,
+        graph=graph,
+        graph_input=Command(resume=payload.decision),
+        stateless=False,
+    )
 
 
 async def acquire_thread_lease(
@@ -367,142 +351,81 @@ async def acquire_run_slots(
     return lease, permit
 
 
-async def start_background_run(
-    *,
+def build_run_spec(
     container: AppContainer,
-    graph: CompiledStateGraph,
-    graph_input: Any,
-    space: SpaceContext,
-    run_config: RunnableConfig,
+    prepared: PreparedRun,
+    *,
+    lease: ThreadLease | None,
+    permit: ConcurrencyPermit,
     cancel_registry: RunCancellationRegistry,
     token_budget: TokenBudget,
-    llm_override: LLMOverride | None,
     mutation_journal: JournalStore,
-    stateless: bool = False,
-) -> tuple[str, RunSpec]:
-    """Acquire bulkhead permit + lease, build `RunSpec`, and launch a detached background run."""
-    lease, permit = await acquire_run_slots(container, space, stateless=stateless)
-    spec = RunSpec(
-        graph=graph,
-        graph_input=graph_input,
-        run_config=run_config,
+) -> RunSpec:
+    """Assemble a complete `RunSpec` from container services and a `PreparedRun`."""
+    return RunSpec(
+        graph=prepared.graph,
+        graph_input=prepared.graph_input,
+        run_config=prepared.run_config,
         specialist_names=container.agent_registry.names,
-        trace_id=space.trace_id,
-        space_id=space.space_id,
-        chat_id=space.chat_id,
+        trace_id=prepared.space.trace_id,
+        space_id=prepared.space.space_id,
+        chat_id=prepared.space.chat_id,
         lease=lease,
         concurrency_permit=permit,
         cancel_registry=cancel_registry,
-        token_budget=effective_token_budget(token_budget, llm_override),
-        llm_override=llm_override,
-        delegation_token=space.delegation_token.get_secret_value(),
+        token_budget=effective_token_budget(token_budget, prepared.llm_override),
+        llm_override=prepared.llm_override,
+        delegation_token=prepared.space.delegation_token.get_secret_value(),
         tool_metrics=container.tool_metrics,
         mutation_journal=mutation_journal,
         audit_store=container.audit_store,
+    )
+
+
+async def start_background_run(
+    *,
+    container: AppContainer,
+    prepared: PreparedRun,
+    cancel_registry: RunCancellationRegistry,
+    token_budget: TokenBudget,
+    mutation_journal: JournalStore,
+) -> tuple[str, RunSpec]:
+    """Acquire bulkhead permit + lease, build `RunSpec`, and launch a detached background run."""
+    lease, permit = await acquire_run_slots(
+        container, prepared.space, stateless=prepared.stateless
+    )
+    await cancel_registry.clear(prepared.space.space_id, prepared.space.chat_id)
+    spec = build_run_spec(
+        container,
+        prepared,
+        lease=lease,
+        permit=permit,
+        cancel_registry=cancel_registry,
+        token_budget=token_budget,
+        mutation_journal=mutation_journal,
     )
     runner = BackgroundRunRunner(container.background_tasks)
     run_id = await runner.start(hub=container.stream_hub, spec=spec)
     return run_id, spec
 
 
-async def execute_slash_command(
-    *,
-    container: AppContainer,
-    payload: ChatRequest,
-    space: SpaceContext,
-    graph: CompiledStateGraph,
-    run_config: RunnableConfig,
-    llm_override: LLMOverride | None = None,
-    stateless: bool = False,
-) -> tuple[str | None, ChatRequest]:
-    """Intercept user slash commands before LLM execution (outside conversation history)."""
-    last_user_idx: int | None = None
-    for idx in range(len(payload.messages) - 1, -1, -1):
-        if payload.messages[idx].role == "user":
-            last_user_idx = idx
-            break
-    if last_user_idx is None:
-        return None, payload
-
-    dispatch = container.command_registry.dispatch(payload.messages[last_user_idx].content)
-    if dispatch is None:
-        return None, payload
-
-    if dispatch.remember_kv is not None and container.space_memory is not None:
-        key, val = dispatch.remember_kv
-        await container.space_memory.put(space.space_id, key=key, value=val, source="user")
-
-    mutates_checkpoint = bool(
-        graph.checkpointer is not None
-        and (
-            dispatch.force_compact
-            or (
-                dispatch.handled
-                and dispatch.context_patch
-                and isinstance(dispatch.context_patch.get("plan_mode"), bool)
-            )
-        )
-    )
-    lease = (
-        await acquire_thread_lease(container, space, stateless=stateless)
-        if mutates_checkpoint
-        else None
-    )
-    try:
-        if dispatch.force_compact and graph.checkpointer is not None:
-            snap = await graph.aget_state(run_config)
-            values = snap.values if isinstance(snap.values, dict) else {}
-            existing_msgs = values.get("messages") or ()
-            if existing_msgs:
-                with bind_run_context(
-                    llm_override=llm_override,
-                    delegation_token=space.delegation_token.get_secret_value(),
-                    tool_metrics=container.tool_metrics,
-                    audit_store=container.audit_store,
-                    trace_id=space.trace_id,
-                    space_id=space.space_id,
-                ):
-                    try:
-                        summary = await container.compactor.compact(
-                            existing_msgs,
-                            existing=values.get("session_summary"),
-                            config=run_config,
-                            force=True,
-                        )
-                    except Exception as exc:
-                        http_exc = translate_upstream_error(
-                            exc,
-                            trace_id=space.trace_id,
-                            is_byok=bool(llm_override is not None and llm_override.is_byok),
-                        )
-                        if http_exc is not None:
-                            raise http_exc from exc
-                        raise
-                if summary is not None:
-                    await graph.aupdate_state(run_config, {"session_summary": summary})
-
-        if dispatch.handled:
-            if (
-                dispatch.context_patch
-                and isinstance(dispatch.context_patch.get("plan_mode"), bool)
-                and graph.checkpointer is not None
-            ):
-                snap = await graph.aget_state(run_config)
-                values = snap.values if isinstance(snap.values, dict) else {}
-                prev_plan = values.get("plan_state") or PlanState()
-                next_plan = prev_plan.with_active(bool(dispatch.context_patch["plan_mode"]))
-                await graph.aupdate_state(run_config, {"plan_state": next_plan})
-            return dispatch.reply, payload
-    finally:
-        if lease is not None:
-            await lease.release()
-
-    merged_ctx = dict(payload.context)
-    if dispatch.context_patch:
-        merged_ctx.update(dispatch.context_patch)
-    updated_messages = list(payload.messages)
-    if dispatch.steer_text is not None:
-        updated_messages[last_user_idx] = updated_messages[last_user_idx].model_copy(
-            update={"content": dispatch.steer_text}
-        )
-    return None, payload.model_copy(update={"context": merged_ctx, "messages": updated_messages})
+__all__ = [
+    "PreparedRun",
+    "acquire_concurrency_permit",
+    "acquire_run_slots",
+    "acquire_thread_lease",
+    "build_chat_graph_input",
+    "build_command_events",
+    "build_run_config",
+    "build_run_spec",
+    "effective_token_budget",
+    "execute_slash_command",
+    "prepare_run_input",
+    "prepare_run_request",
+    "require_pending_interrupt",
+    "resolve_graph_messages",
+    "select_new_checkpoint_messages",
+    "start_background_run",
+    "to_langchain_messages",
+    "validate_messages",
+]

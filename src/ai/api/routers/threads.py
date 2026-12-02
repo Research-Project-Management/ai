@@ -1,5 +1,6 @@
 """Thread inspection, cooperative cancellation, and checkpoint lifecycle endpoints."""
 
+import asyncio
 from collections.abc import Mapping
 from typing import Annotated, Any
 
@@ -72,14 +73,14 @@ async def _load_space_thread(
 async def get_thread_state(
     chat_id: str,
     container: Annotated[AppContainer, Depends(get_container)],
-    checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
     space_id: Annotated[str, Query(min_length=1)],
 ) -> ThreadStateResponse:
     """Inspect current checkpointed state and pending HITL interrupts for a thread."""
-    saved = await _load_space_thread(checkpointer, chat_id=chat_id, space_id=space_id)
+    run_config: RunnableConfig = {"configurable": {"thread_id": chat_id}}
+    snapshot = await container.root_graph.aget_state(run_config)
     stream_hub = getattr(container, "stream_hub", None)
     stream_state = await stream_hub.status(space_id, chat_id) if stream_hub is not None else None
-    if saved is None:
+    if snapshot.metadata is None and snapshot.created_at is None:
         return ThreadStateResponse(
             chat_id=chat_id,
             space_id=space_id,
@@ -89,8 +90,7 @@ async def get_thread_state(
             last_seq=stream_state.last_seq if stream_state else 0,
         )
 
-    run_config: RunnableConfig = {"configurable": {"thread_id": chat_id}}
-    snapshot = await container.root_graph.aget_state(run_config)
+    _assert_thread_in_space(snapshot.metadata, space_id)
     values = snapshot.values if isinstance(snapshot.values, dict) else {}
     messages = values.get("messages") or []
     interrupts = [item.value for item in snapshot.interrupts] if snapshot.interrupts else []
@@ -129,6 +129,7 @@ async def cancel_thread_run(
 @router.delete("/threads/{chat_id}", response_model=ThreadDeleteResponse)
 async def delete_thread(
     chat_id: str,
+    raw_request: Request,
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
     space_id: Annotated[str, Query(min_length=1)],
 ) -> ThreadDeleteResponse:
@@ -137,7 +138,19 @@ async def delete_thread(
     if saved is None:
         return ThreadDeleteResponse(chat_id=chat_id, space_id=space_id, deleted=False)
 
-    await checkpointer.adelete_thread(chat_id)
+    container = getattr(raw_request.app.state, "container", None)
+    thread_leases = getattr(container, "thread_leases", None)
+    lease = await thread_leases.acquire(space_id, chat_id) if thread_leases is not None else None
+    if thread_leases is not None and lease is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Thread is currently busy with an active run.",
+        )
+    try:
+        await checkpointer.adelete_thread(chat_id)
+    finally:
+        if lease is not None:
+            await lease.release()
     return ThreadDeleteResponse(chat_id=chat_id, space_id=space_id, deleted=True)
 
 
@@ -154,8 +167,14 @@ async def delete_space_threads(
         if isinstance(tid, str) and tid:
             thread_ids.add(tid)
 
-    for tid in thread_ids:
-        await checkpointer.adelete_thread(tid)
+    sem = asyncio.Semaphore(10)
+
+    async def _delete_one(tid: str) -> None:
+        async with sem:
+            await checkpointer.adelete_thread(tid)
+
+    if thread_ids:
+        await asyncio.gather(*(_delete_one(tid) for tid in thread_ids))
 
     return SpaceThreadsDeleteResponse(space_id=space_id, deleted_threads=len(thread_ids))
 
@@ -270,42 +289,53 @@ async def rewind_thread(
             detail="Thread not found",
         )
 
-    try:
-        new_id, msg_count = await rewind_thread_state(
-            container.root_graph,
-            chat_id=chat_id,
-            checkpoint_id=body.checkpoint_id,
-            space_id=space_id,
-        )
-    except CheckpointNotFoundError as exc:
+    thread_leases = getattr(container, "thread_leases", None)
+    lease = await thread_leases.acquire(space_id, chat_id) if thread_leases is not None else None
+    if thread_leases is not None and lease is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(exc),
-        ) from exc
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Thread is currently busy with an active run.",
+        )
+    try:
+        try:
+            new_id, msg_count = await rewind_thread_state(
+                container.root_graph,
+                chat_id=chat_id,
+                checkpoint_id=body.checkpoint_id,
+                space_id=space_id,
+            )
+        except CheckpointNotFoundError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=str(exc),
+            ) from exc
 
-    all_results: list[RevertStepResult] = []
-    trace_ids = [tid.strip() for tid in body.revert_trace_ids if tid and tid.strip()]
-    if trace_ids:
-        resolver = _make_transport_resolver(container, service="Rewind")
-        with bind_run_context(delegation_token=extract_bearer_token(raw_request)):
-            for tid in reversed(trace_ids):
-                step_results = await revert_turn_mutations(
-                    journal,
-                    space_id=space_id,
-                    trace_id=tid,
-                    transport_resolver=resolver,
-                )
-                all_results.extend(step_results)
+        all_results: list[RevertStepResult] = []
+        trace_ids = [tid.strip() for tid in body.revert_trace_ids if tid and tid.strip()]
+        if trace_ids:
+            resolver = _make_transport_resolver(container, service="Rewind")
+            with bind_run_context(delegation_token=extract_bearer_token(raw_request)):
+                for tid in reversed(trace_ids):
+                    step_results = await revert_turn_mutations(
+                        journal,
+                        space_id=space_id,
+                        trace_id=tid,
+                        transport_resolver=resolver,
+                    )
+                    all_results.extend(step_results)
 
-    return ThreadRewindResponse(
-        chat_id=chat_id,
-        space_id=space_id,
-        target_checkpoint_id=body.checkpoint_id,
-        new_checkpoint_id=new_id,
-        message_count=msg_count,
-        reverted_count=sum(1 for item in all_results if item.status == "reverted"),
-        revert_results=all_results,
-    )
+        return ThreadRewindResponse(
+            chat_id=chat_id,
+            space_id=space_id,
+            target_checkpoint_id=body.checkpoint_id,
+            new_checkpoint_id=new_id,
+            message_count=msg_count,
+            reverted_count=sum(1 for item in all_results if item.status == "reverted"),
+            revert_results=all_results,
+        )
+    finally:
+        if lease is not None:
+            await lease.release()
 
 
 @router.get("/spaces/{space_id}/traces/{trace_id}/audit", response_model=list[ModelCallRecord])

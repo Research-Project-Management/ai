@@ -14,7 +14,7 @@ from ai.orchestrator.contracts import (
     RoutingDecision,
 )
 from ai.orchestrator.nodes import RootGraphNodes
-from ai.orchestrator.state import RootState
+from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.run_control import RunUsage
 

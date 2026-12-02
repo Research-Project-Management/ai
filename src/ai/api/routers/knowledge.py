@@ -128,10 +128,11 @@ async def ingest_knowledge_file(
 async def get_ingestion_job(
     job_id: str,
     runner: Annotated[IngestionJobRunner, Depends(get_ingestion_job_runner)],
+    space_id: Annotated[str | None, Query(min_length=1)] = None,
 ) -> KnowledgeIngestResponse:
     """Return the latest status of an asynchronous knowledge ingestion job."""
     record = await runner.get_job(job_id)
-    if record is None:
+    if record is None or (space_id is not None and record.space_id != space_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Ingestion job '{job_id}' not found",

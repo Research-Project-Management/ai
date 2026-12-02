@@ -137,8 +137,9 @@ class InMemoryFakeLibraryGateway:
         *,
         include_notes: bool = True,
         include_relations: bool = True,
+        include_annotations: bool = True,
     ) -> ItemDetail:
-        del scope, include_notes, include_relations
+        del scope, include_notes, include_relations, include_annotations
         self._record("get_item", item_id=item_id)
         item = self.items[item_id]
         return ItemDetail(
@@ -422,6 +423,7 @@ def test_library_tool_registry_11_tools_and_policies() -> None:
         "audit_library": ("read", True),
         "cite_items": ("read", True),
         "add_paper": ("safe_write", False),
+        "add_papers": ("safe_write", False),
         "manage_collection": ("safe_write", False),
         "organize_item": ("safe_write", False),
         "save_note": ("safe_write", False),
