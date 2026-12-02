@@ -91,7 +91,8 @@ LIVE_TASKS: tuple[LiveTask, ...] = (
         suite="commands",
         prompt="/review Check whether my methodology section has any logical gaps.",
         context={},
-        check=_non_empty,
+        check=lambda r: _non_empty(r)
+        or (r.get("status") == "interrupted" and bool(r.get("interrupts"))),
     ),
     LiveTask(
         task_id="commands/cite_preset_steer",

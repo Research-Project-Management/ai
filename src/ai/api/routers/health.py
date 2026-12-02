@@ -1,5 +1,6 @@
 """Deep readiness and resilience observability endpoints."""
 
+import os
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response, status
@@ -10,6 +11,7 @@ from ai.api.dependencies import (
     get_server_config,
     get_token_budget,
     verify_internal_key,
+    verify_metrics_key,
 )
 from ai.api.schemas import HealthResponse
 from ai.bootstrap import AppContainer
@@ -33,7 +35,14 @@ def _collect_runtime_snapshots(
     )
 
 
+@router.get("/health/live")
+async def liveness() -> dict[str, str]:
+    """Lightweight process liveness probe (never blocks on external dependencies)."""
+    return {"status": "ok"}
+
+
 @router.get("/health", response_model=HealthResponse)
+@router.get("/health/ready", response_model=HealthResponse)
 async def health(
     response: Response,
     server_cfg: Annotated[ServerConfig, Depends(get_server_config)],
@@ -66,7 +75,7 @@ async def resilience_health(
     }
 
 
-@router.get("/metrics", dependencies=[Depends(verify_internal_key)])
+@router.get("/metrics", dependencies=[Depends(verify_metrics_key)])
 async def prometheus_metrics(
     container: Annotated[AppContainer, Depends(get_container)],
 ) -> Response:
@@ -77,6 +86,8 @@ async def prometheus_metrics(
         llm_metrics=llm_metrics,
         circuit_breakers=breakers,
         ingestion_queue=ingestion_queue,
+        active_background_runs=container.background_tasks.active_count,
+        worker_pid=os.getpid(),
     )
     return Response(
         content=payload,

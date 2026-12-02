@@ -25,6 +25,7 @@ from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.llm.factory import LLMOverride, bind_llm_override
+from ai.shared.resilience.logging import bind_log_context
 from ai.shared.resilience.mutations import JournalStore, bind_turn_journal
 from ai.shared.resilience.observability import TokenBudget, TokenQuotaStatus, ToolExecutionMetrics
 from ai.shared.resilience.tool_runner import bind_tool_metrics
@@ -117,6 +118,23 @@ def verify_internal_key(
         )
 
 
+def verify_metrics_key(
+    request: Request,
+    server_cfg: Annotated[ServerConfig, Depends(get_server_config)],
+    x_internal_key: Annotated[str | None, Header(alias="X-Internal-Key")] = None,
+) -> None:
+    """Validate internal API key via `X-Internal-Key` or Prometheus `Authorization: Bearer`."""
+    expected = server_cfg.internal_api_key.get_secret_value().strip()
+    if not expected:
+        return
+    provided = (x_internal_key or "").strip() or extract_bearer_token(request)
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid internal API key",
+        )
+
+
 def extract_bearer_token(request: Request) -> str:
     """Extract the bearer token from the request's `Authorization` header."""
     auth_header = request.headers.get("authorization", "").strip()
@@ -143,6 +161,7 @@ def bind_run_context(
         bind_tool_metrics(tool_metrics),
         bind_turn_journal(mutation_journal, space_id=space_id, trace_id=trace_id),
         bind_run_audit(audit_store, space_id=space_id, trace_id=trace_id),
+        bind_log_context(trace_id=trace_id, space_id=space_id),
     ):
         yield
 

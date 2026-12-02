@@ -115,6 +115,9 @@ def _append_infra_metrics(
     lines: list[str],
     circuit_breakers: Mapping[str, str],
     ingestion_queue: Mapping[str, int],
+    *,
+    active_background_runs: int = 0,
+    worker_pid: int | None = None,
 ) -> None:
     breaker_samples: list[tuple[dict[str, str], int | float]] = [
         ({"service": str(service)}, _BREAKER_STATE_VALUES.get(str(state).lower(), 0))
@@ -144,6 +147,21 @@ def _append_infra_metrics(
         "Maximum configured ingestion queue capacity",
         [({}, max_queue_size)],
     )
+    _append_metric_family(
+        lines,
+        "ai_active_background_runs",
+        "gauge",
+        "Current number of active detached SSE chat runs in this worker",
+        [({}, max(0, int(active_background_runs)))],
+    )
+    if worker_pid is not None:
+        _append_metric_family(
+            lines,
+            "ai_worker_process_info",
+            "gauge",
+            "Worker process identity for multi-worker scrape disambiguation",
+            [({"pid": str(worker_pid)}, 1)],
+        )
 
 
 def render_prometheus_metrics(
@@ -152,10 +170,18 @@ def render_prometheus_metrics(
     llm_metrics: Mapping[str, Mapping[str, Any]],
     circuit_breakers: Mapping[str, str],
     ingestion_queue: Mapping[str, int],
+    active_background_runs: int = 0,
+    worker_pid: int | None = None,
 ) -> str:
     """Render tool, LLM, circuit breaker, and ingestion queue stats in Prometheus 0.0.4 format."""
     lines: list[str] = []
     _append_tool_metrics(lines, tool_metrics)
     _append_llm_metrics(lines, llm_metrics)
-    _append_infra_metrics(lines, circuit_breakers, ingestion_queue)
+    _append_infra_metrics(
+        lines,
+        circuit_breakers,
+        ingestion_queue,
+        active_background_runs=active_background_runs,
+        worker_pid=worker_pid,
+    )
     return "\n".join(lines) + "\n"

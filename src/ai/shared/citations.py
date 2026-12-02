@@ -7,19 +7,14 @@ from typing import Final
 from ai.shared.contracts.agent_spec import CitationItem
 
 CITATION_INSTRUCTIONS: Final[str] = (
-    "Cite supporting evidence inline immediately after a claim using the exact marker syntax "
-    "[[cite:N]] matching the [cite:N] labels below (for example [[cite:1]] or [[cite:1]][[cite:2]]). "
-    "Cite sparingly: place one [[cite:N]] at the end of a paragraph or bullet group that shares "
-    "the same source and page rather than repeating the same marker on every consecutive sub-bullet; "
-    "only repeat when switching to a different source/page or highlighting an independent metric. "
-    "Never use plain [N] brackets for evidence citations, and never group multiple numbers inside "
-    "one marker like [[cite:1, 2]]. Never append a separate 'References', 'Sources', or "
-    "'Bibliography' section at the end of your response and never paste raw source URLs alongside "
-    "[[cite:N]] markers (unless the user explicitly asks for URLs or BibTeX), because [[cite:N]] "
-    "already renders interactive source cards inline. Never mention internal passage, chunk, or "
-    "reference numbers in your prose (for example never say 'passages [1], [3] only list "
-    "references'). Silently ignore irrelevant excerpts; if a detail is missing from the evidence, "
-    "state naturally what is not covered without citing passage indices."
+    "Cite supporting evidence inline right after claims using exact [[cite:N]] markers matching "
+    "[cite:N] labels below (e.g., [[cite:1]] or [[cite:1]][[cite:2]]; never group like [[cite:1, 2]] "
+    "and never use plain [N] brackets). Cite sparingly—place one [[cite:N]] per paragraph or bullet "
+    "group sharing the same source/page, repeating only when changing source/page or citing a "
+    "distinct metric. Never append a 'References'/'Sources'/'Bibliography' section or paste raw "
+    "URLs next to [[cite:N]] unless explicitly requested ([[cite:N]] renders inline source cards). "
+    "Never mention internal passage, chunk, or reference numbers in prose; ignore irrelevant "
+    "excerpts and state missing details naturally without citing passage indices."
 )
 
 _CANONICAL_CITE_RE: Final[re.Pattern[str]] = re.compile(
@@ -272,7 +267,6 @@ def select_indexed_citations(
 
 
 _CITE_BOUND_TAG_RE = re.compile(r"\[\[cite:(\d+)\]\]|\[(\d+)\]")
-_MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
 
 
 def strip_out_of_range_citations(answer: str, max_index: int) -> tuple[str, tuple[int, ...]]:

@@ -25,6 +25,7 @@ from ai.shared.llm.embeddings import build_embedder
 
 _TOKEN_RE = re.compile(r"\w+")
 _SPARSE_BUCKETS = 2_000_003
+_UPSERT_BATCH_SIZE = 128
 
 
 _BI_TEMPORAL_FIELDS = (
@@ -156,6 +157,28 @@ class QdrantKnowledgeStore:
         )
         await self._qdrant.update_collection_aliases(change_aliases_operations=ops)
 
+    async def _ensure_payload_indexes(self) -> None:
+        index_specs: tuple[
+            tuple[str, models.PayloadSchemaType | models.KeywordIndexParams], ...
+        ] = (
+            (
+                "space_id",
+                models.KeywordIndexParams(
+                    type=models.KeywordIndexType.KEYWORD,
+                    is_tenant=True,
+                ),
+            ),
+            ("source_id", models.PayloadSchemaType.KEYWORD),
+            ("source_type", models.PayloadSchemaType.KEYWORD),
+            ("ingestion_version", models.PayloadSchemaType.KEYWORD),
+        )
+        for field_name, schema in index_specs:
+            await self._qdrant.create_payload_index(
+                collection_name=self._collection,
+                field_name=field_name,
+                field_schema=schema,
+            )
+
     async def _ensure_collection(self) -> None:
         if self._collection_ready:
             return
@@ -174,6 +197,7 @@ class QdrantKnowledgeStore:
                     },
                     sparse_vectors_config={"sparse": models.SparseVectorParams()},
                 )
+            await self._ensure_payload_indexes()
             await self._ensure_alias()
             self._collection_ready = True
 
@@ -188,11 +212,7 @@ class QdrantKnowledgeStore:
 
         await self._ensure_collection()
         dense_vectors = await self._embedder.embed_documents([c.content for c in chunks])
-        await self.delete_source(
-            space_id=doc.space_id,
-            source_type=doc.source_type,
-            source_id=doc.source_id,
-        )
+        ingestion_version = uuid.uuid4().hex
         recorded_at = datetime.now(UTC).isoformat()
         doc_valid_from = str(
             doc.metadata.get("valid_from") or doc.metadata.get("effective_at") or recorded_at
@@ -222,6 +242,7 @@ class QdrantKnowledgeStore:
                 "space_id": doc.space_id,
                 "source_type": doc.source_type,
                 "source_id": doc.source_id,
+                "ingestion_version": ingestion_version,
                 "title": doc.title,
                 "url": doc.url,
                 "page": chunk.page,
@@ -238,7 +259,38 @@ class QdrantKnowledgeStore:
                 )
             )
 
-        await self._qdrant.upsert(collection_name=self._target, points=points)
+        for start in range(0, len(points), _UPSERT_BATCH_SIZE):
+            await self._qdrant.upsert(
+                collection_name=self._target,
+                points=points[start : start + _UPSERT_BATCH_SIZE],
+            )
+        await self._qdrant.delete(
+            collection_name=self._target,
+            points_selector=models.FilterSelector(
+                filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="space_id",
+                            match=models.MatchValue(value=doc.space_id),
+                        ),
+                        models.FieldCondition(
+                            key="source_type",
+                            match=models.MatchValue(value=doc.source_type),
+                        ),
+                        models.FieldCondition(
+                            key="source_id",
+                            match=models.MatchValue(value=doc.source_id),
+                        ),
+                    ],
+                    must_not=[
+                        models.FieldCondition(
+                            key="ingestion_version",
+                            match=models.MatchValue(value=ingestion_version),
+                        )
+                    ],
+                )
+            ),
+        )
         superseded_ids = _extract_superseded_ids(doc)
         if superseded_ids:
             await self._qdrant.set_payload(

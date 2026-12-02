@@ -15,6 +15,7 @@ class PostgresConfig(EnvConfigBase):
     pg_pool_max_size: int = Field(default=10, ge=1, le=100)
     pg_pool_timeout_seconds: float = Field(default=10.0, gt=0.0)
     pg_setup_on_startup: bool = Field(default=True)
+    pg_checkpoint_retention_days: int = Field(default=30, ge=1, le=365)
 
     @property
     def is_configured(self) -> bool:
@@ -36,9 +37,10 @@ class PostgresConfig(EnvConfigBase):
 
 
 class RedisConfig(EnvConfigBase):
-    """Redis configuration for caching and rate limiting."""
+    """Redis configuration split across control-plane state and ephemeral cache tiers."""
 
     redis_url: SecretStr = Field(default=SecretStr("redis://localhost:31942"))
+    redis_cache_url: SecretStr = Field(default=SecretStr(""))
     redis_socket_connect_timeout: float = Field(default=1.5, gt=0.0, le=30.0)
     redis_socket_timeout: float = Field(default=2.0, gt=0.0, le=30.0)
     redis_max_connections: int = Field(default=100, ge=10, le=2000)
@@ -48,12 +50,20 @@ class RedisConfig(EnvConfigBase):
     def is_configured(self) -> bool:
         return bool(self.redis_url.get_secret_value().strip())
 
-    @field_validator("redis_url")
+    @property
+    def effective_cache_url(self) -> str:
+        """Return dedicated cache Redis URL when configured, else fall back to `redis_url`."""
+        return (
+            self.redis_cache_url.get_secret_value().strip()
+            or self.redis_url.get_secret_value().strip()
+        )
+
+    @field_validator("redis_url", "redis_cache_url")
     @classmethod
     def _validate_redis_url(cls, value: SecretStr) -> SecretStr:
         raw = value.get_secret_value().strip()
         if raw and not raw.startswith(("redis://", "rediss://")):
-            raise ValueError("REDIS_URL must start with redis:// or rediss://")
+            raise ValueError("Redis URL must start with redis:// or rediss://")
         return SecretStr(raw)
 
 
@@ -63,6 +73,8 @@ class QdrantConfig(EnvConfigBase):
     qdrant_url: str = Field(default="http://localhost:27519")
     qdrant_api_key: SecretStr = Field(default=SecretStr(""))
     qdrant_timeout_seconds: int = Field(default=10, ge=1, le=120)
+    qdrant_prefer_grpc: bool = Field(default=False)
+    qdrant_grpc_port: int = Field(default=6334, ge=1, le=65535)
 
     @property
     def is_configured(self) -> bool:

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream
+from ai.shared.prompts import PLAIN_JSON_SENTINEL
 
 ToolHitlPolicy = Literal["destructive", "all_writes", "readonly"]
 
@@ -137,7 +138,7 @@ async def run_plan_step(
     native_tools_bound: bool = False,
 ) -> dict[str, Any]:
     """Run one planner LLM call using plain JSON contract (or native `tools` when opted-in)."""
-    enforces_plain_json = "return plain json text only" in system_prompt.lower()
+    enforces_plain_json = PLAIN_JSON_SENTINEL.lower() in system_prompt.lower()
     runnable, bound_now = bind_planner_tools(
         llm,
         tools,

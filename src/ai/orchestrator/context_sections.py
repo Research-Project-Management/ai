@@ -41,14 +41,10 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
         lines.append("- Attached context sources:")
         lines.extend(format_attached_source_line(src) for src in attached)
         lines.append(
-            "  Routing guidance: These sources are available resources, not mandatory "
-            "triggers. Only delegate when answering the user's request actually depends on "
-            "their content or metadata: use `rag_agent` for full-text content on uploads or "
-            "library papers marked `full-text indexed` / `PDF auto-indexable`, and "
-            "`library_agent` (passing exact `item_id`) for `metadata/notes only` papers "
-            "(`get_item`), citations, notes, tags, or collections. For downstream tasks "
-            "based on an attached source (`project_agent` / `editor_agent`), read the source "
-            'first with "needs_followup": true, then act on the next round.'
+            "  Routing: Optional resources—delegate only when needed: `rag_agent` for "
+            "`full-text indexed`/`PDF auto-indexable`/uploads; `library_agent` (pass `item_id`) "
+            "for `metadata/notes only` (`get_item`), citations, notes, or tags; read first with "
+            '`"needs_followup": true` before downstream `project_agent`/`editor_agent` actions.'
         )
 
     covered_ids = {
@@ -66,8 +62,7 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
             joined = ", ".join(extra_docs)
             lines.append(
                 f"- Attached space document_ids: [{joined}] "
-                "(Available uploaded space documents — delegate to `rag_agent` only when "
-                "the request depends on reading or inspecting their content.)"
+                "(optional; delegate to `rag_agent` only when reading their content)"
             )
     return lines
 
@@ -80,10 +75,8 @@ def render_project_context(request_context: Mapping[str, Any]) -> list[str]:
     return [
         (
             f"- Active project_id: {project_id} "
-            "(Delegate Kanban work-item/project/member/workload/activity requests to `project_agent`. "
-            "However, requests to create, initialize, or write a new Page/article/paper must still go to "
-            "`editor_agent`. When paired with attached papers or LaTeX tasks, coordinate with "
-            '`rag_agent` / `editor_agent` via `"needs_followup": true`.)'
+            "(Kanban/tasks/members/analytics -> `project_agent`; new Pages/articles -> "
+            '`editor_agent`; use `"needs_followup": true` when chaining with `rag_agent`/`editor_agent`.)'
         )
     ]
 
@@ -114,16 +107,10 @@ def render_editor_context(request_context: Mapping[str, Any]) -> list[str]:
         cue_summary = ", ".join(editor_cues) if editor_cues else "active page"
         lines.append(
             f"- Active LaTeX editor context ({cue_summary}): "
-            "Delegate LaTeX editing, academic polishing, error debugging, equation/section drafting, "
-            "page explanation, citation-gap audits, multi-file structure/outline/cross-reference/"
-            "package audits, collaborator review-comment handling, and `.tex`/`.bib` inspection to "
-            "`editor_agent`. If the task also requires extracting evidence "
-            "from attached PDFs (`rag_agent`) or finding papers/DOIs in Library/web (`library_agent` / "
-            "`web_search_agent`) before citing or writing, dispatch those prerequisite agents first with "
-            '`"needs_followup": true`, then delegate to `editor_agent`. Similarly, when the user asks to '
-            "scan the page for unsupported claims and fetch missing references, run `editor_agent` "
-            'with `"needs_followup": true` to identify gaps before dispatching `library_agent` / '
-            "`web_search_agent`."
+            "Route LaTeX edits, compile fixes, drafting, explanation, structure/citation audits, "
+            "review comments, and `.tex`/`.bib` checks to `editor_agent`. Run prerequisite PDF/ref "
+            "lookups (`rag_agent`/`library_agent`/`web_search_agent`) or gap scans (`editor_agent` "
+            'first) with `"needs_followup": true`.'
         )
     return lines
 
@@ -159,21 +146,21 @@ def render_external_scope(request_context: Mapping[str, Any]) -> list[str]:
     return [
         (
             f"- External search/fetch scope ({'; '.join(ext_signals)}): "
-            "External web/scholar scope or URLs are attached — delegate to `web_search_agent` "
-            "rather than answering from memory."
+            "Delegate to `web_search_agent` rather than answering from memory."
         )
     ]
 
 
 def render_space_memory(request_context: Mapping[str, Any]) -> list[str]:
-    """Render persistent per-space user preferences stored in memory store."""
+    """Render persistent per-space user preferences sorted by key for KV-cache stability."""
     ws_memory = request_context.get("workspace_memory")
     if not (isinstance(ws_memory, Mapping) and ws_memory):
         return []
     mem_parts: list[str] = []
-    for k, v in list(ws_memory.items())[:12]:
+    for k, v in sorted(ws_memory.items(), key=lambda kv: str(kv[0]))[:12]:
         if isinstance(v, Mapping):
-            mem_parts.append(f"{k}={dict(v)}")
+            ordered = {sk: v[sk] for sk in sorted(v, key=str)}
+            mem_parts.append(f"{k}={ordered}")
         elif isinstance(v, str) and v.strip():
             mem_parts.append(f"{k}={v.strip()}")
     if not mem_parts:

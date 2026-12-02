@@ -254,6 +254,16 @@ def build_lifespan(
             active_registry = (
                 ov.registry if ov.registry is not None else AgentRegistry(agents.specs)
             )
+            external_ingest_queue = None
+            if settings.ingestion.worker_mode == "worker" and infra.redis is not None:
+                from ai.agents.rag.ingestion.queue import RedisIngestionQueue
+
+                external_ingest_queue = RedisIngestionQueue(
+                    infra.redis,
+                    stream_key=settings.ingestion.queue_stream_key,
+                    group_name=settings.ingestion.queue_group_name,
+                    max_queue_size=settings.ingestion.max_queue_size,
+                )
             ingestion_job_runner = IngestionJobRunner(
                 agents.ingestion_pipeline,
                 build_ingestion_job_store(
@@ -262,6 +272,8 @@ def build_lifespan(
                 ),
                 max_concurrency=settings.ingestion.max_concurrency,
                 max_queue_size=settings.ingestion.max_queue_size,
+                external_queue=external_ingest_queue,
+                spool_dir=settings.ingestion.spool_dir,
             )
             stack.push_async_callback(ingestion_job_runner.aclose)
 
@@ -359,7 +371,9 @@ def build_lifespan(
                 thread_leases=thread_leases,
                 space_memory=space_memory,
                 audit_store=create_audit_store(infra.redis),
-                stream_hub=create_stream_hub(infra.redis_stream or infra.redis),
+                stream_hub=create_stream_hub(
+                    infra.redis_stream or infra.redis_cache or infra.redis
+                ),
                 compactor=session_compactor,
                 command_registry=command_registry,
                 preset_registry=preset_registry,
@@ -373,6 +387,9 @@ def build_lifespan(
             try:
                 yield
             finally:
-                await app.state.container.background_tasks.shutdown()
+                drain_timeout = 0.0 if settings.server.app_env == AppEnvironment.TEST else 25.0
+                await app.state.container.background_tasks.shutdown(
+                    drain_timeout_seconds=drain_timeout
+                )
 
     return lifespan

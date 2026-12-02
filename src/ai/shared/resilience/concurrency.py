@@ -7,6 +7,7 @@ import ctypes
 import logging
 import os
 import sys
+import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -21,32 +22,33 @@ local skey = KEYS[2]
 local max_g = tonumber(ARGV[1])
 local max_s = tonumber(ARGV[2])
 local ttl = tonumber(ARGV[3])
-local cur_g = tonumber(redis.call('GET', gkey) or '0')
+local member = ARGV[4]
+local t = redis.call('TIME')
+local now = tonumber(t[1]) + (tonumber(t[2]) / 1000000.0)
+local expires_at = now + ttl
+redis.call('ZREMRANGEBYSCORE', gkey, '-inf', now)
+redis.call('ZREMRANGEBYSCORE', skey, '-inf', now)
+local cur_g = tonumber(redis.call('ZCARD', gkey))
 if cur_g >= max_g then
   return {0, 1, cur_g}
 end
-local cur_s = tonumber(redis.call('GET', skey) or '0')
+local cur_s = tonumber(redis.call('ZCARD', skey))
 if cur_s >= max_s then
   return {0, 2, cur_s}
 end
-local new_g = redis.call('INCR', gkey)
-redis.call('EXPIRE', gkey, ttl)
-local new_s = redis.call('INCR', skey)
-redis.call('EXPIRE', skey, ttl)
-return {1, new_g, new_s}
+redis.call('ZADD', gkey, expires_at, member)
+redis.call('EXPIRE', gkey, ttl + 60)
+redis.call('ZADD', skey, expires_at, member)
+redis.call('EXPIRE', skey, ttl + 60)
+return {1, cur_g + 1, cur_s + 1}
 """
 
 _RELEASE_LUA = """
 local gkey = KEYS[1]
 local skey = KEYS[2]
-local cur_g = tonumber(redis.call('GET', gkey) or '0')
-if cur_g > 0 then
-  redis.call('DECR', gkey)
-end
-local cur_s = tonumber(redis.call('GET', skey) or '0')
-if cur_s > 0 then
-  redis.call('DECR', skey)
-end
+local member = ARGV[1]
+redis.call('ZREM', gkey, member)
+redis.call('ZREM', skey, member)
 return 1
 """
 
@@ -257,8 +259,9 @@ class RedisRunConcurrencyGate:
 
     async def acquire(self, space_id: str) -> ConcurrencyPermit:
         clean_space = space_id.strip() or "_default"
-        gkey = f"{self._prefix}:global"
-        skey = f"{self._prefix}:space:{clean_space}"
+        gkey = f"{self._prefix}:z:global"
+        skey = f"{self._prefix}:z:space:{clean_space}"
+        member = uuid.uuid4().hex
         try:
             res = await self._redis.eval(
                 _ACQUIRE_LUA,
@@ -268,6 +271,7 @@ class RedisRunConcurrencyGate:
                 self._max_global,
                 self._max_per_space,
                 self._lease_ttl_seconds,
+                member,
             )
         except (RedisError, OSError, TimeoutError, RuntimeError) as exc:
             logger.warning("Redis concurrency acquire failed (%s); falling back locally", exc)
@@ -286,7 +290,7 @@ class RedisRunConcurrencyGate:
 
         async def _release() -> None:
             try:
-                await self._redis.eval(_RELEASE_LUA, 2, gkey, skey)
+                await self._redis.eval(_RELEASE_LUA, 2, gkey, skey, member)
             except (RedisError, OSError, TimeoutError, RuntimeError) as exc:
                 logger.warning("Redis concurrency release failed (%s)", exc)
 

@@ -16,14 +16,16 @@ from ai.shared.contracts.session import (
 )
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
+from ai.shared.prompts import CLEAN_TYPOGRAPHY_RULE
 from ai.shared.workflow.spill import prune_head_tail
 
 logger = logging.getLogger(__name__)
 
 _COMPACTION_SYSTEM_PROMPT = (
-    "You condense earlier conversation history into a concise, factual working summary for "
-    "future turns. Preserve: user goals, constraints, decisions, file/document/citation IDs, "
-    "and unresolved questions. Omit filler and pleasantries. Output plain Markdown bullets."
+    "Condense earlier conversation into a concise, factual working summary for future turns.\n"
+    "Rules:\n"
+    "1. Preserve user goals, constraints, decisions, file/document/citation/entity IDs, and open questions.\n"
+    f"2. Rely strictly on the transcript and prior summary; never invent details. {CLEAN_TYPOGRAPHY_RULE}"
 )
 
 _OVERFLOW_MARKERS = (
