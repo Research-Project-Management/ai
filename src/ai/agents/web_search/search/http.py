@@ -23,6 +23,7 @@ async def http_request(
             json=json_body,
             headers=headers,
             timeout=timeout_seconds,
+            follow_redirects=True,
         )
     async with httpx.AsyncClient(timeout=timeout_seconds, follow_redirects=True) as client:
         return await client.request(

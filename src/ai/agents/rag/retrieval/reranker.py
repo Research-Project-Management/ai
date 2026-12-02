@@ -111,6 +111,11 @@ def _is_bibliography_chunk(hit: KnowledgeHit, *, body: str | None = None) -> boo
 class LexicalHybridReranker:
     """Fast local zero-network reranker blending lexical content recall, section match, and RRF prior."""
 
+    @property
+    def prefers_expanded_query(self) -> bool:
+        """Lexical scoring benefits from expanded multi-query terms."""
+        return True
+
     async def rerank(
         self,
         query: str,
@@ -178,6 +183,11 @@ class LexicalHybridReranker:
 
 class HttpCrossEncoderReranker:
     """Cross-encoder HTTP reranker (Cohere/Jina/TEI/vLLM compatible) with local fallback."""
+
+    @property
+    def prefers_expanded_query(self) -> bool:
+        """Cross-encoder models score focused primary queries best."""
+        return False
 
     def __init__(
         self,

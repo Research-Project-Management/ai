@@ -185,6 +185,20 @@ async def test_redis_token_budget_adapter_and_fail_open() -> None:
             self._ops.append(("sadd", (key, *values), {}))
             return self
 
+        def zadd(self, key: str, mapping: dict[str, float]) -> _FakePipeline:
+            self._ops.append(("zadd", (key, mapping), {}))
+            return self
+
+        def zremrangebyscore(
+            self, key: str, min_score: float | str, max_score: float | str
+        ) -> _FakePipeline:
+            self._ops.append(("zremrangebyscore", (key, min_score, max_score), {}))
+            return self
+
+        def zrange(self, key: str, start: int, end: int) -> _FakePipeline:
+            self._ops.append(("zrange", (key, start, end), {}))
+            return self
+
         async def execute(self) -> list[Any]:
             self._redis._guard()
             results: list[Any] = []
@@ -198,6 +212,7 @@ async def test_redis_token_budget_adapter_and_fail_open() -> None:
         def __init__(self) -> None:
             self.kv: dict[str, int] = {}
             self.sets: dict[str, set[str]] = {}
+            self.zsets: dict[str, dict[str, float]] = {}
             self.ttls: dict[str, int] = {}
             self.fail = False
 
@@ -243,6 +258,41 @@ async def test_redis_token_budget_adapter_and_fail_open() -> None:
             removed = sum(1 for v in values if v in bucket)
             for v in values:
                 bucket.discard(v)
+            return removed
+
+        async def zadd(self, key: str, mapping: dict[str, float]) -> int:
+            self._guard()
+            bucket = self.zsets.setdefault(key, {})
+            added = sum(1 for m in mapping if m not in bucket)
+            bucket.update(mapping)
+            return added
+
+        async def zremrangebyscore(
+            self, key: str, min_score: float | str, max_score: float | str
+        ) -> int:
+            self._guard()
+            bucket = self.zsets.get(key, {})
+            lo = float("-inf") if min_score == "-inf" else float(min_score)
+            hi = float("inf") if max_score == "+inf" else float(max_score)
+            to_remove = [m for m, score in bucket.items() if lo <= score <= hi]
+            for m in to_remove:
+                del bucket[m]
+            return len(to_remove)
+
+        async def zrange(self, key: str, start: int, end: int) -> list[str]:
+            self._guard()
+            ordered = [
+                m for m, _ in sorted(self.zsets.get(key, {}).items(), key=lambda kv: (kv[1], kv[0]))
+            ]
+            stop = None if end < 0 else end + 1
+            return ordered[start:stop]
+
+        async def zrem(self, key: str, *values: str) -> int:
+            self._guard()
+            bucket = self.zsets.get(key, {})
+            removed = sum(1 for v in values if v in bucket)
+            for v in values:
+                bucket.pop(v, None)
             return removed
 
     fake = _FakeAsyncRedis()
@@ -610,3 +660,29 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     assert snap["router:deepseek-v4-flash"]["calls"] == 1
     assert snap["router:deepseek-v4-flash"]["errors"] == 1
     assert snap["router:deepseek-v4-flash"]["input_tokens"] == 0
+
+
+def test_llm_call_metrics_bounds_stats_to_256_entries_with_other_bucket() -> None:
+    metrics = LLMCallMetrics()
+    for i in range(300):
+        metrics.record_call("agent", f"custom-model-{i}", latency_ms=10.0, ok=True, input_tokens=5)
+
+    snap = metrics.snapshot()
+    assert len(snap) <= 256
+    assert "agent:other" in snap
+    assert sum(int(entry["calls"]) for entry in snap.values()) == 300
+    assert sum(int(entry["input_tokens"]) for entry in snap.values()) == 1500
+
+
+async def test_in_memory_token_budget_bounds_events_with_lru_ordered_dict() -> None:
+    budget = InMemoryTokenBudget(max_tokens_per_window=10_000)
+    for i in range(1100):
+        await budget.record(f"sp-{i}", RunUsage(input_tokens=10, output_tokens=5, total_tokens=15))
+
+    assert len(budget._events) == 1024
+    assert "sp-0" not in budget._events
+    assert "sp-1099" in budget._events
+    # Checking an unknown scope does not pollute or evict active scopes
+    status = await budget.check("never-recorded")
+    assert status.used_tokens == 0
+    assert len(budget._events) == 1024

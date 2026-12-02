@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 from collections.abc import Sequence
 
 import httpx
@@ -30,6 +31,8 @@ from ai.agents.web_search.search.contracts import SearchCache
 from ai.agents.web_search.search.scope import is_url_in_scope
 from ai.shared.config.web_search import WebSearchConfig
 
+logger = logging.getLogger(__name__)
+
 
 def _fetch_cache_key(request: FetchRequest) -> str:
     payload = {
@@ -56,10 +59,30 @@ class UrlFetchLadder:
         *,
         cache: SearchCache | None = None,
         cache_ttl_seconds: int = 1800,
+        per_url_timeout_seconds: float = 20.0,
     ) -> None:
         self._stages: list[UrlFetchStage] = list(stages)
         self._cache = cache
         self._cache_ttl_seconds = cache_ttl_seconds
+        self._per_url_timeout_seconds = per_url_timeout_seconds
+
+    async def _fetch_with_timeout(self, request: FetchRequest) -> FetchResult:
+        try:
+            return await asyncio.wait_for(
+                self._fetch_request(request),
+                timeout=self._per_url_timeout_seconds,
+            )
+        except TimeoutError:
+            logger.warning(
+                "URL fetch timed out after %.2fs for %s",
+                self._per_url_timeout_seconds,
+                request.url,
+            )
+            return FetchResult.blocked(
+                request,
+                reason="network_error",
+                stage="timeout",
+            )
 
     async def fetch_one(
         self,
@@ -79,7 +102,7 @@ class UrlFetchLadder:
             allowed_domains=allowed_domains,
             blocked_domains=blocked_domains,
         )
-        return await self._fetch_request(request)
+        return await self._fetch_with_timeout(request)
 
     async def _fetch_request(self, request: FetchRequest) -> FetchResult:
         if not is_url_in_scope(
@@ -152,7 +175,7 @@ class UrlFetchLadder:
                     if merged_ids == req.identifiers
                     else req.model_copy(update={"identifiers": merged_ids})
                 )
-                return await self._fetch_request(normalized)
+                return await self._fetch_with_timeout(normalized)
 
         return tuple(await asyncio.gather(*(_guarded(req) for req in requests)))
 

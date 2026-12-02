@@ -739,7 +739,7 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                     },
                 },
             )
-        if path == "/api/projects/p1/activity/feed" and request.method == "GET":
+        if path == "/api/v1/projects/p1/activities" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -771,7 +771,7 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                     },
                 },
             )
-        if path == "/api/v1/projects/p1/analytics" and request.method == "GET":
+        if path == "/api/v1/projects/p1/work-items/analytics" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -787,6 +787,40 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                         "priority": {"high": 3},
                         "assignee": [],
                         "labels": [],
+                    },
+                },
+            )
+        if path == "/api/v1/work-items/wi-9" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "success": True,
+                    "data": {
+                        "workItem": {
+                            "id": "wi-9",
+                            "projectId": "p1",
+                            "identifier": "FLUX-9",
+                            "title": "Moved item",
+                            "columnId": "col-1",
+                        }
+                    },
+                },
+            )
+        if path == "/api/v1/projects/p1/archives" and request.method == "POST":
+            body = json.loads(request.content.decode("utf-8"))
+            assert body == {"workItemIds": ["wi-9"]}
+            return httpx.Response(
+                200,
+                json={
+                    "success": True,
+                    "data": {
+                        "workItem": {
+                            "id": "wi-9",
+                            "projectId": "p1",
+                            "identifier": "FLUX-9",
+                            "title": "Moved item",
+                            "archivedAt": "2026-12-02T00:00:00Z",
+                        }
                     },
                 },
             )
@@ -810,10 +844,15 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
         kpis = await gw.analytics.get_project_analytics("p1")
         assert kpis.total_items == 10 and kpis.completion_rate == 0.7
 
+        archived = await gw.work_items.archive_work_item("wi-9")
+        assert archived.id == "wi-9" and archived.identifier == "FLUX-9"
+
     paths_seen = [(m, p) for m, p, _ in seen]
     assert ("GET", "/api/v1/projects/p1/states") in paths_seen
-    assert ("GET", "/api/projects/p1/activity/feed") in paths_seen
+    assert ("GET", "/api/v1/projects/p1/activities") in paths_seen
     assert ("PUT", "/api/v1/work-items/wi-9") in paths_seen
+    assert ("GET", "/api/v1/projects/p1/work-items/analytics") in paths_seen
+    assert ("POST", "/api/v1/projects/p1/archives") in paths_seen
 
 
 def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:

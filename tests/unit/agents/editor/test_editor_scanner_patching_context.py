@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from typing import Any
 
 import httpx
 import pytest
@@ -330,6 +331,7 @@ async def test_synthesize_response_fast_path_when_patches_present_without_draft(
 
     from ai.agents.editor.workflow.contracts import EditorAgentConfig
     from ai.agents.editor.workflow.nodes import EditorWorkflowNodes
+    from ai.agents.editor.workflow.state import EditorState
 
     mock_llm = MagicMock()
     mock_llm.ainvoke = AsyncMock()
@@ -341,7 +343,7 @@ async def test_synthesize_response_fast_path_when_patches_present_without_draft(
         agent_config=EditorAgentConfig(),
     )
 
-    state = {
+    state: EditorState = {
         "patches": [
             {
                 "id": "patch-abc",
@@ -357,3 +359,111 @@ async def test_synthesize_response_fast_path_when_patches_present_without_draft(
     # Must return fast-path answer without invoking LLM
     mock_llm.ainvoke.assert_not_called()
     assert result["final_answer"] == "Đã đề xuất xóa câu trong abstract tại `main.tex`."
+
+
+@pytest.mark.asyncio
+async def test_plan_and_act_sees_prior_ok_observations_when_patches_exist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock, MagicMock
+
+    from langchain_core.messages import AIMessage
+
+    from ai.agents.editor.tools.registry import build_default_editor_tool_registry
+    from ai.agents.editor.workflow import nodes as editor_nodes_mod
+    from ai.agents.editor.workflow.contracts import EditorAgentConfig
+    from ai.agents.editor.workflow.nodes import EditorWorkflowNodes
+    from ai.agents.editor.workflow.state import EditorState
+
+    captured_prompts: list[str] = []
+    recorded_for_synthesis: list[bool] = []
+    orig_format = editor_nodes_mod.format_observations_block
+
+    def _spy_format(**kwargs: Any) -> str:
+        recorded_for_synthesis.append(bool(kwargs.get("for_synthesis")))
+        return orig_format(**kwargs)
+
+    monkeypatch.setattr(editor_nodes_mod, "format_observations_block", _spy_format)
+
+    async def _fake_ainvoke(messages: list[Any], config: Any = None) -> AIMessage:
+        del config
+        captured_prompts.append(str(messages[-1].content))
+        return AIMessage(content='{"action": "respond", "answer": "Done."}')
+
+    mock_llm = MagicMock()
+    mock_llm.ainvoke = AsyncMock(side_effect=_fake_ainvoke)
+    mock_llm.bind_tools = MagicMock(return_value=mock_llm)
+
+    runner = EditorWorkflowNodes(
+        llm=mock_llm,
+        gateway=MagicMock(),
+        tool_registry=build_default_editor_tool_registry(),
+        agent_config=EditorAgentConfig(),
+    )
+
+    state: EditorState = {
+        "query": "verify and edit section 2",
+        "context_snapshot_text": "Active File: main.tex",
+        "observations": [
+            {"tool": "read_file", "status": "ok", "data": {"file_path": "sections/method.tex"}},
+            {"tool": "propose_edit", "status": "ok", "data": {"patch_id": "patch-999"}},
+        ],
+        "patches": [{"id": "patch-999", "file_path": "main.tex", "title": "Fix intro"}],
+        "draft_answer": "",
+        "step": 1,
+    }
+
+    await runner.plan_and_act(state, {})
+    assert recorded_for_synthesis == [False]
+    assert "sections/method.tex" in captured_prompts[0]
+    assert "patch-999" in captured_prompts[0]
+
+    # When synthesis invokes LLM (no fast-path patches/draft), it explicitly passes for_synthesis=True
+    synth_state: EditorState = {**state, "patches": []}
+    await runner.synthesize_response(synth_state, {})
+    assert recorded_for_synthesis == [False, True]
+
+    # Direct check: for_synthesis=True hides ok observations when patches exist; for_synthesis=False keeps them
+    obs_list = state["observations"]
+    patches_list = state["patches"]
+    assert "patch-999" in orig_format(
+        query="q",
+        context_snapshot_text="",
+        observations=obs_list,
+        patches=patches_list,
+        for_synthesis=False,
+    )
+    assert "patch-999" not in orig_format(
+        query="q",
+        context_snapshot_text="",
+        observations=obs_list,
+        patches=patches_list,
+        for_synthesis=True,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "exc_factory",
+    [
+        lambda req: httpx.ConnectError("connection refused", request=req),
+        lambda req: httpx.ReadError("stream reset", request=req),
+        lambda req: httpx.RemoteProtocolError("bad chunk", request=req),
+    ],
+)
+async def test_github_artifact_client_network_and_protocol_errors_trip_breaker(
+    exc_factory: Any,
+) -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        raise exc_factory(req)
+
+    cb = CircuitBreaker(
+        "github-net",
+        CircuitBreakerConfig(failure_threshold=1, recovery_timeout_seconds=60.0),
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        gh = HttpGitHubArtifactClient(http_client=client, circuit_breaker=cb)
+        with pytest.raises(GitHubArtifactError, match="Network error querying GitHub"):
+            await gh.fetch_artifact(repo="org/repo", path="eval/res.csv")
+
+    assert cb.state == CircuitState.OPEN

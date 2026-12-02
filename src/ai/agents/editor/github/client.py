@@ -121,7 +121,7 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
             headers["Authorization"] = f"Bearer {token}"
         try:
             return await client.get(url, headers=headers, timeout=self._timeout_seconds)
-        except (httpx.TimeoutException, OSError) as exc:
+        except (httpx.HTTPError, OSError) as exc:
             raise GitHubArtifactError(f"Network error querying GitHub: {exc}") from exc
 
     async def fetch_artifact(

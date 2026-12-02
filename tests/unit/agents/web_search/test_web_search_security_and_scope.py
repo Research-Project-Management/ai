@@ -164,3 +164,125 @@ def test_sanitize_untrusted_web_text_catches_midline_markdown_and_vietnamese_ipi
     assert "gửi token" not in cleaned
     assert "&lt;system>" in cleaned
     assert cleaned.count("[filtered-untrusted-directive]") >= 4
+
+
+@pytest.mark.asyncio
+async def test_fetch_ladder_per_url_timeout_and_http_request_follows_redirects() -> None:
+    from ai.agents.web_search.fetch.contracts import FetchResult
+    from ai.agents.web_search.search.http import http_request
+
+    class _MixedSpeedStage:
+        @property
+        def name(self) -> str:
+            return "mixed"
+
+        async def try_fetch(self, request: FetchRequest) -> FetchResult | None:
+            if "slow" in request.url:
+                await asyncio.sleep(0.5)
+            return FetchResult(
+                url=request.url,
+                final_url=request.url,
+                title="Fast Page",
+                markdown="Fast body content.",
+                stage_resolved=self.name,
+            )
+
+    ladder = UrlFetchLadder([_MixedSpeedStage()], per_url_timeout_seconds=0.05)  # type: ignore[list-item]
+    results = await ladder.fetch_many(
+        [
+            FetchRequest(url="https://example.org/slow"),
+            FetchRequest(url="https://example.org/fast"),
+        ]
+    )
+    assert len(results) == 2
+    assert results[0].is_blocked is True
+    assert results[0].blocked_reason == "network_error"
+    assert results[0].stage_resolved == "timeout"
+    assert results[1].is_blocked is False
+    assert results[1].markdown == "Fast body content."
+
+    seen_follow: list[bool] = []
+
+    def _redirect_handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/old":
+            return httpx.Response(302, headers={"Location": "https://api.example.org/new"})
+        seen_follow.append(True)
+        return httpx.Response(200, json={"ok": True})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_redirect_handler)) as client:
+        resp = await http_request(
+            method="GET",
+            url="https://api.example.org/old",
+            http_client=client,
+            timeout_seconds=5.0,
+            headers={},
+        )
+        assert resp.status_code == 200
+        assert seen_follow == [True]
+
+
+@pytest.mark.asyncio
+async def test_triage_uses_edge_priority_reorder_and_plan_search_clears_followups() -> None:
+    from langchain_core.messages import AIMessage
+    from langchain_core.runnables import RunnableLambda
+
+    from ai.agents.web_search.fetch.contracts import FetchResult
+    from ai.agents.web_search.ranking.triage import curate_evidence_batch
+    from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
+    from ai.agents.web_search.workflow.nodes import WebSearchNodes
+    from ai.shared.retrieval.ordering import edge_priority_reorder
+
+    hits = [
+        SearchHit(
+            provider="web",
+            category="web",
+            title=f"Doc {idx}",
+            url=f"https://example.org/doc-{idx}",
+            snippet="attention routing benchmark",
+            content="attention routing benchmark full text",
+            score=1.0 - idx * 0.1,
+        )
+        for idx in range(4)
+    ]
+    # Include a low-scoring direct seed whose content should still be preserved by direct-seed exemption
+    direct_fetch = FetchResult(
+        url="https://seed.example.org/note",
+        final_url="https://seed.example.org/note",
+        title="Unmatched Seed Title",
+        markdown="Completely orthogonal vocabulary without query terms.",
+        stage_resolved="client_supplied",
+    )
+    batch = curate_evidence_batch(
+        query="attention routing benchmark",
+        hits=hits,
+        fetch_results=[direct_fetch],
+        seed_urls=("https://seed.example.org/note",),
+        top_k=5,
+        min_score=0.5,
+    )
+    assert len(batch.ranked_desc) == 5
+    assert any(item.url == "https://seed.example.org/note" for item in batch.ranked_desc)
+    assert batch.repacked == edge_priority_reorder(batch.ranked_desc)
+    assert batch.repacked != tuple(reversed(batch.ranked_desc))
+
+    llm = RunnableLambda(
+        lambda _: AIMessage(
+            content='{"standalone_query": "q2", "mode": "hybrid", "sub_queries": ["q2 sub"]}'
+        )
+    )
+    nodes = WebSearchNodes(
+        llm=llm,
+        search_registry=SearchProviderRegistry(),
+        fetch_ladder=UrlFetchLadder(),
+        agent_config=WebSearchAgentConfig(),
+    )
+    out = await nodes.plan_search(
+        {
+            "query": "test query",
+            "round_index": 0,
+            "follow_up_queries": ["stale_follow_up"],
+            "missing_info": "some gap",
+        },
+        {},
+    )
+    assert out["follow_up_queries"] == []

@@ -316,9 +316,25 @@ class WorkItemsClient:
         raw = await self._transport.request("DELETE", work_item_route(work_item_id))
         return raw if isinstance(raw, dict) else {"message": "Work item deleted"}
 
-    async def archive_work_item(self, work_item_id: str) -> WorkItemSummary:
-        raw = await self._transport.request("POST", f"{work_item_route(work_item_id)}/archive")
-        return _parse_work_item(_extract_work_item_dict(raw))
+    async def archive_work_item(
+        self,
+        work_item_id: str,
+        *,
+        project_id: str | None = None,
+    ) -> WorkItemSummary:
+        existing = await self.get_work_item(work_item_id)
+        target_project_id = (project_id or existing.project_id).strip()
+        if not target_project_id:
+            raise ProjectGatewayError(
+                400,
+                f"Cannot archive work item '{work_item_id}' without a resolved project_id",
+            )
+        await self._transport.request(
+            "POST",
+            f"/api/v1/projects/{encode_seg(target_project_id)}/archives",
+            json_body={"workItemIds": [work_item_id]},
+        )
+        return existing
 
     async def assign_work_item(
         self,

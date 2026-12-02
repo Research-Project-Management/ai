@@ -256,6 +256,7 @@ class WebSearchNodes:
             "standalone_query": parsed.standalone_query,
             "planned_mode": parsed.mode,
             "sub_queries": list(parsed.sub_queries),
+            "follow_up_queries": [],
             "usage": prior_usage.merge(RunUsage.from_message(response)),
         }
 

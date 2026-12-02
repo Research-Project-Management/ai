@@ -135,3 +135,104 @@ async def test_lazy_indexer_verifies_has_source_for_upload_kind() -> None:
         assert report.failed[0]["source_id"] == "up-missing"
     finally:
         await qdrant.close()
+
+
+@pytest.mark.asyncio
+async def test_reranker_prefers_expanded_query_protocol_and_async_dns_offload() -> None:
+    import asyncio
+    from collections.abc import Sequence
+
+    from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
+    from ai.agents.rag.retrieval.engine import RetrievalEngine
+    from ai.agents.rag.retrieval.reranker import HttpCrossEncoderReranker
+    from ai.shared.contracts.knowledge import KnowledgeDocumentInput
+
+    assert LexicalHybridReranker().prefers_expanded_query is True
+    assert HttpCrossEncoderReranker(base_url="http://rerank.invalid").prefers_expanded_query is False
+
+    seen_queries: list[str] = []
+
+    class _FakeStore:
+        async def upsert(self, doc: KnowledgeDocumentInput) -> int:
+            del doc
+            return 0
+
+        async def has_source(self, *, space_id: str, source_id: str) -> bool:
+            del space_id, source_id
+            return True
+
+        async def search(
+            self,
+            *,
+            space_id: str,
+            query: str,
+            limit: int = 5,
+            source_types: Sequence[str] = (),
+            source_ids: Sequence[str] = (),
+        ) -> list[KnowledgeHit]:
+            del space_id, query, limit, source_types, source_ids
+            return [
+                KnowledgeHit(
+                    source_id="d1",
+                    source_type="file",
+                    title="Doc",
+                    content="Sample passage content.",
+                    score=0.9,
+                )
+            ]
+
+        async def delete_source(self, *, space_id: str, source_type: str, source_id: str) -> bool:
+            del space_id, source_type, source_id
+            return True
+
+        async def delete_space(self, *, space_id: str) -> bool:
+            del space_id
+            return True
+
+    class _MinimalDouble:
+        async def rerank(
+            self, query: str, candidates: Sequence[KnowledgeHit], *, top_k: int
+        ) -> list[RankedPassage]:
+            seen_queries.append(query)
+            return [RankedPassage.from_hit(h, rerank_score=0.9) for h in candidates[:top_k]]
+
+    class _ExpandedDouble(_MinimalDouble):
+        prefers_expanded_query = True
+
+    rq = RetrievalQuery(
+        space_id="sp-1",
+        primary_query="raw primary",
+        expanded_queries=("extra keyword",),
+    )
+    await RetrievalEngine(knowledge_store=_FakeStore(), reranker=_MinimalDouble()).retrieve(rq)
+    await RetrievalEngine(knowledge_store=_FakeStore(), reranker=_ExpandedDouble()).retrieve(rq)
+    assert seen_queries == ["raw primary", "raw primary extra keyword"]
+
+    # Sync dns_resolver on cross-origin redirect must run via asyncio.to_thread (off main thread)
+    import threading
+
+    main_tid = threading.get_ident()
+    resolver_tids: list[int] = []
+
+    def _sync_dns(_host: str) -> list[str]:
+        resolver_tids.append(threading.get_ident())
+        return ["93.184.216.34"]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "localhost":
+            return httpx.Response(302, headers={"Location": "https://cdn.example.org/paper.pdf"})
+        return httpx.Response(200, content=b"%PDF-1.4\n", headers={"Content-Type": "application/pdf"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        fetcher = HttpFileContentFetcher(
+            backend_url="http://localhost:3000",
+            http_client=client,
+            dns_resolver=_sync_dns,
+        )
+        with bind_delegation_token("tok"):
+            data, _, _ = await fetcher.fetch_bytes("f1")
+            assert data.startswith(b"%PDF")
+
+    assert len(resolver_tids) == 1
+    assert resolver_tids[0] != main_tid
+    await asyncio.sleep(0)

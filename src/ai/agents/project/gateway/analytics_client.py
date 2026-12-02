@@ -20,7 +20,7 @@ class AnalyticsClient:
     async def get_project_analytics(self, project_id: str) -> ProjectAnalytics:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/analytics",
+            f"/api/v1/projects/{encode_seg(project_id)}/work-items/analytics",
         )
         if not isinstance(raw, dict):
             raise ProjectGatewayError(502, "Unexpected analytics payload format from Backend")

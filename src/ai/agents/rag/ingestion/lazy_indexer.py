@@ -121,7 +121,7 @@ class HttpFileContentFetcher:
             sync_resolver = self._dns_resolver
 
             async def _resolve_sync(host: str) -> list[str]:
-                return list(sync_resolver(host))
+                return list(await asyncio.to_thread(sync_resolver, host))
 
             async_resolver = _resolve_sync
 
