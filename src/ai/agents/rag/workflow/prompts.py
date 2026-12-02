@@ -5,8 +5,15 @@ from typing import Final
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.shared.citations import CITATION_INSTRUCTIONS, format_evidence_tag
+from ai.shared.prompts import (
+    CLEAN_TYPOGRAPHY_RULE,
+    GROUNDED_HONESTY_RULE,
+    LANGUAGE_LOCK_RULE,
+    build_json_system_prompt,
+    build_synthesis_system_prompt,
+)
 
-MAX_SNIPPET_CHARS: Final[int] = 360
+MAX_SNIPPET_CHARS: Final[int] = 900
 
 
 def format_passage_snippets(
@@ -51,79 +58,92 @@ def build_query_transform_prompt(
     prior_queries: Sequence[str] = (),
     missing_info: str = "",
 ) -> str:
-    """Build prompt instructing the LLM to rewrite and expand search queries."""
-    retry_note = ""
+    """Build Static-First query planner prompt with retry gap appended at the volatile tail."""
+    volatile_sections: list[str] = []
     if attempt > 1 and prior_queries:
         prior_str = ", ".join(repr(q) for q in prior_queries)
         gap_note = f" Missing information identified: {missing_info}." if missing_info else ""
-        retry_note = (
-            f"\nPrevious search queries returned insufficient evidence: {prior_str}.{gap_note} "
-            "Generate targeted multi-hop follow-up queries, broader synonyms, alternative technical "
-            "phrasings, and cross-lingual keywords to fill the gap."
+        volatile_sections.append(
+            f"Previous search queries returned insufficient evidence: {prior_str}.{gap_note} "
+            "Generate targeted multi-hop follow-up queries, broader synonyms, alternative "
+            "technical phrasings, and cross-lingual keywords to fill the gap."
         )
 
-    return (
-        "You are a precision query planner for hybrid document retrieval (Dense + BM25).\n"
-        "Rewrite the user request into a standalone query (preserving the user's original language "
-        "and resolving pronouns from conversation tail) "
-        f"and produce 1 to {max_queries} focused search queries.\n"
-        "Include both the user's language and concise English technical terms in `search_queries` "
-        "if the request is non-English."
-        f"{retry_note}\n\n"
-        "Return strict JSON only (do NOT invoke any native tool/function calls, and do NOT emit `<think>` blocks):\n"
-        '{"standalone_query": "...", "search_queries": ["query 1", "query 2"]}'
+    return build_json_system_prompt(
+        role="You are a precision query planner for hybrid document retrieval (Dense + BM25).",
+        schema='{"standalone_query": "...", "search_queries": ["query 1", "query 2"]}',
+        rules=(
+            (
+                "Rewrite the user request into a standalone query preserving the user's original "
+                "language and resolving pronouns from Recent conversation."
+            ),
+            (
+                f"Produce 1 to {max_queries} focused `search_queries`; for non-English requests, "
+                "include both the user's language and concise English technical terms."
+            ),
+        ),
+        volatile_sections=volatile_sections,
     )
 
 
 def build_grade_prompt(*, max_queries: int) -> str:
     """Build prompt for semantic evidence sufficiency and multi-hop gap grading."""
-    return (
-        "You are a strict evidence sufficiency grader for Retrieval-Augmented Generation.\n"
-        "Evaluate whether the retrieved passages contain enough factual evidence to answer "
-        "the Question accurately without guessing.\n"
-        "If the evidence is partial or missing a specific entity, metric, or link needed for a "
-        "multi-hop answer, mark `sufficient` as false, explain briefly what is missing in `missing`, "
-        f"and propose 1 to {max_queries} targeted `follow_up_queries` to retrieve the missing facts.\n"
-        "Respond with a JSON object only (no markdown fences, no `<think>` blocks):\n"
-        '{"sufficient": true, "missing": "", "follow_up_queries": []}'
+    return build_json_system_prompt(
+        role="You are a strict evidence sufficiency grader for Retrieval-Augmented Generation.",
+        schema='{"sufficient": true, "missing": "", "follow_up_queries": []}',
+        rules=(
+            (
+                "Evaluate whether the retrieved passages contain enough factual evidence to answer "
+                "the Question accurately without guessing."
+            ),
+            (
+                "If evidence is partial or missing an entity, metric, or link needed for a "
+                f"multi-hop answer, set `sufficient` to false, explain what is missing in "
+                f"`missing`, and propose 1 to {max_queries} targeted `follow_up_queries`."
+            ),
+        ),
     )
 
 
 def build_verify_prompt() -> str:
     """Build Self-RAG faithfulness verification prompt for post-generation critique."""
-    return (
-        "You are a strict faithfulness verifier for grounded RAG answers.\n"
-        "Check whether every factual claim and number in the Draft Answer is directly supported "
-        "by the numbered Evidence passages.\n"
-        "If all claims are supported, set `faithful` to true and `revised_answer` to empty string.\n"
-        "If any claim is unsupported or contradicts the evidence, set `faithful` to false, list "
-        "brief `issues`, and provide a corrected `revised_answer` (same language as Draft Answer, "
-        "preserving valid `[[cite:K]]` tags).\n"
-        "Respond with a JSON object only (no markdown fences, no `<think>` blocks):\n"
-        '{"faithful": true, "issues": [], "revised_answer": ""}'
+    return build_json_system_prompt(
+        role="You are a strict faithfulness verifier for grounded RAG answers.",
+        schema='{"faithful": true, "issues": [], "revised_answer": ""}',
+        rules=(
+            (
+                "Check whether every factual claim and number in Draft Answer is directly "
+                "supported by the numbered Evidence passages."
+            ),
+            (
+                'If all claims are supported, set `faithful` to true and `revised_answer` to ""; '
+                "otherwise set `faithful` to false, list brief `issues`, and provide a corrected "
+                "`revised_answer` in the Draft Answer's language preserving valid `[[cite:K]]` tags."
+            ),
+        ),
     )
 
 
 def build_grounded_answer_prompt() -> str:
     """Build ALCE-style grounded citation synthesis system prompt."""
-    return (
-        "You are a rigorous document-reading and research-planning assistant.\n"
-        f"{CITATION_INSTRUCTIONS}\n"
-        "Rules:\n"
-        "1. Language Lock: ALWAYS reply strictly in the exact language of the Question below "
-        "(e.g., Vietnamese if the Question is in Vietnamese), even when all Evidence passages are in English.\n"
-        "2. Factual Questions (metrics, definitions, claims, quotes): Answer ONLY using facts directly "
-        "supported by the numbered evidence passages. Never invent numbers, metrics, or citations. "
-        "If a requested fact is absent, state clearly what is supported and what is missing.\n"
-        "3. Grounded Planning / Breakdown / Synthesis Questions (e.g., dividing work among N people, "
-        "creating milestones, roadmaps, or study/implementation plans based on technical papers): "
-        "Do NOT refuse merely because a research paper does not contain a literal task table. "
-        "Instead, extract the concrete technical components, methods, datasets, and experiments from "
-        "the evidence (citing each with [[cite:K]]), and synthesize a structured, actionable plan "
-        "directly grounded in those components. Clearly note which parts come from the documents "
-        "([[cite:K]]) and which parts are your proposed team/milestone breakdown.\n"
-        "4. Clean Typography: Never use decorative emojis, pictographs, or invented icon symbols "
-        "in headings, bullets, or tables; use plain Markdown only."
+    return build_synthesis_system_prompt(
+        role="You are a rigorous document-reading and research-planning assistant.",
+        rules=(
+            f"Language Lock: {LANGUAGE_LOCK_RULE} (even when all Evidence passages are in English).",
+            (
+                f"Factual Questions: {GROUNDED_HONESTY_RULE} Never invent numbers, metrics, or "
+                "citations; if a fact is absent, state clearly what is supported and what is missing."
+            ),
+            (
+                "Grounded Planning & Breakdown: When asked to plan, divide work, or design "
+                "milestones from papers, do NOT refuse merely for lacking a literal task table. "
+                "Extract concrete modules, methods, datasets, and experiments (citing [[cite:K]]), "
+                "synthesize a grounded plan, and distinguish document facts ([[cite:K]]) from "
+                "proposed breakdowns."
+            ),
+            CITATION_INSTRUCTIONS,
+            CLEAN_TYPOGRAPHY_RULE,
+        ),
     )
 
 

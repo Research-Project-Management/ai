@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -88,6 +89,16 @@ async def _resolve_source_scope(
     return source_ids, lazy_report_artifacts, not bool(source_ids)
 
 
+def _extract_raw_user_query(state: RootState, fallback: str) -> str:
+    """Extract the latest raw HumanMessage text so router paraphrasing does not defeat L2 cache."""
+    for msg in reversed(list(state.get("messages") or ())):
+        if isinstance(msg, HumanMessage):
+            raw = msg.content
+            if isinstance(raw, str) and raw.strip():
+                return raw.strip()
+    return fallback
+
+
 def build_rag_agent_spec(
     llm: ChatRunnable,
     retrieval_engine: RetrievalEngine,
@@ -149,10 +160,11 @@ def build_rag_agent_spec(
             )
 
         tail = recent_tail(list(state.get("messages") or ()))
+        cache_query = _extract_raw_user_query(state, query)
         if response_cache is not None and not tail:
             cached = await response_cache.get(
                 space_id=space_id,
-                query=query,
+                query=cache_query,
                 source_ids=source_ids,
                 source_types=source_types,
             )
@@ -194,7 +206,7 @@ def build_rag_agent_spec(
         if response_cache is not None and not tail:
             await response_cache.set(
                 space_id=space_id,
-                query=query,
+                query=cache_query,
                 source_ids=source_ids,
                 source_types=source_types,
                 output=output,

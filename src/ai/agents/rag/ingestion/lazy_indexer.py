@@ -5,14 +5,18 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
+import uuid
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
 from urllib.parse import quote, unquote, urljoin, urlparse
 
 import httpx
+from redis.exceptions import RedisError
 
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
@@ -20,8 +24,16 @@ from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.sources import AttachedSource
 from ai.shared.net.ssrf import validate_public_http_url
+from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
+
+_UNLOCK_LUA = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
 
 _REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
 _FILENAME_STAR_RE = re.compile(r"filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;\s]+)", re.IGNORECASE)
@@ -248,6 +260,7 @@ class LazyPdfIndexer:
         max_per_turn: int = 8,
         per_file_timeout_seconds: float = 45.0,
         max_concurrency: int = 3,
+        redis_client: Any | None = None,
     ) -> None:
         self._ingestion_pipeline = ingestion_pipeline
         self._knowledge_store = knowledge_store
@@ -255,7 +268,38 @@ class LazyPdfIndexer:
         self._max_per_turn = max(1, max_per_turn)
         self._per_file_timeout_seconds = per_file_timeout_seconds
         self._max_concurrency = max(1, max_concurrency)
+        self._redis = redis_client
         self._locks: OrderedDict[tuple[str, str], asyncio.Lock] = OrderedDict()
+
+    @asynccontextmanager
+    async def _distributed_lock(self, space_id: str, source_id: str) -> AsyncIterator[None]:
+        if self._redis is None:
+            yield
+            return
+        key = f"ai:lock:lazy_index:{space_id}:{source_id}"
+        token = uuid.uuid4().hex
+        ttl = int(max(60.0, self._per_file_timeout_seconds * 2.0))
+        deadline = time.monotonic() + self._per_file_timeout_seconds
+        acquired = False
+        try:
+            while time.monotonic() < deadline:
+                ok = await await_redis(self._redis.set(key, token, nx=True, ex=ttl))
+                if ok:
+                    acquired = True
+                    break
+                if await self._knowledge_store.has_source(space_id=space_id, source_id=source_id):
+                    break
+                await asyncio.sleep(0.25)
+        except (RedisError, OSError, TimeoutError) as exc:
+            logger.warning("Distributed lazy-index lock failed (%s); proceeding locally", exc)
+        try:
+            yield
+        finally:
+            if acquired:
+                try:
+                    await await_redis(self._redis.eval(_UNLOCK_LUA, 1, key, token))
+                except (RedisError, OSError, TimeoutError) as exc:
+                    logger.warning("Distributed lazy-index unlock failed (%s)", exc)
 
     def _lock_for(self, space_id: str, source_id: str) -> asyncio.Lock:
         key = (space_id, source_id)
@@ -285,7 +329,7 @@ class LazyPdfIndexer:
     ) -> tuple[int, _FileIndexOutcome]:
         lock = self._lock_for(space_id, source_id)
         try:
-            async with lock:
+            async with lock, self._distributed_lock(space_id, source_id):
                 if await self._knowledge_store.has_source(space_id=space_id, source_id=source_id):
                     return order_idx, _FileIndexOutcome(status="ready", source_id=source_id)
 

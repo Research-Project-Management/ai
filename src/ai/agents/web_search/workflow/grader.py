@@ -15,6 +15,7 @@ from ai.agents.web_search.workflow.contracts import (
     WebSearchAgentConfig,
     dedupe_query_list,
 )
+from ai.agents.web_search.workflow.prompts import build_coverage_prompt
 from ai.shared.citations import sanitize_citation_bounds
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
@@ -68,18 +69,6 @@ class HeuristicCoverageGrader:
             sufficient=ok,
             missing="" if ok else "Insufficient verified web evidence.",
         )
-
-
-def _build_coverage_prompt(*, max_queries: int) -> str:
-    return (
-        "You are a strict web evidence coverage grader.\n"
-        "Check whether the fetched web snippets contain enough verified facts to answer "
-        "the Question accurately (not just paywalls, homepages, or navigation menus).\n"
-        "If key facts are missing, set `sufficient` to false, describe what is missing in `missing`, "
-        f"and propose 1 to {max_queries} targeted `follow_up_queries`.\n"
-        "Respond with a JSON object only (no markdown fences, no `<think>` blocks):\n"
-        '{"sufficient": true, "missing": "", "follow_up_queries": []}'
-    )
 
 
 def _format_evidence_input(
@@ -141,7 +130,7 @@ class LlmCoverageGrader:
         try:
             response = await self._llm.ainvoke(
                 [
-                    SystemMessage(content=_build_coverage_prompt(max_queries=self._max_queries)),
+                    SystemMessage(content=build_coverage_prompt(max_queries=self._max_queries)),
                     HumanMessage(
                         content=_format_evidence_input(
                             query, evidence, max_items=self._max_items

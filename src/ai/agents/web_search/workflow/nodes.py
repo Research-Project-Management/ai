@@ -52,6 +52,7 @@ from ai.shared.citations import select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream
+from ai.shared.workflow.synthesize import format_conversation_tail
 
 
 def _parse_search_plan(
@@ -226,7 +227,7 @@ class WebSearchNodes:
             }
 
         missing_info = str(state.get("missing_info") or "").strip()
-        tail_block = "Recent context:\n" + "\n".join(tail) + "\n\n" if tail else ""
+        tail_block = format_conversation_tail(tail)
         sys_prompt = build_search_planner_prompt(
             round_index=round_index,
             max_sub_queries=self._cfg.max_sub_queries,

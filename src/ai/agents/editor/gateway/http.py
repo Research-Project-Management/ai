@@ -42,6 +42,7 @@ from ai.agents.editor.gateway.mapping import (
 )
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.gateway.transport import BackendTransport, encode_seg
+from ai.shared.resilience.circuit_breaker import CircuitBreaker
 
 
 def editor_page_route(page_id: str) -> str:
@@ -73,6 +74,7 @@ class HttpEditorGateway:
         http_client: httpx.AsyncClient | None = None,
         token_provider: Callable[[], str] = get_delegation_token,
         internal_api_key: str = "",
+        circuit_breaker: CircuitBreaker | None = None,
     ) -> None:
         self._transport = BackendTransport(
             base_url=base_url,
@@ -82,6 +84,7 @@ class HttpEditorGateway:
             http_client=http_client,
             token_provider=token_provider,
             internal_api_key=internal_api_key,
+            circuit_breaker=circuit_breaker,
         )
 
     def _require_page_id(self, scope: EditorScope) -> str:

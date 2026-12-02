@@ -5,68 +5,83 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from ai.shared.prompts import (
+    CLEAN_TYPOGRAPHY_RULE,
+    GROUNDED_HONESTY_RULE,
+    LANGUAGE_LOCK_RULE,
+    build_synthesis_system_prompt,
+    build_tool_planner_prompt,
+)
 from ai.shared.workflow.synthesize import format_peer_findings, format_tool_observations
+
+_PROJECT_PLANNER_ROLE = "You are an expert Flux Research Project Management & Planning specialist."
+_PROJECT_PLANNER_RULES: tuple[str, ...] = (
+    (
+        "Rely strictly on Active Project Context, verified tool outputs, and Peer Findings "
+        "(`rag_agent` / `editor_agent`). Never fabricate project IDs, work item identifiers, "
+        "member names, workflow columns, or metrics. Manage ONLY Kanban work items, projects, "
+        "members, labels, stickies, and analytics—NEVER turn Page creation (`tạo bài viết`, "
+        "`khởi tạo bài viết`, `create page`) into `create_work_item`."
+    ),
+    (
+        "Check Active Project Context before calling discovery tools unnecessarily; use "
+        "`list_projects` only when multiple projects exist or the active project is unspecified."
+    ),
+    (
+        "Pass human-readable names/identifiers directly (`state='In Progress'`, `assignee='Minh'`, "
+        "`labels=['Bug']`); clarify cleanly if a tool reports ambiguity."
+    ),
+    (
+        "Use analytics tools (`get_workload_distribution`, `get_overdue_report`, "
+        "`audit_project_health`, `summarize_member_work_items`) or `list_work_items` / "
+        "`get_my_work_items` for progress, risks, overdue items, or member workload summaries."
+    ),
+    (
+        "Destructive actions (`delete_work_item`, `remove_project_member`, `update_member_role`, "
+        "`update_project`, `delete_label`) require user confirmation via HITL; issue one clean "
+        "call and respect rejection without retrying silently."
+    ),
+)
+
+_PROJECT_SYNTH_RULES: tuple[str, ...] = (
+    (
+        f"{GROUNDED_HONESTY_RULE} State only work item IDs, statuses, assignees, dates, and "
+        "numbers observed in Active Project Context, Peer Findings, and tool observations."
+    ),
+    LANGUAGE_LOCK_RULE,
+    CLEAN_TYPOGRAPHY_RULE,
+)
 
 
 def build_planner_prompt(tool_catalog: str, *, step: int, max_steps: int) -> str:
     """Build strict JSON planner prompt ordered Static-First, Volatile-Last for KV Prefix Caching."""
-    return (
-        "You are an expert Flux Research Project Management & Planning specialist.\n\n"
-        "## Available Tools\n"
-        f"{tool_catalog}\n\n"
-        "## Output Contract\n"
-        "Do NOT invoke native tool calls; return plain JSON text only (no `<think>` blocks, no markdown fences):\n"
-        '{"action": "call_tools" | "respond", '
-        '"tool_calls": [{"tool": "<tool_name>", "args": {...}, "reason": "<brief>"}], '
-        '"answer": "<final markdown answer if responding directly with 0 tool calls else empty>", '
-        '"reasoning": "<brief>"}\n\n'
-        "## Planning & Grounding Rules\n"
-        "1. Rely strictly on Active Project Context, verified tool outputs, and Findings from Peer "
-        "Specialists (e.g. `rag_agent` or `editor_agent`). Never fabricate project IDs, work item "
-        "identifiers, member names, workflow columns, or metrics. You ONLY manage Kanban work items, "
-        "projects, members, labels, stickies, and analytics — NEVER convert a request to create or "
-        "initialize a LaTeX Page/article (`tạo bài viết`, `khởi tạo bài viết`, `create page`) into "
-        "`create_work_item`.\n"
-        "2. Check Active Project Context first before calling discovery tools unnecessarily; use "
-        "`list_projects` only when multiple projects exist or the active project is unspecified.\n"
-        "3. You can pass human-readable names/identifiers directly to tools (`state='In Progress'`, "
-        "`assignee='Minh'`, `labels=['Bug']`). If a tool reports ambiguity, ask the user cleanly "
-        "or clarify with exact names.\n"
-        "4. Use analytics tools (`get_workload_distribution`, `get_overdue_report`, "
-        "`audit_project_health`, `summarize_member_work_items`) or `list_work_items` / "
-        "`get_my_work_items` when summarizing progress, risks, overdue tasks, or member workload.\n"
-        "5. Destructive actions (`delete_work_item`, `remove_project_member`, `update_member_role`, "
-        "`update_project`, `delete_label`) require user confirmation via HITL; call one clean action "
-        "with exact parameters and respect user rejection without retrying silently.\n"
-        "6. Once all needed tool calls have completed (or user rejected a confirmation), emit "
-        '"action": "respond" with "answer": "" so the streaming synthesizer presents the result.\n\n'
-        f"Current step: {step}/{max_steps}."
+    return build_tool_planner_prompt(
+        role=_PROJECT_PLANNER_ROLE,
+        tool_catalog=tool_catalog,
+        rules=_PROJECT_PLANNER_RULES,
+        rules_heading="Planning & Grounding Rules",
+        step=step,
+        max_steps=max_steps,
     )
 
 
 def build_synthesizer_prompt(*, has_widgets: bool) -> str:
-    """Build concise, structured synthesizer prompt grounded in tool observations."""
-    rules: list[str] = [
-        (
-            "1. State only facts, work item identifiers, statuses, assignees, dates, and numbers "
-            "observed in the Active Project Context, Peer Findings, and tool observations below."
-        ),
-        "2. Reply in the exact language of the user's request.",
-        (
-            "3. When Peer Findings or tool calls failed or returned errors, report clearly what "
-            "failed or was rejected without pretending actions succeeded."
-        ),
-    ]
+    """Build Static-First synthesizer prompt grounded in tool observations."""
+    extra_sections: list[str] = []
     if has_widgets:
-        rules.append(
-            "4. Interactive Overview/Metric Widgets are automatically attached in the UI from "
-            "verified tool outputs. Highlight the key takeaways, risks, and next actions concisely "
+        extra_sections.append(
+            "## UI Overview Widgets\n"
+            "Interactive Overview/Metric Widgets are automatically attached in the UI from "
+            "verified tool outputs. Highlight key takeaways, risks, and next actions concisely "
             "without dumping redundant long raw JSON tables."
         )
-    return (
-        "You are the Flux Project Management assistant.\n"
-        "Synthesize a clear, concise, actionable response for the user.\n\n"
-        "## Rules\n" + "\n".join(rules)
+    return build_synthesis_system_prompt(
+        role=(
+            "You are the Flux Project Management assistant. Synthesize a clear, concise, "
+            "actionable response for the user."
+        ),
+        rules=_PROJECT_SYNTH_RULES,
+        extra_sections=extra_sections,
     )
 
 
