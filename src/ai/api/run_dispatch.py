@@ -394,18 +394,26 @@ async def start_background_run(
     lease, permit = await acquire_run_slots(
         container, prepared.space, stateless=prepared.stateless
     )
-    await cancel_registry.clear(prepared.space.space_id, prepared.space.chat_id)
-    spec = build_run_spec(
-        container,
-        prepared,
-        lease=lease,
-        permit=permit,
-        cancel_registry=cancel_registry,
-        token_budget=token_budget,
-        mutation_journal=mutation_journal,
-    )
-    runner = BackgroundRunRunner(container.background_tasks)
-    run_id = await runner.start(hub=container.stream_hub, spec=spec)
+    try:
+        await cancel_registry.clear(prepared.space.space_id, prepared.space.chat_id)
+        spec = build_run_spec(
+            container,
+            prepared,
+            lease=lease,
+            permit=permit,
+            cancel_registry=cancel_registry,
+            token_budget=token_budget,
+            mutation_journal=mutation_journal,
+        )
+        runner = BackgroundRunRunner(container.background_tasks)
+        run_id = await runner.start(hub=container.stream_hub, spec=spec)
+    except BaseException:
+        try:
+            await permit.release()
+        finally:
+            if lease is not None:
+                await lease.release()
+        raise
     return run_id, spec
 
 

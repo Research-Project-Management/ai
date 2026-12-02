@@ -175,6 +175,7 @@ def _make_specialist_node(
 def build_root_graph(
     *,
     llm: ChatRunnable,
+    fast_llm: ChatRunnable | None = None,
     router_llm: ChatRunnable | None = None,
     registry: AgentRegistry | None = None,
     planner: RoutePlanner | None = None,
@@ -214,6 +215,7 @@ def build_root_graph(
 
     nodes = RootGraphNodes(
         llm=llm,
+        fast_llm=fast_llm,
         registry=active_registry,
         planner=active_planner,
         context_policy=active_context_policy,

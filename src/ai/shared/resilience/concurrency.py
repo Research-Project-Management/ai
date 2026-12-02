@@ -14,6 +14,8 @@ from typing import Any, Literal, Protocol
 
 from redis.exceptions import RedisError
 
+from ai.shared.persistence.redis import await_redis
+
 logger = logging.getLogger(__name__)
 
 _ACQUIRE_LUA = """
@@ -263,15 +265,17 @@ class RedisRunConcurrencyGate:
         skey = f"{self._prefix}:z:space:{clean_space}"
         member = uuid.uuid4().hex
         try:
-            res = await self._redis.eval(
-                _ACQUIRE_LUA,
-                2,
-                gkey,
-                skey,
-                self._max_global,
-                self._max_per_space,
-                self._lease_ttl_seconds,
-                member,
+            res = await await_redis(
+                self._redis.eval(
+                    _ACQUIRE_LUA,
+                    2,
+                    gkey,
+                    skey,
+                    self._max_global,
+                    self._max_per_space,
+                    self._lease_ttl_seconds,
+                    member,
+                )
             )
         except (RedisError, OSError, TimeoutError, RuntimeError) as exc:
             logger.warning("Redis concurrency acquire failed (%s); falling back locally", exc)
@@ -290,7 +294,7 @@ class RedisRunConcurrencyGate:
 
         async def _release() -> None:
             try:
-                await self._redis.eval(_RELEASE_LUA, 2, gkey, skey, member)
+                await await_redis(self._redis.eval(_RELEASE_LUA, 2, gkey, skey, member))
             except (RedisError, OSError, TimeoutError, RuntimeError) as exc:
                 logger.warning("Redis concurrency release failed (%s)", exc)
 

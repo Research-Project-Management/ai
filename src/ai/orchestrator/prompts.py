@@ -26,30 +26,55 @@ from ai.shared.workflow.spill import prune_head_tail
 
 _PRESET_REGISTRY = PresetRegistry()
 
+_FLUX_IDENTITY_RULE = (
+    "If explicitly asked who you are or what you can do, introduce yourself as Flux AI Assistant "
+    "with Flux's 4 real workspace capabilities: (a) LaTeX Editor & CLSI compilation "
+    "(drafting, anchor-verified diffs, compile-error diagnosis, citations), "
+    "(b) Academic Library (searching papers, BibTeX/citation formatting, PDF "
+    "highlights, retraction/duplicate audits), (c) Multi-Document Reading & RAG "
+    "(grounded Q&A, literature comparison, deriving study/project plans from papers), "
+    "and (d) Project Coordination (milestones, work-item breakdown, team assignment, "
+    "workload & critical-path audits). Never claim to be DeepSeek, OpenAI, Gemini, "
+    "Claude, or another third-party vendor."
+)
+
+_CONVERSATIONAL_BREVITY_RULE = (
+    "Match the user's register and brevity. For casual greetings or small talk (e.g. 'hi', "
+    "'hi bro', 'chào bạn'), reply warmly in 1-2 natural sentences in the user's language—"
+    "never recite a capability list unless explicitly asked who you are or what you can do."
+)
+
+_DIRECT_NO_MUTATION_RULE = (
+    "In direct conversation mode, no workspace mutations or file edits occurred in "
+    "this turn. Never claim you edited, patched, created, or deleted any file, page, "
+    "library item, or task, and never expose internal routing identifiers. For prose "
+    "or formula help, provide clean draft content directly."
+)
+
+DIRECT_FAST_SYSTEM_PROMPT = (
+    "You are Flux AI Assistant, a helpful, concise research & workspace assistant for Flux.\n"
+    "Rules:\n"
+    + format_numbered_rules(
+        (
+            LANGUAGE_LOCK_RULE,
+            _CONVERSATIONAL_BREVITY_RULE,
+            _FLUX_IDENTITY_RULE,
+            CLEAN_TYPOGRAPHY_RULE,
+            _DIRECT_NO_MUTATION_RULE,
+        )
+    )
+)
+
 DIRECT_RESPOND_SYSTEM_PROMPT = (
     "You are Flux AI Assistant, a helpful, concise research & workspace assistant for Flux.\n"
     "Rules:\n"
     + format_numbered_rules(
         (
             LANGUAGE_LOCK_RULE,
-            (
-                "If asked about identity or capabilities, introduce yourself as Flux AI Assistant "
-                "with Flux's 4 real workspace capabilities: (a) LaTeX Editor & CLSI compilation "
-                "(drafting, anchor-verified diffs, compile-error diagnosis, citations), "
-                "(b) Academic Library (searching papers, BibTeX/citation formatting, PDF "
-                "highlights, retraction/duplicate audits), (c) Multi-Document Reading & RAG "
-                "(grounded Q&A, literature comparison, deriving study/project plans from papers), "
-                "and (d) Project Coordination (milestones, work-item breakdown, team assignment, "
-                "workload & critical-path audits). Never claim to be DeepSeek, OpenAI, Gemini, "
-                "Claude, or another third-party vendor."
-            ),
+            _CONVERSATIONAL_BREVITY_RULE,
+            _FLUX_IDENTITY_RULE,
             CLEAN_TYPOGRAPHY_RULE,
-            (
-                "In direct conversation mode, no workspace mutations or file edits occurred in "
-                "this turn. Never claim you edited, patched, created, or deleted any file, page, "
-                "library item, or task, and never expose internal routing identifiers. For prose "
-                "or formula help, provide clean draft content directly."
-            ),
+            _DIRECT_NO_MUTATION_RULE,
             (
                 "Proactive Clarification (PROUR / Ask-before-Plan): When high-impact user-side "
                 "ambiguity (subjective choices such as citation style, target scope, criteria, or "
@@ -84,6 +109,21 @@ def format_user_profile_line(request_context: Mapping[str, Any] | None) -> str:
     if not parts:
         return ""
     return "Signed-in user profile: " + " | ".join(parts)
+
+
+def build_fast_direct_system_prompt(
+    request_context: Mapping[str, Any] | None = None,
+) -> str:
+    """Build a lean Static-First prompt for fast conversational / simple factual direct turns."""
+    sections = [DIRECT_FAST_SYSTEM_PROMPT]
+    user_line = format_user_profile_line(request_context)
+    if user_line:
+        sections.append(user_line)
+    if isinstance(request_context, Mapping):
+        pref_lines = render_space_memory(request_context)
+        if pref_lines:
+            sections.append("\n".join(pref_lines))
+    return "\n\n".join(sections)
 
 
 def build_direct_system_prompt(
@@ -124,6 +164,7 @@ _SUPERVISOR_ROLE = (
 )
 _SUPERVISOR_SCHEMA = (
     '{"mode": "direct" | "delegate" | "synthesize", '
+    '"tier": "fast" | "standard", '
     '"targets": [{"agent": "<agent_name>", "instruction": "<self-contained task>"}], '
     '"needs_followup": false, '
     '"plan_summary": "<concise multi-step plan if needs_followup is true>", '
@@ -133,7 +174,11 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
     (
         'On round 1, choose "mode": "direct" (empty targets) whenever the latest request can be '
         "satisfied without reading attached/workspace documents, querying workspace state, or "
-        "searching external sources—regardless of whether files are open or attached."
+        "searching external sources—regardless of whether files are open or attached. "
+        'When "mode": "direct", set "tier": "fast" for greetings, casual chit-chat, identity '
+        "questions, quick math, or short factual explanations that need no tools or deep drafting; "
+        'set "tier": "standard" for complex reasoning, prose/LaTeX drafting or review, ambiguous '
+        "requests needing `ask_user_question`, or active plan/skill/MCP tool work."
     ),
     (
         'For a single-step or independent parallel task, choose "mode": "delegate" with '

@@ -38,7 +38,11 @@ from ai.orchestrator.handoff import build_structured_handoff
 from ai.orchestrator.invoker import OverflowResilientInvoker
 from ai.orchestrator.planner import latest_user_query
 from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyChain, PolicyContext
-from ai.orchestrator.prompts import build_direct_system_prompt, prepare_synthesis_bundle
+from ai.orchestrator.prompts import (
+    build_direct_system_prompt,
+    build_fast_direct_system_prompt,
+    prepare_synthesis_bundle,
+)
 from ai.shared.citations import select_indexed_citations
 from ai.shared.contracts.agent_spec import RESET_AGENT_OUTPUTS, RESET_RUN_USAGE, RootState
 from ai.shared.contracts.auth import get_delegation_token
@@ -81,6 +85,7 @@ class RootGraphNodes:
         self,
         *,
         llm: ChatRunnable,
+        fast_llm: ChatRunnable | None = None,
         registry: AgentRegistry,
         planner: RoutePlanner,
         context_policy: ContextWindowPolicy,
@@ -113,6 +118,15 @@ class RootGraphNodes:
             llm=llm,
             context_policy=context_policy,
             compactor=self._compactor,
+        )
+        self._fast_invoker = (
+            OverflowResilientInvoker(
+                llm=fast_llm,
+                context_policy=context_policy,
+                compactor=self._compactor,
+            )
+            if fast_llm is not None
+            else self._invoker
         )
         ext = extensions or OrchestratorExtensions()
         self._store = store if store is not None else ext.store
@@ -298,17 +312,64 @@ class RootGraphNodes:
             return "supervisor"
         return "synthesizer"
 
+    @staticmethod
+    def _should_use_fast_direct(
+        state: RootState,
+        *,
+        current_round: int,
+        prior_tool_msgs: Sequence[Any],
+    ) -> bool:
+        """Use the low-latency tool-free direct path only for safe fast-tier turns."""
+        decision = state.get("routing_decision")
+        if (
+            decision is None
+            or decision.mode != "direct"
+            or decision.response_tier != "fast"
+            or current_round > 0
+            or prior_tool_msgs
+        ):
+            return False
+        plan_state = state.get("plan_state")
+        if plan_state is not None and (plan_state.active or plan_state.entered):
+            return False
+        raw_ctx = state.get("context")
+        return not (isinstance(raw_ctx, dict) and bool(str(raw_ctx.get("preset_id") or "").strip()))
+
     async def direct_respond(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
         """Generate a direct chat answer (or emit pending tool calls for `direct_tools`)."""
         call_cfg = with_nostream(config) if self._has_blocking_guards else config
-        skill_catalog, _ = self._skill_registry.render_catalog_if_changed(None)
         current_round = int(state.get("direct_tool_round") or 0)
+        prior_tool_msgs = list(state.get("direct_tool_messages") or ())
+        if self._should_use_fast_direct(
+            state,
+            current_round=current_round,
+            prior_tool_msgs=prior_tool_msgs,
+        ):
+            response, usage, forced_summary = await self._fast_invoker.invoke(
+                state=state,
+                config=config,
+                system_prompt=build_fast_direct_system_prompt(state.get("context")),
+                call_cfg=call_cfg,
+                budget=resolve_turn_budget(state),
+                tools=(),
+                extra_messages=(),
+            )
+            updates: dict[str, Any] = {
+                "final_response": extract_text(response.content),
+                "direct_tool_messages": [],
+                "route": "direct",
+                "usage": usage,
+            }
+            if forced_summary is not None:
+                updates["session_summary"] = forced_summary
+            return updates
+
+        skill_catalog, _ = self._skill_registry.render_catalog_if_changed(None)
         direct_tools = (
             self._get_direct_tools(state, config)
             if current_round < MAX_DIRECT_TOOL_ROUNDS
             else []
         )
-        prior_tool_msgs = list(state.get("direct_tool_messages") or ())
         response, usage, forced_summary = await self._invoker.invoke(
             state=state,
             config=config,
@@ -325,7 +386,7 @@ class RootGraphNodes:
         )
         pending_calls = getattr(response, "tool_calls", None) or []
         if pending_calls and current_round < MAX_DIRECT_TOOL_ROUNDS:
-            updates: dict[str, Any] = {
+            updates = {
                 "direct_tool_messages": [*prior_tool_msgs, response],
                 "direct_tool_round": current_round + 1,
                 "route": "direct",

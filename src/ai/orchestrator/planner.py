@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, Literal
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -51,6 +51,10 @@ def parse_routing_decision(
         return RoutingDecision(mode=fallback_mode, reasoning=f"fallback to {fallback_mode}")
 
     mode = payload.get("mode")
+    raw_tier = str(payload.get("tier") or payload.get("response_tier") or "").strip().lower()
+    response_tier: Literal["fast", "standard"] = (
+        "fast" if raw_tier == "fast" and not has_prior_outputs else "standard"
+    )
     reasoning = str(payload.get("reasoning") or "")
     plan_summary = str(payload.get("plan_summary") or "").strip()
     needs_followup = bool(payload.get("needs_followup", False))
@@ -59,11 +63,16 @@ def parse_routing_decision(
     if mode == "synthesize":
         return RoutingDecision(
             mode="synthesize" if has_prior_outputs else "direct",
+            response_tier="standard" if has_prior_outputs else response_tier,
             reasoning=reasoning or "synthesize",
         )
 
     if mode != "delegate" or not isinstance(raw_targets, list):
-        return RoutingDecision(mode=fallback_mode, reasoning=reasoning or fallback_mode)
+        return RoutingDecision(
+            mode=fallback_mode,
+            response_tier=response_tier if fallback_mode == "direct" else "standard",
+            reasoning=reasoning or fallback_mode,
+        )
 
     seen: set[str] = set()
     valid_targets: list[AgentTaskAssignment] = []

@@ -56,7 +56,7 @@ from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
-from ai.shared.llm.factory import ChatRunnable
+from ai.shared.llm.factory import ChatRunnable, ContextAwareChatRunnable
 from ai.shared.persistence.audit import MemoryAuditStore, create_audit_store
 from ai.shared.persistence.health import build_infrastructure_probes
 from ai.shared.persistence.lease import MemoryLeaseStore, create_lease_store
@@ -128,6 +128,7 @@ class RuntimeOverrides:
     """Optional dependency and configuration overrides for application startup."""
 
     llm: ChatRunnable | None = None
+    fast_llm: ChatRunnable | None = None
     router_llm: ChatRunnable | None = None
     registry: AgentRegistry | None = None
     context_policy: ContextWindowPolicy | None = None
@@ -208,6 +209,7 @@ def build_lifespan(
         models = build_models(
             settings,
             llm=ov.llm,
+            fast_llm=ov.fast_llm,
             router_llm=ov.router_llm,
             llm_metrics=llm_metrics,
         )
@@ -221,6 +223,11 @@ def build_lifespan(
         )
 
         async with AsyncExitStack() as stack:
+            seen_models: set[int] = set()
+            for m in (models.default, models.fast, models.router, models.agent):
+                if isinstance(m, ContextAwareChatRunnable) and id(m) not in seen_models:
+                    seen_models.add(id(m))
+                    stack.push_async_callback(m.aclose)
             infra = await enter_infra(
                 stack,
                 settings,
@@ -326,6 +333,7 @@ def build_lifespan(
             ) -> CompiledStateGraph:
                 return build_root_graph(
                     llm=models.default,
+                    fast_llm=models.fast,
                     router_llm=models.router,
                     registry=active_registry,
                     context_policy=active_context_policy,

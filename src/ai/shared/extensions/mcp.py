@@ -12,7 +12,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.store.base import BaseStore
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ai.shared.net.ssrf import is_safe_public_http_url
+from ai.shared.net.ssrf import is_safe_public_http_url, validate_public_http_url
 
 _SAFE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -119,6 +119,7 @@ class StreamableHttpMcpTransport:
         self._client = client
 
     async def _rpc(self, method: str, params: dict[str, Any]) -> Any:
+        url = await validate_public_http_url(self._config.url)
         payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
         headers = {
             "Content-Type": "application/json",
@@ -127,7 +128,7 @@ class StreamableHttpMcpTransport:
         }
         if self._client is not None:
             resp = await self._client.post(
-                self._config.url,
+                url,
                 json=payload,
                 headers=headers,
                 timeout=self._config.timeout_seconds,
@@ -136,7 +137,7 @@ class StreamableHttpMcpTransport:
             data = resp.json()
         else:
             async with httpx.AsyncClient(timeout=self._config.timeout_seconds) as client:
-                resp = await client.post(self._config.url, json=payload, headers=headers)
+                resp = await client.post(url, json=payload, headers=headers)
                 resp.raise_for_status()
                 data = resp.json()
         if isinstance(data, dict) and "error" in data and data["error"]:
@@ -166,7 +167,7 @@ class McpWorkspaceRegistry:
         if self._store is None:
             return
         items = await self._store.asearch(("space_mcp", space_id), limit=50)
-        space_configs = self._configs.setdefault(space_id, {})
+        hydrated: dict[str, McpServerConfig] = {}
         for item in items:
             if not isinstance(item.value, Mapping):
                 continue
@@ -175,7 +176,15 @@ class McpWorkspaceRegistry:
             except ValueError:
                 # Skip corrupt persisted entries rather than failing the workspace list.
                 continue
-            space_configs[cfg.slug] = cfg
+            hydrated[cfg.slug] = cfg
+        if hydrated:
+            self._configs[space_id] = hydrated
+        else:
+            self._configs.pop(space_id, None)
+        for key_space, key_slug in [
+            k for k in self._tools if k[0] == space_id and k[1] not in hydrated
+        ]:
+            self._tools.pop((key_space, key_slug), None)
 
     async def aupsert(self, space_id: str, config: McpServerConfig) -> McpServerStatus:
         """Register or update an MCP server and persist it to BaseStore when configured."""

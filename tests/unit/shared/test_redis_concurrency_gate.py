@@ -97,3 +97,16 @@ async def test_redis_concurrency_gate_reaps_expired_crashed_slots() -> None:
     redis.now += 31.0
     permit = await gate.acquire("sp-crash")
     await permit.release()
+
+
+async def test_redis_concurrency_gate_handles_sync_eval_return() -> None:
+    class _SyncEvalRedis:
+        def eval(self, script: str, numkeys: int, *args: Any) -> Any:
+            del numkeys, args
+            if "ZADD" in script:
+                return [1, 1, 1]
+            return 1
+
+    gate = RedisRunConcurrencyGate(_SyncEvalRedis(), max_global=2, max_per_space=1)
+    permit = await gate.acquire("sp-sync")
+    await permit.release()

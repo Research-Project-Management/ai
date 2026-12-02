@@ -106,6 +106,7 @@ class RoutingDecision(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     mode: Literal["direct", "delegate", "synthesize"] = "direct"
+    response_tier: Literal["fast", "standard"] = "standard"
     targets: tuple[AgentTaskAssignment, ...] = ()
     needs_followup: bool = False
     plan_summary: str = ""

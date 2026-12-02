@@ -35,7 +35,7 @@ from ai.orchestrator.rewind import (
     rewind_thread_state,
 )
 from ai.shared.contracts.audit import ModelCallRecord
-from ai.shared.contracts.run_control import RunCancellationRegistry
+from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadBusyError, ThreadLease
 from ai.shared.gateway.transport import BackendTransport
 from ai.shared.resilience.mutations import (
     JournalStore,
@@ -126,10 +126,34 @@ async def cancel_thread_run(
     return ThreadCancelResponse(chat_id=chat_id, space_id=space_id, status="cancelling")
 
 
+async def _acquire_thread_lease(
+    container: AppContainer,
+    space_id: str,
+    chat_id: str,
+) -> ThreadLease | None:
+    """Acquire an exclusive thread lease if configured, translating busy contention to HTTP 409."""
+    thread_leases: Any = getattr(container, "thread_leases", None)
+    if thread_leases is None:
+        return None
+    try:
+        lease: ThreadLease | None = await thread_leases.acquire(space_id, chat_id)
+    except ThreadBusyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Thread is currently busy with an active run.",
+        ) from exc
+    if lease is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Thread is currently busy with an active run.",
+        )
+    return lease
+
+
 @router.delete("/threads/{chat_id}", response_model=ThreadDeleteResponse)
 async def delete_thread(
     chat_id: str,
-    raw_request: Request,
+    container: Annotated[AppContainer, Depends(get_container)],
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
     space_id: Annotated[str, Query(min_length=1)],
 ) -> ThreadDeleteResponse:
@@ -138,14 +162,7 @@ async def delete_thread(
     if saved is None:
         return ThreadDeleteResponse(chat_id=chat_id, space_id=space_id, deleted=False)
 
-    container = getattr(raw_request.app.state, "container", None)
-    thread_leases = getattr(container, "thread_leases", None)
-    lease = await thread_leases.acquire(space_id, chat_id) if thread_leases is not None else None
-    if thread_leases is not None and lease is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Thread is currently busy with an active run.",
-        )
+    lease = await _acquire_thread_lease(container, space_id, chat_id)
     try:
         await checkpointer.adelete_thread(chat_id)
     finally:
@@ -289,13 +306,7 @@ async def rewind_thread(
             detail="Thread not found",
         )
 
-    thread_leases = getattr(container, "thread_leases", None)
-    lease = await thread_leases.acquire(space_id, chat_id) if thread_leases is not None else None
-    if thread_leases is not None and lease is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Thread is currently busy with an active run.",
-        )
+    lease = await _acquire_thread_lease(container, space_id, chat_id)
     try:
         try:
             new_id, msg_count = await rewind_thread_state(

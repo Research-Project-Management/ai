@@ -44,6 +44,32 @@ redis.call('SET', meta_key, meta_json, 'EX', ttl)
 return seq
 """
 
+_CLOSE_LUA = """
+local meta_key = KEYS[1]
+local stream_key = KEYS[2]
+local seq_key = KEYS[3]
+local ttl = tonumber(ARGV[1])
+local run_id = ARGV[2]
+local run_id_json = ARGV[3]
+local status_json = ARGV[4]
+
+local raw_meta = redis.call('GET', meta_key)
+if not raw_meta then
+  return 0
+end
+local ok, parsed = pcall(cjson.decode, raw_meta)
+if not ok or type(parsed) ~= 'table' or parsed['run_id'] ~= run_id then
+  return 0
+end
+local raw_seq = redis.call('GET', seq_key)
+local last_seq = tonumber(raw_seq) or 0
+local meta_json = '{"run_id":' .. run_id_json .. ',"status":' .. status_json .. ',"last_seq":' .. last_seq .. '}'
+redis.call('SET', meta_key, meta_json, 'EX', ttl)
+redis.call('EXPIRE', stream_key, ttl)
+redis.call('EXPIRE', seq_key, ttl)
+return 1
+"""
+
 
 def _decode_str(value: Any) -> str:
     if isinstance(value, bytes):
@@ -355,6 +381,29 @@ class RedisStreamHub:
         stream_key = self._stream_key(space_id, chat_id)
         seq_key = self._seq_key(space_id, chat_id)
         try:
+            eval_fn = getattr(self._redis, "eval", None)
+            if callable(eval_fn):
+                await await_redis(
+                    eval_fn(
+                        _CLOSE_LUA,
+                        3,
+                        meta_key,
+                        stream_key,
+                        seq_key,
+                        self._ttl,
+                        run_id,
+                        json.dumps(run_id),
+                        json.dumps(status),
+                    )
+                )
+                return
+
+            raw_meta = await await_redis(self._redis.get(meta_key))
+            if not raw_meta:
+                return
+            current = RunStreamState.model_validate(json.loads(_decode_str(raw_meta)))
+            if current.run_id != run_id:
+                return
             raw_seq = await await_redis(self._redis.get(seq_key))
             last_seq = int(_decode_str(raw_seq)) if raw_seq else 0
             meta = RunStreamState(run_id=run_id, status=status, last_seq=last_seq).model_dump_json()

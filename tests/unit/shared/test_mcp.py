@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
 from ai.shared.extensions.mcp import (
     McpServerConfig,
     McpWorkspaceRegistry,
+    StreamableHttpMcpTransport,
     build_mcp_langchain_tools,
     normalize_mcp_tool_name,
     scrub_mcp_secrets,
@@ -107,3 +109,56 @@ async def test_mcp_registry_atomic_swap_on_demand_and_tenant_isolation() -> None
     assert "[redacted]" in lazy_call_res
     catalog = await lazy_tools[0].ainvoke({})
     assert "mcp__zotero__find_item" in catalog
+
+
+@pytest.mark.asyncio
+async def test_mcp_ahydrate_space_replaces_deleted_servers_atomically() -> None:
+    from langgraph.store.memory import InMemoryStore
+
+    store = InMemoryStore()
+    worker_a = McpWorkspaceRegistry(store=store)
+    worker_b = McpWorkspaceRegistry(store=store)
+
+    await worker_a.aupsert("sp-1", McpServerConfig(slug="srv1", url="https://s1.example.com/mcp"))
+    await worker_a.aupsert("sp-1", McpServerConfig(slug="srv2", url="https://s2.example.com/mcp"))
+    assert [s.slug for s in await worker_b.alist_servers("sp-1")] == ["srv1", "srv2"]
+
+    # Delete srv1 on worker_a; worker_b must drop srv1 upon re-hydration
+    assert await worker_a.adelete("sp-1", "srv1") is True
+    assert [s.slug for s in await worker_b.alist_servers("sp-1")] == ["srv2"]
+
+    # Delete remaining server; worker_b must become empty
+    assert await worker_a.adelete("sp-1", "srv2") is True
+    assert await worker_b.alist_servers("sp-1") == []
+
+
+@pytest.mark.asyncio
+async def test_mcp_transport_rpc_blocks_dns_rebinding_ssrf(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": {"tools": []}})
+
+    async def _rebound_dns(_host: str) -> list[str]:
+        return ["127.0.0.1"]
+
+    monkeypatch.setattr("ai.shared.net.ssrf._default_dns_resolver", _rebound_dns)
+    cfg = McpServerConfig(slug="rebind", url="https://rebind.example.com/mcp")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        transport = StreamableHttpMcpTransport(cfg, client=client)
+        with pytest.raises(ValueError, match="private/non-global IP"):
+            await transport.list_tools()
+    assert calls == 0
+
+    async def _public_dns(_host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr("ai.shared.net.ssrf._default_dns_resolver", _public_dns)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        transport = StreamableHttpMcpTransport(cfg, client=client)
+        assert await transport.list_tools() == []
+    assert calls == 1

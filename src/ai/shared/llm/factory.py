@@ -7,6 +7,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
+from langchain_core.runnables import RunnableWithFallbacks
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
@@ -21,39 +22,65 @@ from ai.shared.llm.override import (
 from ai.shared.llm.proxy import ChatRunnable, _MeteredProxyRunnable
 from ai.shared.resilience.observability import LLMCallMetrics
 
-ModelRole = Literal["default", "router", "agent"]
+ModelRole = Literal["default", "fast", "router", "agent"]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
 _BYOK_CLIENT_CACHE_CAPACITY = 64
-_EVICTED_CLOSE_TASKS: set[asyncio.Task[Any]] = set()
 
 
-def _schedule_close_chat_runnable(runnable: Any) -> None:
-    """Best-effort cleanup of sync/async HTTP clients owned by an evicted BYOK runnable."""
-    for attr in ("root_client", "http_client"):
-        sync_client = getattr(runnable, attr, None)
-        close_fn = getattr(sync_client, "close", None)
-        if callable(close_fn):
-            try:
-                close_fn()
-            except (OSError, RuntimeError):
-                # Evicted sync client may already be closed during teardown.
-                pass
+def _iter_close_targets(root: Any) -> list[Any]:
+    """Collect leaf runnables, unwrapping `RunnableWithFallbacks` without duplicates or cycles."""
+    targets: list[Any] = []
+    seen: set[int] = set()
+    stack: list[Any] = [root]
+    while stack:
+        curr = stack.pop()
+        if curr is None or id(curr) in seen:
+            continue
+        seen.add(id(curr))
+        if isinstance(curr, RunnableWithFallbacks):
+            stack.append(curr.runnable)
+            stack.extend(curr.fallbacks)
+            continue
+        targets.append(curr)
+    return targets
 
-    for attr in ("root_async_client", "http_async_client"):
-        async_client = getattr(runnable, attr, None)
-        aclose_fn = getattr(async_client, "aclose", None)
-        if callable(aclose_fn):
-            try:
-                loop = asyncio.get_running_loop()
-            except RuntimeError:
-                # No running event loop (e.g. synchronous teardown); skip async close scheduling.
-                return
-            coro = aclose_fn()
-            if asyncio.iscoroutine(coro):
-                task = loop.create_task(coro)
-                _EVICTED_CLOSE_TASKS.add(task)
-                task.add_done_callback(_EVICTED_CLOSE_TASKS.discard)
+
+def _schedule_close_chat_runnable(
+    runnable: Any,
+    *,
+    task_registry: set[asyncio.Task[Any]] | None = None,
+) -> None:
+    """Best-effort cleanup of sync/async HTTP clients owned by an evicted or closed runnable."""
+    targets = _iter_close_targets(runnable)
+    for target in targets:
+        for attr in ("root_client", "http_client"):
+            sync_client = getattr(target, attr, None)
+            close_fn = getattr(sync_client, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except (OSError, RuntimeError):
+                    # Evicted sync client may already be closed during teardown.
+                    pass
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        # No running event loop (e.g. synchronous teardown); skip async close scheduling.
+        return
+
+    active_registry = task_registry if task_registry is not None else set()
+    for target in targets:
+        for attr in ("root_async_client", "http_async_client"):
+            async_client = getattr(target, attr, None)
+            aclose_fn = getattr(async_client, "aclose", None)
+            if callable(aclose_fn):
+                coro = aclose_fn()
+                if asyncio.iscoroutine(coro):
+                    task = loop.create_task(coro)
+                    active_registry.add(task)
+                    task.add_done_callback(active_registry.discard)
 _BOUND_CACHE_CAPACITY = 64
 
 
@@ -81,6 +108,8 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         self._timeout = timeout
         self._metrics = metrics
         self._byok_cache: OrderedDict[tuple[str, str, str], ChatRunnable] = OrderedDict()
+        self._close_tasks: set[asyncio.Task[Any]] = set()
+        self._closed = False
         self._rr_counter = itertools.count()
         self._sem: asyncio.Semaphore | None = (
             asyncio.Semaphore(config.max_concurrent_requests)
@@ -168,7 +197,7 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
                 self._byok_cache[cache_key] = built
                 if len(self._byok_cache) > _BYOK_CLIENT_CACHE_CAPACITY:
                     _, evicted = self._byok_cache.popitem(last=False)
-                    _schedule_close_chat_runnable(evicted)
+                    _schedule_close_chat_runnable(evicted, task_registry=self._close_tasks)
                 return ("byok", *cache_key), built
         if len(self._platform_pool) == 1:
             return ("pool", 0), self._platform_pool[0]
@@ -221,6 +250,20 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
 
     def _resolve_target(self) -> ChatRunnable:
         return self._active_target()
+
+    async def aclose(self) -> None:
+        """Close cached BYOK clients, platform pool clients, and drain pending close tasks."""
+        if not self._closed:
+            self._closed = True
+            while self._byok_cache:
+                _, evicted = self._byok_cache.popitem(last=False)
+                _schedule_close_chat_runnable(evicted, task_registry=self._close_tasks)
+            for runnable in self._platform_pool:
+                _schedule_close_chat_runnable(runnable, task_registry=self._close_tasks)
+        if self._close_tasks:
+            pending = list(self._close_tasks)
+            self._close_tasks.clear()
+            await asyncio.gather(*pending, return_exceptions=True)
 
     def bind_tools(
         self,
@@ -319,6 +362,8 @@ def _resolve_model(config: LLMConfig, role: ModelRole, model: str | None) -> str
         return model.strip()
     if role == "router":
         return config.effective_router_model
+    if role == "fast":
+        return config.effective_fast_model
     if role == "agent":
         return config.effective_agent_model
     return config.model
@@ -355,6 +400,7 @@ def _make_chat_openai(
     timeout: float,
     max_retries: int,
     max_completion_tokens: int | None,
+    reasoning_effort: str | None = None,
 ) -> ChatOpenAI:
     return ChatOpenAI(
         model=model,
@@ -364,6 +410,7 @@ def _make_chat_openai(
         timeout=timeout,
         max_retries=max_retries,
         max_completion_tokens=max_completion_tokens,
+        reasoning_effort=reasoning_effort,
         default_headers=_DEFAULT_HEADERS,
         stream_usage=True,
     )
@@ -436,6 +483,7 @@ def build_chat_model(
 
     active_model = _resolve_model(config, role, model)
     active_base_url = config.effective_base_url(role) or None
+    active_reasoning_effort = config.effective_reasoning_effort(role, active_model)
     rotation_idx = 0 if key_index is None else key_index
     primary_key, backup_keys = _rotate_key_pool(config.role_api_key_pool(role), rotation_idx)
 
@@ -447,6 +495,7 @@ def build_chat_model(
         timeout=active_timeout,
         max_retries=config.max_retries,
         max_completion_tokens=active_max_tokens,
+        reasoning_effort=active_reasoning_effort,
     )
 
     fallbacks: list[ChatRunnable] = [
@@ -458,6 +507,7 @@ def build_chat_model(
             timeout=active_timeout,
             max_retries=config.fallback_max_retries,
             max_completion_tokens=active_max_tokens,
+            reasoning_effort=active_reasoning_effort,
         )
         for extra_key in backup_keys
     ]
