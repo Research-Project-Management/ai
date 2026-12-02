@@ -438,7 +438,7 @@ class RetrievalEngine:
         )
         rerank_query = (
             combined_query
-            if type(self._reranker).__name__ == "LexicalHybridReranker"
+            if bool(getattr(self._reranker, "prefers_expanded_query", False))
             else primary_query
         )
         reranked = await self._reranker.rerank(

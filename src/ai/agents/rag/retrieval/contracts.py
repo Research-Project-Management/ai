@@ -70,7 +70,11 @@ class RankedPassage(BaseModel):
 
 @runtime_checkable
 class Reranker(Protocol):
-    """Port interface for scoring candidate passages against a user query."""
+    """Port interface for scoring candidate passages against a user query.
+
+    Implementations that benefit from expanded multi-query terms (e.g. lexical rerankers) may
+    implement `ExpandedQueryReranker` (`prefers_expanded_query: bool = True`).
+    """
 
     async def rerank(
         self,
@@ -80,6 +84,16 @@ class Reranker(Protocol):
         top_k: int,
     ) -> list[RankedPassage]:
         """Return candidate passages sorted in descending order of relevance."""
+        ...
+
+
+@runtime_checkable
+class ExpandedQueryReranker(Protocol):
+    """Optional capability protocol for rerankers declaring expanded-query preference."""
+
+    @property
+    def prefers_expanded_query(self) -> bool:
+        """Whether this reranker benefits from expanded multi-query terms rather than raw query."""
         ...
 
 

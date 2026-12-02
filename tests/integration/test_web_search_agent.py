@@ -53,6 +53,7 @@ from ai.shared.config.settings import Settings
 from ai.shared.config.web_search import WebSearchConfig
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.cache import InMemoryToolCache
+from ai.shared.retrieval.ordering import edge_priority_reorder
 
 
 def _test_settings() -> Settings:
@@ -463,7 +464,7 @@ def test_ranking_dedup_triage_anti_injection_and_reverse_repack() -> None:
     )
     assert len(batch.ranked_desc) == 2
     assert batch.ranked_desc[0].score >= batch.ranked_desc[1].score
-    assert batch.repacked == tuple(reversed(batch.ranked_desc))
+    assert batch.repacked == edge_priority_reorder(batch.ranked_desc)
 
 
 async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() -> None:

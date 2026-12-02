@@ -8,7 +8,10 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
+from redis.exceptions import RedisError
+
 from ai.shared.contracts.agent_spec import AgentOutput
+from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
 _CORPUS_VER_PREFIX = "ai:rag:corpus_ver"
@@ -46,8 +49,8 @@ async def bump_space_corpus_version(
         return
     key = f"{key_prefix.rstrip(':')}:{space_id.strip()}"
     try:
-        await redis_client.incr(key)
-    except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+        await await_redis(redis_client.incr(key))
+    except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
         logger.warning("RAG corpus version bump skipped (%s)", type(exc).__name__)
 
 
@@ -70,11 +73,11 @@ class RagResponseCache:
     async def _corpus_version(self, space_id: str) -> str:
         key = f"{self._corpus_ver_prefix.rstrip(':')}:{space_id.strip()}"
         try:
-            raw = await self._redis.get(key)
+            raw = await await_redis(self._redis.get(key))
             if not raw:
                 return "0"
             return raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
-        except (OSError, TimeoutError, RuntimeError, ValueError):
+        except (RedisError, OSError, TimeoutError, RuntimeError, ValueError):
             # Fail-open to version "0" when Redis version lookup fails.
             return "0"
 
@@ -104,7 +107,7 @@ class RagResponseCache:
             prefix=self._prefix,
         )
         try:
-            raw = await self._redis.get(key)
+            raw = await await_redis(self._redis.get(key))
             if not raw:
                 return None
             text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
@@ -112,7 +115,7 @@ class RagResponseCache:
             return parsed.model_copy(
                 update={"artifacts": {**parsed.artifacts, "cache_hit": True}}
             )
-        except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+        except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("RAG response cache get skipped (%s)", type(exc).__name__)
             return None
 
@@ -142,6 +145,6 @@ class RagResponseCache:
             prefix=self._prefix,
         )
         try:
-            await self._redis.set(key, output.model_dump_json(), ex=self._ttl)
-        except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+            await await_redis(self._redis.set(key, output.model_dump_json(), ex=self._ttl))
+        except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("RAG response cache set skipped (%s)", type(exc).__name__)

@@ -355,11 +355,10 @@ class ProjectsClient:
         entity_type: str | None = None,
         limit: int = 30,
     ) -> list[ActivityEntry]:
-        # NOTE: Backend ActivityController uses `@Controller()` with NO `/api/v1/` prefix
         path = (
-            f"/api/projects/{encode_seg(project_id)}/activity/feed"
+            f"/api/v1/projects/{encode_seg(project_id)}/activities"
             if project_id and project_id.strip()
-            else "/api/activity/feed"
+            else "/api/v1/activities/recent"
         )
         raw = await self._transport.request(
             "GET",

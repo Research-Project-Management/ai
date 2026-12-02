@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from ai.agents.rag.workflow.response_cache import RagResponseCache, build_rag_cache_key
+from redis.exceptions import ConnectionError as RedisConnectionError
+
+from ai.agents.rag.workflow.response_cache import (
+    RagResponseCache,
+    build_rag_cache_key,
+    bump_space_corpus_version,
+)
 from ai.shared.contracts.agent_spec import AgentOutput
 
 
@@ -51,3 +57,57 @@ async def test_rag_response_cache_isolates_spaces_and_skips_abstained() -> None:
     assert hit.content == "Kết quả chính xác [1]."
     assert hit.artifacts.get("cache_hit") is True
     assert await cache.get(space_id="sp-b", query="tóm tắt bài này") is None
+
+
+async def test_rag_response_cache_fails_open_on_redis_error_and_sync_client() -> None:
+    class _BrokenRedis:
+        async def get(self, key: str) -> str | None:
+            del key
+            raise RedisConnectionError("redis down")
+
+        async def set(self, key: str, value: str, *, ex: int = 300) -> None:
+            del key, value, ex
+            raise RedisConnectionError("redis down")
+
+        async def incr(self, key: str) -> int:
+            del key
+            raise RedisConnectionError("redis down")
+
+    broken = _BrokenRedis()
+    cache = RagResponseCache(broken)
+    out = AgentOutput(
+        agent="rag_agent",
+        content="Verified answer",
+        status="ok",
+        artifacts={"verified": True},
+        is_final=True,
+    )
+    await bump_space_corpus_version(broken, "sp-err")
+    await cache.invalidate_space("sp-err")
+    await cache.set(space_id="sp-err", query="q", output=out)
+    assert await cache.get(space_id="sp-err", query="q") is None
+
+    class _SyncReturningRedis:
+        def __init__(self) -> None:
+            self.store: dict[str, str] = {}
+
+        def get(self, key: str) -> str | None:
+            return self.store.get(key)
+
+        def set(self, key: str, value: str, *, ex: int = 300) -> bool:
+            del ex
+            self.store[key] = value
+            return True
+
+        def incr(self, key: str) -> int:
+            nxt = int(self.store.get(key, "0")) + 1
+            self.store[key] = str(nxt)
+            return nxt
+
+    sync_cache = RagResponseCache(_SyncReturningRedis())
+    await sync_cache.set(space_id="sp-sync", query="hello", output=out)
+    cached = await sync_cache.get(space_id="sp-sync", query="hello")
+    assert cached is not None
+    assert cached.artifacts.get("cache_hit") is True
+    await sync_cache.invalidate_space("sp-sync")
+    assert await sync_cache.get(space_id="sp-sync", query="hello") is None

@@ -21,6 +21,7 @@ from ai.agents.web_search.ranking.deduplicator import (
 )
 from ai.agents.web_search.search.contracts import SearchHit
 from ai.shared.citations import format_citation_snippet
+from ai.shared.retrieval.ordering import edge_priority_reorder
 
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}|[\u00c0-\u1ef9]{2,}", re.IGNORECASE)
 _PARAGRAPH_SPLIT_RE = re.compile(r"\n{2,}")
@@ -460,7 +461,7 @@ def curate_evidence_batch(
     filtered.sort(key=lambda pair: pair[1], reverse=True)
     ranked_desc = _project_ranked_evidence(filtered[: max(0, top_k)], query=query)
     return CuratedEvidenceBatch(
-        repacked=tuple(reversed(ranked_desc)),
+        repacked=edge_priority_reorder(ranked_desc),
         ranked_desc=ranked_desc,
         blocked_sources=tuple(blocked_reports),
     )
