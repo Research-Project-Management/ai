@@ -74,6 +74,7 @@ _MINIMIZE_PATTERNS = frozenset(
     }
 )
 
+_HEADER_SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_\-@]")
 _PROPOSED_METHOD_REGEX = re.compile(
     r"\b(ours|proposed|flux|our\s+model|our\s+framework|our\s+method)\b",
     re.IGNORECASE,
@@ -82,7 +83,7 @@ _PROPOSED_METHOD_REGEX = re.compile(
 
 def infer_metric_direction(header: str) -> MetricDirection:
     """Infer whether higher or lower values are optimal based on standard ML literature conventions."""
-    clean = re.sub(r"[^a-zA-Z0-9_\-@]", " ", header).lower().strip()
+    clean = _HEADER_SANITIZE_RE.sub(" ", header).lower().strip()
     tokens = {t.strip() for t in clean.split() if t.strip()}
 
     if tokens & _MAXIMIZE_PATTERNS:

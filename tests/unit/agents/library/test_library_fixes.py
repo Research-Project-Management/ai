@@ -80,8 +80,9 @@ async def test_organize_item_merges_existing_tags_and_records_undo() -> None:
             *,
             include_notes: bool = True,
             include_relations: bool = True,
+            include_annotations: bool = True,
         ) -> ItemDetail:
-            del scope, include_notes, include_relations
+            del scope, include_notes, include_relations, include_annotations
             return ItemDetail(
                 id=item_id,
                 title="Attention Paper",

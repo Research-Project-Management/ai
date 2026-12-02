@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -17,7 +17,9 @@ from ai.agents.project.gateway.contracts import (
     ProjectSummary,
     WorkflowState,
 )
+from ai.agents.project.resolution.contracts import CandidateItem, ResolutionResult
 from ai.agents.project.resolution.resolver import (
+    resolve_entity,
     resolve_label,
     resolve_member,
     resolve_project,
@@ -27,6 +29,18 @@ from ai.shared.contracts.agent_spec import CitationItem
 from ai.shared.workflow.registry import ToolRegistry
 
 ProjectRiskTier = Literal["read", "write", "destructive"]
+
+
+def _restore_models[T: BaseModel](raw_list: Any, cls: type[T]) -> list[T]:
+    if not isinstance(raw_list, list):
+        return []
+    return [cls.model_validate(item) for item in raw_list if isinstance(item, dict)]
+
+
+def _restore_model_map[T: BaseModel](raw_map: Any, cls: type[T]) -> dict[str, list[T]]:
+    if not isinstance(raw_map, dict):
+        return {}
+    return {str(k): _restore_models(v, cls) for k, v in raw_map.items() if isinstance(v, list)}
 
 
 @dataclass
@@ -97,8 +111,52 @@ class ProjectToolRuntime:
             self.labels_by_project[project_id] = await self.gateway.projects.list_labels(project_id)
         return self.labels_by_project[project_id]
 
+    @classmethod
+    def from_state(cls, state: Mapping[str, Any], gateway: ProjectGateway) -> ProjectToolRuntime:
+        """Hydrate a turn-scoped runtime from LangGraph state caches."""
+        scope = ProjectScope(
+            space_id=str(state.get("space_id") or ""),
+            project_id=state.get("project_id"),
+            user_id=str(state.get("user_id") or ""),
+        )
+        return cls(
+            gateway=gateway,
+            scope=scope,
+            projects=_restore_models(state.get("projects_cache"), ProjectSummary),
+            states_by_project=_restore_model_map(state.get("states_cache"), WorkflowState),
+            members_by_project=_restore_model_map(state.get("members_cache"), ProjectMember),
+            labels_by_project=_restore_model_map(state.get("labels_cache"), ProjectLabel),
+            widgets=list(state.get("widgets") or ()),
+        )
+
+    def to_state_updates(self) -> dict[str, Any]:
+        """Serialize mutable entity caches and UI widgets back into LangGraph state."""
+        return {
+            "projects_cache": [p.model_dump(mode="json") for p in self.projects],
+            "states_cache": {
+                k: [s.model_dump(mode="json") for s in v] for k, v in self.states_by_project.items()
+            },
+            "members_cache": {
+                k: [m.model_dump(mode="json") for m in v] for k, v in self.members_by_project.items()
+            },
+            "labels_cache": {
+                k: [lb.model_dump(mode="json") for lb in v]
+                for k, v in self.labels_by_project.items()
+            },
+            "widgets": self.widgets,
+        }
+
+    async def resolve_state(self, project_id: str, state: str) -> ResolutionResult:
+        return resolve_workflow_state(state, await self.get_states(project_id))
+
+    async def resolve_member(self, project_id: str, member: str) -> ResolutionResult:
+        return resolve_member(member, await self.get_members(project_id))
+
+    async def resolve_label(self, project_id: str, label: str) -> ResolutionResult:
+        return resolve_label(label, await self.get_labels(project_id))
+
     async def resolve_state_id(self, project_id: str, state: str) -> tuple[str | None, str | None]:
-        res = resolve_workflow_state(state, await self.get_states(project_id))
+        res = await self.resolve_state(project_id, state)
         if not res.ok or res.match is None:
             return None, res.error
         return res.match.id, None
@@ -106,7 +164,7 @@ class ProjectToolRuntime:
     async def resolve_member_id(
         self, project_id: str, member: str
     ) -> tuple[str | None, str | None]:
-        res = resolve_member(member, await self.get_members(project_id))
+        res = await self.resolve_member(project_id, member)
         if not res.ok or res.match is None:
             return None, res.error
         return res.match.id, None
@@ -115,15 +173,47 @@ class ProjectToolRuntime:
         self, project_id: str, labels: Sequence[str]
     ) -> tuple[list[str], list[str]]:
         proj_labels = await self.get_labels(project_id)
+        candidates = [CandidateItem(id=lb.id, name=lb.name) for lb in proj_labels]
+        exact_id_index: dict[str, str | None] = {}
+        exact_name_index: dict[str, str | None] = {}
+        for lb in proj_labels:
+            id_key = lb.id.strip().lower()
+            if id_key:
+                exact_id_index[id_key] = None if id_key in exact_id_index else lb.id
+            name_key = lb.name.strip().lower()
+            if name_key:
+                exact_name_index[name_key] = None if name_key in exact_name_index else lb.id
+
         resolved_ids: list[str] = []
         unresolved_names: list[str] = []
         for raw_lb in labels:
-            res = resolve_label(raw_lb, proj_labels)
+            key = raw_lb.strip().lower()
+            fast_id = exact_id_index.get(key) or exact_name_index.get(key)
+            if fast_id is not None:
+                resolved_ids.append(fast_id)
+                continue
+            res = resolve_entity(raw_lb, candidates, entity_type="label")
             if res.ok and res.match is not None:
                 resolved_ids.append(res.match.id)
             else:
                 unresolved_names.append(raw_lb)
         return resolved_ids, unresolved_names
+
+    async def fetch_milestones_safe(self, project_id: str) -> list[dict[str, Any]]:
+        """Fetch optional project milestones with fail-open error handling."""
+        try:
+            return await self.gateway.analytics.list_milestones(project_id)
+        except (ProjectGatewayError, OSError, TimeoutError, AttributeError):
+            # Fail-open if milestone endpoint is unavailable or omitted on test stubs.
+            return []
+
+    async def fetch_cpm_safe(self, project_id: str) -> dict[str, Any]:
+        """Fetch optional project CPM analysis with fail-open error handling."""
+        try:
+            return await self.gateway.analytics.get_project_cpm(project_id)
+        except (ProjectGatewayError, OSError, TimeoutError, AttributeError):
+            # Fail-open if CPM endpoint is unavailable or omitted on test stubs.
+            return {}
 
     def add_widget(self, widget: dict[str, Any]) -> None:
         w_key = (widget.get("type"), widget.get("title"))

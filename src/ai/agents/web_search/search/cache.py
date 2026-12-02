@@ -54,7 +54,11 @@ class ToolCacheSearchCache:
         raw = await self._backend.get(key)
         if not isinstance(raw, list):
             return None
-        return tuple(SearchHit.model_validate(item) for item in raw if isinstance(item, dict))
+        try:
+            return tuple(SearchHit.model_validate(item) for item in raw if isinstance(item, dict))
+        except ValueError:
+            # Treat corrupt or stale-schema cached entries as a cache miss.
+            return None
 
     async def set_hits(self, key: str, hits: tuple[SearchHit, ...], *, ttl_seconds: int) -> None:
         if hits:

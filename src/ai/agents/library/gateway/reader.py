@@ -14,8 +14,12 @@ from ai.agents.library.gateway.contracts import (
     TagSummary,
 )
 from ai.agents.library.gateway.mapping import (
+    clean_str_list,
     normalize_read_status,
+    project_annotations,
     project_collections,
+    project_notes,
+    project_relations,
     project_summary,
 )
 from ai.shared.gateway.transport import BackendTransport
@@ -24,14 +28,10 @@ _EXPORT_FORMATS: Final[frozenset[str]] = frozenset(
     {"bibtex", "ris", "csl-json", "csl_json", "csv", "markdown"}
 )
 _MAX_OVERVIEW_TAGS: Final[int] = 50
-_MAX_ITEM_NOTES: Final[int] = 10
-_MAX_NOTE_CONTENT_CHARS: Final[int] = 600
-_MAX_ITEM_RELATIONS: Final[int] = 15
-_MAX_ITEM_ANNOTATIONS: Final[int] = 25
-_MAX_ANNOTATION_TEXT_CHARS: Final[int] = 400
 _MAX_ABSTRACT_CHARS: Final[int] = 1500
 _MAX_AUDIT_ENTRIES: Final[int] = 20
 _MAX_CITE_BATCH_IDS: Final[int] = 100
+_MAX_ANNOTATION_ATTACHMENTS: Final[int] = 2
 
 
 class LibraryReader:
@@ -118,6 +118,37 @@ class LibraryReader:
             tags=tuple(tags),
         )
 
+    async def _safe_get(
+        self,
+        scope: LibraryScope,
+        suffix: str,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
+        try:
+            return await self._transport.request("GET", library_route(scope, suffix), params=params)
+        except LibraryGatewayError:
+            # Auxiliary item sub-resources (notes/relations/annotations) degrade gracefully.
+            return None
+
+    async def _fetch_annotations(
+        self,
+        scope: LibraryScope,
+        attachments: Any,
+    ) -> tuple[dict[str, Any], ...]:
+        if not isinstance(attachments, list):
+            return ()
+        att_ids = [
+            str(att.get("id") or "").strip()
+            for att in attachments
+            if isinstance(att, dict) and str(att.get("id") or "").strip()
+        ][:_MAX_ANNOTATION_ATTACHMENTS]
+        if not att_ids:
+            return ()
+        ann_batches = await asyncio.gather(
+            *(self._safe_get(scope, f"attachments/{quote(aid, safe='')}/annotations") for aid in att_ids)
+        )
+        return project_annotations(ann_batches)
+
     async def get_item(
         self,
         scope: LibraryScope,
@@ -125,6 +156,7 @@ class LibraryReader:
         *,
         include_notes: bool = True,
         include_relations: bool = True,
+        include_annotations: bool = True,
     ) -> ItemDetail:
         enc_id = quote(item_id.strip(), safe="")
         item_raw = await self._transport.request("GET", library_route(scope, f"items/{enc_id}"))
@@ -132,63 +164,20 @@ class LibraryReader:
             raise LibraryGatewayError(502, "Unexpected item response format from Backend")
 
         summary = project_summary(item_raw)
-        notes: list[dict[str, Any]] = []
-        relations: list[dict[str, Any]] = []
-
-        async def _safe_get(suffix: str, params: dict[str, Any] | None = None) -> Any:
-            try:
-                return await self._transport.request(
-                    "GET", library_route(scope, suffix), params=params
-                )
-            except LibraryGatewayError:
-                return None
-
-        aux_tasks: list[Any] = []
-        aux_tasks.append(_safe_get("notes", {"itemId": item_id}) if include_notes else None)
-        aux_tasks.append(_safe_get(f"items/{enc_id}/relations") if include_relations else None)
-        resolved = await asyncio.gather(*(t for t in aux_tasks if t is not None))
-
-        idx = 0
+        aux_tasks: dict[str, Any] = {}
         if include_notes:
-            notes_raw = resolved[idx]
-            idx += 1
-            raw_note_list = (
-                notes_raw.get("notes", notes_raw) if isinstance(notes_raw, dict) else notes_raw
-            )
-            if isinstance(raw_note_list, list):
-                for note in raw_note_list[:_MAX_ITEM_NOTES]:
-                    if isinstance(note, dict):
-                        notes.append(
-                            {
-                                "id": str(note.get("id") or ""),
-                                "title": str(note.get("title") or ""),
-                                "content": str(note.get("contentMd") or note.get("content") or "")[
-                                    :_MAX_NOTE_CONTENT_CHARS
-                                ],
-                            }
-                        )
+            aux_tasks["notes"] = self._safe_get(scope, "notes", {"itemId": item_id})
         if include_relations:
-            rel_raw = resolved[idx]
-            raw_rel_list = (
-                rel_raw.get("relatedItems")
-                if isinstance(rel_raw, dict) and isinstance(rel_raw.get("relatedItems"), list)
-                else rel_raw.get("relations", rel_raw)
-                if isinstance(rel_raw, dict)
-                else rel_raw
-            )
-            if isinstance(raw_rel_list, list):
-                for rel in raw_rel_list[:_MAX_ITEM_RELATIONS]:
-                    if isinstance(rel, dict):
-                        target_id = str(rel.get("targetItemId") or rel.get("id") or "").strip()
-                        target_title = str(rel.get("targetTitle") or rel.get("title") or "").strip()
-                        relations.append(
-                            {
-                                "id": target_id,
-                                "target_item_id": target_id,
-                                "title": target_title,
-                                "relation_type": str(rel.get("relationType") or "related"),
-                            }
-                        )
+            aux_tasks["relations"] = self._safe_get(scope, f"items/{enc_id}/relations")
+
+        aux_results: dict[str, Any] = {}
+        if aux_tasks:
+            keys = list(aux_tasks)
+            values = await asyncio.gather(*(aux_tasks[k] for k in keys))
+            aux_results = dict(zip(keys, values, strict=True))
+
+        notes = project_notes(aux_results["notes"]) if include_notes else ()
+        relations = project_relations(aux_results["relations"]) if include_relations else ()
 
         abstract = str(item_raw.get("abstract") or item_raw.get("abstractNote") or "").strip()[
             :_MAX_ABSTRACT_CHARS
@@ -199,55 +188,16 @@ class LibraryReader:
             if isinstance(attachments, list)
             else int(item_raw.get("attachmentCount") or 0)
         )
-        annotations: list[dict[str, Any]] = []
-        if isinstance(attachments, list):
-            att_ids = [
-                str(att.get("id") or "").strip()
-                for att in attachments
-                if isinstance(att, dict) and str(att.get("id") or "").strip()
-            ][:2]
-            if att_ids:
-                ann_batches = await asyncio.gather(
-                    *(_safe_get(f"attachments/{quote(aid, safe='')}/annotations") for aid in att_ids)
-                )
-                for batch in ann_batches:
-                    raw_anns = (
-                        batch.get("annotations") or batch.get("items") or []
-                        if isinstance(batch, dict)
-                        else batch
-                    )
-                    if not isinstance(raw_anns, list):
-                        continue
-                    for ann in raw_anns:
-                        if len(annotations) >= _MAX_ITEM_ANNOTATIONS:
-                            break
-                        if not isinstance(ann, dict):
-                            continue
-                        text = str(ann.get("text") or ann.get("selectedText") or "").strip()[
-                            :_MAX_ANNOTATION_TEXT_CHARS
-                        ]
-                        comment = str(ann.get("comment") or ann.get("note") or "").strip()[
-                            :_MAX_ANNOTATION_TEXT_CHARS
-                        ]
-                        if not text and not comment:
-                            continue
-                        annotations.append(
-                            {
-                                "id": str(ann.get("id") or ""),
-                                "type": str(ann.get("type") or "highlight"),
-                                "page_index": ann.get("pageIndex"),
-                                "text": text,
-                                "comment": comment,
-                                "color": str(ann.get("color") or ""),
-                            }
-                        )
+        annotations = (
+            await self._fetch_annotations(scope, attachments) if include_annotations else ()
+        )
         return ItemDetail(
             **summary.model_dump(),
             abstract=abstract,
             citation_key=str(item_raw.get("citationKey") or item_raw.get("citeKey") or ""),
-            notes=tuple(notes),
-            relations=tuple(relations),
-            annotations=tuple(annotations),
+            notes=notes,
+            relations=relations,
+            annotations=annotations,
             attachment_count=attachment_count,
         )
 
@@ -297,7 +247,7 @@ class LibraryReader:
         export_format: str | None = None,
     ) -> dict[str, Any]:
         fmt = (export_format or "").strip().lower()
-        clean_ids = [str(i).strip() for i in item_ids if str(i).strip()][:_MAX_CITE_BATCH_IDS]
+        clean_ids = clean_str_list(item_ids)[:_MAX_CITE_BATCH_IDS]
 
         if fmt in _EXPORT_FORMATS:
             if clean_ids:

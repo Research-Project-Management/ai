@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ai.agents.editor.gateway.contracts import EditorCompileResult, EditorWordCount
+from ai.agents.editor.gateway.contracts import EditorClsiGateway
 from ai.agents.editor.tools.contracts import (
     EditorToolResult,
     EditorToolRuntime,
@@ -47,15 +47,14 @@ async def handle_compile_page(
     runtime: EditorToolRuntime,
     args: CompilePageArgs,
 ) -> EditorToolResult:
-    compile_fn: Any = getattr(runtime.gateway, "compile_page", None)
-    if compile_fn is None:
+    if not isinstance(runtime.gateway, EditorClsiGateway):
         return EditorToolResult(
             tool="compile_page",
             status="error",
             error="CLSI compilation is not available in the active editor gateway.",
         )
 
-    result: EditorCompileResult = await compile_fn(
+    result = await runtime.gateway.compile_page(
         runtime.scope,
         main_file=args.main_file,
         source=args.source,
@@ -92,15 +91,14 @@ async def handle_word_count(
     runtime: EditorToolRuntime,
     args: WordCountArgs,
 ) -> EditorToolResult:
-    wc_fn: Any = getattr(runtime.gateway, "get_word_count", None)
-    if wc_fn is None:
+    if not isinstance(runtime.gateway, EditorClsiGateway):
         return EditorToolResult(
             tool="get_word_count",
             status="error",
             error="CLSI word count is not available in the active editor gateway.",
         )
 
-    counts: EditorWordCount = await wc_fn(runtime.scope, main_file=args.main_file)
+    counts = await runtime.gateway.get_word_count(runtime.scope, main_file=args.main_file)
     return EditorToolResult(
         tool="get_word_count",
         status="ok",

@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Sequence
+from typing import Any, Final
 
 from ai.agents.library.gateway.contracts import CollectionNode, ItemSummary
+
+_MAX_ITEM_NOTES: Final[int] = 10
+_MAX_NOTE_CONTENT_CHARS: Final[int] = 600
+_MAX_ITEM_RELATIONS: Final[int] = 15
+_MAX_ITEM_ANNOTATIONS: Final[int] = 25
+_MAX_ANNOTATION_TEXT_CHARS: Final[int] = 400
+
+
+def clean_str_list(values: Sequence[str]) -> list[str]:
+    """Strip whitespace and drop empty entries from a sequence of strings."""
+    return [str(v).strip() for v in values if str(v).strip()]
 
 
 def _extract_authors(raw: dict[str, Any]) -> tuple[str, ...]:
@@ -111,3 +123,87 @@ def normalize_read_status(value: str | None) -> str | None:
     if cleaned == "read":
         return "completed"
     return cleaned or None
+
+
+def project_notes(raw: Any) -> tuple[dict[str, Any], ...]:
+    """Project raw Backend note list into bounded LLM-friendly dicts."""
+    raw_list = raw.get("notes", raw) if isinstance(raw, dict) else raw
+    if not isinstance(raw_list, list):
+        return ()
+    notes: list[dict[str, Any]] = []
+    for note in raw_list[:_MAX_ITEM_NOTES]:
+        if isinstance(note, dict):
+            notes.append(
+                {
+                    "id": str(note.get("id") or ""),
+                    "title": str(note.get("title") or ""),
+                    "content": str(note.get("contentMd") or note.get("content") or "")[
+                        :_MAX_NOTE_CONTENT_CHARS
+                    ],
+                }
+            )
+    return tuple(notes)
+
+
+def project_relations(raw: Any) -> tuple[dict[str, Any], ...]:
+    """Project raw Backend relation list into bounded LLM-friendly dicts."""
+    raw_list = (
+        raw.get("relatedItems")
+        if isinstance(raw, dict) and isinstance(raw.get("relatedItems"), list)
+        else raw.get("relations", raw)
+        if isinstance(raw, dict)
+        else raw
+    )
+    if not isinstance(raw_list, list):
+        return ()
+    relations: list[dict[str, Any]] = []
+    for rel in raw_list[:_MAX_ITEM_RELATIONS]:
+        if isinstance(rel, dict):
+            target_id = str(rel.get("targetItemId") or rel.get("id") or "").strip()
+            target_title = str(rel.get("targetTitle") or rel.get("title") or "").strip()
+            relations.append(
+                {
+                    "id": target_id,
+                    "target_item_id": target_id,
+                    "title": target_title,
+                    "relation_type": str(rel.get("relationType") or "related"),
+                }
+            )
+    return tuple(relations)
+
+
+def project_annotations(batches: Sequence[Any]) -> tuple[dict[str, Any], ...]:
+    """Flatten and bound attachment annotation batches into LLM-friendly dicts."""
+    annotations: list[dict[str, Any]] = []
+    for batch in batches:
+        raw_anns = (
+            batch.get("annotations") or batch.get("items") or []
+            if isinstance(batch, dict)
+            else batch
+        )
+        if not isinstance(raw_anns, list):
+            continue
+        for ann in raw_anns:
+            if len(annotations) >= _MAX_ITEM_ANNOTATIONS:
+                return tuple(annotations)
+            if not isinstance(ann, dict):
+                continue
+            text = str(ann.get("text") or ann.get("selectedText") or "").strip()[
+                :_MAX_ANNOTATION_TEXT_CHARS
+            ]
+            comment = str(ann.get("comment") or ann.get("note") or "").strip()[
+                :_MAX_ANNOTATION_TEXT_CHARS
+            ]
+            if not text and not comment:
+                continue
+            annotations.append(
+                {
+                    "id": str(ann.get("id") or ""),
+                    "type": str(ann.get("type") or "highlight"),
+                    "page_index": ann.get("pageIndex"),
+                    "text": text,
+                    "comment": comment,
+                    "color": str(ann.get("color") or ""),
+                }
+            )
+    return tuple(annotations)

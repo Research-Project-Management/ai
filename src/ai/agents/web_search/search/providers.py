@@ -20,6 +20,61 @@ from ai.agents.web_search.search.scope import apply_site_operators, url_matches_
 _LOGGER = logging.getLogger(__name__)
 
 
+def _collect_web_hits(
+    raw_items: Any,
+    *,
+    provider: str,
+    category: ProviderCategory,
+    query: SearchQuery,
+    url_key: str = "url",
+    snippet_key: str = "content",
+    content_key: str | None = None,
+    use_rank_score: bool = False,
+) -> tuple[SearchHit, ...]:
+    """Filter raw JSON search results by domain scope, cap to `max_results`, and build `SearchHit`s."""
+    if not isinstance(raw_items, list):
+        return ()
+
+    hits: list[SearchHit] = []
+    for idx, item in enumerate(raw_items):
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get(url_key) or "").strip()
+        title = str(item.get("title") or url).strip()
+        if not url or not title:
+            continue
+        if not url_matches_domain_scope(
+            url,
+            allowed_domains=query.allowed_domains,
+            blocked_domains=query.blocked_domains,
+        ):
+            continue
+        snippet = str(item.get(snippet_key) or "").strip()
+        content = ""
+        if content_key is not None:
+            raw_content = item.get(content_key)
+            content = raw_content.strip() if isinstance(raw_content, str) else ""
+        if use_rank_score:
+            score = max(0.1, 1.0 - idx * 0.08)
+        else:
+            raw_score = item.get("score")
+            score = max(0.0, float(raw_score)) if isinstance(raw_score, int | float) else 0.0
+        hits.append(
+            SearchHit(
+                provider=provider,
+                category=category,
+                title=title,
+                url=url,
+                snippet=snippet,
+                content=content,
+                score=score,
+            )
+        )
+        if len(hits) >= query.max_results:
+            break
+    return tuple(hits)
+
+
 class SearXNGSearchProvider:
     """Self-hosted SearXNG JSON metasearch adapter (`GET /search?format=json`)."""
 
@@ -61,39 +116,12 @@ class SearXNGSearchProvider:
         response.raise_for_status()
         payload = response.json()
         raw_results = payload.get("results") if isinstance(payload, dict) else []
-        if not isinstance(raw_results, list):
-            return ()
-
-        hits: list[SearchHit] = []
-        for item in raw_results:
-            if not isinstance(item, dict):
-                continue
-            url = str(item.get("url") or "").strip()
-            title = str(item.get("title") or url).strip()
-            if not url or not title:
-                continue
-            if not url_matches_domain_scope(
-                url,
-                allowed_domains=query.allowed_domains,
-                blocked_domains=query.blocked_domains,
-            ):
-                continue
-            snippet = str(item.get("content") or "").strip()
-            raw_score = item.get("score")
-            score = max(0.0, float(raw_score)) if isinstance(raw_score, int | float) else 0.0
-            hits.append(
-                SearchHit(
-                    provider=self.name,
-                    category=self.category,
-                    title=title,
-                    url=url,
-                    snippet=snippet,
-                    score=score,
-                )
-            )
-            if len(hits) >= query.max_results:
-                break
-        return tuple(hits)
+        return _collect_web_hits(
+            raw_results,
+            provider=self.name,
+            category=self.category,
+            query=query,
+        )
 
 
 class TavilySearchProvider:
@@ -147,42 +175,13 @@ class TavilySearchProvider:
         response.raise_for_status()
         payload = response.json()
         raw_results = payload.get("results") if isinstance(payload, dict) else []
-        if not isinstance(raw_results, list):
-            return ()
-
-        hits: list[SearchHit] = []
-        for item in raw_results:
-            if not isinstance(item, dict):
-                continue
-            url = str(item.get("url") or "").strip()
-            title = str(item.get("title") or url).strip()
-            if not url or not title:
-                continue
-            if not url_matches_domain_scope(
-                url,
-                allowed_domains=query.allowed_domains,
-                blocked_domains=query.blocked_domains,
-            ):
-                continue
-            snippet = str(item.get("content") or "").strip()
-            raw_content = item.get("raw_content")
-            content = raw_content.strip() if isinstance(raw_content, str) else ""
-            raw_score = item.get("score")
-            score = max(0.0, float(raw_score)) if isinstance(raw_score, int | float) else 0.0
-            hits.append(
-                SearchHit(
-                    provider=self.name,
-                    category=self.category,
-                    title=title,
-                    url=url,
-                    snippet=snippet,
-                    content=content,
-                    score=score,
-                )
-            )
-            if len(hits) >= query.max_results:
-                break
-        return tuple(hits)
+        return _collect_web_hits(
+            raw_results,
+            provider=self.name,
+            category=self.category,
+            query=query,
+            content_key="raw_content",
+        )
 
 
 class SerperGoogleSearchProvider:
@@ -228,37 +227,15 @@ class SerperGoogleSearchProvider:
         response.raise_for_status()
         payload = response.json()
         organic = payload.get("organic") if isinstance(payload, dict) else []
-        if not isinstance(organic, list):
-            return ()
-
-        hits: list[SearchHit] = []
-        for idx, item in enumerate(organic):
-            if not isinstance(item, dict):
-                continue
-            url = str(item.get("link") or "").strip()
-            title = str(item.get("title") or url).strip()
-            if not url or not title:
-                continue
-            if not url_matches_domain_scope(
-                url,
-                allowed_domains=query.allowed_domains,
-                blocked_domains=query.blocked_domains,
-            ):
-                continue
-            snippet = str(item.get("snippet") or "").strip()
-            hits.append(
-                SearchHit(
-                    provider=self.name,
-                    category=self.category,
-                    title=title,
-                    url=url,
-                    snippet=snippet,
-                    score=max(0.1, 1.0 - idx * 0.08),
-                )
-            )
-            if len(hits) >= query.max_results:
-                break
-        return tuple(hits)
+        return _collect_web_hits(
+            organic,
+            provider=self.name,
+            category=self.category,
+            query=query,
+            url_key="link",
+            snippet_key="snippet",
+            use_rank_score=True,
+        )
 
 
 class FallbackSearchProvider:

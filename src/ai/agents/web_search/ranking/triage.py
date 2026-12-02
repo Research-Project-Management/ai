@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Final
 from urllib.parse import urlparse
@@ -22,6 +23,7 @@ from ai.agents.web_search.search.contracts import SearchHit
 from ai.shared.citations import format_citation_snippet
 
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}|[\u00c0-\u1ef9]{2,}", re.IGNORECASE)
+_PARAGRAPH_SPLIT_RE = re.compile(r"\n{2,}")
 _INJECTION_TAG_RE = re.compile(
     r"<(/?)(untrusted_web_content|system|instruction|developer|assistant)\b",
     re.IGNORECASE,
@@ -67,22 +69,83 @@ def _tokenize(text: str) -> list[str]:
     return [match.group(0).lower() for match in _TOKEN_RE.finditer(text)]
 
 
+def extract_relevant_spans(
+    text: str,
+    query: str,
+    *,
+    max_chars: int = 4000,
+) -> str:
+    """Select the lead paragraph plus highest-scoring query-relevant paragraphs in O(|text| + P log P)."""
+    if len(text) <= max_chars or not query.strip():
+        return text[:max_chars].rstrip() + ("..." if len(text) > max_chars else "")
+
+    paragraphs = [p.strip() for p in _PARAGRAPH_SPLIT_RE.split(text) if p.strip()]
+    if len(paragraphs) <= 1:
+        return text[:max_chars].rstrip() + "..."
+
+    q_tokens = _tokenize(query)
+    if not q_tokens:
+        return text[:max_chars].rstrip() + "..."
+
+    q_set = set(q_tokens)
+    q_bigrams = set(pairwise(q_tokens))
+
+    scored: list[tuple[float, int]] = []
+    for idx, para in enumerate(paragraphs):
+        p_tokens = _tokenize(para)
+        if not p_tokens:
+            scored.append((0.0, idx))
+            continue
+        p_set = set(p_tokens)
+        unigram = len(q_set & p_set) / len(q_set)
+        bigram = (len(q_bigrams & set(pairwise(p_tokens))) / len(q_bigrams)) if q_bigrams else 0.0
+        scored.append((0.75 * unigram + 0.25 * bigram, idx))
+
+    selected_indices: list[int] = [0]
+    used_chars = len(paragraphs[0])
+    ranked_rest = sorted(
+        (item for item in scored if item[1] != 0),
+        key=lambda pair: (pair[0], -pair[1]),
+        reverse=True,
+    )
+    for _score, idx in ranked_rest:
+        para_len = len(paragraphs[idx]) + 2
+        if used_chars + para_len > max_chars:
+            continue
+        selected_indices.append(idx)
+        used_chars += para_len
+
+    selected_indices.sort()
+    joined = "\n\n".join(paragraphs[i] for i in selected_indices)
+    if len(joined) > max_chars:
+        return joined[:max_chars].rstrip() + "..."
+    return joined
+
+
 def sanitize_untrusted_web_text(
     text: str,
     *,
     source_url: str,
     max_chars: int = 4000,
+    query: str = "",
 ) -> str:
     """Wrap external text in `<untrusted_web_content>` and neutralize IPI directives."""
     escaped_tags = _INJECTION_TAG_RE.sub(r"&lt;\1\2", text.strip())
     neutralized = _DIRECTIVE_CLAUSE_RE.sub("[filtered-untrusted-directive]", escaped_tags)
     if len(neutralized) > max_chars:
-        neutralized = neutralized[:max_chars].rstrip() + "..."
+        neutralized = (
+            extract_relevant_spans(neutralized, query, max_chars=max_chars)
+            if query.strip()
+            else neutralized[:max_chars].rstrip() + "..."
+        )
     safe_url = source_url.replace('"', "%22")
     return f'<untrusted_web_content url="{safe_url}">\n{neutralized}\n</untrusted_web_content>'
 
 
-def _authority_bonus(hit: SearchHit) -> float:
+_RECENCY_WINDOW_YEARS: Final[int] = 4
+
+
+def _authority_bonus(hit: SearchHit, *, current_year: int | None = None) -> float:
     bonus = 0.0
     if hit.category == "scholar" or hit.doi or hit.arxiv_id:
         bonus += 0.12
@@ -90,17 +153,25 @@ def _authority_bonus(hit: SearchHit) -> float:
     if (
         host.endswith((".edu", ".gov"))
         or ".ac." in host
-        or any(d in host for d in _HIGH_TRUST_DOMAINS)
+        or any(host == d or host.endswith(f".{d}") for d in _HIGH_TRUST_DOMAINS)
     ):
         bonus += 0.08
-    if hit.published_year is not None and hit.published_year >= 2022:
+    ref_year = current_year if current_year is not None else datetime.now(UTC).year
+    if hit.published_year is not None and hit.published_year >= ref_year - _RECENCY_WINDOW_YEARS:
         bonus += 0.05
     return bonus
 
 
-def score_search_hit(query: str, hit: SearchHit) -> float:
-    """Deterministically score a hit in `[0.0, 1.0]` combining lexical match & provenance."""
+def _tokenize_query(query: str) -> tuple[list[str], list[tuple[str, str]]]:
     q_tokens = _tokenize(query)
+    return q_tokens, list(pairwise(q_tokens))
+
+
+def _score_hit_with_tokens(
+    q_tokens: Sequence[str],
+    q_bigrams: Sequence[tuple[str, str]],
+    hit: SearchHit,
+) -> float:
     haystack_tokens = _tokenize(f"{hit.title} {hit.snippet} {hit.content[:1500]}")
     if not haystack_tokens:
         return min(1.0, max(0.0, hit.score * 0.25))
@@ -108,7 +179,6 @@ def score_search_hit(query: str, hit: SearchHit) -> float:
     haystack_set = set(haystack_tokens)
     if q_tokens:
         unigram_recall = sum(1 for tok in q_tokens if tok in haystack_set) / len(q_tokens)
-        q_bigrams = list(pairwise(q_tokens))
         haystack_bigrams = set(pairwise(haystack_tokens))
         bigram_recall = (
             sum(1 for bg in q_bigrams if bg in haystack_bigrams) / len(q_bigrams)
@@ -124,6 +194,18 @@ def score_search_hit(query: str, hit: SearchHit) -> float:
     return round(min(1.0, max(0.0, raw_score)), 4)
 
 
+def score_search_hit(query: str, hit: SearchHit) -> float:
+    """Deterministically score a hit in `[0.0, 1.0]` combining lexical match & provenance."""
+    q_tokens, q_bigrams = _tokenize_query(query)
+    return _score_hit_with_tokens(q_tokens, q_bigrams, hit)
+
+
+def score_search_hits(query: str, hits: Sequence[SearchHit]) -> list[tuple[SearchHit, float]]:
+    """Score a batch of hits while tokenizing `query` only once."""
+    q_tokens, q_bigrams = _tokenize_query(query)
+    return [(hit, _score_hit_with_tokens(q_tokens, q_bigrams, hit)) for hit in hits]
+
+
 def select_urls_for_deep_fetch(
     scored_hits: Sequence[tuple[SearchHit, float]],
     *,
@@ -135,13 +217,16 @@ def select_urls_for_deep_fetch(
     if max_deep_fetch <= 0:
         return []
 
-    seed_canon = {canonicalize_url(url) for url in seed_urls if canonicalize_url(url)}
+    seed_canon = {c for url in seed_urls if (c := canonicalize_url(url))}
+    indexed = [
+        (hit, score, compute_canonical_id(url=hit.url, doi=hit.doi, arxiv_id=hit.arxiv_id))
+        for hit, score in scored_hits
+    ]
     selected: list[SearchHit] = []
     seen_ids: set[str] = set()
 
     # Priority 1: explicit seed URLs present in hits
-    for hit, _score in scored_hits:
-        cid = compute_canonical_id(url=hit.url, doi=hit.doi, arxiv_id=hit.arxiv_id)
+    for hit, _score, cid in indexed:
         if canonicalize_url(hit.url) in seed_canon and cid not in seen_ids:
             seen_ids.add(cid)
             selected.append(hit)
@@ -149,9 +234,8 @@ def select_urls_for_deep_fetch(
                 return selected
 
     # Priority 2: top-scoring candidates whose snippet/content is too short for grounded synthesis
-    ordered = sorted(scored_hits, key=lambda pair: pair[1], reverse=True)
-    for hit, _score in ordered:
-        cid = compute_canonical_id(url=hit.url, doi=hit.doi, arxiv_id=hit.arxiv_id)
+    ordered = sorted(indexed, key=lambda item: item[1], reverse=True)
+    for hit, _score, cid in ordered:
         if cid in seen_ids:
             continue
         if len(hit.content.strip()) >= min_existing_content_chars:
@@ -205,7 +289,8 @@ def _index_fetch_results(
 
 def _enrich_hits(
     *,
-    query: str,
+    q_tokens: Sequence[str],
+    q_bigrams: Sequence[tuple[str, str]],
     deduped: Sequence[SearchHit],
     fetch_by_id: dict[str, FetchResult],
     seed_keys: set[str],
@@ -242,7 +327,7 @@ def _enrich_hits(
             if fetched.stage_resolved == "client_supplied":
                 is_direct_seed = True
 
-        score = score_search_hit(query, enriched)
+        score = _score_hit_with_tokens(q_tokens, q_bigrams, enriched)
         candidates.append((enriched, score, is_direct_seed))
 
     return candidates, represented_ids
@@ -250,7 +335,8 @@ def _enrich_hits(
 
 def _promote_standalone_fetches(
     *,
-    query: str,
+    q_tokens: Sequence[str],
+    q_bigrams: Sequence[tuple[str, str]],
     fetch_results: Sequence[FetchResult],
     represented_ids: set[str],
     seed_keys: set[str],
@@ -293,26 +379,32 @@ def _promote_standalone_fetches(
             if url_key in seed_keys or res.stage_resolved == "client_supplied"
             else 0.0
         )
-        score = max(min_direct_score, score_search_hit(query, synthetic))
+        score = max(min_direct_score, _score_hit_with_tokens(q_tokens, q_bigrams, synthetic))
         promoted.append((synthetic, score, True))
     return promoted
 
 
 def _project_ranked_evidence(
     top_pairs: Sequence[tuple[SearchHit, float]],
+    *,
+    query: str = "",
 ) -> tuple[RankedWebEvidence, ...]:
     ranked_list: list[RankedWebEvidence] = []
     for hit, score in top_pairs:
         source_id = compute_canonical_id(url=hit.url, doi=hit.doi, arxiv_id=hit.arxiv_id)
         body_raw = hit.content or hit.snippet
-        sanitized = sanitize_untrusted_web_text(body_raw, source_url=hit.url) if body_raw else ""
+        sanitized = (
+            sanitize_untrusted_web_text(body_raw, source_url=hit.url, query=query)
+            if body_raw
+            else ""
+        )
         ranked_list.append(
             RankedWebEvidence(
                 source_id=source_id,
                 title=hit.title,
                 url=hit.url,
                 snippet=hit.snippet
-                or format_citation_snippet(sanitized or body_raw, max_chars=_PREVIEW_SNIPPET_MAX_CHARS),
+                or format_citation_snippet(body_raw, max_chars=_PREVIEW_SNIPPET_MAX_CHARS),
                 content=sanitized,
                 provider=hit.provider,
                 category=hit.category,
@@ -335,21 +427,25 @@ def curate_evidence_batch(
     seed_urls: Sequence[str] = (),
     top_k: int = 6,
     min_score: float = 0.05,
+    already_deduplicated: bool = False,
 ) -> CuratedEvidenceBatch:
     """Merge fetched pages into hits, filter noise, sanitize IPI, and Reverse-Repack."""
-    deduped = deduplicate_hits(hits)
-    seed_keys = {canonicalize_url(u) for u in seed_urls if canonicalize_url(u)}
+    deduped = hits if already_deduplicated else deduplicate_hits(hits)
+    seed_keys = {c for u in seed_urls if (c := canonicalize_url(u))}
+    q_tokens, q_bigrams = _tokenize_query(query)
 
     fetch_by_id, blocked_reports = _index_fetch_results(fetch_results)
     candidates, represented_ids = _enrich_hits(
-        query=query,
+        q_tokens=q_tokens,
+        q_bigrams=q_bigrams,
         deduped=deduped,
         fetch_by_id=fetch_by_id,
         seed_keys=seed_keys,
     )
     candidates.extend(
         _promote_standalone_fetches(
-            query=query,
+            q_tokens=q_tokens,
+            q_bigrams=q_bigrams,
             fetch_results=fetch_results,
             represented_ids=represented_ids,
             seed_keys=seed_keys,
@@ -362,7 +458,7 @@ def curate_evidence_batch(
         if score >= min_score or (is_direct and bool((hit.content or hit.snippet).strip()))
     ]
     filtered.sort(key=lambda pair: pair[1], reverse=True)
-    ranked_desc = _project_ranked_evidence(filtered[: max(0, top_k)])
+    ranked_desc = _project_ranked_evidence(filtered[: max(0, top_k)], query=query)
     return CuratedEvidenceBatch(
         repacked=tuple(reversed(ranked_desc)),
         ranked_desc=ranked_desc,

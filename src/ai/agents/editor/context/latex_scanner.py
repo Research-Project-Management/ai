@@ -19,6 +19,9 @@ VERBATIM_ENVS: frozenset[str] = frozenset(
     }
 )
 
+_VERBATIM_END_RE: dict[str, re.Pattern[str]] = {
+    env: re.compile(rf"\\end\{{{re.escape(env)}\}}") for env in VERBATIM_ENVS
+}
 _ENV_AT_RE = re.compile(r"\\(begin|end)\{([^{}\s]+)\}")
 _VERB_INLINE_RE = re.compile(r"\\verb\*?(.)(?:(?!\1).)*\1")
 _CITE_KEYS_RE = re.compile(r"\\(?:[a-zA-Z]*cite[a-zA-Z]*)\*?(?:\[[^\]]*\])*\{([^}]+)\}")
@@ -90,8 +93,7 @@ def _mask_single_line(
             env_stack[-1] if (env_stack and env_stack[-1] in VERBATIM_ENVS) else None
         )
         if active_verb is not None:
-            end_re = re.compile(rf"\\end\{{{re.escape(active_verb)}\}}")
-            end_m = end_re.search(raw_line, pos)
+            end_m = _VERBATIM_END_RE[active_verb].search(raw_line, pos)
             if end_m is None:
                 if active_verb not in skipped_envs:
                     out.append(raw_line[pos:])

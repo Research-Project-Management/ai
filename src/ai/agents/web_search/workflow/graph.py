@@ -14,7 +14,7 @@ from ai.agents.web_search.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.search.contracts import normalize_domain_entry
 from ai.agents.web_search.search.registry import SearchProviderRegistry
 from ai.agents.web_search.workflow.contracts import VALID_MODES, SearchMode, WebSearchAgentConfig
-from ai.agents.web_search.workflow.nodes import build_web_search_nodes
+from ai.agents.web_search.workflow.nodes import WebSearchNodes
 from ai.agents.web_search.workflow.state import WebSearchState
 from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.run_control import RunUsage
@@ -52,7 +52,7 @@ def build_web_search_subgraph(
 ) -> CompiledStateGraph:
     """Compile the 4-node iterative external search & safe-fetch StateGraph."""
     cfg = config or WebSearchAgentConfig()
-    nodes = build_web_search_nodes(
+    nodes = WebSearchNodes(
         llm=llm,
         search_registry=search_registry,
         fetch_ladder=fetch_ladder,
@@ -63,10 +63,10 @@ def build_web_search_subgraph(
         return state.get("next_route", "answer")
 
     builder = StateGraph(WebSearchState)
-    builder.add_node("plan_search", nodes["plan_search"])
-    builder.add_node("execute_search_and_fetch", nodes["execute_search_and_fetch"])
-    builder.add_node("evaluate_coverage", nodes["evaluate_coverage"])
-    builder.add_node("synthesize_answer", nodes["synthesize_answer"])
+    builder.add_node("plan_search", nodes.plan_search)
+    builder.add_node("execute_search_and_fetch", nodes.execute_search_and_fetch)
+    builder.add_node("evaluate_coverage", nodes.evaluate_coverage)
+    builder.add_node("synthesize_answer", nodes.synthesize_answer)
 
     builder.add_edge(START, "plan_search")
     builder.add_edge("plan_search", "execute_search_and_fetch")
@@ -164,20 +164,26 @@ def build_web_search_agent_spec(
         result = await subgraph.ainvoke(sub_input, config=run_config)
         blocked_items = [item.model_dump() for item in (result.get("blocked_sources") or ())]
         raw_usage = result.get("usage")
+        abstained = bool(result.get("abstain", False))
+        missing_info = str(result.get("missing_info") or "")
+        unresolved = (missing_info,) if (abstained and missing_info) else ()
         return AgentOutput(
             agent="web_search_agent",
             content=str(result.get("final_answer") or ""),
             status="ok",
             citations=tuple(result.get("citations") or ()),
             artifacts={
-                "abstained": bool(result.get("abstain", False)),
+                "abstained": abstained,
+                "missing_info": missing_info,
+                "unresolved_questions": unresolved,
+                "verified": bool(result.get("verified", True)),
                 "rounds": int(result.get("round_index", 1)),
                 "mode": str(result.get("planned_mode") or "hybrid"),
                 "total_raw_hits": len(result.get("raw_hits") or ()),
                 "blocked_sources": blocked_items,
             },
             usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),
-            is_final=True,
+            is_final=not bool(unresolved),
         )
 
     return AgentSpec(

@@ -58,6 +58,45 @@ class HealthAuditContext:
     project_id: str
     items: tuple[WorkItemSummary, ...]
     analytics: ProjectAnalytics | None = None
+    overdue_items: tuple[WorkItemSummary, ...] | None = None
+    unassigned_high_items: tuple[WorkItemSummary, ...] | None = None
+    open_items: tuple[WorkItemSummary, ...] | None = None
+    started_items: tuple[WorkItemSummary, ...] | None = None
+
+    @classmethod
+    def from_items(
+        cls,
+        project_id: str,
+        items: Sequence[WorkItemSummary],
+        analytics: ProjectAnalytics | None = None,
+    ) -> HealthAuditContext:
+        """Single-pass precomputation of common item buckets reused across rules and report."""
+        items_tuple = tuple(items)
+        overdue: list[WorkItemSummary] = []
+        unassigned_high: list[WorkItemSummary] = []
+        open_items: list[WorkItemSummary] = []
+        started: list[WorkItemSummary] = []
+
+        for w in items_tuple:
+            if not w.completed:
+                if w.is_overdue:
+                    overdue.append(w)
+                if w.priority in {"urgent", "high"} and not w.assignee_id and not w.assignee_ids:
+                    unassigned_high.append(w)
+                if not w.is_archived:
+                    open_items.append(w)
+                if w.state_group == "started":
+                    started.append(w)
+
+        return cls(
+            project_id=project_id,
+            items=items_tuple,
+            analytics=analytics,
+            overdue_items=tuple(overdue),
+            unassigned_high_items=tuple(unassigned_high),
+            open_items=tuple(open_items),
+            started_items=tuple(started),
+        )
 
 
 class ProjectHealthRule(Protocol):
@@ -70,7 +109,11 @@ class OverdueWorkItemsRule:
     """Flag open work items whose due date has already passed."""
 
     def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
-        overdue = [w for w in ctx.items if w.is_overdue and not w.completed]
+        overdue = (
+            ctx.overdue_items
+            if ctx.overdue_items is not None
+            else tuple(w for w in ctx.items if w.is_overdue and not w.completed)
+        )
         if not overdue:
             return ()
         sev: Literal["high", "medium", "low"] = (
@@ -94,14 +137,18 @@ class UnassignedPriorityRule:
     """Flag urgent or high-priority work items without any assignee."""
 
     def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
-        urgent_unassigned = [
-            w
-            for w in ctx.items
-            if not w.completed
-            and w.priority in {"urgent", "high"}
-            and not w.assignee_id
-            and not w.assignee_ids
-        ]
+        urgent_unassigned = (
+            ctx.unassigned_high_items
+            if ctx.unassigned_high_items is not None
+            else tuple(
+                w
+                for w in ctx.items
+                if not w.completed
+                and w.priority in {"urgent", "high"}
+                and not w.assignee_id
+                and not w.assignee_ids
+            )
+        )
         if not urgent_unassigned:
             return ()
         titles = ", ".join(
@@ -118,51 +165,56 @@ class UnassignedPriorityRule:
         )
 
 
+def _extract_active_assignees(item: WorkItemSummary) -> dict[str, str]:
+    """Normalize assignee IDs/names from a work item into `{key: display_label}`."""
+    item_assignees: dict[str, str] = {}
+    primary_id = (item.assignee_id or "").strip()
+    primary_name = item.assignee_name.strip()
+
+    if item.assignee_ids:
+        for idx, uid in enumerate(item.assignee_ids):
+            clean_uid = uid.strip()
+            if not clean_uid:
+                continue
+            indexed_name = (
+                item.assignee_names[idx].strip() if idx < len(item.assignee_names) else ""
+            )
+            if indexed_name:
+                label = indexed_name
+            elif clean_uid == primary_id and primary_name:
+                label = primary_name
+            else:
+                label = clean_uid
+            item_assignees[clean_uid] = label
+        if primary_id and primary_id not in item_assignees:
+            item_assignees[primary_id] = primary_name or primary_id
+    elif primary_id:
+        item_assignees[primary_id] = primary_name or primary_id
+    elif item.assignee_names:
+        for raw_name in item.assignee_names:
+            clean_name = raw_name.strip()
+            if clean_name:
+                item_assignees[f"name:{clean_name.lower()}"] = clean_name
+    elif primary_name:
+        item_assignees[f"name:{primary_name.lower()}"] = primary_name
+
+    return item_assignees
+
+
 class WorkloadImbalanceRule:
     """Flag when one team member holds disproportionate active workload."""
 
     def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
         active_counts: dict[str, int] = {}
         display_names: dict[str, str] = {}
+        open_items = (
+            ctx.open_items
+            if ctx.open_items is not None
+            else tuple(w for w in ctx.items if not w.completed and not w.is_archived)
+        )
 
-        for item in ctx.items:
-            if item.completed or item.is_archived:
-                continue
-            item_assignees: dict[str, str] = {}
-            if item.assignee_ids:
-                for idx, uid in enumerate(item.assignee_ids):
-                    clean_uid = uid.strip()
-                    if not clean_uid:
-                        continue
-                    label = (
-                        item.assignee_names[idx].strip()
-                        if idx < len(item.assignee_names) and item.assignee_names[idx].strip()
-                        else (
-                            item.assignee_name.strip()
-                            if clean_uid == (item.assignee_id or "").strip()
-                            and item.assignee_name.strip()
-                            else clean_uid
-                        )
-                    )
-                    item_assignees[clean_uid] = label
-                if item.assignee_id and item.assignee_id.strip() not in item_assignees:
-                    clean_primary = item.assignee_id.strip()
-                    item_assignees[clean_primary] = (
-                        item.assignee_name.strip() or clean_primary
-                    )
-            elif item.assignee_id and item.assignee_id.strip():
-                clean_primary = item.assignee_id.strip()
-                item_assignees[clean_primary] = item.assignee_name.strip() or clean_primary
-            elif item.assignee_names:
-                for raw_name in item.assignee_names:
-                    clean_name = raw_name.strip()
-                    if clean_name:
-                        item_assignees[f"name:{clean_name.lower()}"] = clean_name
-            elif item.assignee_name and item.assignee_name.strip():
-                clean_name = item.assignee_name.strip()
-                item_assignees[f"name:{clean_name.lower()}"] = clean_name
-
-            for key, label in item_assignees.items():
+        for item in open_items:
+            for key, label in _extract_active_assignees(item).items():
                 active_counts[key] = active_counts.get(key, 0) + 1
                 if key not in display_names or display_names[key] == key:
                     display_names[key] = label
@@ -200,8 +252,16 @@ class WipBottleneckRule:
         self._min_wip_items = min_wip_items
 
     def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
-        started = [w for w in ctx.items if w.state_group == "started" and not w.completed]
-        open_items = [w for w in ctx.items if not w.completed and not w.is_archived]
+        started = (
+            ctx.started_items
+            if ctx.started_items is not None
+            else tuple(w for w in ctx.items if w.state_group == "started" and not w.completed)
+        )
+        open_items = (
+            ctx.open_items
+            if ctx.open_items is not None
+            else tuple(w for w in ctx.items if not w.completed and not w.is_archived)
+        )
         if len(started) >= self._min_wip_items and (
             len(started) / max(1, len(open_items)) >= self._max_wip_ratio
         ):
@@ -235,11 +295,7 @@ def audit_project_health(
     rules: Sequence[ProjectHealthRule] = DEFAULT_HEALTH_RULES,
 ) -> ProjectHealthReport:
     """Evaluate all `ProjectHealthRule` checks and synthesize a normalized health score."""
-    ctx = HealthAuditContext(
-        project_id=project_id,
-        items=tuple(items),
-        analytics=analytics,
-    )
+    ctx = HealthAuditContext.from_items(project_id, items, analytics)
     findings: list[HealthFinding] = []
     for rule in rules:
         findings.extend(rule.evaluate(ctx))
@@ -252,15 +308,8 @@ def audit_project_health(
         else ("at_risk" if score >= _AT_RISK_SCORE_THRESHOLD else "critical")
     )
 
-    overdue_count = sum(1 for w in items if w.is_overdue and not w.completed)
-    unassigned_high = sum(
-        1
-        for w in items
-        if not w.completed
-        and w.priority in {"urgent", "high"}
-        and not w.assignee_id
-        and not w.assignee_ids
-    )
+    overdue_count = len(ctx.overdue_items) if ctx.overdue_items is not None else 0
+    unassigned_high = len(ctx.unassigned_high_items) if ctx.unassigned_high_items is not None else 0
     total_count = analytics.total_items if analytics and analytics.total_items > 0 else len(items)
 
     return ProjectHealthReport(

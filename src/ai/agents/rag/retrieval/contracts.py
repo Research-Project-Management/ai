@@ -26,6 +26,22 @@ class RankedPassage(BaseModel):
     url: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+    @classmethod
+    def from_hit(cls, hit: KnowledgeHit, *, rerank_score: float) -> "RankedPassage":
+        """Project a KnowledgeHit into a RankedPassage with the given rerank score."""
+        return cls(
+            source_id=hit.source_id,
+            source_type=hit.source_type,
+            title=hit.title,
+            content=hit.content,
+            rerank_score=rerank_score,
+            retrieval_score=hit.score,
+            chunk_index=hit.chunk_index,
+            page=hit.page,
+            url=hit.url,
+            metadata=hit.metadata,
+        )
+
     def to_citation(self, *, max_snippet_chars: int = 280) -> CitationItem:
         """Convert passage into a grounded CitationItem using unprefixed snippet text."""
         raw_text = str(self.metadata.get("raw_content") or self.content).strip()

@@ -39,9 +39,15 @@ class TimelineDigestResult(BaseModel):
 def build_timeline_digest_markdown(
     period_label: str,
     events: Sequence[TimelineEventInput],
+    *,
+    already_sorted: bool = False,
 ) -> str:
     """Render events chronologically into a compact episodic timeline digest."""
-    ordered = sorted(events, key=lambda item: (item.effective_at.strip(), item.source_id.strip()))
+    ordered = (
+        events
+        if already_sorted
+        else sorted(events, key=lambda item: (item.effective_at.strip(), item.source_id.strip()))
+    )
     lines: list[str] = [f"# Project Timeline Digest: {period_label.strip()}"]
     for event in ordered:
         line = (
@@ -74,7 +80,7 @@ async def upsert_timeline_digest(
 
     ordered = sorted(events, key=lambda item: (item.effective_at.strip(), item.source_id.strip()))
     latest_effective_at = ordered[-1].effective_at.strip()
-    markdown = build_timeline_digest_markdown(clean_period, ordered)
+    markdown = build_timeline_digest_markdown(clean_period, ordered, already_sorted=True)
     chunks_indexed = await store.upsert(
         KnowledgeDocumentInput(
             space_id=clean_space,

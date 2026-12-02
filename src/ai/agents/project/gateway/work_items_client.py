@@ -61,14 +61,15 @@ def _parse_work_item(item: dict[str, Any]) -> WorkItemSummary:
 
     assignee_id_raw = item.get("assigneeId") or assignee_obj.get("id")
     primary_assignee_id = str(assignee_id_raw) if assignee_id_raw else None
+    explicit_primary_name = str(assignee_obj.get("name") or item.get("assigneeName") or "").strip()
     if primary_assignee_id and primary_assignee_id not in assignee_ids_list:
         assignee_ids_list.insert(0, primary_assignee_id)
+        if explicit_primary_name or assignee_names_list:
+            assignee_names_list.insert(0, explicit_primary_name)
 
-    primary_assignee_name = str(
-        assignee_obj.get("name")
-        or item.get("assigneeName")
-        or (assignee_names_list[0] if assignee_names_list else "")
-    ).strip()
+    primary_assignee_name = explicit_primary_name or (
+        assignee_names_list[0] if assignee_names_list else ""
+    )
 
     raw_labels = item.get("labels")
     label_names: list[str] = []

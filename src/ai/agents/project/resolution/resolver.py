@@ -92,7 +92,7 @@ def _token_set(text: str) -> set[str]:
 class TokenSubsetStrategy:
     """Final fallback matching when all query tokens appear in a candidate's name or aliases."""
 
-    name = "fuzzy_match"
+    name = "token_subset"
 
     def match(self, query: str, candidates: Sequence[CandidateItem]) -> list[CandidateItem]:
         q_tokens = _token_set(query)

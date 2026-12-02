@@ -3,24 +3,21 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Sequence
-from typing import Final, Protocol
+from typing import Protocol
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.workflow.contracts import RagAgentConfig, VerifyResult
-from ai.agents.rag.workflow.prompts import build_verify_prompt
+from ai.agents.rag.workflow.prompts import build_verify_prompt, format_passage_snippets
+from ai.shared.citations import strip_out_of_range_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 
 logger = logging.getLogger(__name__)
-
-_CITE_TAG_RE: Final[re.Pattern[str]] = re.compile(r"\[\[cite:(\d+)\]\]|\[(\d+)\]")
-_MAX_SNIPPET_CHARS = 360
 
 
 class AnswerVerifier(Protocol):
@@ -50,25 +47,13 @@ class CitationVerifier:
         config: RunnableConfig,
     ) -> VerifyResult:
         del query, config
-        max_idx = len(passages)
-        invalid: list[int] = []
-
-        def _check(match: re.Match[str]) -> str:
-            raw = match.group(1) or match.group(2)
-            idx = int(raw)
-            if 1 <= idx <= max_idx:
-                return match.group(0)
-            invalid.append(idx)
-            return ""
-
-        cleaned = _CITE_TAG_RE.sub(_check, answer)
+        cleaned, invalid = strip_out_of_range_citations(answer, len(passages))
         if not invalid:
             return VerifyResult(faithful=True, answer=answer)
-        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
         return VerifyResult(
             faithful=False,
             answer=cleaned,
-            issues=(f"Removed out-of-range citation indices: {sorted(set(invalid))}",),
+            issues=(f"Removed out-of-range citation indices: {list(invalid)}",),
         )
 
 
@@ -79,11 +64,14 @@ def _format_verify_input(
     *,
     max_passages: int,
 ) -> str:
-    lines: list[str] = [f"Question: {query}", "", "Evidence:"]
-    for idx, p in enumerate(passages[:max_passages], start=1):
-        snippet = p.content.strip().replace("\n", " ")[:_MAX_SNIPPET_CHARS]
-        lines.append(f"[{idx}] {snippet}")
-    lines.extend(["", f"Draft Answer:\n{answer}"])
+    lines: list[str] = [
+        f"Question: {query}",
+        "",
+        "Evidence:",
+        *format_passage_snippets(passages, max_passages=max_passages),
+        "",
+        f"Draft Answer:\n{answer}",
+    ]
     return "\n".join(lines)
 
 
@@ -137,7 +125,11 @@ class LlmFaithfulnessVerifier:
 
         faithful = bool(payload.get("faithful"))
         revised = str(payload.get("revised_answer") or "").strip()
-        final_text = revised if (not faithful and revised) else base.answer
+        if not faithful and revised:
+            cleaned_revised, _ = strip_out_of_range_citations(revised, len(passages))
+            final_text = cleaned_revised
+        else:
+            final_text = base.answer
         raw_issues = payload.get("issues")
         issues = (
             tuple(str(item).strip() for item in raw_issues if str(item).strip())

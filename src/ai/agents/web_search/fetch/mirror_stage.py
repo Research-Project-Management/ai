@@ -1,6 +1,7 @@
 """Fetch stage resolving open-access copies from arXiv, Europe PMC, OpenAlex, and Crossref."""
 
 import xml.etree.ElementTree as ET
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -10,6 +11,7 @@ from ai.agents.web_search.fetch.contracts import (
     FetchRequest,
     FetchResult,
 )
+from ai.agents.web_search.search.http import http_request
 from ai.agents.web_search.search.scholar_parsers import (
     ATOM_NS,
     extract_crossref_work,
@@ -49,15 +51,14 @@ class OpenAcademicMirrorStage:
         return "open_mirror"
 
     async def _get(self, url: str, *, params: dict[str, Any] | None = None) -> httpx.Response:
-        headers = {"User-Agent": self._user_agent, "Accept": "application/json,application/xml"}
-        if self._http_client is not None:
-            return await self._http_client.get(
-                url, params=params, headers=headers, timeout=self._timeout_seconds
-            )
-        async with httpx.AsyncClient(
-            timeout=self._timeout_seconds, follow_redirects=True
-        ) as client:
-            return await client.get(url, params=params, headers=headers)
+        return await http_request(
+            method="GET",
+            url=url,
+            http_client=self._http_client,
+            timeout_seconds=self._timeout_seconds,
+            headers={"User-Agent": self._user_agent, "Accept": "application/json,application/xml"},
+            params=params,
+        )
 
     def _finalize_scoped_result(
         self,
@@ -71,12 +72,11 @@ class OpenAcademicMirrorStage:
             allowed_domains=(),
             blocked_domains=request.blocked_domains,
         ):
-            return FetchResult(
-                url=request.url,
+            return FetchResult.blocked(
+                request,
+                reason="domain_blocked",
+                stage=self.name,
                 final_url=result.final_url,
-                stage_resolved=self.name,
-                is_blocked=True,
-                blocked_reason="domain_blocked",
                 identifiers=result.identifiers,
             )
         if request.allowed_domains and not is_url_in_scope(
@@ -93,38 +93,29 @@ class OpenAcademicMirrorStage:
             allowed_domains=request.allowed_domains,
             blocked_domains=request.blocked_domains,
         ):
-            return FetchResult(
-                url=request.url,
-                final_url=request.url,
-                stage_resolved=self.name,
-                is_blocked=True,
-                blocked_reason="domain_blocked",
-                identifiers=request.identifiers,
-            )
+            return FetchResult.blocked(request, reason="domain_blocked", stage=self.name)
 
         ids = request.identifiers
         if not ids.has_any:
             return None
 
-        if ids.arxiv_id:
-            result = self._finalize_scoped_result(
-                request, await self._resolve_arxiv(request.url, ids)
-            )
+        has_biomedical_id = bool(ids.pmid or ids.pmcid)
+        resolvers: tuple[
+            tuple[bool, Callable[[str, AcademicIdentifiers], Awaitable[FetchResult | None]]],
+            ...,
+        ] = (
+            (bool(ids.arxiv_id), self._resolve_arxiv),
+            (has_biomedical_id, self._resolve_europepmc),
+            (bool(ids.doi), self._resolve_openalex_doi),
+            (bool(ids.doi), self._resolve_crossref_doi),
+            (bool(ids.doi) and not has_biomedical_id, self._resolve_europepmc),
+        )
+        for enabled, resolver in resolvers:
+            if not enabled:
+                continue
+            result = self._finalize_scoped_result(request, await resolver(request.url, ids))
             if result is not None:
                 return result
-
-        if ids.pmid or ids.pmcid or ids.doi:
-            result = self._finalize_scoped_result(
-                request, await self._resolve_europepmc(request.url, ids)
-            )
-            if result is not None:
-                return result
-
-        if ids.doi:
-            for resolver in (self._resolve_openalex_doi, self._resolve_crossref_doi):
-                result = self._finalize_scoped_result(request, await resolver(request.url, ids))
-                if result is not None:
-                    return result
 
         return None
 

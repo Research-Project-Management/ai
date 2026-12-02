@@ -13,12 +13,14 @@ def build_search_planner_prompt(
     has_seed_urls: bool,
     prior_queries: Sequence[str],
     mode_override: str | None = None,
+    missing_info: str = "",
 ) -> str:
     """Build strict JSON planner prompt ordered Static-First, Volatile-Last for KV Prefix Caching."""
+    gap_clause = f" Missing information to fill: {missing_info.strip()}." if missing_info.strip() else ""
     retry_note = (
         f"\nRound {round_index} iterative deepening: earlier queries ({', '.join(prior_queries)}) "
-        "yielded insufficient evidence. Generate broader synonyms or complementary angles."
-        if round_index > 1 and prior_queries
+        f"yielded insufficient evidence.{gap_clause} Generate broader synonyms or complementary angles."
+        if round_index > 1 and (prior_queries or missing_info.strip())
         else ""
     )
     seed_note = (

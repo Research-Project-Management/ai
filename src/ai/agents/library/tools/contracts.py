@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.agents.library.gateway.contracts import LibraryGateway, LibraryScope
 from ai.shared.contracts.agent_spec import CitationItem
 from ai.shared.workflow.registry import ToolRegistry
 
@@ -25,7 +26,8 @@ class ToolResult(BaseModel):
     citations: tuple[CitationItem, ...] = ()
 
 
-ConfirmationBuilder = Callable[[str, dict[str, Any], dict[str, str]], dict[str, Any]]
+ToolHandler = Callable[[LibraryGateway, LibraryScope, Any], Awaitable[ToolResult]]
+ConfirmationBuilder = Callable[[dict[str, Any], dict[str, str]], tuple[str, dict[str, Any]]]
 
 
 class LibraryToolSpec(BaseModel):
@@ -38,7 +40,7 @@ class LibraryToolSpec(BaseModel):
     args_schema: type[BaseModel]
     risk_tier: RiskTier
     idempotent: bool
-    handler: Any
+    handler: ToolHandler
     describe_confirmation: ConfirmationBuilder | None = None
 
     def build_confirmation(
@@ -50,12 +52,15 @@ class LibraryToolSpec(BaseModel):
     ) -> dict[str, Any]:
         """Build a human-readable confirmation payload for this tool."""
         if self.describe_confirmation is not None:
-            return self.describe_confirmation(interrupt_id, validated_args, known_titles)
+            description, display_args = self.describe_confirmation(validated_args, known_titles)
+        else:
+            description = f"Confirm executing library action `{self.name}`"
+            display_args = validated_args
         return {
             "id": interrupt_id,
             "tool": self.name,
-            "description": f"Confirm executing library action `{self.name}`",
-            "args": validated_args,
+            "description": description,
+            "args": display_args,
             "allowed_decisions": ["approve", "reject"],
         }
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from typing import Any, cast
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -23,7 +23,7 @@ from ai.agents.web_search.ranking.deduplicator import (
 )
 from ai.agents.web_search.ranking.triage import (
     curate_evidence_batch,
-    score_search_hit,
+    score_search_hits,
     select_urls_for_deep_fetch,
 )
 from ai.agents.web_search.search.contracts import SearchHit, SearchQuery
@@ -35,6 +35,12 @@ from ai.agents.web_search.workflow.contracts import (
     SearchMode,
     SearchPlan,
     WebSearchAgentConfig,
+    dedupe_query_list,
+)
+from ai.agents.web_search.workflow.grader import (
+    CoverageGrader,
+    build_coverage_grader,
+    sanitize_citation_bounds,
 )
 from ai.agents.web_search.workflow.prompts import (
     build_search_planner_prompt,
@@ -81,18 +87,7 @@ def _parse_search_plan(
     if resolved_mode == "direct_url" and not has_seed_urls:
         resolved_mode = "hybrid"
 
-    raw_queries = payload.get("sub_queries")
-    queries: list[str] = []
-    seen: set[str] = set()
-    if isinstance(raw_queries, list):
-        for item in raw_queries:
-            q = str(item or "").strip()
-            low = q.lower()
-            if q and low not in seen:
-                seen.add(low)
-                queries.append(q)
-                if len(queries) >= max_sub_queries:
-                    break
+    queries = dedupe_query_list(payload.get("sub_queries"), max_items=max_sub_queries)
 
     if resolved_mode != "direct_url" and not queries:
         queries = [standalone]
@@ -166,14 +161,14 @@ def _build_fetch_requests(
             blocked_domains=blocked_domains,
         ):
             continue
-        ids_from_hit = extract_academic_identifiers(hit.url).merge(
-            AcademicIdentifiers(
+        _enqueue(
+            hit.url,
+            identifiers_hint=AcademicIdentifiers(
                 doi=hit.doi,
                 arxiv_id=hit.arxiv_id,
                 pmid=hit.pmid,
-            )
+            ),
         )
-        _enqueue(hit.url, identifiers_hint=ids_from_hit)
 
     return fetch_requests
 
@@ -188,11 +183,13 @@ class WebSearchNodes:
         search_registry: SearchProviderRegistry,
         fetch_ladder: UrlFetchLadder,
         agent_config: WebSearchAgentConfig,
+        grader: CoverageGrader | None = None,
     ) -> None:
         self._llm = llm
         self._search_registry = search_registry
         self._fetch_ladder = fetch_ladder
         self._cfg = agent_config
+        self._grader: CoverageGrader = grader or build_coverage_grader(llm, agent_config)
 
     async def plan_search(self, state: WebSearchState, config: RunnableConfig) -> dict[str, Any]:
         """Determine search strategy (`direct_url` / `scholar` / `web` / `hybrid`) and sub-queries."""
@@ -212,6 +209,23 @@ class WebSearchNodes:
                 "sub_queries": [],
             }
 
+        # Fast-path on retry: reuse targeted follow-up queries emitted by CoverageGrader
+        follow_up = dedupe_query_list(
+            list(state.get("follow_up_queries") or ()),
+            max_items=self._cfg.max_sub_queries,
+        )
+        if round_index > 1 and follow_up:
+            prior_mode: SearchMode = state.get("planned_mode") or "hybrid"
+            retry_mode: SearchMode = "hybrid" if prior_mode == "direct_url" else prior_mode
+            return {
+                "round_index": round_index,
+                "standalone_query": str(state.get("standalone_query") or query).strip() or query,
+                "planned_mode": retry_mode,
+                "sub_queries": follow_up,
+                "follow_up_queries": [],
+            }
+
+        missing_info = str(state.get("missing_info") or "").strip()
         tail_block = "Recent context:\n" + "\n".join(tail) + "\n\n" if tail else ""
         sys_prompt = build_search_planner_prompt(
             round_index=round_index,
@@ -219,6 +233,7 @@ class WebSearchNodes:
             has_seed_urls=bool(seed_urls),
             prior_queries=prior_queries,
             mode_override=mode_override,
+            missing_info=missing_info,
         )
         response = await self._llm.ainvoke(
             [
@@ -284,7 +299,7 @@ class WebSearchNodes:
                 blocked_domains=blocked_domains,
             )
         ]
-        scored = [(hit, score_search_hit(standalone, hit)) for hit in all_hits]
+        scored = score_search_hits(standalone, all_hits)
         to_fetch_hits = select_urls_for_deep_fetch(
             scored,
             max_deep_fetch=self._cfg.max_deep_fetch_urls,
@@ -305,27 +320,73 @@ class WebSearchNodes:
             seed_urls=seed_urls,
             top_k=self._cfg.top_k_evidence,
             min_score=self._cfg.min_relevance_score,
+            already_deduplicated=True,
         )
+        prior_blocked = list(state.get("blocked_sources") or [])
+        seen_blocked = {(item.url, item.reason) for item in prior_blocked}
+        merged_blocked = list(prior_blocked)
+        for item in batch.blocked_sources:
+            key = (item.url, item.reason)
+            if key not in seen_blocked:
+                seen_blocked.add(key)
+                merged_blocked.append(item)
         return {
             "raw_hits": all_hits,
             "repacked_evidence": list(batch.repacked),
             "ranked_desc": list(batch.ranked_desc),
-            "blocked_sources": list(batch.blocked_sources),
+            "blocked_sources": merged_blocked,
         }
 
-    async def evaluate_coverage(self, state: WebSearchState) -> dict[str, Any]:
+    async def evaluate_coverage(
+        self, state: WebSearchState, config: RunnableConfig
+    ) -> dict[str, Any]:
         """Decide whether curated evidence satisfies coverage threshold or warrants retry."""
         ranked = state.get("ranked_desc") or []
-        if len(ranked) >= self._cfg.min_evidence_count:
-            return {"abstain": False, "next_route": "answer"}
+        round_index = int(state.get("round_index", 1))
+        query = str(state.get("standalone_query") or state.get("query") or "")
+        verdict = await self._grader.grade(
+            query=query,
+            evidence=ranked,
+            round_index=round_index,
+            config=config,
+        )
+        prior_usage = state.get("usage") or RunUsage()
+        merged_usage = prior_usage.merge(verdict.usage)
+
+        if verdict.sufficient:
+            return {
+                "abstain": False,
+                "next_route": "answer",
+                "missing_info": "",
+                "follow_up_queries": [],
+                "usage": merged_usage,
+            }
 
         blocked = state.get("blocked_sources") or []
-        if blocked and all(item.reason in TERMINAL_SECURITY_BLOCKS for item in blocked):
-            return {"abstain": True, "next_route": "answer"}
+        if not ranked and blocked and all(item.reason in TERMINAL_SECURITY_BLOCKS for item in blocked):
+            return {
+                "abstain": True,
+                "next_route": "answer",
+                "missing_info": verdict.missing,
+                "follow_up_queries": [],
+                "usage": merged_usage,
+            }
 
-        if int(state.get("round_index", 1)) < self._cfg.max_rounds:
-            return {"abstain": False, "next_route": "retry"}
-        return {"abstain": True, "next_route": "answer"}
+        if round_index < self._cfg.max_rounds:
+            return {
+                "abstain": False,
+                "next_route": "retry",
+                "missing_info": verdict.missing,
+                "follow_up_queries": list(verdict.follow_up_queries),
+                "usage": merged_usage,
+            }
+        return {
+            "abstain": True,
+            "next_route": "answer",
+            "missing_info": verdict.missing,
+            "follow_up_queries": [],
+            "usage": merged_usage,
+        }
 
     async def synthesize_answer(
         self, state: WebSearchState, config: RunnableConfig
@@ -339,6 +400,7 @@ class WebSearchNodes:
                 "final_answer": _format_abstention_with_blocks(blocked),
                 "citations": [],
                 "abstain": True,
+                "verified": True,
             }
 
         raw_query = str(state.get("query") or "").strip()
@@ -360,7 +422,8 @@ class WebSearchNodes:
             ],
             config=config,
         )
-        answer_text = strip_reasoning(extract_text(response.content))
+        raw_answer = strip_reasoning(extract_text(response.content))
+        answer_text, verified = sanitize_citation_bounds(raw_answer, len(ranked_desc))
         citations = select_indexed_citations(
             answer_text,
             [item.to_citation() for item in ranked_desc],
@@ -370,30 +433,9 @@ class WebSearchNodes:
             "final_answer": answer_text,
             "citations": citations,
             "abstain": False,
+            "verified": verified,
             "usage": prior_usage.merge(RunUsage.from_message(response)),
         }
 
 
-def build_web_search_nodes(
-    *,
-    llm: ChatRunnable,
-    search_registry: SearchProviderRegistry,
-    fetch_ladder: UrlFetchLadder,
-    agent_config: WebSearchAgentConfig,
-) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
-    """Assemble the 4 async nodes for the `web_search_agent` LangGraph subgraph."""
-    nodes = WebSearchNodes(
-        llm=llm,
-        search_registry=search_registry,
-        fetch_ladder=fetch_ladder,
-        agent_config=agent_config,
-    )
-    return {
-        "plan_search": nodes.plan_search,
-        "execute_search_and_fetch": nodes.execute_search_and_fetch,
-        "evaluate_coverage": nodes.evaluate_coverage,
-        "synthesize_answer": nodes.synthesize_answer,
-    }
-
-
-__all__ = ["WebSearchNodes", "build_web_search_nodes"]
+__all__ = ["WebSearchNodes"]

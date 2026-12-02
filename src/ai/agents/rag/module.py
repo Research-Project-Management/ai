@@ -17,6 +17,7 @@ from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.rag.retrieval.reranker import build_reranker
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_agent_spec
+from ai.agents.rag.workflow.response_cache import RagResponseCache
 from ai.shared.config.rag import IngestionConfig, RagWorkflowConfig, RerankConfig
 from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.knowledge import KnowledgeStore
@@ -53,6 +54,7 @@ def build_rag_module(
     file_fetcher: FileContentFetcher | None = None,
     lazy_indexer: LazyPdfIndexer | None = None,
     http_client: httpx.AsyncClient | None = None,
+    redis_client: object | None = None,
 ) -> RagModule:
     """Assemble the ingestion pipeline, retrieval engine, and `rag_agent` AgentSpec."""
     ing_cfg = ingestion_config or IngestionConfig()
@@ -107,11 +109,13 @@ def build_rag_module(
             else None
         )
     )
+    active_cache = RagResponseCache(redis_client) if redis_client is not None else None
     spec = build_rag_agent_spec(
         llm,
         retrieval_engine,
         config=resolved_agent_cfg,
         lazy_indexer=active_lazy_indexer,
+        response_cache=active_cache,
     )
     return RagModule(
         parser_registry=active_parsers,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -288,6 +288,7 @@ class EditorGateway(Protocol):
     ) -> dict[str, Any]: ...
 
 
+@runtime_checkable
 class EditorClsiGateway(Protocol):
     """Optional CLSI compilation and TeXcount capability implemented by `HttpEditorGateway`."""
 
@@ -311,6 +312,7 @@ class EditorClsiGateway(Protocol):
     ) -> EditorWordCount: ...
 
 
+@runtime_checkable
 class EditorPresenceGateway(Protocol):
     """Optional real-time collaboration presence capability implemented by `HttpEditorGateway`."""
 
