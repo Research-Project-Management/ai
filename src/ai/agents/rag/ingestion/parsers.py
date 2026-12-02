@@ -56,11 +56,21 @@ class PdfMarkdownParser:
     supported_extensions: frozenset[str] = frozenset({".pdf"})
     supported_mime_types: frozenset[str] = frozenset({"application/pdf"})
 
-    def parse_bytes(self, data: bytes, *, filename: str = "") -> ParsedDocument:
+    def parse_bytes(
+        self,
+        data: bytes,
+        *,
+        filename: str = "",
+        max_pages: int | None = None,
+    ) -> ParsedDocument:
         doc = pymupdf.open(stream=data, filetype="pdf")
         try:
             if getattr(doc, "needs_pass", False):
                 raise ValueError("PDF is password-protected/encrypted and cannot be indexed.")
+            if max_pages is not None and doc.page_count > max_pages:
+                raise ValueError(
+                    f"Document has {doc.page_count} pages, exceeding max_pages={max_pages}"
+                )
             meta: dict[str, Any] = dict(doc.metadata or {})
             try:
                 raw_chunks = pymupdf4llm.to_markdown(

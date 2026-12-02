@@ -75,7 +75,7 @@ class LibraryWorkflowNodes:
     async def plan_and_act(self, state: LibraryState, config: RunnableConfig) -> dict[str, Any]:
         query = str(state.get("query") or "")
         next_step = int(state.get("step", 0)) + 1
-        peer_block = format_peer_findings(state.get("peer_findings"))
+        peer_block = format_peer_findings(state.get("peer_findings") or ())
         return await run_plan_step(
             self._planner_llm,
             system_prompt=build_planner_prompt(
@@ -152,7 +152,7 @@ class LibraryWorkflowNodes:
     async def synthesize_response(
         self, state: LibraryState, config: RunnableConfig
     ) -> dict[str, Any]:
-        peer_block = format_peer_findings(state.get("peer_findings"))
+        peer_block = format_peer_findings(state.get("peer_findings") or ())
         return await run_synthesize_step(
             self._llm,
             draft_answer=state.get("draft_answer"),

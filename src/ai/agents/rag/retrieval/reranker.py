@@ -81,7 +81,7 @@ _CONTEXTUAL_HEADER_RE = re.compile(r"^\[(?:Document|Section):[^\n]*\]\n")
 
 _RANK_PRIOR_DECAY: Final[float] = 0.20
 _PRIOR_WEIGHT_WITH_MATCH: Final[float] = 0.22
-_PRIOR_WEIGHT_NO_MATCH: Final[float] = 0.03
+_PRIOR_WEIGHT_NO_MATCH: Final[float] = 0.08
 _TOKEN_RECALL_WEIGHT: Final[float] = 0.48
 _BIGRAM_SCORE_WEIGHT: Final[float] = 0.14
 _SECTION_OVERLAP_WEIGHT: Final[float] = 0.12
@@ -219,7 +219,12 @@ class HttpCrossEncoderReranker:
 
         try:
             if self._client is not None:
-                response = await self._client.post(self._endpoint, json=payload, headers=headers)
+                response = await self._client.post(
+                    self._endpoint,
+                    json=payload,
+                    headers=headers,
+                    timeout=self._timeout,
+                )
             else:
                 async with httpx.AsyncClient(timeout=self._timeout) as client:
                     response = await client.post(self._endpoint, json=payload, headers=headers)

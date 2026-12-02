@@ -13,6 +13,7 @@ from ai.agents.rag.retrieval.contracts import (
     RetrievalQuery,
 )
 from ai.shared.contracts.knowledge import KnowledgeHit, KnowledgeStore
+from ai.shared.contracts.session import estimate_tokens
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.retrieval.ordering import DEFAULT_RELATIVE_CUTOFF, pack_evidence
 
@@ -307,11 +308,12 @@ class RetrievalEngine:
         *,
         knowledge_store: KnowledgeStore,
         reranker: Reranker,
-        candidate_pool_size: int = 24,
+        candidate_pool_size: int = 48,
         default_top_k: int = 6,
         default_min_score: float = 0.05,
         min_chunks_per_scoped_doc: int = _MIN_CHUNKS_PER_SCOPED_DOC,
         max_multi_doc_top_k: int = _MAX_MULTI_DOC_TOP_K,
+        full_context_max_tokens: int = 0,
     ) -> None:
         self._knowledge_store = knowledge_store
         self._reranker = reranker
@@ -320,6 +322,7 @@ class RetrievalEngine:
         self._default_min_score = default_min_score
         self._min_chunks_per_scoped_doc = max(1, min_chunks_per_scoped_doc)
         self._max_multi_doc_top_k = max(2, max_multi_doc_top_k)
+        self._full_context_max_tokens = max(0, full_context_max_tokens)
 
     async def retrieve(self, query: RetrievalQuery) -> RetrievalBatch:
         """Execute parallel scoped queries, fuse via RRF, rerank, and reverse-repack."""
@@ -357,7 +360,10 @@ class RetrievalEngine:
             return RetrievalBatch(passages=(), ranked_desc=(), total_candidates=0)
 
         combined_query = " ".join((query.primary_query, *query.expanded_queries))
-        if 1 <= len(distinct_sources) <= 2 and _is_overview_query(combined_query):
+        if 1 <= len(distinct_sources) <= 2 and (
+            _is_overview_query(combined_query)
+            or self._fits_full_context(fused_candidates, pool_limit=pool_limit)
+        ):
             return self._build_overview_batch(
                 fused_candidates,
                 top_k=top_k,
@@ -373,6 +379,22 @@ class RetrievalEngine:
             top_k=top_k,
             min_score=min_score,
         )
+
+    def _fits_full_context(
+        self,
+        fused_candidates: Sequence[KnowledgeHit],
+        *,
+        pool_limit: int,
+    ) -> bool:
+        """Return True when 1-2 short scoped docs fit intact within `full_context_max_tokens`."""
+        if self._full_context_max_tokens <= 0 or len(fused_candidates) >= pool_limit:
+            return False
+        total_tokens = 0
+        for hit in fused_candidates:
+            total_tokens += estimate_tokens(hit.content)
+            if total_tokens > self._full_context_max_tokens:
+                return False
+        return True
 
     def _build_overview_batch(
         self,
@@ -414,8 +436,13 @@ class RetrievalEngine:
             if (is_current_query or is_timeline_query or len(distinct_sources) > 1)
             else min(top_k, len(fused_candidates))
         )
+        rerank_query = (
+            combined_query
+            if type(self._reranker).__name__ == "LexicalHybridReranker"
+            else primary_query
+        )
         reranked = await self._reranker.rerank(
-            primary_query,
+            rerank_query,
             fused_candidates[:pool_limit],
             top_k=rerank_k,
         )

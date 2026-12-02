@@ -1,6 +1,7 @@
 """Write-side ingestion pipeline orchestrating parsing, chunking, and upsert."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 
 from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
 from ai.agents.rag.ingestion.contracts import (
@@ -9,7 +10,7 @@ from ai.agents.rag.ingestion.contracts import (
     ParsedDocument,
     ParsedPage,
 )
-from ai.agents.rag.ingestion.parsers import ParserRegistry
+from ai.agents.rag.ingestion.parsers import ParserRegistry, PdfMarkdownParser
 from ai.shared.contracts.knowledge import (
     KnowledgeChunkInput,
     KnowledgeDocumentInput,
@@ -28,12 +29,14 @@ class IngestionPipeline:
         knowledge_store: KnowledgeStore,
         max_file_bytes: int = 20 * 1024 * 1024,
         max_pages: int = 300,
+        on_space_mutated: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._parser_registry = parser_registry
         self._chunker = chunker
         self._knowledge_store = knowledge_store
         self._max_file_bytes = max_file_bytes
         self._max_pages = max_pages
+        self._on_space_mutated = on_space_mutated
 
     @property
     def max_file_bytes(self) -> int:
@@ -52,7 +55,14 @@ class IngestionPipeline:
                 filename=request.filename,
                 mime_type=request.mime_type,
             )
-            parsed = parser.parse_bytes(request.raw_bytes, filename=request.filename)
+            if isinstance(parser, PdfMarkdownParser):
+                parsed = parser.parse_bytes(
+                    request.raw_bytes,
+                    filename=request.filename,
+                    max_pages=self._max_pages,
+                )
+            else:
+                parsed = parser.parse_bytes(request.raw_bytes, filename=request.filename)
             if len(parsed.pages) > self._max_pages:
                 raise ValueError(
                     f"Document has {len(parsed.pages)} pages, exceeding max_pages={self._max_pages}"
@@ -100,6 +110,8 @@ class IngestionPipeline:
             metadata=doc_metadata,
         )
         chunks_indexed = await self._knowledge_store.upsert(doc)
+        if self._on_space_mutated is not None:
+            await self._on_space_mutated(request.space_id)
         return IngestResult(
             space_id=request.space_id,
             source_type=request.source_type,

@@ -16,6 +16,7 @@ from ai.shared.config.agents import ProjectConfig
 from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.resilience.circuit_breaker import CircuitBreaker
 from ai.shared.workflow.plan import ToolAgentConfig
 from ai.shared.workflow.registry import ToolSpec
 
@@ -38,6 +39,7 @@ def build_project_module(
     tool_registry: ProjectToolRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
     internal_api_key: str = "",
+    circuit_breaker: CircuitBreaker | None = None,
     hooks: Sequence[ToolHook] = (),
     shared_tools: Sequence[ToolSpec] = (),
 ) -> ProjectModule:
@@ -48,6 +50,7 @@ def build_project_module(
         timeout_seconds=cfg.timeout_seconds,
         http_client=http_client,
         internal_api_key=internal_api_key,
+        circuit_breaker=circuit_breaker,
     )
     active_tools = (
         tool_registry or build_default_project_tool_registry()

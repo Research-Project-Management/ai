@@ -11,6 +11,7 @@ from ai.agents.library.gateway.reader import LibraryReader
 from ai.agents.library.gateway.writer import LibraryWriter
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.gateway.transport import BackendTransport
+from ai.shared.resilience.circuit_breaker import CircuitBreaker
 
 
 class HttpLibraryGateway:
@@ -25,6 +26,7 @@ class HttpLibraryGateway:
         http_client: httpx.AsyncClient | None = None,
         token_provider: Callable[[], str] = get_delegation_token,
         internal_api_key: str = "",
+        circuit_breaker: CircuitBreaker | None = None,
     ) -> None:
         self.transport = BackendTransport(
             base_url=base_url,
@@ -34,6 +36,7 @@ class HttpLibraryGateway:
             http_client=http_client,
             token_provider=token_provider,
             internal_api_key=internal_api_key,
+            circuit_breaker=circuit_breaker,
         )
         self.read = LibraryReader(self.transport, max_items_per_call=max_items_per_call)
         self.write = LibraryWriter(self.transport)

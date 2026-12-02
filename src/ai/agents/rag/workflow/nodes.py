@@ -31,6 +31,7 @@ from ai.shared.citations import select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream
+from ai.shared.workflow.synthesize import format_conversation_tail
 
 
 def _parse_query_transform(
@@ -52,6 +53,21 @@ def _parse_query_transform(
         queries = [standalone]
 
     return QueryTransformResult(standalone_query=standalone, search_queries=tuple(queries))
+
+
+_ABSTENTION_MARKERS: tuple[str, ...] = (
+    "không có thông tin",
+    "không tìm thấy",
+    "không đề cập",
+    "không ghi nhận",
+    "not mentioned",
+    "no information",
+)
+
+
+def _looks_like_abstention(text: str) -> bool:
+    low = text.lower()
+    return any(marker in low for marker in _ABSTENTION_MARKERS)
 
 
 def _merge_passages(
@@ -102,7 +118,7 @@ def build_rag_nodes(
 
         prior = state.get("search_queries") or []
         tail = state.get("conversation_tail") or []
-        tail_block = "Recent context:\n" + "\n".join(tail) + "\n\n" if tail else ""
+        tail_block = format_conversation_tail(tail)
         missing_info = str(state.get("missing_info") or "")
 
         sys_prompt = build_query_transform_prompt(
@@ -237,7 +253,7 @@ def build_rag_nodes(
                 "usage": merged_usage,
             }
         return {
-            "abstain": True,
+            "abstain": not bool(ranked_desc),
             "complexity": complexity,
             "next_route": "answer",
             "missing_info": verdict.missing,
@@ -279,10 +295,22 @@ def build_rag_nodes(
             config=config,
         )
         answer_text = verify_res.answer
-        citations = select_indexed_citations(
-            answer_text,
-            [passage.to_citation() for passage in ranked_desc],
-        )
+        all_citations = [passage.to_citation() for passage in ranked_desc]
+        citations = select_indexed_citations(answer_text, all_citations)
+        if (
+            not citations
+            and all_citations
+            and answer_text.strip()
+            and not _looks_like_abstention(answer_text)
+        ):
+            seen_sources: set[tuple[str, str]] = set()
+            for cite in all_citations:
+                key = (cite.source_id, cite.title)
+                if key not in seen_sources:
+                    seen_sources.add(key)
+                    citations.append(cite)
+                    if len(citations) >= 3:
+                        break
         prior_usage = state.get("usage") or RunUsage()
         merged_usage = prior_usage.merge(RunUsage.from_message(response)).merge(verify_res.usage)
         return {

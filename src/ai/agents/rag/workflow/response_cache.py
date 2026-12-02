@@ -11,6 +11,7 @@ from typing import Any
 from ai.shared.contracts.agent_spec import AgentOutput
 
 logger = logging.getLogger(__name__)
+_CORPUS_VER_PREFIX = "ai:rag:corpus_ver"
 
 
 def build_rag_cache_key(
@@ -19,9 +20,10 @@ def build_rag_cache_key(
     query: str,
     source_ids: Sequence[str] = (),
     source_types: Sequence[str] = (),
+    corpus_version: str = "0",
     prefix: str = "ai:rag:resp",
 ) -> str:
-    """Compute a deterministic, space-isolated SHA-256 cache key in O(|query|)."""
+    """Compute a deterministic, space- and corpus-version-isolated SHA-256 cache key."""
     norm_q = " ".join(query.strip().lower().split())
     payload = {
         "q": norm_q,
@@ -29,7 +31,24 @@ def build_rag_cache_key(
         "stypes": sorted(t.strip() for t in source_types if t.strip()),
     }
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
-    return f"{prefix.rstrip(':')}:{space_id.strip()}:{digest}"
+    ver = corpus_version.strip() or "0"
+    return f"{prefix.rstrip(':')}:{space_id.strip()}:v{ver}:{digest}"
+
+
+async def bump_space_corpus_version(
+    redis_client: Any | None,
+    space_id: str,
+    *,
+    key_prefix: str = _CORPUS_VER_PREFIX,
+) -> None:
+    """Atomically bump the space corpus version so stale RAG answers miss immediately."""
+    if redis_client is None or not space_id.strip():
+        return
+    key = f"{key_prefix.rstrip(':')}:{space_id.strip()}"
+    try:
+        await redis_client.incr(key)
+    except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+        logger.warning("RAG corpus version bump skipped (%s)", type(exc).__name__)
 
 
 class RagResponseCache:
@@ -41,10 +60,31 @@ class RagResponseCache:
         *,
         ttl_seconds: int = 300,
         key_prefix: str = "ai:rag:resp",
+        corpus_ver_prefix: str = _CORPUS_VER_PREFIX,
     ) -> None:
         self._redis = redis_client
         self._ttl = max(10, ttl_seconds)
         self._prefix = key_prefix
+        self._corpus_ver_prefix = corpus_ver_prefix
+
+    async def _corpus_version(self, space_id: str) -> str:
+        key = f"{self._corpus_ver_prefix.rstrip(':')}:{space_id.strip()}"
+        try:
+            raw = await self._redis.get(key)
+            if not raw:
+                return "0"
+            return raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
+        except (OSError, TimeoutError, RuntimeError, ValueError):
+            # Fail-open to version "0" when Redis version lookup fails.
+            return "0"
+
+    async def invalidate_space(self, space_id: str) -> None:
+        """Invalidate all cached RAG responses for `space_id` in O(1) via epoch bump."""
+        await bump_space_corpus_version(
+            self._redis,
+            space_id,
+            key_prefix=self._corpus_ver_prefix,
+        )
 
     async def get(
         self,
@@ -54,11 +94,13 @@ class RagResponseCache:
         source_ids: Sequence[str] = (),
         source_types: Sequence[str] = (),
     ) -> AgentOutput | None:
+        version = await self._corpus_version(space_id)
         key = build_rag_cache_key(
             space_id=space_id,
             query=query,
             source_ids=source_ids,
             source_types=source_types,
+            corpus_version=version,
             prefix=self._prefix,
         )
         try:
@@ -90,11 +132,13 @@ class RagResponseCache:
             or output.artifacts.get("verified") is False
         ):
             return
+        version = await self._corpus_version(space_id)
         key = build_rag_cache_key(
             space_id=space_id,
             query=query,
             source_ids=source_ids,
             source_types=source_types,
+            corpus_version=version,
             prefix=self._prefix,
         )
         try:

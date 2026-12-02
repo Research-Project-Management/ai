@@ -14,6 +14,11 @@ from redis.asyncio import Redis
 
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.ingestion.queue import (
+    QueuedIngestionPayload,
+    RedisIngestionQueue,
+    write_spool_bytes,
+)
 from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
@@ -134,11 +139,15 @@ class IngestionJobRunner:
         *,
         max_concurrency: int = 2,
         max_queue_size: int = 50,
+        external_queue: RedisIngestionQueue | None = None,
+        spool_dir: str = "",
     ) -> None:
         self._pipeline = pipeline
         self._store = store
         self._semaphore = asyncio.Semaphore(max(1, max_concurrency))
         self._max_queue_size = max(1, max_queue_size)
+        self._external_queue = external_queue
+        self._spool_dir = spool_dir
         self._tasks: set[asyncio.Task[None]] = set()
 
     @property
@@ -180,14 +189,15 @@ class IngestionJobRunner:
 
     async def enqueue(self, request: IngestDocumentRequest) -> IngestionJobRecord:
         """Accept an ingestion command into the bounded queue or raise `IngestionQueueFullError`."""
-        if len(self._tasks) >= self._max_queue_size:
+        if self._external_queue is None and len(self._tasks) >= self._max_queue_size:
             raise IngestionQueueFullError(
                 f"Ingestion queue full (max_queue_size={self._max_queue_size})"
             )
 
         now = _utc_now_iso()
+        job_id = uuid.uuid4().hex
         record = IngestionJobRecord(
-            job_id=uuid.uuid4().hex,
+            job_id=job_id,
             status="queued",
             space_id=request.space_id,
             source_type=request.source_type,
@@ -197,6 +207,32 @@ class IngestionJobRunner:
             updated_at=now,
         )
         await self._store.save(record)
+
+        if self._external_queue is not None:
+            spool_path: str | None = None
+            if request.raw_bytes is not None:
+                spool_path = await asyncio.to_thread(
+                    write_spool_bytes,
+                    self._spool_dir,
+                    job_id,
+                    request.raw_bytes,
+                )
+            await self._external_queue.enqueue(
+                QueuedIngestionPayload(
+                    job_id=job_id,
+                    space_id=request.space_id,
+                    source_type=request.source_type,
+                    source_id=request.source_id,
+                    title=request.title,
+                    filename=request.filename,
+                    mime_type=request.mime_type,
+                    content=request.content,
+                    url=request.url,
+                    spool_path=spool_path,
+                    metadata=dict(request.metadata),
+                )
+            )
+            return record
 
         task = asyncio.create_task(self._execute_job(record, request))
         self._tasks.add(task)

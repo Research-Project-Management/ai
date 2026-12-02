@@ -55,6 +55,7 @@ def build_rag_module(
     lazy_indexer: LazyPdfIndexer | None = None,
     http_client: httpx.AsyncClient | None = None,
     redis_client: object | None = None,
+    lock_redis_client: object | None = None,
 ) -> RagModule:
     """Assemble the ingestion pipeline, retrieval engine, and `rag_agent` AgentSpec."""
     ing_cfg = ingestion_config or IngestionConfig()
@@ -65,11 +66,14 @@ def build_rag_module(
         chunk_size_tokens=ing_cfg.chunk_size_tokens,
         chunk_overlap_tokens=ing_cfg.chunk_overlap_tokens,
     )
+    active_cache = RagResponseCache(redis_client) if redis_client is not None else None
     pipeline = IngestionPipeline(
         parser_registry=active_parsers,
         chunker=active_chunker,
         knowledge_store=knowledge_store,
         max_file_bytes=ing_cfg.max_file_bytes,
+        max_pages=ing_cfg.max_pages,
+        on_space_mutated=active_cache.invalidate_space if active_cache is not None else None,
     )
     active_reranker = reranker or build_reranker(
         rnk_cfg,
@@ -84,6 +88,7 @@ def build_rag_module(
         default_min_score=rnk_cfg.min_score,
         min_chunks_per_scoped_doc=rnk_cfg.min_chunks_per_scoped_doc,
         max_multi_doc_top_k=rnk_cfg.max_multi_doc_top_k,
+        full_context_max_tokens=rnk_cfg.full_context_max_tokens,
     )
     active_lazy_indexer = lazy_indexer
     if active_lazy_indexer is None and (file_fetcher is not None or backend_url.strip()):
@@ -99,6 +104,7 @@ def build_rag_module(
             file_fetcher=active_fetcher,
             max_per_turn=ing_cfg.lazy_max_per_turn,
             per_file_timeout_seconds=ing_cfg.lazy_per_file_timeout_seconds,
+            redis_client=lock_redis_client or redis_client,
         )
     resolved_agent_cfg = (
         agent_config
@@ -109,7 +115,6 @@ def build_rag_module(
             else None
         )
     )
-    active_cache = RagResponseCache(redis_client) if redis_client is not None else None
     spec = build_rag_agent_spec(
         llm,
         retrieval_engine,

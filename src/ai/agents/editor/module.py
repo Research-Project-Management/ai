@@ -19,6 +19,7 @@ from ai.shared.config.agents import EditorConfig
 from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.resilience.circuit_breaker import CircuitBreaker
 from ai.shared.workflow.registry import ToolSpec
 
 
@@ -40,6 +41,7 @@ def build_editor_module(
     tool_registry: EditorToolRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
     internal_api_key: str = "",
+    circuit_breaker: CircuitBreaker | None = None,
     artifact_client: GitHubArtifactGateway | None = None,
     hooks: Sequence[ToolHook] = (),
     shared_tools: Sequence[ToolSpec] = (),
@@ -51,6 +53,7 @@ def build_editor_module(
         timeout_seconds=cfg.timeout_seconds,
         http_client=http_client,
         internal_api_key=internal_api_key,
+        circuit_breaker=circuit_breaker,
     )
     active_artifact_client: GitHubArtifactGateway = artifact_client or HttpGitHubArtifactClient(
         http_client=http_client,
