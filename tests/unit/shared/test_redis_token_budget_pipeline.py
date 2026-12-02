@@ -17,7 +17,7 @@ class _PipelineFakeRedis:
 
     def __init__(self) -> None:
         self.kv: dict[str, int] = {}
-        self.sets: dict[str, set[str]] = {}
+        self.zsets: dict[str, dict[str, float]] = {}
         self.ttls: dict[str, int] = {}
         self.fail = False
         self.round_trips = 0
@@ -49,26 +49,39 @@ class _PipelineFakeRedis:
         self.ttls[key] = seconds
         return True
 
-    async def sadd(self, key: str, *values: str) -> int:
+    async def zadd(self, key: str, mapping: dict[str, float]) -> int:
         self.round_trips += 1
         self._guard()
-        bucket = self.sets.setdefault(key, set())
-        before = len(bucket)
-        bucket.update(values)
-        return len(bucket) - before
+        bucket = self.zsets.setdefault(key, {})
+        added = sum(1 for member in mapping if member not in bucket)
+        bucket.update(mapping)
+        return added
 
-    async def smembers(self, key: str) -> set[str]:
+    async def zremrangebyscore(self, key: str, min_score: float | str, max_score: float | str) -> int:
         self.round_trips += 1
         self._guard()
-        return set(self.sets.get(key, set()))
+        bucket = self.zsets.get(key, {})
+        lo = float("-inf") if min_score == "-inf" else float(min_score)
+        hi = float("inf") if max_score == "+inf" else float(max_score)
+        to_remove = [m for m, score in bucket.items() if lo <= score <= hi]
+        for m in to_remove:
+            del bucket[m]
+        return len(to_remove)
 
-    async def srem(self, key: str, *values: str) -> int:
+    async def zrange(self, key: str, start: int, end: int) -> list[str]:
         self.round_trips += 1
         self._guard()
-        bucket = self.sets.get(key, set())
+        ordered = [m for m, _ in sorted(self.zsets.get(key, {}).items(), key=lambda kv: (kv[1], kv[0]))]
+        stop = None if end < 0 else end + 1
+        return ordered[start:stop]
+
+    async def zrem(self, key: str, *values: str) -> int:
+        self.round_trips += 1
+        self._guard()
+        bucket = self.zsets.get(key, {})
         removed = sum(1 for v in values if v in bucket)
         for v in values:
-            bucket.discard(v)
+            bucket.pop(v, None)
         return removed
 
 
@@ -96,8 +109,16 @@ class _FakePipeline:
         self._ops.append(("expire", (key, seconds), {"nx": nx}))
         return self
 
-    def sadd(self, key: str, *values: str) -> _FakePipeline:
-        self._ops.append(("sadd", (key, *values), {}))
+    def zadd(self, key: str, mapping: dict[str, float]) -> _FakePipeline:
+        self._ops.append(("zadd", (key, mapping), {}))
+        return self
+
+    def zremrangebyscore(self, key: str, min_score: float | str, max_score: float | str) -> _FakePipeline:
+        self._ops.append(("zremrangebyscore", (key, min_score, max_score), {}))
+        return self
+
+    def zrange(self, key: str, start: int, end: int) -> _FakePipeline:
+        self._ops.append(("zrange", (key, start, end), {}))
         return self
 
     async def execute(self) -> list[Any]:
@@ -120,12 +141,28 @@ class _FakePipeline:
                 else:
                     self._redis.ttls[key] = seconds
                     results.append(True)
-            elif op == "sadd":
-                key, *values = args
-                bucket = self._redis.sets.setdefault(key, set())
-                before = len(bucket)
-                bucket.update(values)
-                results.append(len(bucket) - before)
+            elif op == "zadd":
+                key, mapping = args
+                bucket = self._redis.zsets.setdefault(key, {})
+                added = sum(1 for m in mapping if m not in bucket)
+                bucket.update(mapping)
+                results.append(added)
+            elif op == "zremrangebyscore":
+                key, min_score, max_score = args
+                bucket = self._redis.zsets.get(key, {})
+                lo = float("-inf") if min_score == "-inf" else float(min_score)
+                hi = float("inf") if max_score == "+inf" else float(max_score)
+                to_remove = [m for m, score in bucket.items() if lo <= score <= hi]
+                for m in to_remove:
+                    del bucket[m]
+                results.append(len(to_remove))
+            elif op == "zrange":
+                key, start, end = args
+                ordered = [
+                    m for m, _ in sorted(self._redis.zsets.get(key, {}).items(), key=lambda kv: (kv[1], kv[0]))
+                ]
+                stop = None if end < 0 else end + 1
+                results.append(ordered[start:stop])
         self._ops.clear()
         return results
 
@@ -176,3 +213,28 @@ async def test_redis_token_budget_batches_record_and_check_into_single_round_tri
         await budget.record("space-p1", RunUsage(input_tokens=10, output_tokens=5, total_tokens=15))
     ).allowed is True
     assert (await budget.snapshot())["active_scopes"] == 0
+
+
+async def test_redis_token_budget_zset_prunes_expired_and_caps_snapshot_at_500(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = {"t": 1000.0}
+    monkeypatch.setattr("ai.shared.resilience.observability.time.time", lambda: now["t"])
+
+    fake = _PipelineFakeRedis()
+    budget = RedisTokenBudget(
+        cast(Redis, fake),
+        max_tokens_per_window=10_000,
+        window_seconds=60,
+    )
+    for i in range(520):
+        await budget.record(f"sp-{i}", RunUsage(input_tokens=5, output_tokens=5, total_tokens=10))
+
+    snap = await budget.snapshot()
+    assert snap["active_scopes"] == 500
+    assert snap["total_tokens"] == 5000
+
+    now["t"] = 1061.0
+    expired_snap = await budget.snapshot()
+    assert expired_snap["active_scopes"] == 0
+    assert fake.zsets["flux:budget:scopes_z"] == {}

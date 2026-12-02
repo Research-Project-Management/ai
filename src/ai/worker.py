@@ -12,6 +12,9 @@ from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
+from redis.exceptions import RedisError
+
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
 from ai.agents.rag.ingestion.jobs import IngestionJobRecord, RedisIngestionJobStore
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
@@ -25,6 +28,7 @@ from ai.agents.rag.module import build_rag_module
 from ai.runtime_builder import build_models, enter_infra
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
+from ai.shared.llm.factory import ContextAwareChatRunnable
 from ai.shared.persistence.retention import prune_expired_checkpoints
 from ai.shared.resilience.logging import configure_logging
 
@@ -67,6 +71,7 @@ async def _process_queued_message(
         )
         await store.save(active)
 
+        should_ack = False
         try:
             raw_bytes: bytes | None = None
             if payload.spool_path:
@@ -96,9 +101,18 @@ async def _process_queued_message(
                     }
                 )
             )
+            should_ack = True
         except asyncio.CancelledError:
             raise
-        except (RuntimeError, ValueError, OSError, TimeoutError, LookupError) as exc:
+        except (
+            httpx.HTTPError,
+            RedisError,
+            RuntimeError,
+            ValueError,
+            OSError,
+            TimeoutError,
+            LookupError,
+        ) as exc:
             # Worker boundary: record failure on the job status and ACK to avoid poison loops.
             logger.warning("Worker ingestion job %s failed (%s)", payload.job_id, exc)
             await store.save(
@@ -110,9 +124,11 @@ async def _process_queued_message(
                     }
                 )
             )
+            should_ack = True
         finally:
-            await queue.ack(message_id)
-            await asyncio.to_thread(cleanup_spool_file, payload.spool_path)
+            if should_ack:
+                await queue.ack(message_id)
+                await asyncio.to_thread(cleanup_spool_file, payload.spool_path)
 
 
 async def run_worker(settings: Settings | None = None) -> None:
@@ -135,6 +151,11 @@ async def run_worker(settings: Settings | None = None) -> None:
             raise RuntimeError("ai-worker requires REDIS_URL to consume ingestion jobs.")
 
         models = build_models(cfg)
+        seen_models: set[int] = set()
+        for m in (models.default, models.router, models.agent):
+            if isinstance(m, ContextAwareChatRunnable) and id(m) not in seen_models:
+                seen_models.add(id(m))
+                stack.push_async_callback(m.aclose)
         allow_remote = cfg.server.app_env != AppEnvironment.TEST
         rag = build_rag_module(
             llm=models.agent,
@@ -158,7 +179,8 @@ async def run_worker(settings: Settings | None = None) -> None:
         )
         await queue.ensure_group()
 
-        semaphore = asyncio.Semaphore(max(1, cfg.ingestion.max_concurrency))
+        max_concurrency = max(1, cfg.ingestion.max_concurrency)
+        semaphore = asyncio.Semaphore(max_concurrency)
         in_flight: set[asyncio.Task[Any]] = set()
         last_reclaim = 0.0
         last_retention = 0.0
@@ -168,7 +190,7 @@ async def run_worker(settings: Settings | None = None) -> None:
             consumer_name,
             queue.stream_key,
             queue.group_name,
-            cfg.ingestion.max_concurrency,
+            max_concurrency,
         )
 
         def _spawn(msg_id: str, payload: QueuedIngestionPayload) -> None:
@@ -200,20 +222,38 @@ async def run_worker(settings: Settings | None = None) -> None:
                 except (OSError, RuntimeError, TimeoutError) as exc:
                     logger.warning("Checkpoint retention prune skipped (%s)", exc)
 
+            available = max_concurrency - len(in_flight)
+            if available <= 0:
+                await asyncio.wait(
+                    in_flight,
+                    timeout=1.0,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                continue
+
             if now_mono - last_reclaim >= _RECLAIM_INTERVAL_SECONDS:
                 last_reclaim = now_mono
                 reclaimed = await queue.reclaim_stale(
                     consumer_name=consumer_name,
                     min_idle_ms=_RECLAIM_MIN_IDLE_MS,
-                    count=cfg.ingestion.max_concurrency,
+                    count=available,
                 )
                 for msg_id, payload in reclaimed:
                     logger.info("Reclaimed stale ingestion job %s (%s)", payload.job_id, msg_id)
                     _spawn(msg_id, payload)
 
+            available = max_concurrency - len(in_flight)
+            if available <= 0:
+                await asyncio.wait(
+                    in_flight,
+                    timeout=1.0,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                continue
+
             entries = await queue.read_batch(
                 consumer_name=consumer_name,
-                count=cfg.ingestion.max_concurrency,
+                count=available,
                 block_ms=2000,
             )
             for msg_id, payload in entries:

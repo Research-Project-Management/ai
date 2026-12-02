@@ -55,11 +55,12 @@ from ai.shared.workflow.tools import (
 
 @dataclass(frozen=True)
 class ModelBundle:
-    """Chat runnables resolved for default answers, routing, and specialist agents."""
+    """Chat runnables resolved for default answers, fast direct turns, routing, and specialists."""
 
     default: ChatRunnable
     router: ChatRunnable
     agent: ChatRunnable
+    fast: ChatRunnable | None = None
 
 
 @dataclass(frozen=True)
@@ -90,15 +91,27 @@ def build_models(
     settings: Settings,
     *,
     llm: ChatRunnable | None = None,
+    fast_llm: ChatRunnable | None = None,
     router_llm: ChatRunnable | None = None,
     llm_metrics: LLMCallMetrics | None = None,
 ) -> ModelBundle:
-    """Construct default, router, and specialist chat runnables with test overrides."""
+    """Construct default, fast, router, and specialist chat runnables with test overrides."""
     default_llm: ChatRunnable = llm or ContextAwareChatRunnable(
         build_chat_model(settings.llm, role="default"),
         config=settings.llm,
         role="default",
         metrics=llm_metrics,
+    )
+    fast_override = fast_llm or llm
+    active_fast: ChatRunnable = (
+        fast_override
+        if fast_override is not None
+        else ContextAwareChatRunnable(
+            build_chat_model(settings.llm, role="fast"),
+            config=settings.llm,
+            role="fast",
+            metrics=llm_metrics,
+        )
     )
     router_override = router_llm or llm
     active_router: ChatRunnable = (
@@ -117,7 +130,12 @@ def build_models(
         role="agent",
         metrics=llm_metrics,
     )
-    return ModelBundle(default=default_llm, router=active_router, agent=agent_llm)
+    return ModelBundle(
+        default=default_llm,
+        fast=active_fast,
+        router=active_router,
+        agent=agent_llm,
+    )
 
 
 async def enter_infra(

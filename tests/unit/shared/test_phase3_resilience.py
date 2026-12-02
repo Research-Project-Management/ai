@@ -7,9 +7,16 @@ import json
 import logging
 from typing import Any
 
+from langchain_core.runnables import RunnableLambda, RunnableWithFallbacks
+from pydantic import SecretStr
+
 from ai.agents.rag.workflow.response_cache import RagResponseCache
+from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agent_spec import AgentOutput
-from ai.shared.llm.factory import _schedule_close_chat_runnable
+from ai.shared.llm.factory import (
+    ContextAwareChatRunnable,
+    _schedule_close_chat_runnable,
+)
 from ai.shared.persistence.retention import prune_expired_checkpoints
 from ai.shared.persistence.stream import BackgroundTaskTracker
 from ai.shared.resilience.logging import JsonLogFormatter, bind_log_context
@@ -124,3 +131,62 @@ def test_prometheus_renders_active_runs_and_worker_pid() -> None:
 
 async def test_prune_expired_checkpoints_noop_when_unconfigured() -> None:
     assert await prune_expired_checkpoints("") == 0
+
+
+async def test_schedule_close_unwraps_fallbacks_and_context_aware_aclose_drains_all() -> None:
+    import ai.shared.llm.factory as llm_factory
+
+    assert not hasattr(llm_factory, "_EVICTED_CLOSE_TASKS")
+
+    closed: list[str] = []
+
+    def _make_stub(label: str) -> Any:
+        class _SyncClient:
+            def close(self) -> None:
+                closed.append(f"{label}:sync")
+
+        class _AsyncClient:
+            async def aclose(self) -> None:
+                await asyncio.sleep(0.01)
+                closed.append(f"{label}:async")
+
+        class _Stub(RunnableLambda[Any, Any]):
+            root_client: Any = _SyncClient()
+            root_async_client: Any = _AsyncClient()
+
+            def __init__(self) -> None:
+                super().__init__(lambda x: x)
+
+        return _Stub()
+
+    wrapped = RunnableWithFallbacks(runnable=_make_stub("primary"), fallbacks=[_make_stub("fb1")])
+    tasks: set[asyncio.Task[Any]] = set()
+    _schedule_close_chat_runnable(wrapped, task_registry=tasks)
+    assert len(tasks) == 2
+    await asyncio.gather(*list(tasks))
+    assert len(closed) == 4
+    assert set(closed) == {"primary:sync", "fb1:sync", "primary:async", "fb1:async"}
+
+    closed.clear()
+    pool_0 = _make_stub("pool0")
+    pool_1 = _make_stub("pool1")
+    proxy = ContextAwareChatRunnable(
+        pool_0,
+        config=LLMConfig(api_key=SecretStr("sk-plat")),
+        role="agent",
+        platform_pool=(pool_0, pool_1),
+    )
+    byok_stub = _make_stub("byok0")
+    proxy._byok_cache[("k1", "m1", "")] = byok_stub
+
+    await proxy.aclose()
+    assert set(closed) == {
+        "byok0:sync",
+        "byok0:async",
+        "pool0:sync",
+        "pool0:async",
+        "pool1:sync",
+        "pool1:async",
+    }
+    assert proxy._byok_cache == {}
+    assert proxy._close_tasks == set()

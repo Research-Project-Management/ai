@@ -152,9 +152,6 @@ def resolve_space_id(state: RootState, config: RunnableConfig) -> str:
     return str(raw or "").strip()
 
 
-_resolve_space_id = resolve_space_id
-
-
 def build_direct_tools(
     *,
     state: RootState,
@@ -174,7 +171,7 @@ def build_direct_tools(
     if plan_state is not None and plan_state.entered:
         tools.append(create_exit_plan_mode_tool())
 
-    space_id = _resolve_space_id(state, config)
+    space_id = resolve_space_id(state, config)
     if store is not None and space_id:
         tools.append(_create_remember_tool(store, space_id))
 

@@ -19,7 +19,8 @@ TOOL_ACTION_SCHEMA: Final[str] = (
 
 LANGUAGE_LOCK_RULE: Final[str] = (
     "Always reply strictly in the same language as the user's request; "
-    "never switch languages mid-reply."
+    "never switch languages mid-reply and never append translations or "
+    "bilingual glosses in parentheses unless explicitly requested."
 )
 CLEAN_TYPOGRAPHY_RULE: Final[str] = (
     "Clean Typography: Use plain Markdown only—never use decorative emojis, "

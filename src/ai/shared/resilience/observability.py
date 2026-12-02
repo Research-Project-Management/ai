@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
@@ -104,10 +105,16 @@ class _LLMStat:
     total_latency_ms: float = 0.0
 
 
+_MAX_LLM_STATS_ENTRIES = 256
+_DEFAULT_MAX_IN_MEMORY_SCOPES = 1024
+_MAX_REDIS_SNAPSHOT_SCOPES = 500
+
+
 class LLMCallMetrics:
     """Thread-safe per-(role, model) LLM latency, error, and token counter registry."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_entries: int = _MAX_LLM_STATS_ENTRIES) -> None:
+        self._max_entries = max(1, max_entries)
         self._stats: dict[str, _LLMStat] = {}
         self._lock = threading.Lock()
 
@@ -130,7 +137,25 @@ class LLMCallMetrics:
         out_tok = max(0, int(output_tokens))
         with self._lock:
             stat = self._stats.get(key)
-            if stat is None:
+            if stat is None and len(self._stats) >= self._max_entries:
+                clean_model = "other"
+                key = f"{clean_role}:other"
+                stat = self._stats.get(key)
+                if stat is None:
+                    evict_key = next(
+                        (k for k in self._stats if not k.endswith(":other")),
+                        next(iter(self._stats)),
+                    )
+                    evicted = self._stats.pop(evict_key)
+                    stat = _LLMStat(role=clean_role, model=clean_model)
+                    if evicted.role == clean_role:
+                        stat.calls = evicted.calls
+                        stat.errors = evicted.errors
+                        stat.input_tokens = evicted.input_tokens
+                        stat.output_tokens = evicted.output_tokens
+                        stat.total_latency_ms = evicted.total_latency_ms
+                    self._stats[key] = stat
+            elif stat is None:
                 stat = _LLMStat(role=clean_role, model=clean_model)
                 self._stats[key] = stat
             stat.calls += 1
@@ -195,39 +220,60 @@ class InMemoryTokenBudget:
         window_seconds: int = _DEFAULT_WINDOW_SECONDS,
         cost_per_1k_input_usd: float = _DEFAULT_COST_PER_1K_INPUT_USD,
         cost_per_1k_output_usd: float = _DEFAULT_COST_PER_1K_OUTPUT_USD,
+        max_scopes: int = _DEFAULT_MAX_IN_MEMORY_SCOPES,
     ) -> None:
         self._max_tokens = max(0, max_tokens_per_window)
         self._window_seconds = max(1, window_seconds)
         self._cost_in_per_1k = max(0.0, cost_per_1k_input_usd)
         self._cost_out_per_1k = max(0.0, cost_per_1k_output_usd)
-        self._events: dict[str, deque[_UsageEvent]] = defaultdict(deque)
+        self._max_scopes = max(1, max_scopes)
+        self._events: OrderedDict[str, deque[_UsageEvent]] = OrderedDict()
 
-    def _bucket(self, scope: str, now: float) -> deque[_UsageEvent]:
-        bucket = self._events[scope.strip() or "default"]
+    def _prune_bucket(self, bucket: deque[_UsageEvent], now: float) -> None:
         cutoff = now - self._window_seconds
         while bucket and bucket[0].timestamp <= cutoff:
             bucket.popleft()
-        return bucket
 
-    def _status(self, bucket: deque[_UsageEvent]) -> TokenQuotaStatus:
-        used = sum(ev.total_tokens for ev in bucket)
+    def _status(self, bucket: Iterable[_UsageEvent]) -> TokenQuotaStatus:
+        events = list(bucket)
+        used = sum(ev.total_tokens for ev in events)
         return TokenQuotaStatus(
             allowed=used < self._max_tokens,
             used_tokens=used,
             limit_tokens=self._max_tokens,
             remaining_tokens=max(0, self._max_tokens - used),
-            estimated_cost_usd=round(sum(ev.cost_usd for ev in bucket), 6),
+            estimated_cost_usd=round(sum(ev.cost_usd for ev in events), 6),
         )
 
     async def check(self, scope: str) -> TokenQuotaStatus:
-        return self._status(self._bucket(scope, time.monotonic()))
+        clean_scope = scope.strip() or "default"
+        now = time.monotonic()
+        bucket = self._events.get(clean_scope)
+        if bucket is None:
+            return self._status(())
+        self._prune_bucket(bucket, now)
+        if not bucket:
+            del self._events[clean_scope]
+            return self._status(())
+        self._events.move_to_end(clean_scope)
+        return self._status(bucket)
 
     async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus:
+        clean_scope = scope.strip() or "default"
         now = time.monotonic()
-        bucket = self._bucket(scope, now)
         tokens, cost_usd = _compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
-        if tokens > 0 or cost_usd > 0.0:
-            bucket.append(_UsageEvent(timestamp=now, total_tokens=tokens, cost_usd=cost_usd))
+        if tokens <= 0 and cost_usd <= 0.0:
+            return await self.check(clean_scope)
+        bucket = self._events.get(clean_scope)
+        if bucket is None:
+            while len(self._events) >= self._max_scopes:
+                self._events.popitem(last=False)
+            bucket = deque()
+            self._events[clean_scope] = bucket
+        else:
+            self._prune_bucket(bucket, now)
+            self._events.move_to_end(clean_scope)
+        bucket.append(_UsageEvent(timestamp=now, total_tokens=tokens, cost_usd=cost_usd))
         return self._status(bucket)
 
     async def snapshot(self) -> dict[str, Any]:
@@ -236,7 +282,8 @@ class InMemoryTokenBudget:
         total_tokens = 0
         total_cost = 0.0
         for scope in list(self._events):
-            bucket = self._bucket(scope, now)
+            bucket = self._events[scope]
+            self._prune_bucket(bucket, now)
             if not bucket:
                 del self._events[scope]
                 continue
@@ -270,7 +317,7 @@ class RedisTokenBudget:
         self._cost_in_per_1k = max(0.0, cost_per_1k_input_usd)
         self._cost_out_per_1k = max(0.0, cost_per_1k_output_usd)
         self._prefix = key_prefix
-        self._scopes_key = f"{self._prefix}scopes"
+        self._scopes_z_key = f"{self._prefix}scopes_z"
 
     def _tokens_key(self, scope: str) -> str:
         return f"{self._prefix}tokens:{scope}"
@@ -323,12 +370,14 @@ class RedisTokenBudget:
         try:
             tok_key = self._tokens_key(clean_scope)
             cost_key = self._cost_key(clean_scope)
+            expires_at = time.time() + self._window_seconds
             async with self._redis.pipeline(transaction=False) as pipe:
                 pipe.incrby(tok_key, tokens)
                 pipe.expire(tok_key, self._window_seconds, nx=True)
                 pipe.incrby(cost_key, cost_micros)
                 pipe.expire(cost_key, self._window_seconds, nx=True)
-                pipe.sadd(self._scopes_key, clean_scope)
+                pipe.zadd(self._scopes_z_key, {clean_scope: expires_at})
+                pipe.expire(self._scopes_z_key, self._window_seconds)
                 results = await await_redis(pipe.execute())
             used = int(results[0])
             total_micros = int(results[2])
@@ -343,8 +392,16 @@ class RedisTokenBudget:
 
     async def snapshot(self) -> dict[str, Any]:
         try:
-            members = await await_redis(self._redis.smembers(self._scopes_key))
-            sorted_scopes = sorted(str(m) for m in members)
+            now = time.time()
+            async with self._redis.pipeline(transaction=False) as pipe:
+                pipe.zremrangebyscore(self._scopes_z_key, "-inf", now)
+                pipe.zrange(self._scopes_z_key, 0, _MAX_REDIS_SNAPSHOT_SCOPES - 1)
+                batch_meta = await await_redis(pipe.execute())
+            members = batch_meta[1] or []
+            sorted_scopes = sorted(
+                m.decode("utf-8", errors="replace") if isinstance(m, bytes) else str(m)
+                for m in members
+            )
             expired: list[str] = []
             active_scopes = 0
             total_tokens = 0
@@ -365,7 +422,7 @@ class RedisTokenBudget:
                     total_tokens += int(raw_tok)
                     total_micros += int(raw_cost) if raw_cost is not None else 0
             if expired:
-                await await_redis(self._redis.srem(self._scopes_key, *expired))
+                await await_redis(self._redis.zrem(self._scopes_z_key, *expired))
             return {
                 "active_scopes": active_scopes,
                 "total_tokens": total_tokens,

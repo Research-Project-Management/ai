@@ -242,3 +242,62 @@ async def test_background_run_runner_streams_to_hub_and_releases_lease() -> None
     # Lease must be released automatically after run finishes
     reacquired = await leases.acquire("space-1", "chat-detached")
     await reacquired.release()
+
+
+@pytest.mark.asyncio
+async def test_redis_stream_hub_close_lua_enforces_run_ownership() -> None:
+    import json
+
+    class _LuaCloseRedis(_FakeRedisStream):
+        async def eval(self, script: str, numkeys: int, *args: Any) -> Any:
+            del numkeys
+            if "cjson.decode" in script:
+                meta_key, _stream_key, seq_key = str(args[0]), str(args[1]), str(args[2])
+                run_id = str(args[4])
+                status_val = json.loads(str(args[6]))
+                raw_meta = self.kv.get(meta_key)
+                if not raw_meta:
+                    return 0
+                parsed = json.loads(raw_meta)
+                if parsed.get("run_id") != run_id:
+                    return 0
+                last_seq = int(self.counters.get(seq_key, 0))
+                self.kv[meta_key] = json.dumps(
+                    {"run_id": run_id, "status": status_val, "last_seq": last_seq},
+                    separators=(",", ":"),
+                )
+                return 1
+            # _PUBLISH_LUA path
+            seq_key, stream_key, meta_key = str(args[0]), str(args[1]), str(args[2])
+            seq = await self.incr(seq_key)
+            run_id = json.loads(str(args[5]))
+            ev_type = json.loads(str(args[6]))
+            data = json.loads(str(args[7]))
+            env = json.dumps({"seq": seq, "run_id": run_id, "type": ev_type, "data": data})
+            await self.xadd(stream_key, {"seq": str(seq), "payload": env})
+            self.kv[meta_key] = json.dumps(
+                {"run_id": run_id, "status": "running", "last_seq": seq},
+                separators=(",", ":"),
+            )
+            return seq
+
+    redis: Any = _LuaCloseRedis()
+    hub = RedisStreamHub(redis, ttl_seconds=60, block_ms=50)
+    await hub.start_run("s1", "c1", "run-1")
+    await hub.publish("s1", "c1", "run-1", "text.delta", {"delta": "old"})
+
+    # A new run supersedes run-1 before run-1's close executes
+    await hub.start_run("s1", "c1", "run-2")
+    await hub.close("s1", "c1", "run-1", status="cancelled")
+
+    state = await hub.status("s1", "c1")
+    assert state is not None
+    assert state.run_id == "run-2"
+    assert state.status == "running"
+
+    # Owning run-2 closes cleanly
+    await hub.close("s1", "c1", "run-2", status="completed")
+    state_done = await hub.status("s1", "c1")
+    assert state_done is not None
+    assert state_done.run_id == "run-2"
+    assert state_done.status == "completed"

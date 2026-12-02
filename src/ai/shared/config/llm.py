@@ -7,6 +7,15 @@ from pydantic_settings import SettingsConfigDict
 
 from ai.shared.config.base import EnvConfigBase, validate_http_url
 
+ModelRoleName = Literal["default", "fast", "router", "agent"]
+_REASONING_MODEL_TOKENS = ("gpt-oss", "o1", "o3", "o4", "deepseek-r1", "qwq", "qwen3")
+
+
+def _supports_reasoning_effort(model_name: str) -> bool:
+    """Return True for model families that accept OpenAI-compatible `reasoning_effort`."""
+    lowered = model_name.strip().lower()
+    return any(tok in lowered for tok in _REASONING_MODEL_TOKENS)
+
 
 class LLMConfig(EnvConfigBase):
     """OpenAI-compatible primary LLM and fallback provider configuration."""
@@ -17,12 +26,18 @@ class LLMConfig(EnvConfigBase):
     api_key: SecretStr = Field(default=SecretStr(""))
     extra_api_keys: SecretStr = Field(default=SecretStr(""))
     model: str = Field(default="tozpie-1.0-flash", min_length=1)
+    fast_model: str = ""
+    fast_base_url: str = ""
+    fast_api_key: SecretStr = Field(default=SecretStr(""))
     router_model: str = ""
     router_base_url: str = ""
     router_api_key: SecretStr = Field(default=SecretStr(""))
     agent_model: str = ""
     agent_base_url: str = ""
     agent_api_key: SecretStr = Field(default=SecretStr(""))
+    reasoning_effort: str = ""
+    router_reasoning_effort: str = "low"
+    fast_reasoning_effort: str = "low"
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
     max_retries: int = Field(default=2, ge=0, le=10)
@@ -39,11 +54,25 @@ class LLMConfig(EnvConfigBase):
         return self.router_model.strip() or self.model
 
     @property
+    def effective_fast_model(self) -> str:
+        return self.fast_model.strip() or self.router_model.strip() or self.model
+
+    @property
     def effective_agent_model(self) -> str:
         return self.agent_model.strip() or self.model
 
-    def effective_base_url(self, role: Literal["default", "router", "agent"] = "default") -> str:
+    @property
+    def _fast_inherits_router(self) -> bool:
+        return not self.fast_model.strip() and bool(self.router_model.strip())
+
+    def effective_base_url(self, role: ModelRoleName = "default") -> str:
         """Return role-specific base URL if set, otherwise fall back to primary `base_url`."""
+        if role == "fast":
+            if self.fast_base_url.strip():
+                return self.fast_base_url.strip()
+            if self._fast_inherits_router and self.router_base_url.strip():
+                return self.router_base_url.strip()
+            return self.base_url.strip()
         role_url = {
             "router": self.router_base_url,
             "agent": self.agent_base_url,
@@ -52,9 +81,18 @@ class LLMConfig(EnvConfigBase):
 
     def role_api_key_pool(
         self,
-        role: Literal["default", "router", "agent"] = "default",
+        role: ModelRoleName = "default",
     ) -> tuple[SecretStr, ...]:
         """Return role-specific key when configured, otherwise fall back to `api_key_pool`."""
+        if role == "fast":
+            raw_fast = self.fast_api_key.get_secret_value().strip()
+            if raw_fast:
+                return (SecretStr(raw_fast),)
+            if self._fast_inherits_router:
+                raw_router = self.router_api_key.get_secret_value().strip()
+                if raw_router:
+                    return (SecretStr(raw_router),)
+            return self.api_key_pool
         role_key = {
             "router": self.router_api_key,
             "agent": self.agent_api_key,
@@ -64,6 +102,17 @@ class LLMConfig(EnvConfigBase):
             if raw:
                 return (SecretStr(raw),)
         return self.api_key_pool
+
+    def effective_reasoning_effort(self, role: ModelRoleName, model_name: str) -> str | None:
+        """Return OpenAI-compatible `reasoning_effort` for `role` when applicable to `model_name`."""
+        if role == "router":
+            effort = self.router_reasoning_effort.strip().lower()
+            return effort if (effort and _supports_reasoning_effort(model_name)) else None
+        if role == "fast":
+            effort = self.fast_reasoning_effort.strip().lower()
+            return effort if (effort and _supports_reasoning_effort(model_name)) else None
+        effort = self.reasoning_effort.strip().lower()
+        return effort or None
 
     @property
     def parsed_extra_api_keys(self) -> tuple[SecretStr, ...]:
@@ -91,7 +140,13 @@ class LLMConfig(EnvConfigBase):
     def has_fallback(self) -> bool:
         return bool(self.fallback_api_key.get_secret_value().strip())
 
-    @field_validator("base_url", "fallback_base_url", "router_base_url", "agent_base_url")
+    @field_validator(
+        "base_url",
+        "fallback_base_url",
+        "fast_base_url",
+        "router_base_url",
+        "agent_base_url",
+    )
     @classmethod
     def _validate_http_url(cls, value: str) -> str:
         return validate_http_url(value, label="LLM base URL")
