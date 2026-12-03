@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable, Sequence
-from typing import Any
+from typing import Any, Final
 
 from langchain_core.runnables import RunnableConfig
 
@@ -47,6 +48,15 @@ from ai.shared.workflow.plan import bind_planner_tools, run_plan_step
 from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
 logger = logging.getLogger(__name__)
+
+_VIETNAMESE_DIACRITIC_RE: Final[re.Pattern[str]] = re.compile(
+    r"[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]",
+    re.IGNORECASE,
+)
+
+
+def _is_vietnamese_query(text: str) -> bool:
+    return bool(_VIETNAMESE_DIACRITIC_RE.search(text))
 
 
 def _restore_file_cache(raw_cache: dict[str, dict[str, Any]] | None) -> dict[str, CachedFile]:
@@ -340,15 +350,28 @@ class EditorWorkflowNodes:
         # This completely eliminates redundant LLM calls, avoids table hallucinations,
         # and lets the interactive patch card handle the UI.
         if patches and not draft:
+            is_vi = _is_vietnamese_query(str(state.get("query") or ""))
             if len(patches) == 1:
-                title = str(patches[0].get("title") or "cập nhật tài liệu").strip()
-                file_path = str(patches[0].get("file_path") or "tài liệu").strip()
+                default_title = "cập nhật tài liệu" if is_vi else "document update"
+                default_path = "tài liệu" if is_vi else "the document"
+                title = str(patches[0].get("title") or default_title).strip()
+                file_path = str(patches[0].get("file_path") or default_path).strip()
+                answer = (
+                    f"Đã đề xuất {title.lower()} tại `{file_path}`."
+                    if is_vi
+                    else f"Proposed {title.lower()} in `{file_path}`."
+                )
                 return {
-                    "final_answer": f"Đã đề xuất {title.lower()} tại `{file_path}`.",
+                    "final_answer": answer,
                     "usage": fallback_usage,
                 }
+            answer = (
+                f"Đã tạo {len(patches)} đề xuất cập nhật tài liệu."
+                if is_vi
+                else f"Created {len(patches)} edit proposals."
+            )
             return {
-                "final_answer": f"Đã tạo {len(patches)} đề xuất cập nhật tài liệu.",
+                "final_answer": answer,
                 "usage": fallback_usage,
             }
 

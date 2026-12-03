@@ -12,7 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.workflow.contracts import RagAgentConfig, VerifyResult
 from ai.agents.rag.workflow.prompts import build_verify_prompt, format_passage_snippets
-from ai.shared.citations import strip_out_of_range_citations
+from ai.shared.citations import sanitize_citation_markers
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
@@ -47,13 +47,14 @@ class CitationVerifier:
         config: RunnableConfig,
     ) -> VerifyResult:
         del query, config
-        cleaned, invalid = strip_out_of_range_citations(answer, len(passages))
-        if not invalid:
-            return VerifyResult(faithful=True, answer=answer)
+        valid_indices = frozenset(range(1, len(passages) + 1))
+        cleaned, _, phantom_count = sanitize_citation_markers(answer, valid_indices=valid_indices)
+        if phantom_count == 0:
+            return VerifyResult(faithful=True, answer=cleaned)
         return VerifyResult(
             faithful=False,
             answer=cleaned,
-            issues=(f"Removed out-of-range citation indices: {list(invalid)}",),
+            issues=(f"Removed {phantom_count} out-of-range or malformed citation marker(s).",),
         )
 
 
@@ -126,7 +127,8 @@ class LlmFaithfulnessVerifier:
         faithful = bool(payload.get("faithful"))
         revised = str(payload.get("revised_answer") or "").strip()
         if not faithful and revised:
-            cleaned_revised, _ = strip_out_of_range_citations(revised, len(passages))
+            valid_indices = frozenset(range(1, len(passages) + 1))
+            cleaned_revised, _, _ = sanitize_citation_markers(revised, valid_indices=valid_indices)
             final_text = cleaned_revised
         else:
             final_text = base.answer

@@ -35,12 +35,10 @@ from ai.agents.web_search.workflow.contracts import (
     SearchMode,
     SearchPlan,
     WebSearchAgentConfig,
-    dedupe_query_list,
 )
 from ai.agents.web_search.workflow.grader import (
     CoverageGrader,
     build_coverage_grader,
-    sanitize_citation_bounds,
 )
 from ai.agents.web_search.workflow.prompts import (
     build_search_planner_prompt,
@@ -48,11 +46,12 @@ from ai.agents.web_search.workflow.prompts import (
     format_web_evidence_block,
 )
 from ai.agents.web_search.workflow.state import WebSearchState
-from ai.shared.citations import select_indexed_citations
+from ai.shared.citations import sanitize_citation_markers, select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream
 from ai.shared.workflow.synthesize import format_conversation_tail
+from ai.shared.workflow.turn import dedupe_str_list
 
 
 def _parse_search_plan(
@@ -88,7 +87,7 @@ def _parse_search_plan(
     if resolved_mode == "direct_url" and not has_seed_urls:
         resolved_mode = "hybrid"
 
-    queries = dedupe_query_list(payload.get("sub_queries"), max_items=max_sub_queries)
+    queries = dedupe_str_list(payload.get("sub_queries"), max_items=max_sub_queries)
 
     if resolved_mode != "direct_url" and not queries:
         queries = [standalone]
@@ -211,7 +210,7 @@ class WebSearchNodes:
             }
 
         # Fast-path on retry: reuse targeted follow-up queries emitted by CoverageGrader
-        follow_up = dedupe_query_list(
+        follow_up = dedupe_str_list(
             list(state.get("follow_up_queries") or ()),
             max_items=self._cfg.max_sub_queries,
         )
@@ -425,10 +424,15 @@ class WebSearchNodes:
             config=config,
         )
         raw_answer = strip_reasoning(extract_text(response.content))
-        answer_text, verified = sanitize_citation_bounds(raw_answer, len(ranked_desc))
+        valid_indices = frozenset(range(1, len(ranked_desc) + 1))
+        answer_text, _, phantom_count = sanitize_citation_markers(
+            raw_answer, valid_indices=valid_indices
+        )
+        verified = phantom_count == 0
         citations = select_indexed_citations(
             answer_text,
             [item.to_citation() for item in ranked_desc],
+            allow_legacy_fallback=False,
         )
         prior_usage = state.get("usage") or RunUsage()
         return {

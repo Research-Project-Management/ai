@@ -7,14 +7,11 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.gateway.transport import BackendGatewayError
 
-class LibraryGatewayError(RuntimeError):
+
+class LibraryGatewayError(BackendGatewayError):
     """Typed HTTP/gateway error mapped for agent consumption without leaking secrets."""
-
-    def __init__(self, status_code: int | None, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 class LibraryScope(BaseModel):

@@ -21,7 +21,6 @@ from ai.agents.rag.workflow.grader import (
 from ai.agents.rag.workflow.prompts import (
     build_grounded_answer_prompt,
     build_query_transform_prompt,
-    dedupe_str_list,
     format_evidence_block,
 )
 from ai.agents.rag.workflow.router import classify_complexity
@@ -32,6 +31,7 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream
 from ai.shared.workflow.synthesize import format_conversation_tail
+from ai.shared.workflow.turn import dedupe_str_list
 
 
 def _parse_query_transform(
@@ -296,7 +296,9 @@ def build_rag_nodes(
         )
         answer_text = verify_res.answer
         all_citations = [passage.to_citation() for passage in ranked_desc]
-        citations = select_indexed_citations(answer_text, all_citations)
+        citations = select_indexed_citations(
+            answer_text, all_citations, allow_legacy_fallback=False
+        )
         if (
             not citations
             and all_citations

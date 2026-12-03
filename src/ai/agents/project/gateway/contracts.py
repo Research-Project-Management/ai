@@ -7,14 +7,11 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.gateway.transport import BackendGatewayError
 
-class ProjectGatewayError(Exception):
+
+class ProjectGatewayError(BackendGatewayError):
     """Normalized HTTP/connection error raised by `ProjectGateway` adapters."""
-
-    def __init__(self, status_code: int | None, detail: str) -> None:
-        self.status_code = status_code
-        self.detail = detail
-        super().__init__(detail)
 
 
 class ProjectScope(BaseModel):

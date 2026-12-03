@@ -1,4 +1,4 @@
-"""Coverage graders (Strategy + Fallback) and O(|answer|) citation sanitizer for `web_search_agent`."""
+"""Coverage graders (Strategy + Fallback) for `web_search_agent`."""
 
 from __future__ import annotations
 
@@ -13,13 +13,12 @@ from ai.agents.web_search.ranking.contracts import RankedWebEvidence
 from ai.agents.web_search.workflow.contracts import (
     CoverageVerdict,
     WebSearchAgentConfig,
-    dedupe_query_list,
 )
 from ai.agents.web_search.workflow.prompts import build_coverage_prompt
-from ai.shared.citations import sanitize_citation_bounds
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
+from ai.shared.workflow.turn import dedupe_str_list
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +29,6 @@ __all__ = [
     "HeuristicCoverageGrader",
     "LlmCoverageGrader",
     "build_coverage_grader",
-    "sanitize_citation_bounds",
 ]
 
 
@@ -91,7 +89,7 @@ def _parse_verdict(raw_text: str, *, max_queries: int) -> CoverageVerdict | None
 
     sufficient = bool(payload.get("sufficient"))
     missing = str(payload.get("missing") or "").strip()
-    queries = dedupe_query_list(payload.get("follow_up_queries"), max_items=max_queries)
+    queries = dedupe_str_list(payload.get("follow_up_queries"), max_items=max_queries)
 
     return CoverageVerdict(
         sufficient=sufficient,

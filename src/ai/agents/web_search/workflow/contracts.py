@@ -1,6 +1,6 @@
 """Immutable workflow contracts and defaults for `web_search_agent`."""
 
-from typing import Any, Final, Literal
+from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -51,20 +51,3 @@ class CoverageVerdict(BaseModel):
     missing: str = ""
     follow_up_queries: tuple[str, ...] = ()
     usage: RunUsage = Field(default_factory=RunUsage)
-
-
-def dedupe_query_list(raw: Any, *, max_items: int) -> list[str]:
-    """Extract up to `max_items` non-empty, case-insensitively deduplicated queries from JSON."""
-    if not isinstance(raw, list) or max_items <= 0:
-        return []
-    queries: list[str] = []
-    seen: set[str] = set()
-    for item in raw:
-        q = str(item or "").strip()
-        low = q.lower()
-        if q and low not in seen:
-            seen.add(low)
-            queries.append(q)
-            if len(queries) >= max_items:
-                break
-    return queries

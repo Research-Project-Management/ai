@@ -13,13 +13,13 @@ from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.workflow.contracts import GradeResult, RagAgentConfig
 from ai.agents.rag.workflow.prompts import (
     build_grade_prompt,
-    dedupe_str_list,
     format_passage_snippets,
 )
 from ai.agents.rag.workflow.router import classify_complexity
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
+from ai.shared.workflow.turn import dedupe_str_list
 
 logger = logging.getLogger(__name__)
 

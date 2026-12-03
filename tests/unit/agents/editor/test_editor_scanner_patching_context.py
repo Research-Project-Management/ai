@@ -360,6 +360,21 @@ async def test_synthesize_response_fast_path_when_patches_present_without_draft(
     mock_llm.ainvoke.assert_not_called()
     assert result["final_answer"] == "Đã đề xuất xóa câu trong abstract tại `main.tex`."
 
+    en_state: EditorState = {
+        "patches": [
+            {
+                "id": "patch-en",
+                "file_path": "main.tex",
+                "title": "Fix abstract typo",
+            }
+        ],
+        "draft_answer": "",
+        "query": "Fix the typo in the abstract",
+    }
+    en_result = await runner.synthesize_response(en_state, {})
+    mock_llm.ainvoke.assert_not_called()
+    assert en_result["final_answer"] == "Proposed fix abstract typo in `main.tex`."
+
 
 @pytest.mark.asyncio
 async def test_plan_and_act_sees_prior_ok_observations_when_patches_exist(
