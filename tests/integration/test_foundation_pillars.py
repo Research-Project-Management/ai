@@ -207,7 +207,8 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
 
 def test_active_run_cancellation_stops_sse_stream() -> None:
     slow_llm = _SlowStreamingChatModel(
-        tokens=["first ", "second ", "third ", "fourth"], delay_seconds=0.08
+        tokens=["first ", "second ", "third ", "fourth ", "fifth ", "sixth"],
+        delay_seconds=0.15,
     )
     app = create_app(settings=_test_settings(), llm=slow_llm)
     headers = {"X-Internal-Key": "test-key"}

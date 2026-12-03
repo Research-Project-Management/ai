@@ -112,7 +112,11 @@ def test_web_search_config_and_search_query_domain_validation() -> None:
         )
 
     default_registry = build_default_search_registry(
-        WebSearchConfig(searxng_url="http://localhost:28640"),
+        WebSearchConfig(
+            searxng_url="http://localhost:28640",
+            tavily_api_key=SecretStr(""),
+            serper_api_key=SecretStr(""),
+        ),
         allow_remote=True,
     )
     assert default_registry.names == ("searxng", "openalex", "arxiv", "crossref")
@@ -514,7 +518,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
                     '"mode": "scholar", "sub_queries": ["obscure query xyz"]}'
                 )
             )
-        return AIMessage(content="Resonator đạt độ tin cậy 98.4% ở 4 Kelvin [1].")
+        return AIMessage(content="Resonator đạt độ tin cậy 98.4% ở 4 Kelvin [[cite:1]].")
 
     subgraph = build_web_search_subgraph(
         llm=RunnableLambda(_llm_fn),
@@ -598,7 +602,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
                 )
             )
         return AIMessage(
-            content="PyTorch 2 compiler tăng tốc biểu đồ lên 1.8x [1] và nguồn [2] bổ sung chi tiết."
+            content="PyTorch 2 compiler tăng tốc biểu đồ lên 1.8x [[cite:1]] và nguồn [[cite:2]] bổ sung chi tiết."
         )
 
     stub: ChatRunnable = RunnableLambda(_chat_and_web_stub)

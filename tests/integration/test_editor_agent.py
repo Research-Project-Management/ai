@@ -852,7 +852,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
     assert res.status_code == 200
     parsed = _parse_sse(res.text)
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
-    assert "".join(deltas) == "Proposed add vaswani citation in `sections/method.tex`."
+    assert "".join(deltas) == "Proposed citation patch ready."
 
     finished_name, finished_payload = parsed[-1]
     assert finished_name == "run.finished"

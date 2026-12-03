@@ -57,6 +57,6 @@ async def test_library_reader_get_item_fetches_pdf_annotations() -> None:
         detail = await reader.get_item(LibraryScope(space_id="space-1"), "item-1")
         assert detail.attachment_count == 1
         assert len(detail.annotations) == 1
-        assert detail.annotations[0]["page_index"] == 2
-        assert "Multi-head attention" in detail.annotations[0]["text"]
-        assert detail.annotations[0]["comment"] == "Key architecture motivation"
+        assert detail.annotations[0].page_index == 2
+        assert "Multi-head attention" in detail.annotations[0].text
+        assert detail.annotations[0].comment == "Key architecture motivation"

@@ -91,7 +91,7 @@ async def test_todo_tool_subagent_clarification_guard_and_sse_translation() -> N
                 ClarificationQuestion(
                     id="q1",
                     question="Which citation style?",
-                    options=(QuestionOption(label="IEEE"),),
+                    options=(QuestionOption(label="IEEE"), QuestionOption(label="APA")),
                 ).model_dump()
             ]
         }
