@@ -215,7 +215,7 @@ async def _eval_subagent_clarification_blocked() -> bool:
                 ClarificationQuestion(
                     id="q1",
                     question="Which format?",
-                    options=(QuestionOption(label="IEEE"),),
+                    options=(QuestionOption(label="IEEE"), QuestionOption(label="APA")),
                 ).model_dump()
             ]
         }
