@@ -120,4 +120,27 @@ def extract_peer_findings(
     return findings
 
 
-__all__ = ["build_turn_tail", "extract_peer_findings", "latest_query", "recent_tail"]
+def dedupe_str_list(raw: object, *, max_items: int) -> list[str]:
+    """Extract up to `max_items` non-empty, case-insensitively unique strings from a JSON list."""
+    if not isinstance(raw, list) or max_items <= 0:
+        return []
+    items: list[str] = []
+    seen: set[str] = set()
+    for entry in raw:
+        text = str(entry or "").strip()
+        low = text.lower()
+        if text and low not in seen:
+            seen.add(low)
+            items.append(text)
+            if len(items) >= max_items:
+                break
+    return items
+
+
+__all__ = [
+    "build_turn_tail",
+    "dedupe_str_list",
+    "extract_peer_findings",
+    "latest_query",
+    "recent_tail",
+]

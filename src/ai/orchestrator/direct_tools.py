@@ -101,8 +101,7 @@ def _reduce_exit_plan_mode(
     result_text: str,
     current_plan_state: PlanState | None,
 ) -> DirectToolStateDelta:
-    lowered = result_text.lower()
-    if "approved" not in lowered or "rejected" in lowered:
+    if not result_text.strip().startswith("PLAN_APPROVED"):
         return DirectToolStateDelta()
     base_plan = current_plan_state or PlanState(active=True, entered=True)
     plan_md = str(raw_args.get("plan") or "") if isinstance(raw_args, dict) else ""

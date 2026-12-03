@@ -47,8 +47,10 @@ _CONVERSATIONAL_BREVITY_RULE = (
 _DIRECT_NO_MUTATION_RULE = (
     "In direct conversation mode, no workspace mutations or file edits occurred in "
     "this turn. Never claim you edited, patched, created, or deleted any file, page, "
-    "library item, or task, and never expose internal routing identifiers. For prose "
-    "or formula help, provide clean draft content directly."
+    "library item, or task, and never expose internal routing identifiers. Never fabricate "
+    "specific real-world biographies, emails, addresses, publications, or unverifiable facts—"
+    "if you lack verified data, state so honestly. For prose or formula help, provide clean "
+    "draft content directly."
 )
 
 DIRECT_FAST_SYSTEM_PROMPT = (
@@ -218,6 +220,13 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
         "user explicitly asks for external public/web/scholarly sources."
     ),
     (
+        "Real-World Entity & Fact Lookup: Whenever the user asks for information, biographies, "
+        "profiles, affiliations, publications, addresses, contact details, or recent news/events "
+        "about a specific real-world person (e.g. lecturer, researcher, artist), university, "
+        "organization, or current event outside workspace docs, ALWAYS delegate to "
+        "`web_search_agent`—NEVER answer in `direct` mode."
+    ),
+    (
         "3-Way Uncertainty Routing (ACT / VERIFY / CLARIFY — highest priority when no page/doc "
         "is open): If intent is clear but lacks workspace/web facts, VERIFY via the appropriate "
         "specialist. If critical user-side ambiguity (topic, venue, citation style, scope) blocks "
@@ -359,6 +368,14 @@ def prepare_synthesis_bundle(
         sections.append("\n".join(lines))
 
     findings = "\n\n---\n\n".join(sections) if sections else "(no specialist findings)"
+    citation_rule = (
+        CITATION_INSTRUCTIONS
+        if global_citations
+        else (
+            "No numbered citations are available in this turn—do NOT emit any `[[cite:...]]` "
+            "or `[cite:...]` markers anywhere in your response."
+        )
+    )
     prompt = build_synthesis_system_prompt(
         role=(
             "You are the final response synthesizer. Combine the specialist findings below into "
@@ -367,10 +384,16 @@ def prepare_synthesis_bundle(
         rules_heading="Grounding Rules",
         rules=(
             (
-                f"{GROUNDED_HONESTY_RULE} If any specialist reported [ERROR], honestly acknowledge "
+                f"{GROUNDED_HONESTY_RULE} If any capability reported [ERROR], honestly acknowledge "
                 "that unavailable part while presenting all successful findings accurately."
             ),
-            CITATION_INSTRUCTIONS,
+            (
+                "Never expose internal agent, tool, or system identifiers (such as "
+                "`library_agent`, `rag_agent`, `project_agent`, `editor_agent`, "
+                "`web_search_agent`, `specialist_agent`, or `[ERROR]`) in user-facing prose—"
+                "refer to capabilities naturally in the user's language."
+            ),
+            citation_rule,
             CLEAN_TYPOGRAPHY_RULE,
         ),
         extra_sections=(f"## Specialist Findings\n{findings}",),

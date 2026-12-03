@@ -43,6 +43,7 @@ class LibraryConfig(BackendAgentConfig):
 
     model_config = SettingsConfigDict(env_prefix="LIBRARY_")
 
+    timeout_seconds: float = Field(default=35.0, gt=0.0, le=120.0)
     max_steps: int = Field(default=5, ge=1, le=12)
     max_items_per_call: int = Field(default=20, ge=1, le=50)
     hitl_policy: Literal["destructive", "all_writes", "readonly"] = "destructive"

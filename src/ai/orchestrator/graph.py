@@ -34,6 +34,7 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
+from ai.shared.gateway.transport import BackendGatewayError
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
 
@@ -155,7 +156,11 @@ def _make_specialist_node(
         except Exception as exc:
             logger.warning("Specialist '%s' failed: %s", spec.name, exc, exc_info=True)
             exc_name = type(exc).__name__
-            source = "backend_api" if "Gateway" in exc_name or "HTTP" in exc_name else "internal"
+            source = (
+                "backend_api"
+                if isinstance(exc, (httpx.HTTPError, BackendGatewayError))
+                else "internal"
+            )
             return {
                 "agent_outputs": [
                     AgentOutput(

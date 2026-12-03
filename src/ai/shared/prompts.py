@@ -24,7 +24,8 @@ LANGUAGE_LOCK_RULE: Final[str] = (
 )
 CLEAN_TYPOGRAPHY_RULE: Final[str] = (
     "Clean Typography: Use plain Markdown only—never use decorative emojis, "
-    "pictographs, or invented icon symbols."
+    "pictographs, invented icon symbols, or raw HTML tags such as `<br>` "
+    "(inside Markdown tables, separate items with semicolons or concise clauses)."
 )
 GROUNDED_HONESTY_RULE: Final[str] = (
     "Rely strictly on observed context, peer findings, and tool/source outputs; "

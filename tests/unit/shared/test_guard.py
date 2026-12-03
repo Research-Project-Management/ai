@@ -161,3 +161,49 @@ def test_sse_translator_emits_agent_finished_stop_fields() -> None:
     assert len(frames) == 1
     assert '"stop_reason": "timed_out"' in frames[0]
     assert '"error_source": "upstream_llm"' in frames[0]
+
+
+def test_sse_translator_sanitizes_secrets_and_urls_in_error_frames() -> None:
+    translator = SseTranslator(specialist_names=frozenset({"editor"}))
+    out = AgentOutput(
+        agent="editor",
+        status="error",
+        stop_reason="error",
+        error_source="backend_api",
+        error="Failed https://internal.svc/api with Bearer secret_tok_123 at /app/src/main.py",
+    )
+    agent_pairs = translator.translate_pairs(
+        {
+            "event": "on_chain_end",
+            "name": "editor",
+            "metadata": {"langgraph_node": "editor"},
+            "data": {"output": {"agent_outputs": [out]}},
+        }
+    )
+    assert len(agent_pairs) == 1
+    agent_err = agent_pairs[0][1]["error"]
+    assert "internal.svc" not in agent_err
+    assert "secret_tok_123" not in agent_err
+    assert "/app/src/main.py" not in agent_err
+    assert "[redacted-url]" in agent_err
+    assert "[redacted]" in agent_err
+    assert "[redacted-path]" in agent_err
+
+    tool_pairs = translator.translate_pairs(
+        {
+            "event": "on_custom_event",
+            "name": "tool.completed",
+            "data": {
+                "tool": "read_file",
+                "agent": "editor",
+                "status": "error",
+                "error": "Key sk-live-secret999 failed at http://10.0.0.5:8000/v1",
+            },
+        }
+    )
+    assert len(tool_pairs) == 1
+    tool_err = tool_pairs[0][1]["error"]
+    assert "sk-live-secret999" not in tool_err
+    assert "10.0.0.5" not in tool_err
+    assert "[redacted]" in tool_err
+    assert "[redacted-url]" in tool_err

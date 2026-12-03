@@ -173,12 +173,10 @@ def create_exit_plan_mode_tool() -> BaseTool:
             raise ValueError("Plan must start with a Markdown `# ` heading.")
         raw_reply = interrupt({"kind": "plan_review", "plan": cleaned})
         reply = _unwrap_resume_payload(raw_reply)
-        if not reply:
-            return "Plan review dismissed; conclude turn without mutating workspace."
-        if reply.get("dismissed") is True:
-            return "Plan review dismissed; conclude turn without mutating workspace."
+        if not reply or reply.get("dismissed") is True:
+            return "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating workspace."
         if reply.get("approved") is True:
-            return "Plan approved by user. Exit Plan Mode and proceed with execution."
+            return "PLAN_APPROVED: Plan approved by user. Exit Plan Mode and proceed with execution."
         feedback = str(reply.get("feedback") or "Revise the plan based on user feedback.").strip()
         return f"PLAN_REVISION_REQUESTED: {feedback}"
 
