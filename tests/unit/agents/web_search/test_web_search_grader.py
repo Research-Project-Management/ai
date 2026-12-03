@@ -12,8 +12,8 @@ from ai.agents.web_search.workflow.grader import (
     HeuristicCoverageGrader,
     LlmCoverageGrader,
     build_coverage_grader,
-    sanitize_citation_bounds,
 )
+from ai.shared.citations import sanitize_citation_markers
 
 
 def _evidence(url: str, title: str, content: str) -> RankedWebEvidence:
@@ -30,14 +30,22 @@ def _evidence(url: str, title: str, content: str) -> RankedWebEvidence:
     )
 
 
-def test_sanitize_citation_bounds() -> None:
-    text, ok = sanitize_citation_bounds("Valid [[cite:1]] and bad [[cite:5]].", max_index=2)
-    assert ok is False
+def test_sanitize_citation_markers_strips_out_of_range_and_preserves_formatting() -> None:
+    text, valid_count, phantom_count = sanitize_citation_markers(
+        "Valid [[cite:1]] and bad [[cite:5]].",
+        valid_indices=frozenset({1, 2}),
+    )
+    assert valid_count == 1
+    assert phantom_count == 1
     assert "[[cite:1]]" in text
     assert "[[cite:5]]" not in text
 
-    clean_text, clean_ok = sanitize_citation_bounds("Only valid [[cite:1]].", max_index=1)
-    assert clean_ok is True
+    clean_text, clean_valid, clean_phantom = sanitize_citation_markers(
+        "Only valid [[cite:1]].",
+        valid_indices=frozenset({1}),
+    )
+    assert clean_valid == 1
+    assert clean_phantom == 0
     assert clean_text == "Only valid [[cite:1]]."
 
 

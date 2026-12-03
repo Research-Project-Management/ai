@@ -7,6 +7,8 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.gateway.transport import BackendGatewayError
+
 
 class EditorScope(BaseModel):
     """Scoped coordinates for the active LaTeX page project and open file."""
@@ -20,13 +22,8 @@ class EditorScope(BaseModel):
     active_file_path: str | None = None
 
 
-class EditorGatewayError(RuntimeError):
+class EditorGatewayError(BackendGatewayError):
     """Structured error raised when a downstream Backend Pages call fails."""
-
-    def __init__(self, status_code: int | None, detail: str) -> None:
-        self.status_code = status_code
-        self.detail = detail
-        super().__init__(detail)
 
 
 class EditorFileInfo(BaseModel):

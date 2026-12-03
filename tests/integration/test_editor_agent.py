@@ -852,7 +852,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
     assert res.status_code == 200
     parsed = _parse_sse(res.text)
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
-    assert "".join(deltas) == "Đã đề xuất add vaswani citation tại `sections/method.tex`."
+    assert "".join(deltas) == "Proposed add vaswani citation in `sections/method.tex`."
 
     finished_name, finished_payload = parsed[-1]
     assert finished_name == "run.finished"
@@ -1566,7 +1566,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
     assert preview_idx < first_text_idx < finished_idx
 
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
-    assert "".join(deltas) == "Đã đề xuất add vaswani citation tại `sections/method.tex`."
+    assert "".join(deltas) == "Proposed add vaswani citation in `sections/method.tex`."
     _, finished_payload = parsed[-1]
     assert len(finished_payload["artifacts"]["editor_patches"]) == 1
 

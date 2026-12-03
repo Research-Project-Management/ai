@@ -34,23 +34,6 @@ def format_passage_snippets(
     return lines
 
 
-def dedupe_str_list(raw: object, *, max_items: int) -> list[str]:
-    """Extract up to `max_items` non-empty, case-insensitively unique strings from a JSON list."""
-    if not isinstance(raw, list) or max_items <= 0:
-        return []
-    items: list[str] = []
-    seen: set[str] = set()
-    for entry in raw:
-        text = str(entry or "").strip()
-        low = text.lower()
-        if text and low not in seen:
-            seen.add(low)
-            items.append(text)
-            if len(items) >= max_items:
-                break
-    return items
-
-
 def build_query_transform_prompt(
     *,
     attempt: int,
