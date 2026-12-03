@@ -21,6 +21,10 @@ _CANONICAL_CITE_RE: Final[re.Pattern[str]] = re.compile(
     r"\[{1,2}cite:\s*(\d+(?:\s*,\s*\d+)*)\s*\]{1,2}",
     re.IGNORECASE,
 )
+_MALFORMED_CITE_RE: Final[re.Pattern[str]] = re.compile(
+    r"[ \t]*\[{1,2}cite:\s*(?!\d+\s*\]{1,2})[^\]]*\]{1,2}",
+    re.IGNORECASE,
+)
 _LEGACY_CITE_RE: Final[re.Pattern[str]] = re.compile(
     r"(?<![\w\[`\\])\[(\d+)\](?![\(\w\]`])"
 )
@@ -201,6 +205,13 @@ def sanitize_citation_markers(
         return None
 
     cleaned = _rewrite_citation_markers(answer_text, _resolve)
+    if _MALFORMED_CITE_RE.search(cleaned):
+        def _strip_malformed(match: re.Match[str]) -> str:
+            nonlocal phantom_count
+            phantom_count += 1
+            return ""
+
+        cleaned = _MALFORMED_CITE_RE.sub(_strip_malformed, cleaned)
     return cleaned, valid_count, phantom_count
 
 
@@ -264,35 +275,3 @@ def select_indexed_citations(
         return []
 
     return [candidates[idx - 1].model_copy(update={"index": idx}) for idx in cited_indices]
-
-
-_CITE_BOUND_TAG_RE = re.compile(r"\[\[cite:(\d+)\]\]|\[(\d+)\]")
-
-
-def strip_out_of_range_citations(answer: str, max_index: int) -> tuple[str, tuple[int, ...]]:
-    """Strip out-of-range citation indices in O(|answer|) time.
-
-    Returns ``(cleaned_answer, sorted_unique_invalid_indices)``.
-    """
-    if not answer or max_index < 0:
-        return answer, ()
-    invalid: list[int] = []
-
-    def _check(match: re.Match[str]) -> str:
-        raw = match.group(1) or match.group(2)
-        idx = int(raw)
-        if 1 <= idx <= max_index:
-            return match.group(0)
-        invalid.append(idx)
-        return ""
-
-    cleaned = _CITE_BOUND_TAG_RE.sub(_check, answer)
-    if not invalid:
-        return answer, ()
-    return _MULTI_SPACE_RE.sub(" ", cleaned).strip(), tuple(sorted(set(invalid)))
-
-
-def sanitize_citation_bounds(answer: str, max_index: int) -> tuple[str, bool]:
-    """Strip out-of-range hallucinated citation indices and return ``(cleaned, all_valid)``."""
-    cleaned, invalid = strip_out_of_range_citations(answer, max_index)
-    return cleaned, not invalid

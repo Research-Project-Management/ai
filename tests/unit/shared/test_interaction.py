@@ -117,3 +117,34 @@ async def test_todo_tool_subagent_clarification_guard_and_sse_translation() -> N
         }
     )
     assert pairs == [(TODO_UPDATED, {"todos": [{"content": "Read paper", "status": "completed"}]})]
+
+
+def test_reduce_exit_plan_mode_requires_exact_approved_sentinel() -> None:
+    from ai.orchestrator.direct_tools import _reduce_exit_plan_mode
+
+    active_plan = PlanState(active=True, entered=True, draft="# Old")
+
+    # Revision feedback containing the substring "approved" must NOT flip approved=True
+    rev = _reduce_exit_plan_mode(
+        {"plan": "# Draft"},
+        "PLAN_REVISION_REQUESTED: This plan is not approved yet, please revise.",
+        active_plan,
+    )
+    assert rev.plan_state is None
+
+    dismissed = _reduce_exit_plan_mode(
+        {"plan": "# Draft"},
+        "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating workspace.",
+        active_plan,
+    )
+    assert dismissed.plan_state is None
+
+    approved = _reduce_exit_plan_mode(
+        {"plan": "# Final Plan"},
+        "PLAN_APPROVED: Plan approved by user. Exit Plan Mode and proceed with execution.",
+        active_plan,
+    )
+    assert approved.plan_state is not None
+    assert approved.plan_state.approved is True
+    assert approved.plan_state.active is False
+    assert approved.plan_state.draft == "# Final Plan"

@@ -12,11 +12,11 @@ from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.store.base import BaseStore
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ai.shared.errors import SECRET_RE
 from ai.shared.net.ssrf import is_safe_public_http_url, validate_public_http_url
 
 _SAFE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
-_SECRET_TOKEN_RE = re.compile(r"(?:Bearer\s+\S+|sk-[A-Za-z0-9_-]{8,})", re.IGNORECASE)
 _MAX_TOOL_NAME_LEN = 64
 
 
@@ -38,7 +38,7 @@ def normalize_mcp_tool_name(slug: str, raw_name: str) -> str:
 
 def scrub_mcp_secrets(text: str, secret_values: Sequence[str] = ()) -> str:
     """Redact registered credential values and bearer/API-key patterns in O(K * N)."""
-    scrubbed = _SECRET_TOKEN_RE.sub("[redacted]", text)
+    scrubbed = SECRET_RE.sub("[redacted]", text)
     for secret in secret_values:
         if secret and len(secret) >= 4:
             scrubbed = scrubbed.replace(secret, "[redacted]")

@@ -10,7 +10,8 @@ from langgraph.constants import TAG_NOSTREAM
 
 from ai.orchestrator.contracts import AgentName, RoutingDecision
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.llm.output import StreamChannelSplitter
+from ai.shared.errors import sanitize_error_message
+from ai.shared.llm.output import StreamChannelSplitter, strip_reasoning
 from ai.shared.workflow.events import PATCH_PREVIEW, TODO_UPDATED, TOOL_COMPLETED, TOOL_STARTED
 
 LIVE_STREAM_NODES = frozenset(
@@ -177,7 +178,7 @@ class SseTranslator:
                     if getattr(last_out, "error_source", None):
                         finished_payload["error_source"] = str(last_out.error_source)
                     if getattr(last_out, "error", None):
-                        finished_payload["error"] = str(last_out.error)[:240]
+                        finished_payload["error"] = sanitize_error_message(str(last_out.error))
             return [*self.close_open_block(), ("agent.finished", finished_payload)]
 
         if name == "output_guard" and node_name == "output_guard" and isinstance(output, dict):
@@ -187,7 +188,12 @@ class SseTranslator:
                 self.observed_artifacts = serialize_artifacts(output.get("artifacts"))
             final_text = output.get("final_response", "")
             if not self.text_emitted and isinstance(final_text, str) and final_text:
-                return [*self._emit_channel_deltas([("text", final_text)]), *self.close_open_block()]
+                cleaned = strip_reasoning(final_text)
+                if cleaned:
+                    return [
+                        *self._emit_channel_deltas([("text", cleaned)]),
+                        *self.close_open_block(),
+                    ]
             return self.close_open_block()
         return []
 
@@ -235,7 +241,7 @@ class SseTranslator:
         if isinstance(call_id, str) and call_id.strip():
             done_payload["call_id"] = call_id.strip()
         if isinstance(err_val, str) and err_val.strip():
-            done_payload["error"] = err_val.strip()[:200]
+            done_payload["error"] = sanitize_error_message(err_val)
         spilled_val = data.get("spilled")
         if isinstance(spilled_val, dict) and spilled_val:
             done_payload["spilled"] = to_json_safe(spilled_val)
