@@ -13,7 +13,12 @@ from typing import Any
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from ai.shared.contracts.run_control import ThreadBusyError, ThreadLease, ThreadLeaseStore
+from ai.shared.contracts.run_control import (
+    LeaseUnavailableError,
+    ThreadBusyError,
+    ThreadLease,
+    ThreadLeaseStore,
+)
 from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
@@ -146,12 +151,14 @@ class RedisLeaseStore:
         ttl_seconds: int = 120,
         key_prefix: str = "ai:lease",
         renew_interval_seconds: float | None = None,
+        fail_open: bool = False,
     ) -> None:
         if ttl_seconds < 1:
             raise ValueError("ttl_seconds must be >= 1")
         self._redis = redis_client
         self._ttl_seconds = ttl_seconds
         self._key_prefix = key_prefix
+        self._fail_open = fail_open
         self._renew_interval = (
             float(renew_interval_seconds)
             if renew_interval_seconds is not None
@@ -170,6 +177,11 @@ class RedisLeaseStore:
                 self._redis.set(key, token, nx=True, ex=self._ttl_seconds)
             )
         except (RedisError, OSError, TimeoutError) as exc:
+            if not self._fail_open:
+                logger.error("Redis lease acquire failed (fail-closed): %s", type(exc).__name__)
+                raise LeaseUnavailableError(
+                    f"Thread lease store unavailable for '{thread_id}'"
+                ) from exc
             logger.warning("Redis lease acquire failed (fail-open): %s", type(exc).__name__)
 
             async def _noop() -> None:

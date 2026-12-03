@@ -23,9 +23,15 @@ LANGUAGE_LOCK_RULE: Final[str] = (
     "bilingual glosses in parentheses unless explicitly requested."
 )
 CLEAN_TYPOGRAPHY_RULE: Final[str] = (
-    "Clean Typography: Use plain Markdown only—never use decorative emojis, "
+    "Clean Typography & Structure: Use plain Markdown only—never use decorative emojis, "
     "pictographs, invented icon symbols, or raw HTML tags such as `<br>` "
-    "(inside Markdown tables, separate items with semicolons or concise clauses)."
+    "(inside Markdown tables, separate items with semicolons or concise clauses). "
+    "Match structure to complexity: reply in 1-3 direct sentences for simple questions; for "
+    "multi-point analysis, lead with a 1-sentence takeaway, organize with `###` headings and "
+    "bold lead-in bullets, use a Markdown table when comparing 3+ items with shared attributes, "
+    "use `>` blockquotes for key caveats, and always specify the language tag on fenced code blocks. "
+    "Reserve parentheses for citations or first-time acronyms—avoid redundant bilingual glosses "
+    "or repeating a code block's language name in the heading directly above it."
 )
 GROUNDED_HONESTY_RULE: Final[str] = (
     "Rely strictly on observed context, peer findings, and tool/source outputs; "

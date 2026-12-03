@@ -14,6 +14,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
 from ai.api.dependencies import bind_run_context
+from ai.api.errors import classify_upstream_error
 from ai.api.errors import sanitize_error_message as _sanitize_sse_error
 from ai.api.sse_translator import (
     SseTranslator,
@@ -181,8 +182,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             ):
                 if spec.cancel_registry is not None and spec.space_id:
                     now = time.monotonic()
-                    is_token = event.get("event") == "on_chat_model_stream"
-                    if not is_token or (now - last_cancel_check) >= CANCEL_CHECK_INTERVAL_SECONDS:
+                    if (now - last_cancel_check) >= CANCEL_CHECK_INTERVAL_SECONDS:
                         last_cancel_check = now
                         if await spec.cancel_registry.is_cancelled(spec.space_id, spec.chat_id):
                             for pair in await _handle_cancellation(
@@ -204,7 +204,18 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
         except Exception as exc:
             logger.exception("Run %s failed", spec.trace_id)
             await _finalize_once()
-            yield "run.error", {"trace_id": spec.trace_id, "message": _sanitize_sse_error(exc)}
+            is_byok = bool(spec.llm_override is not None and spec.llm_override.is_byok)
+            classified = classify_upstream_error(exc, trace_id=spec.trace_id, is_byok=is_byok)
+            if classified is not None:
+                yield "run.error", classified.to_sse_payload()
+            else:
+                yield "run.error", {
+                    "trace_id": spec.trace_id,
+                    "code": "internal_error",
+                    "message": _sanitize_sse_error(exc),
+                    "is_byok": is_byok,
+                    "retryable": True,
+                }
         finally:
             try:
                 if spec.concurrency_permit is not None:

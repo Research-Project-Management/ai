@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
@@ -74,6 +80,15 @@ def _kmp_last_match(
     return last_match
 
 
+def _is_conversational_message(msg: BaseMessage) -> bool:
+    """Exclude internal ToolMessages and tool-only AIMessage calls from history diffing."""
+    if isinstance(msg, ToolMessage):
+        return False
+    if isinstance(msg, AIMessage) and getattr(msg, "tool_calls", None):
+        return bool(extract_text(msg.content).strip())
+    return True
+
+
 def select_new_checkpoint_messages(
     incoming: list[BaseMessage],
     existing: Sequence[BaseMessage],
@@ -82,11 +97,15 @@ def select_new_checkpoint_messages(
     if not existing or not incoming:
         return incoming
 
-    n_existing = len(existing)
+    conv_existing = [m for m in existing if _is_conversational_message(m)]
+    if not conv_existing:
+        return incoming
+
+    n_existing = len(conv_existing)
     if len(incoming) < n_existing:
         return incoming
 
-    existing_keys = [_message_key(m) for m in existing]
+    existing_keys = [_message_key(m) for m in conv_existing]
     incoming_keys = [_message_key(m) for m in incoming]
 
     offset = _kmp_last_match(incoming_keys, existing_keys)

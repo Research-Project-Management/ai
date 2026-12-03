@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
 
 from ai.api.dependencies import (
     bind_run_context,
@@ -156,19 +157,37 @@ async def _stream_prepared_run(
     lease, permit = await acquire_run_slots(
         container, prepared.space, stateless=prepared.stateless
     )
-    spec = build_run_spec(
-        container,
-        prepared,
-        lease=lease,
-        permit=permit,
-        cancel_registry=cancel_registry,
-        token_budget=token_budget,
-        mutation_journal=mutation_journal,
-    )
+    try:
+        spec = build_run_spec(
+            container,
+            prepared,
+            lease=lease,
+            permit=permit,
+            cancel_registry=cancel_registry,
+            token_budget=token_budget,
+            mutation_journal=mutation_journal,
+        )
+    except BaseException:
+        try:
+            await permit.release()
+        finally:
+            if lease is not None:
+                await lease.release()
+        raise
+
+    async def _ensure_slots_released() -> None:
+        # Idempotent safety net if client disconnects before the async generator starts.
+        try:
+            await permit.release()
+        finally:
+            if lease is not None:
+                await lease.release()
+
     return StreamingResponse(
         stream_graph_events(spec),
         media_type="text/event-stream",
         headers=_sse_headers(prepared.limit_result),
+        background=BackgroundTask(_ensure_slots_released),
     )
 
 

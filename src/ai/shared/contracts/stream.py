@@ -26,10 +26,10 @@ class StreamEnvelope(BaseModel):
     def to_sse(self) -> str:
         """Render as a W3C SSE frame carrying `id: <seq>` for `Last-Event-ID` resumption."""
         payload = {
+            **self.data,
             "seq": self.seq,
             "run_id": self.run_id,
             "ts": self.ts,
-            **self.data,
         }
         return (
             f"id: {self.seq}\n"

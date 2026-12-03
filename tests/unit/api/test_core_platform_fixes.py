@@ -232,7 +232,7 @@ async def test_worker_process_message_ack_and_spool_safety(tmp_path: Path) -> No
     assert q1.acked == []
     assert Path(str(p1.spool_path)).exists() is True
 
-    # 2. httpx.HTTPError / RedisError / RuntimeError persists failed and ACKs + cleans spool
+    # 2a. Transient infra error (httpx.ConnectError) leaves message un-ACKed and preserves spool
     class _HttpFailPipeline:
         async def ingest(self, request: IngestDocumentRequest) -> IngestResult:
             del request
@@ -249,9 +249,29 @@ async def test_worker_process_message_ack_and_spool_safety(tmp_path: Path) -> No
         queue=cast(Any, q2),
         semaphore=asyncio.Semaphore(1),
     )
-    assert q2.acked == ["2-0"]
-    assert s2.records["job-http-err"].status == "failed"
-    assert Path(str(p2.spool_path)).exists() is False
+    assert q2.acked == []
+    assert Path(str(p2.spool_path)).exists() is True
+
+    # 2b. Permanent input/parse error (ValueError) persists failed, ACKs, and cleans spool
+    class _ValueFailPipeline:
+        async def ingest(self, request: IngestDocumentRequest) -> IngestResult:
+            del request
+            raise ValueError("corrupt document")
+
+    q2b = _FakeQueue()
+    s2b = _FakeJobStore()
+    p2b = _make_payload("job-val-err", "val_err.bin")
+    await _process_queued_message(
+        message_id="2-1",
+        payload=p2b,
+        pipeline=cast(Any, _ValueFailPipeline()),
+        store=cast(Any, s2b),
+        queue=cast(Any, q2b),
+        semaphore=asyncio.Semaphore(1),
+    )
+    assert q2b.acked == ["2-1"]
+    assert s2b.records["job-val-err"].status == "failed"
+    assert Path(str(p2b.spool_path)).exists() is False
 
     # 3. If persisting "failed" fails with RedisError, do NOT ack or delete spool
     q3 = _FakeQueue()
@@ -261,7 +281,7 @@ async def test_worker_process_message_ack_and_spool_safety(tmp_path: Path) -> No
         await _process_queued_message(
             message_id="3-0",
             payload=p3,
-            pipeline=cast(Any, _HttpFailPipeline()),
+            pipeline=cast(Any, _ValueFailPipeline()),
             store=cast(Any, s3),
             queue=cast(Any, q3),
             semaphore=asyncio.Semaphore(1),
@@ -372,7 +392,7 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
     monkeypatch.setattr("ai.worker.enter_infra", _fake_enter_infra)
     monkeypatch.setattr(
         "ai.worker.build_models",
-        lambda _cfg: SimpleNamespace(default=None, router=None, agent=None),
+        lambda _cfg: SimpleNamespace(default=None, fast=None, router=None, agent=None),
     )
     monkeypatch.setattr(
         "ai.worker.build_rag_module",
@@ -394,6 +414,8 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
 
     worker_task = asyncio.create_task(run_worker(cfg))
     while started < 2:
+        if worker_task.done():
+            await worker_task
         await asyncio.sleep(0.01)
 
     # While 2 jobs are in-flight and max_concurrency=2, read_batch must NOT be called again!
@@ -403,6 +425,8 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
     # Unblock j1 only: 1 slot frees up, so next read_batch requests exactly count=1
     job_gates["j1"].set()
     while len(read_counts) < 2:
+        if worker_task.done():
+            await worker_task
         await asyncio.sleep(0.01)
     assert read_counts[1] == 1
 

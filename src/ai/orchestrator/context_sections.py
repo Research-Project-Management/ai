@@ -44,7 +44,10 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
             "  Routing: Optional resources—delegate only when needed: `rag_agent` for "
             "`full-text indexed`/`PDF auto-indexable`/uploads; `library_agent` (pass `item_id`) "
             "for `metadata/notes only` (`get_item`), citations, notes, or tags; read first with "
-            '`"needs_followup": true` before downstream `project_agent`/`editor_agent` actions.'
+            '`"needs_followup": true` before downstream `project_agent`/`editor_agent` actions. '
+            "When the user refers to 'this document/file' ('tài liệu này', 'file này'), resolve "
+            "it strictly to the attached source(s) above—never carry over unrelated document "
+            "topics from earlier conversation turns."
         )
 
     covered_ids = {
@@ -68,10 +71,17 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
 
 
 def render_project_context(request_context: Mapping[str, Any]) -> list[str]:
-    """Render active project ID and Kanban/Page delegation guidance."""
+    """Render active project ID (or Personal scope) and Kanban/Page delegation guidance."""
     project_id = str(request_context.get("project_id") or "").strip()
     if not project_id:
-        return []
+        return [
+            (
+                "- Active scope: Personal (no project_id selected). Flux work items belong to a "
+                "Project: ALWAYS delegate task/work-item/project requests to `project_agent` "
+                "(it can read personal tasks via `get_my_work_items` or call `list_projects` to "
+                "ask which Project to target)—NEVER answer task-creation requests in `direct` mode."
+            )
+        ]
     return [
         (
             f"- Active project_id: {project_id} "

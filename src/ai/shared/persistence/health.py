@@ -41,7 +41,7 @@ class PostgresCheckpointerProbe:
 
     async def check(self) -> ComponentStatus:
         start = time.perf_counter()
-        if not self._configured or isinstance(self._checkpointer, MemorySaver):
+        if not self._configured:
             return ComponentStatus(
                 name=self.name,
                 status="disabled",
@@ -50,13 +50,13 @@ class PostgresCheckpointerProbe:
                 detail="using in-memory checkpointer",
             )
 
-        if self._checkpointer is None:
+        if self._checkpointer is None or isinstance(self._checkpointer, MemorySaver):
             return ComponentStatus(
                 name=self.name,
                 status="degraded",
                 required=True,
                 latency_ms=_elapsed_ms(start),
-                detail="checkpointer unavailable",
+                detail="configured postgres checkpointer unavailable or fell back to in-memory",
             )
 
         conn: Any = getattr(self._checkpointer, "conn", None)
@@ -120,13 +120,22 @@ class RedisProbe:
 
     async def check(self) -> ComponentStatus:
         start = time.perf_counter()
-        if not self._configured or self._redis is None:
+        if not self._configured:
             return ComponentStatus(
                 name=self.name,
                 status="disabled",
                 required=False,
                 latency_ms=_elapsed_ms(start),
                 detail="redis url not configured",
+            )
+
+        if self._redis is None:
+            return ComponentStatus(
+                name=self.name,
+                status="degraded",
+                required=True,
+                latency_ms=_elapsed_ms(start),
+                detail="configured redis client unavailable",
             )
 
         pong = await await_redis(self._redis.ping())
@@ -160,13 +169,22 @@ class QdrantProbe:
 
     async def check(self) -> ComponentStatus:
         start = time.perf_counter()
-        if not self._configured or self._qdrant is None:
+        if not self._configured:
             return ComponentStatus(
                 name=self.name,
                 status="disabled",
                 required=False,
                 latency_ms=_elapsed_ms(start),
                 detail="qdrant url not configured",
+            )
+
+        if self._qdrant is None:
+            return ComponentStatus(
+                name=self.name,
+                status="degraded",
+                required=True,
+                latency_ms=_elapsed_ms(start),
+                detail="configured qdrant client unavailable",
             )
 
         await self._qdrant.get_collections()

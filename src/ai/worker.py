@@ -104,17 +104,9 @@ async def _process_queued_message(
             should_ack = True
         except asyncio.CancelledError:
             raise
-        except (
-            httpx.HTTPError,
-            RedisError,
-            RuntimeError,
-            ValueError,
-            OSError,
-            TimeoutError,
-            LookupError,
-        ) as exc:
-            # Worker boundary: record failure on the job status and ACK to avoid poison loops.
-            logger.warning("Worker ingestion job %s failed (%s)", payload.job_id, exc)
+        except (ValueError, LookupError, FileNotFoundError) as exc:
+            # Permanent input/parse error: mark failed, ACK, and clean up spool file.
+            logger.warning("Worker ingestion job %s failed permanently (%s)", payload.job_id, exc)
             await store.save(
                 active.model_copy(
                     update={
@@ -125,6 +117,14 @@ async def _process_queued_message(
                 )
             )
             should_ack = True
+        except (httpx.HTTPError, RedisError, RuntimeError, OSError, TimeoutError) as exc:
+            # Transient infra error: leave un-ACKed and preserve spool so PEL reclaim retries.
+            logger.warning(
+                "Worker ingestion job %s hit transient error (%s); leaving pending for retry",
+                payload.job_id,
+                exc,
+            )
+            should_ack = False
         finally:
             if should_ack:
                 await queue.ack(message_id)
@@ -152,7 +152,7 @@ async def run_worker(settings: Settings | None = None) -> None:
 
         models = build_models(cfg)
         seen_models: set[int] = set()
-        for m in (models.default, models.router, models.agent):
+        for m in (models.default, models.fast, models.router, models.agent):
             if isinstance(m, ContextAwareChatRunnable) and id(m) not in seen_models:
                 seen_models.add(id(m))
                 stack.push_async_callback(m.aclose)
@@ -193,6 +193,13 @@ async def run_worker(settings: Settings | None = None) -> None:
             max_concurrency,
         )
 
+        def _on_task_done(done_task: asyncio.Task[Any]) -> None:
+            in_flight.discard(done_task)
+            if not done_task.cancelled():
+                exc = done_task.exception()
+                if exc is not None:
+                    logger.error("Unhandled worker ingestion task crash: %s", exc, exc_info=exc)
+
         def _spawn(msg_id: str, payload: QueuedIngestionPayload) -> None:
             task = asyncio.create_task(
                 _process_queued_message(
@@ -205,7 +212,7 @@ async def run_worker(settings: Settings | None = None) -> None:
                 )
             )
             in_flight.add(task)
-            task.add_done_callback(in_flight.discard)
+            task.add_done_callback(_on_task_done)
 
         while not stop_event.is_set():
             now_mono = time.monotonic()

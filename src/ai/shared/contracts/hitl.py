@@ -35,11 +35,14 @@ def is_blocked_by_policy(risk_tier: str, policy: str) -> bool:
 
 def requires_confirmation(risk_tier: str, policy: str) -> bool:
     """Return True when executing tools of this risk tier must interrupt for user approval."""
+    if policy == "readonly":
+        return False
     if policy == "all_writes":
         return risk_tier not in _NO_CONFIRM_TIERS
     if policy == "destructive":
         return risk_tier == "destructive"
-    return False
+    # Fail closed on unrecognized HITL policies rather than silently skipping confirmation.
+    return risk_tier not in _NO_CONFIRM_TIERS
 
 
 def parse_hitl_approval(decision: Any, interrupt_id: str | None = None) -> bool:
@@ -52,7 +55,12 @@ def parse_hitl_approval(decision: Any, interrupt_id: str | None = None) -> bool:
         if "decisions" in decision and isinstance(decision["decisions"], list | tuple):
             return parse_hitl_approval(decision["decisions"], interrupt_id=interrupt_id)
         if "approved" in decision:
-            return bool(decision["approved"])
+            raw_approved = decision["approved"]
+            if isinstance(raw_approved, bool):
+                return raw_approved
+            if isinstance(raw_approved, str):
+                return raw_approved.strip().lower() in _APPROVE_WORDS
+            return False
         if "decision" in decision:
             return parse_hitl_approval(decision["decision"])
         if "type" in decision:

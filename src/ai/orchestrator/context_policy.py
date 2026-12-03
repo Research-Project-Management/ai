@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from langchain_core.messages import BaseMessage, SystemMessage
+from langchain_core.messages import BaseMessage, SystemMessage, ToolMessage
 
 from ai.shared.contracts.session import ContextBudget, SessionSummary, estimate_tokens
 from ai.shared.llm.catalog import resolve_context_window
@@ -47,11 +47,45 @@ def _prune_message(
     tail_chars: int,
 ) -> BaseMessage:
     content = message.content
-    text = content if isinstance(content, str) else str(content)
-    if len(text) <= threshold_chars:
+    if isinstance(content, list):
+        changed = False
+        new_blocks: list[object] = []
+        for block in content:
+            if isinstance(block, str) and len(block) > threshold_chars:
+                pruned, omitted = prune_head_tail(
+                    block,
+                    threshold_chars=threshold_chars,
+                    head_chars=head_chars,
+                    tail_chars=tail_chars,
+                )
+                if omitted > 0:
+                    new_blocks.append(pruned)
+                    changed = True
+                    continue
+            elif (
+                isinstance(block, dict)
+                and block.get("type") == "text"
+                and isinstance(block.get("text"), str)
+                and len(block["text"]) > threshold_chars
+            ):
+                pruned, omitted = prune_head_tail(
+                    block["text"],
+                    threshold_chars=threshold_chars,
+                    head_chars=head_chars,
+                    tail_chars=tail_chars,
+                )
+                if omitted > 0:
+                    new_blocks.append({**block, "text": pruned})
+                    changed = True
+                    continue
+            new_blocks.append(block)
+        return message.model_copy(update={"content": new_blocks}) if changed else message
+    if not isinstance(content, str):
+        return message
+    if len(content) <= threshold_chars:
         return message
     pruned, omitted = prune_head_tail(
-        text,
+        content,
         threshold_chars=threshold_chars,
         head_chars=head_chars,
         tail_chars=tail_chars,
@@ -165,6 +199,9 @@ class SlidingWindowContextPolicy:
             total_tokens += msg_tokens
 
         selected.reverse()
+        # Drop any leading orphaned ToolMessages whose parent AIMessage(tool_calls) was cut off.
+        while len(selected) > 1 and isinstance(selected[0], ToolMessage):
+            selected.pop(0)
         if has_valid_summary and summary is not None:
             summary_msg = SystemMessage(
                 content=f"[Summary of earlier conversation turns]\n{summary.text}"

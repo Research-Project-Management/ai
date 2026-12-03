@@ -150,9 +150,28 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         if raw_primary not in raw_keys:
             return (platform_runnable,)
         start_idx = raw_keys.index(raw_primary)
-        pool: list[ChatRunnable] = [platform_runnable]
-        for offset in range(1, len(key_pool)):
-            key_idx = (start_idx + offset) % len(key_pool)
+        existing_fallbacks = list(getattr(platform_runnable, "fallbacks", ()))
+        n_keys = len(key_pool)
+        # Reuse already-constructed ChatOpenAI instances in O(K) instead of O(K^2).
+        if len(existing_fallbacks) >= n_keys - 1:
+            key_clients: list[ChatRunnable] = [primary, *existing_fallbacks[: n_keys - 1]]
+            provider_fallbacks = existing_fallbacks[n_keys - 1 :]
+            pool: list[ChatRunnable] = [platform_runnable]
+            for offset in range(1, n_keys):
+                rot_primary = key_clients[offset]
+                rot_fallbacks = [
+                    *key_clients[offset + 1 :],
+                    *key_clients[:offset],
+                    *provider_fallbacks,
+                ]
+                pool.append(
+                    rot_primary.with_fallbacks(rot_fallbacks) if rot_fallbacks else rot_primary
+                )
+            return tuple(pool)
+
+        pool = [platform_runnable]
+        for offset in range(1, n_keys):
+            key_idx = (start_idx + offset) % n_keys
             pool.append(
                 build_chat_model(
                     self._config,

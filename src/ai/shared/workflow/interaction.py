@@ -153,12 +153,13 @@ def create_ask_user_tool(*, is_subagent: bool = False) -> BaseTool:
         coroutine=_run,
         name="ask_user_question",
         description=(
-            "Pause and ask the user 1-3 concise structured clarification questions when user-side "
-            "ambiguity (subjective choices, scope, or missing preferences) blocks proceeding. "
-            "Put your recommended option first with '(Recommended)' and a 1-sentence tradeoff. "
-            "An empty selected list with no custom text means the user skipped (never treat skip "
-            "as approval). Subagents cannot call this directly and must return unresolved "
-            "questions in their final result. Never use this for destructive approval gates."
+            "Pause and ask the user 1-3 concise structured clarification questions ONLY when "
+            "subjective user preferences or ambiguous write/plan scope genuinely block proceeding. "
+            "Do NOT use this for factual lookups, web searches, or entity summaries—run search "
+            "tools directly instead. Put your recommended option first with '(Recommended)' and a "
+            "1-sentence tradeoff. An empty selected list with no custom text means the user skipped "
+            "(never treat skip as approval). Subagents cannot call this directly and must return "
+            "unresolved questions in their final result. Never use this for destructive approval gates."
         ),
         args_schema=_AskUserInput,
     )

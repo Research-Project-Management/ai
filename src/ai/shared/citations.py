@@ -11,10 +11,12 @@ CITATION_INSTRUCTIONS: Final[str] = (
     "[cite:N] labels below (e.g., [[cite:1]] or [[cite:1]][[cite:2]]; never group like [[cite:1, 2]] "
     "and never use plain [N] brackets). Cite sparingly—place one [[cite:N]] per paragraph or bullet "
     "group sharing the same source/page, repeating only when changing source/page or citing a "
-    "distinct metric. Never append a 'References'/'Sources'/'Bibliography' section or paste raw "
-    "URLs next to [[cite:N]] unless explicitly requested ([[cite:N]] renders inline source cards). "
-    "Never mention internal passage, chunk, or reference numbers in prose; ignore irrelevant "
-    "excerpts and state missing details naturally without citing passage indices."
+    "distinct metric. Place [[cite:N]] markers only in prose outside fenced code blocks (inside "
+    "LaTeX code blocks, use standard \\cite{...} commands instead). Never append a 'References'/"
+    "'Sources'/'Bibliography' section or paste raw URLs next to [[cite:N]] unless explicitly "
+    "requested ([[cite:N]] renders inline source cards). Never mention internal passage, chunk, or "
+    "reference numbers in prose; ignore irrelevant excerpts and state missing details naturally "
+    "without citing passage indices."
 )
 
 _CANONICAL_CITE_RE: Final[re.Pattern[str]] = re.compile(

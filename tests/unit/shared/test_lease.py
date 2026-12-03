@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from ai.shared.contracts.run_control import ThreadBusyError
+from ai.shared.contracts.run_control import LeaseUnavailableError, ThreadBusyError
 from ai.shared.persistence.lease import MemoryLeaseStore, RedisLeaseStore
 
 
@@ -87,8 +87,12 @@ async def test_redis_lease_uses_nx_and_compare_and_delete_and_fails_open() -> No
     assert len(redis.eval_calls) == 1
     assert "ai:lease:space-1:chat-9" not in redis.data
 
-    # Fail-open when Redis is unreachable
+    # Fail-closed by default when Redis is unreachable; explicit fail_open=True opts into no-op
     broken_redis: Any = _FakeRedis(fail_set=True)
     broken_store = RedisLeaseStore(broken_redis, ttl_seconds=60)
-    fallback = await broken_store.acquire("space-1", "chat-9")
+    with pytest.raises(LeaseUnavailableError):
+        await broken_store.acquire("space-1", "chat-9")
+
+    fail_open_store = RedisLeaseStore(broken_redis, ttl_seconds=60, fail_open=True)
+    fallback = await fail_open_store.acquire("space-1", "chat-9")
     await fallback.release()
