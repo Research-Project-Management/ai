@@ -19,10 +19,11 @@ from ai.agents.editor.tabular.heuristics import infer_metric_direction, is_propo
 
 
 def _parse_float(raw: Any) -> float | None:
-    if raw is None:
+    if raw is None or isinstance(raw, bool):
         return None
     if isinstance(raw, int | float):
-        return float(raw)
+        val = float(raw)
+        return None if math.isnan(val) or math.isinf(val) else val
     cleaned = str(raw).strip().replace("%", "").replace(",", "")
     try:
         val = float(cleaned)
@@ -150,10 +151,12 @@ class TabularDataParser:
         grouped_metrics: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
         raw_strings: dict[str, dict[str, str]] = defaultdict(dict)
         method_order: list[str] = []
+        seen_methods: set[str] = set()
 
         for r in records:
             raw_method = str(r.get(method_col, "")).strip() or "Unnamed"
-            if raw_method not in grouped_metrics:
+            if raw_method not in seen_methods:
+                seen_methods.add(raw_method)
                 method_order.append(raw_method)
             for m in metric_cols:
                 raw_val = r.get(m)

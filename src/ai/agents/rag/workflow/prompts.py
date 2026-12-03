@@ -58,7 +58,11 @@ def build_query_transform_prompt(
         rules=(
             (
                 "Rewrite the user request into a standalone query preserving the user's original "
-                "language and resolving pronouns from Recent conversation."
+                "language. Only resolve pronouns from Recent conversation when continuing the "
+                "same topic; if the current request names a specific attached file or asks to "
+                "summarize/analyze 'this document/file' ('tài liệu này', 'file này') for a newly "
+                "scoped source, keep the query anchored to that current source and do NOT inject "
+                "unrelated paper titles or topics from earlier turns."
             ),
             (
                 f"Produce 1 to {max_queries} focused `search_queries`; for non-English requests, "

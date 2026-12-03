@@ -18,6 +18,7 @@ class RagState(TypedDict, total=False):
     space_id: str
     source_ids: tuple[str, ...]
     source_types: tuple[str, ...]
+    scoped_source_titles: tuple[str, ...]
     attempt: int
     search_queries: list[str]
     follow_up_queries: list[str]

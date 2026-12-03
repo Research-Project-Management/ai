@@ -25,21 +25,36 @@ class AnalyticsClient:
         if not isinstance(raw, dict):
             raise ProjectGatewayError(502, "Unexpected analytics payload format from Backend")
 
-        state_groups_raw = raw.get("stateGroups")
-        priority_raw = raw.get("priority")
+        state_groups_raw = raw.get("stateGroups") or raw.get("byStateGroup")
+        priority_raw = raw.get("priority") or raw.get("byPriority")
+        state_groups = (
+            {str(k): int(v) for k, v in state_groups_raw.items() if isinstance(v, int | float)}
+            if isinstance(state_groups_raw, dict)
+            else {}
+        )
+        total_raw = raw.get("totalItems") if raw.get("totalItems") is not None else raw.get("total")
+        completed_raw = (
+            raw.get("completedItems")
+            if raw.get("completedItems") is not None
+            else raw.get("completed")
+        )
+        in_progress_raw = (
+            raw.get("inProgressItems")
+            if raw.get("inProgressItems") is not None
+            else state_groups.get("started")
+        )
+        overdue_raw = (
+            raw.get("overdueItems") if raw.get("overdueItems") is not None else raw.get("overdue")
+        )
         return ProjectAnalytics(
             project_id=project_id,
-            total_items=int(raw.get("totalItems") or 0),
-            completed_items=int(raw.get("completedItems") or 0),
-            in_progress_items=int(raw.get("inProgressItems") or 0),
-            overdue_items=int(raw.get("overdueItems") or 0),
+            total_items=int(total_raw or 0),
+            completed_items=int(completed_raw or 0),
+            in_progress_items=int(in_progress_raw or 0),
+            overdue_items=int(overdue_raw or 0),
             unassigned_items=int(raw.get("unassignedItems") or 0),
             completion_rate=float(raw.get("completionRate") or 0.0),
-            state_groups=(
-                {str(k): int(v) for k, v in state_groups_raw.items() if isinstance(v, int | float)}
-                if isinstance(state_groups_raw, dict)
-                else {}
-            ),
+            state_groups=state_groups,
             states=(
                 [s for s in raw["states"] if isinstance(s, dict)]
                 if isinstance(raw.get("states"), list)

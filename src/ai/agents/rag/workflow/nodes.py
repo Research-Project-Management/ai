@@ -119,6 +119,12 @@ def build_rag_nodes(
         prior = state.get("search_queries") or []
         tail = state.get("conversation_tail") or []
         tail_block = format_conversation_tail(tail)
+        scoped_titles = state.get("scoped_source_titles") or ()
+        scoped_block = (
+            f"Scoped attached document(s): {', '.join(scoped_titles)}\n"
+            if scoped_titles
+            else ""
+        )
         missing_info = str(state.get("missing_info") or "")
 
         sys_prompt = build_query_transform_prompt(
@@ -130,7 +136,7 @@ def build_rag_nodes(
         response = await llm.ainvoke(
             [
                 SystemMessage(content=sys_prompt),
-                HumanMessage(content=f"{tail_block}Current request: {query}"),
+                HumanMessage(content=f"{tail_block}{scoped_block}Current request: {query}"),
             ],
             config=with_nostream(config),
         )

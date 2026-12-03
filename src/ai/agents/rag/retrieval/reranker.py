@@ -240,9 +240,12 @@ class HttpCrossEncoderReranker:
                     response = await client.post(self._endpoint, json=payload, headers=headers)
             response.raise_for_status()
             data = response.json()
-            raw_results = data.get("results") or []
-            if not isinstance(raw_results, list) or not raw_results:
+            raw_results = data.get("results")
+            if not isinstance(raw_results, list):
                 return await self._fallback.rerank(query, candidates, top_k=top_k)
+            if not raw_results:
+                # Remote cross-encoder legitimately returned no relevant passages; do not fabricate scores.
+                return []
 
             ranked: list[RankedPassage] = []
             seen_indices: set[int] = set()

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from ai.agents.library.gateway.contracts import LibraryGateway, LibraryScope
+from ai.agents.library.gateway.contracts import ItemSummary, LibraryGateway, LibraryScope
 from ai.agents.library.tools.contracts import LibraryToolSpec, ToolResult
 from ai.shared.contracts.agent_spec import CitationItem
 
@@ -19,7 +19,7 @@ class SearchItemsArgs(BaseModel):
     collection_id: str | None = None
     tag: str | None = None
     read_status: str | None = None
-    limit: int = Field(default=15, ge=1, le=50)
+    limit: int = Field(default=15, ge=1, le=20)
 
 
 class LibraryStatsArgs(BaseModel):
@@ -40,6 +40,28 @@ class CiteItemsArgs(BaseModel):
     item_ids: list[str] = Field(default_factory=list)
     style: str = "apa-7th"
     export_format: Literal["bibtex", "ris", "csl-json", "csl_json", "csv", "markdown"] | None = None
+
+    @model_validator(mode="after")
+    def _require_ids_without_export(self) -> Self:
+        if self.export_format is None and not [i for i in self.item_ids if i.strip()]:
+            raise ValueError("Provide at least one item_id when formatting citations")
+        return self
+
+
+def _summary_to_citation(item: ItemSummary) -> CitationItem | None:
+    item_id = item.id.strip()
+    if not item_id:
+        return None
+    doi = (item.doi or "").strip()
+    raw_url = (item.url or "").strip()
+    url = raw_url or (f"https://doi.org/{doi}" if doi else None)
+    snippet_parts = [p for p in (str(item.year) if item.year else "", item.venue.strip()) if p]
+    return CitationItem(
+        source_id=item_id,
+        title=item.title.strip(),
+        url=url,
+        snippet=" | ".join(snippet_parts),
+    )
 
 
 def _item_to_citation(item: dict[str, object]) -> CitationItem | None:
@@ -108,7 +130,7 @@ async def _handle_get_item(
         include_relations=args.include_relations,
     )
     dumped = detail.model_dump(mode="json")
-    cite = _item_to_citation(dumped)
+    cite = _summary_to_citation(detail)
     return ToolResult(
         tool="get_item",
         status="ok",

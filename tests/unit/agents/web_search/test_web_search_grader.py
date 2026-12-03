@@ -81,8 +81,12 @@ async def test_coverage_grader_factory_and_fallback() -> None:
         llm=RunnableLambda(_err_llm),
         fallback=HeuristicCoverageGrader(min_evidence_count=1),
     )
-    fb = await fb_grader.grade(query="Any", evidence=ev, round_index=1, config={})
-    assert fb.sufficient is True
+    # Round 1 fails closed on grader outage so iterative deepening isn't rubber-stamped;
+    # Round 2+ delegates to the heuristic fallback.
+    fb_r1 = await fb_grader.grade(query="Any", evidence=ev, round_index=1, config={})
+    assert fb_r1.sufficient is False
+    fb_r2 = await fb_grader.grade(query="Any", evidence=ev, round_index=2, config={})
+    assert fb_r2.sufficient is True
 
 
 def test_extract_relevant_spans_keeps_late_matching_paragraph() -> None:

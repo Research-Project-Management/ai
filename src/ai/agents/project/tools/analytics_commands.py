@@ -7,11 +7,6 @@ import asyncio
 from pydantic import BaseModel, Field
 
 from ai.agents.project.analytics.health_audit import audit_project_health
-from ai.agents.project.analytics.widget_builder import (
-    build_metric_summary_widget,
-    build_work_item_overview_widget,
-)
-from ai.agents.project.gateway.contracts import ProjectAnalytics
 from ai.agents.project.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
@@ -39,7 +34,6 @@ async def handle_get_workload_distribution(
     if err or not pid:
         return ProjectToolResult(tool="get_workload_distribution", status="error", error=err)
     analytics = await runtime.gateway.analytics.get_project_analytics(pid)
-    runtime.add_widget(build_metric_summary_widget(analytics, title="Workload Summary"))
     return ProjectToolResult(
         tool="get_workload_distribution",
         status="ok",
@@ -53,9 +47,10 @@ async def handle_get_overdue_report(
     pid, err = await runtime.resolve_project_id(args.project_id)
     if err or not pid:
         return ProjectToolResult(tool="get_overdue_report", status="error", error=err)
-    items = await runtime.gateway.work_items.list_work_items(pid, completed=False, limit=200)
+    items = await runtime.gateway.work_items.list_work_items(
+        pid, completed=False, due_date="overdue", limit=200
+    )
     overdue = [w for w in items if w.is_overdue and not w.completed]
-    runtime.add_widget(build_work_item_overview_widget(overdue, title="Overdue Work Items"))
     return ProjectToolResult(
         tool="get_overdue_report",
         status="ok",
@@ -81,21 +76,6 @@ async def handle_audit_project_health(
         runtime.fetch_cpm_safe(pid),
     )
     report = audit_project_health(items, analytics, project_id=pid)
-    runtime.add_widget(
-        build_metric_summary_widget(
-            analytics,
-            title="Project Health Summary",
-            extra_metrics=(
-                {
-                    "label": "Health Score",
-                    "value": f"{report.score}/100",
-                    "tone": (
-                        "good" if report.score >= 80 else ("warn" if report.score >= 50 else "bad")
-                    ),
-                },
-            ),
-        )
-    )
     data = report.model_dump(mode="json")
     data["milestones"] = milestones
     if cpm_data:
@@ -130,23 +110,6 @@ async def handle_summarize_member_work_items(
     in_progress = sum(1 for w in items if w.state_group == "started" and not w.completed)
     rate = completed / len(items) if items else 0.0
 
-    summary_analytics = ProjectAnalytics(
-        project_id=pid,
-        total_items=len(items),
-        completed_items=completed,
-        in_progress_items=in_progress,
-        overdue_items=overdue,
-        completion_rate=rate,
-    )
-    runtime.add_widget(
-        build_metric_summary_widget(
-            summary_analytics,
-            title=f"Workload Summary — {mem_res.match.label}",
-        )
-    )
-    runtime.add_widget(
-        build_work_item_overview_widget(items, title=f"Assigned to {mem_res.match.label}")
-    )
     return ProjectToolResult(
         tool="summarize_member_work_items",
         status="ok",

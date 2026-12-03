@@ -2,12 +2,13 @@
 
 import asyncio
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import Any, Literal, assert_never
 from urllib.parse import quote
 
 from ai.agents.library.gateway.client_base import (
     collection_bulk_detach_route,
     collection_items_route,
+    collection_move_items_route,
     collection_route,
     item_route,
     item_state_route,
@@ -109,18 +110,20 @@ class LibraryWriter:
     ) -> dict[str, Any]:
         if not item_ids:
             raise LibraryGatewayError(400, f"item_ids must not be empty for action={action!r}")
-        if action == "assign":
-            path = collection_items_route(scope, collection_id)
-            body: dict[str, Any] = {"itemIds": item_ids}
-        elif action == "move":
-            enc_col = quote(collection_id.strip(), safe="")
-            path = library_route(scope, f"collections/{enc_col}/move-items")
-            body = {"itemIds": item_ids}
-            if source_collection_id and source_collection_id.strip():
-                body["sourceCollectionId"] = source_collection_id.strip()
-        else:
-            path = collection_bulk_detach_route(scope, collection_id)
-            body = {"itemIds": item_ids}
+        match action:
+            case "assign":
+                path = collection_items_route(scope, collection_id)
+                body: dict[str, Any] = {"itemIds": item_ids}
+            case "move":
+                path = collection_move_items_route(scope, collection_id)
+                body = {"itemIds": item_ids}
+                if source_collection_id and source_collection_id.strip():
+                    body["sourceCollectionId"] = source_collection_id.strip()
+            case "detach":
+                path = collection_bulk_detach_route(scope, collection_id)
+                body = {"itemIds": item_ids}
+            case _:
+                assert_never(action)
         return _as_dict(await self._transport.request("POST", path, json_body=body))
 
     async def manage_collection(
@@ -134,21 +137,27 @@ class LibraryWriter:
         item_ids: Sequence[str] = (),
         source_collection_id: str | None = None,
     ) -> dict[str, Any]:
-        if action == "create":
-            return await self._create_collection(scope, name=name, parent_id=parent_id)
-        if not (collection_id and collection_id.strip()):
-            raise LibraryGatewayError(400, f"collection_id is required for action={action!r}")
-        if action == "rename":
-            return await self._rename_collection(
-                scope, collection_id=collection_id, name=name
-            )
-        return await self._mutate_collection_items(
-            scope,
-            action=action,
-            collection_id=collection_id,
-            item_ids=clean_str_list(item_ids),
-            source_collection_id=source_collection_id,
-        )
+        match action:
+            case "create":
+                return await self._create_collection(scope, name=name, parent_id=parent_id)
+            case "rename":
+                if not (collection_id and collection_id.strip()):
+                    raise LibraryGatewayError(400, f"collection_id is required for action={action!r}")
+                return await self._rename_collection(
+                    scope, collection_id=collection_id, name=name
+                )
+            case "assign" | "move" | "detach":
+                if not (collection_id and collection_id.strip()):
+                    raise LibraryGatewayError(400, f"collection_id is required for action={action!r}")
+                return await self._mutate_collection_items(
+                    scope,
+                    action=action,
+                    collection_id=collection_id,
+                    item_ids=clean_str_list(item_ids),
+                    source_collection_id=source_collection_id,
+                )
+            case _:
+                assert_never(action)
 
     async def organize_item(
         self,

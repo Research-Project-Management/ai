@@ -1,6 +1,7 @@
 """Prompt builders for air-gapped query planning and IPI-hardened synthesis."""
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from ai.agents.web_search.ranking.contracts import BlockedSourceReport, RankedWebEvidence
 from ai.shared.citations import CITATION_INSTRUCTIONS, format_evidence_tag
@@ -22,9 +23,17 @@ def build_search_planner_prompt(
     prior_queries: Sequence[str],
     mode_override: str | None = None,
     missing_info: str = "",
+    current_date: str | None = None,
 ) -> str:
     """Build strict JSON planner prompt ordered Static-First, Volatile-Last for KV Prefix Caching."""
-    volatile_sections: list[str] = []
+    resolved_date = (current_date or "").strip() or datetime.now(UTC).date().isoformat()
+    volatile_sections: list[str] = [
+        (
+            f"Current date: {resolved_date}. For queries asking about recent, latest, or current "
+            f"events/releases, include the current year ({resolved_date[:4]}) or recency cues in "
+            "`sub_queries`."
+        )
+    ]
     if has_seed_urls:
         volatile_sections.append(
             "Seed URLs: User supplied explicit URLs or identifiers; use `direct_url` only if "
@@ -52,8 +61,10 @@ def build_search_planner_prompt(
             f"Generate 1 to {max_sub_queries} concise `sub_queries`.",
             (
                 "Keep `standalone_query` in the user's original language (preserving conciseness or "
-                "formatting instructions); write `sub_queries` in concise English technical keywords "
-                "for international technical docs and scholarly databases (arXiv, OpenAlex, Crossref)."
+                "formatting instructions). For `scholar` mode or international technical docs, write "
+                "`sub_queries` in concise English keywords (arXiv, OpenAlex, Crossref); for `web` "
+                "mode queries about local/regional people, news, or entertainment, preserve the "
+                "user's original language in `sub_queries`."
             ),
             (
                 "Mode Selection: `direct_url` ONLY if explicit user URLs suffice without broader "
@@ -84,9 +95,19 @@ def build_coverage_prompt(*, max_queries: int) -> str:
     )
 
 
-def build_web_synthesis_prompt(*, has_blocked_sources: bool = False) -> str:
+def build_web_synthesis_prompt(
+    *,
+    has_blocked_sources: bool = False,
+    current_date: str | None = None,
+) -> str:
     """Build Static-First synthesis prompt enforcing ALCE citations and `<untrusted_web_content>`."""
-    extra_sections: list[str] = []
+    resolved_date = (current_date or "").strip() or datetime.now(UTC).date().isoformat()
+    extra_sections: list[str] = [
+        (
+            f"## Temporal Reference\nCurrent date: {resolved_date}. Prioritize the most recent "
+            "verified facts from retrieved sources when answering time-sensitive questions."
+        )
+    ]
     if has_blocked_sources:
         extra_sections.append(
             "## Inaccessible Sources\n"

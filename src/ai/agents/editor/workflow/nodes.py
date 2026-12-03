@@ -349,7 +349,14 @@ class EditorWorkflowNodes:
         # return a concise natural confirmation directly from the patch artifact title.
         # This completely eliminates redundant LLM calls, avoids table hallucinations,
         # and lets the interactive patch card handle the UI.
-        if patches and not draft:
+        observations = state.get("observations") or []
+        has_patch_warnings = any(
+            bool(p.get("warnings")) for p in patches if isinstance(p, dict)
+        )
+        has_error_obs = any(
+            isinstance(obs, dict) and obs.get("status") == "error" for obs in observations
+        )
+        if patches and not draft and not has_patch_warnings and not has_error_obs:
             is_vi = _is_vietnamese_query(str(state.get("query") or ""))
             if len(patches) == 1:
                 default_title = "cập nhật tài liệu" if is_vi else "document update"

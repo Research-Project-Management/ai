@@ -340,7 +340,9 @@ def resolve_patch(
     start_idx, end_idx = chosen_span
     canonical_search = norm_content[start_idx:end_idx]
 
-    synthesizer = _ANCHOR_SYNTHESIZERS.get(kind, _synthesize_replace)
+    synthesizer = _ANCHOR_SYNTHESIZERS.get(kind)
+    if synthesizer is None:
+        raise ValueError(f"Unsupported patch kind: {kind!r}")
     effective_replace = synthesizer(canonical_search, norm_replace)
 
     if effective_replace == canonical_search:

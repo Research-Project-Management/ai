@@ -21,6 +21,8 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.turn import latest_query, recent_tail
 
+_WILDCARD_DOMAINS = frozenset({"*", "*.*"})
+
 
 def _extract_string_list(primary: Any, secondary: Any = None) -> list[str]:
     source = primary if primary else secondary
@@ -113,7 +115,8 @@ def build_web_search_agent_spec(
             configurable.get("blocked_domains") or configurable.get("exclude_domains"),
         )
         try:
-            allowed_domains = [normalize_domain_entry(d) for d in raw_allowed]
+            filtered_allowed = [d for d in raw_allowed if d.strip() not in _WILDCARD_DOMAINS]
+            allowed_domains = [normalize_domain_entry(d) for d in filtered_allowed]
             blocked_domains = [normalize_domain_entry(d) for d in raw_blocked]
             if allowed_domains and blocked_domains:
                 raise ValueError(

@@ -29,9 +29,11 @@ def build_work_item_overview_widget(
     max_items: int = 30,
 ) -> dict[str, Any]:
     """Build a JSON-ready `WorkItemOverviewWidget` payload matching Frontend `WidgetsPart.tsx`."""
+    total = len(items)
+    done = sum(1 for w in items if w.completed)
+    in_progress = sum(1 for w in items if not w.completed and w.state_group == "started")
+    overdue = sum(1 for w in items if w.is_overdue and not w.completed)
     sliced = list(items[:max_items])
-    done = sum(1 for w in sliced if w.completed)
-    overdue = sum(1 for w in sliced if w.is_overdue and not w.completed)
 
     grouped: dict[str, list[dict[str, Any]]] = {}
     for w in sliced:
@@ -46,10 +48,10 @@ def build_work_item_overview_widget(
     return {
         "type": "work_item_overview",
         "title": title,
-        "subtitle": f"{len(sliced)} item(s) displayed ({done} done, {overdue} overdue)",
-        "total": len(sliced),
+        "subtitle": f"{len(sliced)} of {total} item(s) displayed ({done} done, {overdue} overdue)",
+        "total": total,
         "done": done,
-        "inProgress": max(0, len(sliced) - done),
+        "inProgress": in_progress,
         "overdue": overdue,
         "groups": [{"label": lbl, "workItems": rows} for lbl, rows in grouped.items()],
     }
@@ -62,12 +64,10 @@ def build_metric_summary_widget(
     extra_metrics: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
     """Build a JSON-ready `MetricSummaryWidget` payload matching Frontend `WidgetsPart.tsx`."""
-    is_ratio = 0.0 <= analytics.completion_rate < 1.0 or (
-        analytics.completion_rate == 1.0
-        and analytics.total_items > 0
-        and analytics.completed_items == analytics.total_items
-    )
-    rate_pct = round(analytics.completion_rate * 100) if is_ratio else round(analytics.completion_rate)
+    if analytics.total_items > 0:
+        rate_pct = round((analytics.completed_items / analytics.total_items) * 100)
+    else:
+        rate_pct = round(analytics.completion_rate * 100) if 0.0 <= analytics.completion_rate <= 1.0 else round(analytics.completion_rate)
     metrics: list[dict[str, Any]] = [
         {"label": "Total Items", "value": analytics.total_items, "tone": "default"},
         {"label": "Completed", "value": analytics.completed_items, "tone": "good"},

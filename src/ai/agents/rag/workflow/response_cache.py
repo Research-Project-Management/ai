@@ -10,7 +10,7 @@ from typing import Any
 
 from redis.exceptions import RedisError
 
-from ai.shared.contracts.agent_spec import AgentOutput
+from ai.shared.contracts.agent_spec import AgentOutput, RunUsage
 from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
@@ -70,16 +70,17 @@ class RagResponseCache:
         self._prefix = key_prefix
         self._corpus_ver_prefix = corpus_ver_prefix
 
-    async def _corpus_version(self, space_id: str) -> str:
+    async def _corpus_version(self, space_id: str) -> str | None:
         key = f"{self._corpus_ver_prefix.rstrip(':')}:{space_id.strip()}"
         try:
             raw = await await_redis(self._redis.get(key))
             if not raw:
                 return "0"
             return raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
-        except (RedisError, OSError, TimeoutError, RuntimeError, ValueError):
-            # Fail-open to version "0" when Redis version lookup fails.
-            return "0"
+        except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
+            # Bypass cache on Redis outage instead of colliding with stale epoch "0".
+            logger.warning("RAG corpus version lookup failed (%s); bypassing cache", type(exc).__name__)
+            return None
 
     async def invalidate_space(self, space_id: str) -> None:
         """Invalidate all cached RAG responses for `space_id` in O(1) via epoch bump."""
@@ -98,6 +99,8 @@ class RagResponseCache:
         source_types: Sequence[str] = (),
     ) -> AgentOutput | None:
         version = await self._corpus_version(space_id)
+        if version is None:
+            return None
         key = build_rag_cache_key(
             space_id=space_id,
             query=query,
@@ -113,7 +116,10 @@ class RagResponseCache:
             text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
             parsed = AgentOutput.model_validate_json(text)
             return parsed.model_copy(
-                update={"artifacts": {**parsed.artifacts, "cache_hit": True}}
+                update={
+                    "usage": RunUsage(),
+                    "artifacts": {**parsed.artifacts, "cache_hit": True},
+                }
             )
         except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("RAG response cache get skipped (%s)", type(exc).__name__)
@@ -136,6 +142,8 @@ class RagResponseCache:
         ):
             return
         version = await self._corpus_version(space_id)
+        if version is None:
+            return
         key = build_rag_cache_key(
             space_id=space_id,
             query=query,

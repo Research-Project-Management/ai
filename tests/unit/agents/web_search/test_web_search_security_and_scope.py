@@ -286,3 +286,49 @@ async def test_triage_uses_edge_priority_reorder_and_plan_search_clears_followup
         {},
     )
     assert out["follow_up_queries"] == []
+
+
+@pytest.mark.asyncio
+async def test_wildcard_allowed_domains_and_temporal_prompts() -> None:
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langchain_core.runnables import RunnableLambda
+
+    from ai.agents.web_search.workflow.graph import build_web_search_agent_spec
+    from ai.agents.web_search.workflow.prompts import (
+        build_search_planner_prompt,
+        build_web_synthesis_prompt,
+    )
+
+    planner_prompt = build_search_planner_prompt(
+        round_index=1,
+        max_sub_queries=3,
+        has_seed_urls=False,
+        prior_queries=(),
+        mode_override="web",
+        current_date="2026-12-03",
+    )
+    assert "Current date: 2026-12-03" in planner_prompt
+    assert "preserve the user's original language" in planner_prompt
+
+    synth_prompt = build_web_synthesis_prompt(current_date="2026-12-03")
+    assert "Current date: 2026-12-03" in synth_prompt
+
+    llm = RunnableLambda(
+        lambda _: AIMessage(
+            content='{"standalone_query": "Sơn Tùng MV mới 2026", "mode": "web", "sub_queries": ["Sơn Tùng MV mới 2026"]}'
+        )
+    )
+    spec = build_web_search_agent_spec(
+        llm=llm,
+        search_registry=SearchProviderRegistry(),
+        fetch_ladder=UrlFetchLadder(),
+    )
+    out = await spec.handler(
+        {
+            "messages": [HumanMessage(content="Sơn Tùng ra MV mới chưa?")],
+            "context": {"allowed_domains": ["*"], "search_mode": "web"},
+        },
+        {},
+    )
+    assert out.status == "ok"
+    assert not out.error

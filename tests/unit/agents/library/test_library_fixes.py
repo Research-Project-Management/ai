@@ -54,10 +54,10 @@ async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
             )
 
     assert len(detail.relations) == 1
-    assert detail.relations[0]["id"] == "item-2"
-    assert detail.relations[0]["target_item_id"] == "item-2"
-    assert detail.relations[0]["title"] == "Related Transformer Paper"
-    assert detail.relations[0]["relation_type"] == "cites"
+    assert detail.relations[0].id == "item-2"
+    assert detail.relations[0].target_item_id == "item-2"
+    assert detail.relations[0].title == "Related Transformer Paper"
+    assert detail.relations[0].relation_type == "cites"
 
 
 @pytest.mark.asyncio
