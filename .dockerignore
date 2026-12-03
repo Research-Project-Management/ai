@@ -1,4 +1,7 @@
 .git
+.github
+.githooks
+.claude
 .venv
 __pycache__
 *.py[cod]
@@ -7,6 +10,12 @@ __pycache__
 .env
 .env.*
 !.env.example
+docker-compose*.yml
+Dockerfile
+README.md
+AGENTS.md
+CLAUDE.md
+scripts
 tests
 evals
 infra
