@@ -66,7 +66,8 @@ from ai.shared.workflow.turn import recent_tail
 )
 def test_parse_llm_override_rejects_unsafe_ssrf_base_urls(unsafe_url: str) -> None:
     ctx = {"llm_override": {"api_key": "sk-user", "model": "gpt-4o", "base_url": unsafe_url}}
-    assert parse_llm_override(ctx) is None
+    with pytest.raises(ValueError, match="safe public HTTP"):
+        parse_llm_override(ctx)
 
 
 def test_parse_llm_override_accepts_public_url_and_stream_usage_enabled() -> None:

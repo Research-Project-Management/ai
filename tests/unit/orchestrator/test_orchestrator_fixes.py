@@ -243,3 +243,150 @@ async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
     completed: list[Any] = await list_thread_checkpoints(graph, chat_id="th-boundary", limit=20)
     assert len(completed) == 2
     assert [c.message_count for c in completed] == [4, 2]
+
+
+def _make_rag_web_registry() -> AgentRegistry:
+    async def _noop(_s: Any, _c: Any) -> dict[str, Any]:
+        return {"content": "ok"}
+
+    return AgentRegistry(
+        (
+            AgentSpec(name=AgentName.RAG, description="Workspace RAG", handler=_noop),
+            AgentSpec(name=AgentName.WEB_SEARCH, description="Web search", handler=_noop),
+        )
+    )
+
+
+def test_crag_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
+    from ai.orchestrator.contracts import AgentOutput, RoutingDecision
+    from ai.orchestrator.policies import (
+        DEFAULT_POLICIES,
+        PolicyContext,
+        should_fallback_rag_to_web,
+    )
+
+    registry = _make_rag_web_registry()
+    rag_abstain = AgentOutput(
+        agent=AgentName.RAG,
+        content="No matching docs in workspace.",
+        artifacts={"abstained": True},
+    )
+    web_ctx = {"allowed_domains": ["*"]}
+
+    assert should_fallback_rag_to_web([rag_abstain], web_ctx, registry) is True
+
+    decision = DEFAULT_POLICIES.apply(
+        RoutingDecision(mode="direct", reasoning="done"),
+        PolicyContext(
+            query="Has Flux published any papers at EASE?",
+            request_context=web_ctx,
+            prior_outputs=(rag_abstain,),
+            registry=registry,
+        ),
+    )
+    assert decision.mode == "delegate"
+    assert len(decision.targets) == 1
+    assert decision.targets[0].agent == AgentName.WEB_SEARCH
+    assert decision.needs_followup is False
+
+    # Once web_search_agent has already run, fallback must NOT loop.
+    web_done = AgentOutput(agent=AgentName.WEB_SEARCH, content="Web findings.")
+    assert should_fallback_rag_to_web([rag_abstain, web_done], web_ctx, registry) is False
+
+
+def test_crag_web_fallback_stays_closed_box_when_web_disabled() -> None:
+    from ai.orchestrator.contracts import AgentOutput, RoutingDecision
+    from ai.orchestrator.policies import (
+        DEFAULT_POLICIES,
+        PolicyContext,
+        should_fallback_rag_to_web,
+    )
+
+    registry = _make_rag_web_registry()
+    rag_abstain = AgentOutput(
+        agent=AgentName.RAG,
+        content="No matching docs in workspace.",
+        artifacts={"abstained": True},
+    )
+
+    assert should_fallback_rag_to_web([rag_abstain], {}, registry) is False
+
+    decision = DEFAULT_POLICIES.apply(
+        RoutingDecision(mode="direct", reasoning="no web"),
+        PolicyContext(
+            query="Internal project status",
+            request_context={},
+            prior_outputs=(rag_abstain,),
+            registry=registry,
+        ),
+    )
+    assert decision.mode == "direct"
+
+
+def test_crag_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
+    from ai.orchestrator.contracts import AgentOutput
+    from ai.orchestrator.policies import should_fallback_rag_to_web
+
+    registry = _make_rag_web_registry()
+    rag_ok = AgentOutput(
+        agent=AgentName.RAG,
+        content="Found grounded answer in Space docs.",
+        artifacts={"abstained": False},
+    )
+    assert should_fallback_rag_to_web([rag_ok], {"allowed_domains": ["*"]}, registry) is False
+
+
+def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> None:
+    from ai.orchestrator.contracts import AgentTaskAssignment, RoutingDecision
+    from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
+
+    registry = _make_rag_web_registry()
+    direct_decision = RoutingDecision(mode="direct", response_tier="fast", reasoning="quick")
+
+    for web_ctx in (
+        {"search_mode": "web", "allowed_domains": ["*"]},
+        {"search_mode": "scholar"},
+        {"allowed_domains": ["*"]},
+    ):
+        upgraded = DEFAULT_POLICIES.apply(
+            direct_decision,
+            PolicyContext(
+                query="Sơn Tùng ra MV mới chưa?",
+                request_context=web_ctx,
+                prior_outputs=(),
+                registry=registry,
+            ),
+        )
+        assert upgraded.mode == "delegate"
+        assert len(upgraded.targets) == 1
+        assert upgraded.targets[0].agent == AgentName.WEB_SEARCH
+        assert upgraded.targets[0].instruction == "Sơn Tùng ra MV mới chưa?"
+
+    # Explicit direct intent_hint or disabled web scope must stay direct.
+    stays_direct = DEFAULT_POLICIES.apply(
+        direct_decision,
+        PolicyContext(
+            query="Sơn Tùng ra MV mới chưa?",
+            request_context={"search_mode": "web"},
+            prior_outputs=(),
+            registry=registry,
+            intent_hint="direct",
+        ),
+    )
+    assert stays_direct.mode == "direct"
+
+    # Existing specialist delegation is preserved (CRAG handles fallback if RAG abstains).
+    rag_decision = RoutingDecision(
+        mode="delegate",
+        targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction="check docs"),),
+    )
+    preserved = DEFAULT_POLICIES.apply(
+        rag_decision,
+        PolicyContext(
+            query="check docs",
+            request_context={"search_mode": "web"},
+            prior_outputs=(),
+            registry=registry,
+        ),
+    )
+    assert preserved.targets[0].agent == AgentName.RAG

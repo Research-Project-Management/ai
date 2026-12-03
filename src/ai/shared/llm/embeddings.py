@@ -152,11 +152,14 @@ def build_embedder(
     """Build remote/local OpenAI-compatible embedder, optional fallback, or local hash stub."""
     explicit_base = embedding_cfg.base_url.strip()
     primary_key = embedding_cfg.effective_api_key(llm_cfg)
-    if (
-        not allow_remote
-        or embedding_cfg.provider == "local_hash"
-        or (not explicit_base and not primary_key)
-    ):
+    if not allow_remote or embedding_cfg.provider == "local_hash":
+        return DeterministicHashEmbedder(dimensions=embedding_cfg.dimensions)
+    if not explicit_base and not primary_key:
+        if embedding_cfg.provider == "openai":
+            raise ValueError(
+                "EMBEDDING_PROVIDER=openai requires an embedding/LLM API key "
+                "or an explicit EMBEDDING_BASE_URL"
+            )
         return DeterministicHashEmbedder(dimensions=embedding_cfg.dimensions)
 
     effective_base = embedding_cfg.effective_base_url(llm_cfg)

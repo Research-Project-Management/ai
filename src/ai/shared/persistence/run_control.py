@@ -26,8 +26,13 @@ class InMemoryRunCancellationRegistry:
             self._flags.pop((space_id, thread_id), None)
 
     async def request_cancel(self, space_id: str, thread_id: str) -> None:
+        now = time.monotonic()
         async with self._lock:
-            self._flags[(space_id, thread_id)] = time.monotonic() + self._ttl_seconds
+            if len(self._flags) > 256:
+                expired = [k for k, exp in self._flags.items() if exp <= now]
+                for k in expired:
+                    self._flags.pop(k, None)
+            self._flags[(space_id, thread_id)] = now + self._ttl_seconds
 
     async def is_cancelled(self, space_id: str, thread_id: str) -> bool:
         now = time.monotonic()

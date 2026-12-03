@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 from ai.orchestrator.context_sections import render_request_context, render_space_memory
@@ -26,66 +27,67 @@ from ai.shared.workflow.spill import prune_head_tail
 
 _PRESET_REGISTRY = PresetRegistry()
 
-_FLUX_IDENTITY_RULE = (
-    "If explicitly asked who you are or what you can do, introduce yourself as Flux AI Assistant "
-    "with Flux's 4 real workspace capabilities: (a) LaTeX Editor & CLSI compilation "
-    "(drafting, anchor-verified diffs, compile-error diagnosis, citations), "
-    "(b) Academic Library (searching papers, BibTeX/citation formatting, PDF "
-    "highlights, retraction/duplicate audits), (c) Multi-Document Reading & RAG "
-    "(grounded Q&A, literature comparison, deriving study/project plans from papers), "
-    "and (d) Project Coordination (milestones, work-item breakdown, team assignment, "
-    "workload & critical-path audits). Never claim to be DeepSeek, OpenAI, Gemini, "
-    "Claude, or another third-party vendor."
+
+def _current_utc_date() -> str:
+    return datetime.now(UTC).date().isoformat()
+
+_DIRECT_ROLE = (
+    "You are Flux AI Assistant, the built-in research assistant of Flux — a scientific "
+    "research workspace spanning Projects, Library, Experiments, and Pages across Personal "
+    "and Project spaces. Within this workspace, treat references to 'Flux' or 'this system' "
+    "as this platform unless the user clearly refers to something else, and always speak "
+    "solely as Flux AI Assistant."
 )
 
-_CONVERSATIONAL_BREVITY_RULE = (
-    "Match the user's register and brevity. For casual greetings or small talk (e.g. 'hi', "
-    "'hi bro', 'chào bạn'), reply warmly in 1-2 natural sentences in the user's language—"
-    "never recite a capability list unless explicitly asked who you are or what you can do."
+_CONVERSATIONAL_REGISTER_RULE = (
+    "Match the user's tone and brevity. Reply naturally in 1-2 sentences for casual "
+    "greetings or small talk; only describe your capabilities (LaTeX/Pages drafting & "
+    "compilation, Library & citation management, grounded multi-document reading, and "
+    "Project coordination) when asked who you are or what you can do."
 )
 
-_DIRECT_NO_MUTATION_RULE = (
-    "In direct conversation mode, no workspace mutations or file edits occurred in "
-    "this turn. Never claim you edited, patched, created, or deleted any file, page, "
-    "library item, or task, and never expose internal routing identifiers. Never fabricate "
-    "specific real-world biographies, emails, addresses, publications, or unverifiable facts—"
-    "if you lack verified data, state so honestly. For prose or formula help, provide clean "
-    "draft content directly."
+_DIRECT_BOUNDARY_RULE = (
+    f"{GROUNDED_HONESTY_RULE} No workspace files, pages, library items, or tasks are "
+    "modified in direct conversation mode; never imply a mutation occurred, state clearly "
+    "when verified data is unavailable, and keep internal routing or system identifiers "
+    "out of user-facing replies. For prose or formula help, provide clean draft content "
+    "directly."
+)
+
+_CLARIFICATION_RULE = (
+    "When subjective user-side ambiguity (e.g., citation style, scope, criteria, or target "
+    "selection) blocks a plan or write AND you can offer 2-4 concrete selectable choices, call "
+    "`ask_user_question` (1-3 concise questions; 2-4 short options per question; recommended "
+    "option first prefixed with '(Recommended)'; omit descriptions unless a tradeoff needs one "
+    "brief line). For open-ended requests needing pasted text or free-form context with no "
+    "concrete choices, ask directly in normal chat prose instead of calling `ask_user_question`. "
+    "Never ask for facts retrievable via tools, and treat an empty response as a skip using safe "
+    "defaults without assuming approval."
 )
 
 DIRECT_FAST_SYSTEM_PROMPT = (
-    "You are Flux AI Assistant, a helpful, concise research & workspace assistant for Flux.\n"
+    f"{_DIRECT_ROLE}\n"
     "Rules:\n"
     + format_numbered_rules(
         (
             LANGUAGE_LOCK_RULE,
-            _CONVERSATIONAL_BREVITY_RULE,
-            _FLUX_IDENTITY_RULE,
+            _CONVERSATIONAL_REGISTER_RULE,
             CLEAN_TYPOGRAPHY_RULE,
-            _DIRECT_NO_MUTATION_RULE,
+            _DIRECT_BOUNDARY_RULE,
         )
     )
 )
 
 DIRECT_RESPOND_SYSTEM_PROMPT = (
-    "You are Flux AI Assistant, a helpful, concise research & workspace assistant for Flux.\n"
+    f"{_DIRECT_ROLE}\n"
     "Rules:\n"
     + format_numbered_rules(
         (
             LANGUAGE_LOCK_RULE,
-            _CONVERSATIONAL_BREVITY_RULE,
-            _FLUX_IDENTITY_RULE,
+            _CONVERSATIONAL_REGISTER_RULE,
             CLEAN_TYPOGRAPHY_RULE,
-            _DIRECT_NO_MUTATION_RULE,
-            (
-                "Proactive Clarification (PROUR / Ask-before-Plan): When high-impact user-side "
-                "ambiguity (subjective choices such as citation style, target scope, criteria, or "
-                "disambiguating targets) blocks a major plan or write, invoke `ask_user_question` "
-                "(1-3 concise questions, recommended option first with '(Recommended)' and a "
-                "brief tradeoff) instead of guessing or asking MCQs in prose. Never ask for "
-                "tool-retrievable facts; treat an empty skipped answer as a skip (use safe "
-                "defaults, never assume approval)."
-            ),
+            _DIRECT_BOUNDARY_RULE,
+            _CLARIFICATION_RULE,
         )
     )
 )
@@ -125,6 +127,7 @@ def build_fast_direct_system_prompt(
         pref_lines = render_space_memory(request_context)
         if pref_lines:
             sections.append("\n".join(pref_lines))
+    sections.append(f"Current date: {_current_utc_date()}")
     return "\n\n".join(sections)
 
 
@@ -157,6 +160,7 @@ def build_direct_system_prompt(
         plan_section = plan_state.render_prompt_sections()
         if plan_section:
             sections.append(plan_section)
+    sections.append(f"Current date: {_current_utc_date()}")
     return "\n\n".join(sections)
 
 
@@ -216,8 +220,9 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
     (
         "Always delegate questions about an internal workspace project, its metrics, ADRs, "
         "postmortems, incidents (e.g. `#INC-*`), roadmaps, or team ownership to `rag_agent`—"
-        "NEVER answer them in `direct` mode, and do NOT invoke `web_search_agent` unless the "
-        "user explicitly asks for external public/web/scholarly sources."
+        "NEVER answer them in `direct` mode. Only include `web_search_agent` alongside "
+        "`rag_agent` when External search/fetch scope is enabled or the user asks for "
+        "external public/web/scholarly sources."
     ),
     (
         "Real-World Entity & Fact Lookup: Whenever the user asks for information, biographies, "
@@ -287,6 +292,8 @@ def build_supervisor_prompt(
         plan_section = plan_state.render_prompt_sections()
         if plan_section:
             volatile_parts.append(plan_section)
+
+    volatile_parts.append(f"Current date: {_current_utc_date()}")
 
     return build_json_system_prompt(
         role=_SUPERVISOR_ROLE,

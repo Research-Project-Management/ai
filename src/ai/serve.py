@@ -119,7 +119,7 @@ def compute_worker_count(
     return max(1, min(workers, max_workers))
 
 
-def _parse_optional_positive_int(raw: str | None) -> int | None:
+def _parse_optional_positive_int(raw: str | None, *, env_name: str = "UVICORN_WORKERS") -> int | None:
     if raw is None:
         return None
     stripped = raw.strip()
@@ -128,7 +128,7 @@ def _parse_optional_positive_int(raw: str | None) -> int | None:
     try:
         value = int(stripped)
     except ValueError:
-        logger.warning("Ignoring invalid UVICORN_WORKERS=%r", raw)
+        logger.warning("Ignoring invalid %s=%r", env_name, raw)
         return None
     return value if value > 0 else None
 
@@ -139,11 +139,15 @@ def main() -> None:
     configure_logging(app_env=server_cfg.app_env.value)
     host = server_cfg.host
     port = server_cfg.port
-    override = _parse_optional_positive_int(os.getenv("UVICORN_WORKERS"))
+    override = _parse_optional_positive_int(os.getenv("UVICORN_WORKERS"), env_name="UVICORN_WORKERS")
     graceful_shutdown = (
-        _parse_optional_positive_int(os.getenv("UVICORN_GRACEFUL_SHUTDOWN_SECONDS"))
+        _parse_optional_positive_int(
+            os.getenv("UVICORN_GRACEFUL_SHUTDOWN_SECONDS"),
+            env_name="UVICORN_GRACEFUL_SHUTDOWN_SECONDS",
+        )
         or _DEFAULT_GRACEFUL_SHUTDOWN_SECONDS
     )
+    forwarded_allow_ips = (os.getenv("UVICORN_FORWARDED_ALLOW_IPS") or "127.0.0.1").strip() or "127.0.0.1"
 
     cpu_count = detect_cpu_count()
     ram_gb = detect_ram_gb()
@@ -166,7 +170,7 @@ def main() -> None:
         port=port,
         workers=workers,
         proxy_headers=True,
-        forwarded_allow_ips="*",
+        forwarded_allow_ips=forwarded_allow_ips,
         timeout_graceful_shutdown=graceful_shutdown,
     )
 

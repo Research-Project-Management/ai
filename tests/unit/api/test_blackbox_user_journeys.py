@@ -499,7 +499,7 @@ def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:
         body = paused.json()
         assert body["status"] == "interrupted"
         assert len(llm.system_prompts) == 1
-        assert "Proactive Clarification" in llm.system_prompts[0]
+        assert "ask_user_question" in llm.system_prompts[0]
 
         resumed = client.post(
             "/chat/resume/sync",

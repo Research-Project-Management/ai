@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, Protocol
 
@@ -157,10 +158,17 @@ class StreamableHttpMcpTransport:
 class McpWorkspaceRegistry:
     """Tenant-isolated registry with optional BaseStore persistence and atomic two-phase tool refresh."""
 
-    def __init__(self, *, store: BaseStore | None = None) -> None:
+    def __init__(self, *, store: BaseStore | None = None, max_spaces: int = 512) -> None:
         self._store = store
-        self._configs: dict[str, dict[str, McpServerConfig]] = {}
+        self._max_spaces = max(16, max_spaces)
+        self._configs: OrderedDict[str, dict[str, McpServerConfig]] = OrderedDict()
         self._tools: dict[tuple[str, str], dict[str, McpToolDescriptor]] = {}
+
+    def _evict_if_needed(self) -> None:
+        while len(self._configs) > self._max_spaces:
+            evicted_space, _ = self._configs.popitem(last=False)
+            for key in [k for k in self._tools if k[0] == evicted_space]:
+                self._tools.pop(key, None)
 
     async def ahydrate_space(self, space_id: str) -> None:
         """Load persisted MCP server configs for `space_id` from BaseStore into local cache."""
@@ -179,6 +187,8 @@ class McpWorkspaceRegistry:
             hydrated[cfg.slug] = cfg
         if hydrated:
             self._configs[space_id] = hydrated
+            self._configs.move_to_end(space_id)
+            self._evict_if_needed()
         else:
             self._configs.pop(space_id, None)
         for key_space, key_slug in [

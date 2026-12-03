@@ -109,7 +109,7 @@ class ClarificationQuestion(BaseModel):
     id: str = Field(..., min_length=1, max_length=64)
     question: str = Field(..., min_length=1, max_length=400)
     header: str = Field(default="", max_length=80)
-    options: tuple[QuestionOption, ...] = ()
+    options: tuple[QuestionOption, ...] = Field(..., min_length=2, max_length=6)
     multi_select: bool = False
 
 

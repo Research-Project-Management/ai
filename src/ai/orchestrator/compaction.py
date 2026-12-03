@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
+import httpx
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 
@@ -188,7 +189,7 @@ class RollingSummaryCompactor:
 
         try:
             response = await self._llm.ainvoke(prompt_messages, config=with_nostream(config))
-        except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+        except (OSError, RuntimeError, TimeoutError, ValueError, httpx.HTTPError) as exc:
             logger.warning("Session compaction skipped due to summarizer error: %s", exc)
             return None
 

@@ -6,6 +6,7 @@ import json
 import logging
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from redis.exceptions import RedisError
 
 from ai.shared.contracts.hooks import HookContext, HookPatch, SpillMeta, ToolHook
 from ai.shared.contracts.session import ContextBudget
@@ -99,7 +100,7 @@ def spill_hook(
                 tool=ctx.tool,
                 text=serialized,
             )
-        except (OSError, RuntimeError, TimeoutError) as exc:
+        except (RedisError, OSError, RuntimeError, TimeoutError) as exc:
             logger.warning("SpillStore save_text failed for tool '%s': %s", ctx.tool, exc)
             return None
 

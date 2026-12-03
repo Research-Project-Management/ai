@@ -37,7 +37,12 @@ from ai.orchestrator.direct_tools import (
 from ai.orchestrator.handoff import build_structured_handoff
 from ai.orchestrator.invoker import OverflowResilientInvoker
 from ai.orchestrator.planner import latest_user_query
-from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyChain, PolicyContext
+from ai.orchestrator.policies import (
+    DEFAULT_POLICIES,
+    PolicyChain,
+    PolicyContext,
+    should_fallback_rag_to_web,
+)
 from ai.orchestrator.prompts import (
     build_direct_system_prompt,
     build_fast_direct_system_prompt,
@@ -305,10 +310,15 @@ class RootGraphNodes:
         return {}
 
     def route_after_round(self, state: RootState) -> str:
-        """Continue to next supervisor round when follow-up is needed within `max_rounds`."""
+        """Continue to next supervisor round when follow-up or CRAG web fallback is needed."""
         decision = state.get("routing_decision")
         current_round = state.get("round_count", 1)
-        if decision is not None and decision.needs_followup and current_round < self._max_rounds:
+        if current_round >= self._max_rounds:
+            return "synthesizer"
+        if decision is not None and decision.needs_followup:
+            return "supervisor"
+        agent_outputs = state.get("agent_outputs") or []
+        if should_fallback_rag_to_web(agent_outputs, state.get("context"), self._registry):
             return "supervisor"
         return "synthesizer"
 

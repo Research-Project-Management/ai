@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -133,4 +134,9 @@ async def record_current_model_call(
         ok=ok,
         error=error[:240] if error else None,
     )
-    await store.record(entry)
+    try:
+        await store.record(entry)
+    except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+        logging.getLogger(__name__).warning(
+            "Audit store record failed (fail-soft): %s", type(exc).__name__
+        )

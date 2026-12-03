@@ -176,7 +176,10 @@ class RunConcurrencyGate:
         max_per_space: int | None = None,
         retry_after_seconds: int = 2,
     ) -> None:
-        auto_global, auto_space = compute_concurrency_limits()
+        if max_global is None or max_per_space is None:
+            auto_global, auto_space = compute_concurrency_limits()
+        else:
+            auto_global, auto_space = max_global, max_per_space
         eff_global = auto_global if max_global is None else max_global
         eff_space = auto_space if max_per_space is None else max_per_space
         if eff_global < 1 or eff_space < 1:
@@ -242,7 +245,10 @@ class RedisRunConcurrencyGate:
         lease_ttl_seconds: int = 300,
         key_prefix: str = "ai:conc",
     ) -> None:
-        auto_global, auto_space = compute_concurrency_limits()
+        if max_global is None or max_per_space is None:
+            auto_global, auto_space = compute_concurrency_limits()
+        else:
+            auto_global, auto_space = max_global, max_per_space
         eff_global = auto_global if max_global is None else max_global
         eff_space = auto_space if max_per_space is None else max_per_space
         if eff_global < 1 or eff_space < 1:

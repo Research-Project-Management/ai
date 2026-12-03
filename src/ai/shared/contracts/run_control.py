@@ -88,6 +88,10 @@ class ThreadBusyError(Exception):
     """Raised when another run already holds an active lease for `(space_id, thread_id)`."""
 
 
+class LeaseUnavailableError(RuntimeError):
+    """Raised when the distributed lease backend is unreachable and fail-closed is active."""
+
+
 @runtime_checkable
 class ThreadLease(Protocol):
     """Acquired per-thread lease handle released safely on exit."""

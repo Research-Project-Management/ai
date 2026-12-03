@@ -1,6 +1,8 @@
 """Root configuration aggregate and settings loader."""
 
+import ipaddress
 from typing import Self
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -12,6 +14,18 @@ from ai.shared.config.rag import IngestionConfig, RagWorkflowConfig, RerankConfi
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import ServerConfig
 from ai.shared.config.web_search import WebSearchConfig
+
+
+def _is_loopback_url(raw_url: str) -> bool:
+    host = (urlparse(raw_url.strip()).hostname or "").strip().lower()
+    if host in {"localhost", "localhost.localdomain"}:
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        # Hostname is a DNS name rather than a literal IP address.
+        return False
+    return addr.is_loopback or addr.is_unspecified
 
 
 class Settings(BaseModel):
@@ -39,10 +53,18 @@ class Settings(BaseModel):
                 raise ValueError("LLM_API_KEY must be set when APP_ENV=production")
             if not self.database.postgres.is_configured:
                 raise ValueError("DATABASE_URL must be set when APP_ENV=production")
-            if not self.database.redis.is_configured:
-                raise ValueError("REDIS_URL must be set when APP_ENV=production")
-            if not self.database.qdrant.is_configured:
-                raise ValueError("QDRANT_URL must be set when APP_ENV=production")
+            if not self.database.redis.is_configured or _is_loopback_url(
+                self.database.redis.redis_url.get_secret_value()
+            ):
+                raise ValueError(
+                    "REDIS_URL must be set to a non-loopback host when APP_ENV=production"
+                )
+            if not self.database.qdrant.is_configured or _is_loopback_url(
+                self.database.qdrant.qdrant_url
+            ):
+                raise ValueError(
+                    "QDRANT_URL must be set to a non-loopback host when APP_ENV=production"
+                )
         return self
 
 

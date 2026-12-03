@@ -52,7 +52,9 @@ def parse_llm_override(raw_context: dict[str, Any] | None) -> LLMOverride | None
     model = str(raw.get("model") or "").strip()
     base_url = str(raw.get("base_url") or "").strip()
     if base_url and not is_safe_llm_base_url(base_url):
-        return None
+        raise ValueError(
+            "BYOK llm_override.base_url must target a safe public HTTP(S) origin"
+        )
     return LLMOverride(
         api_key=SecretStr(api_key),
         model=model,

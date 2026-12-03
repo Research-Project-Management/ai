@@ -54,8 +54,9 @@ class _ToolStat:
 class ToolExecutionMetrics:
     """Thread-safe per-tool latency, error, and cache-hit counter registry."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_tools: int = 256) -> None:
         self._stats: dict[str, _ToolStat] = defaultdict(_ToolStat)
+        self._max_tools = max(16, max_tools)
         self._lock = threading.Lock()
 
     def record_call(
@@ -70,6 +71,8 @@ class ToolExecutionMetrics:
         clean_name = tool_name.strip() or "unknown"
         bounded_latency = max(0.0, float(latency_ms))
         with self._lock:
+            if clean_name not in self._stats and len(self._stats) >= self._max_tools:
+                clean_name = "other"
             stat = self._stats[clean_name]
             stat.calls += 1
             if not ok:

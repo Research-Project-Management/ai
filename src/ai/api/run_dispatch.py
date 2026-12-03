@@ -35,6 +35,7 @@ from ai.orchestrator.contracts import InputGuard, InputGuardViolation
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import (
+    LeaseUnavailableError,
     RunCancellationRegistry,
     ThreadBusyError,
     ThreadLease,
@@ -149,15 +150,15 @@ async def prepare_run_request(
         user_id=user_id,
         user_limiter=container.user_rate_limiter,
     )
-    byok_override = parse_llm_override(payload.context)
-    if byok_override is not None and byok_override.base_url:
-        try:
+    try:
+        byok_override = parse_llm_override(payload.context)
+        if byok_override is not None and byok_override.base_url:
             await validate_public_http_url(byok_override.base_url)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"error": "unsafe_llm_base_url", "message": str(exc)},
-            ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": "unsafe_llm_base_url", "message": str(exc)},
+        ) from exc
     if byok_override is None:
         await enforce_space_token_budget(space.space_id, token_budget)
     llm_override = byok_override or resolve_catalog_override(
@@ -310,6 +311,14 @@ async def acquire_thread_lease(
                 "message": "Another run is already in progress for this chat.",
             },
         ) from exc
+    except LeaseUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "lease_unavailable",
+                "message": "Thread coordination store is temporarily unavailable. Please retry.",
+            },
+        ) from exc
 
 
 async def acquire_concurrency_permit(
@@ -406,7 +415,6 @@ async def start_background_run(
             mutation_journal=mutation_journal,
         )
         runner = BackgroundRunRunner(container.background_tasks)
-        run_id = await runner.start(hub=container.stream_hub, spec=spec)
     except BaseException:
         try:
             await permit.release()
@@ -414,6 +422,8 @@ async def start_background_run(
             if lease is not None:
                 await lease.release()
         raise
+    # Ownership of (permit, lease) transfers atomically to BackgroundRunRunner.start().
+    run_id = await runner.start(hub=container.stream_hub, spec=spec)
     return run_id, spec
 
 
