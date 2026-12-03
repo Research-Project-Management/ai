@@ -6,13 +6,21 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+x-security: &default-security
+  security_opt:
+    - no-new-privileges:true
+
 services:
   ai-api:
+    <<: *default-security
+    image: ${AI_IMAGE:-ghcr.io/research-project-management/ai}:${AI_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    stop_grace_period: 35s
     mem_limit: ${AI_API_MEM_LIMIT:-2048m}
+    cpus: ${AI_API_CPU_LIMIT:-2.0}
     logging: *default-logging
     env_file:
       - path: .env
@@ -37,7 +45,7 @@ services:
       - ai_ingest_spool:/tmp/ai-ingest-spool
     depends_on:
       ai-pgbouncer:
-        condition: service_started
+        condition: service_healthy
       ai-postgres:
         condition: service_healthy
       ai-redis:
@@ -50,10 +58,13 @@ services:
       - ai_network
 
   ai-worker:
+    <<: *default-security
+    image: ${AI_IMAGE:-ghcr.io/research-project-management/ai}:${AI_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    stop_grace_period: 35s
     command: ["python", "-m", "ai.worker"]
     mem_limit: ${AI_WORKER_MEM_LIMIT:-1024m}
     cpus: ${AI_WORKER_CPU_LIMIT:-1.0}
@@ -77,7 +88,7 @@ services:
       - ai_ingest_spool:/tmp/ai-ingest-spool
     depends_on:
       ai-pgbouncer:
-        condition: service_started
+        condition: service_healthy
       ai-postgres:
         condition: service_healthy
       ai-redis:
@@ -87,7 +98,13 @@ services:
       ai-qdrant:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -f 'ai.worker' || exit 1"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib; ok = any('ai.worker' in p.read_text(errors='ignore') for p in pathlib.Path('/proc').glob('[0-9]*/cmdline')); raise SystemExit(0 if ok else 1)",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -96,25 +113,36 @@ services:
       - ai_network
 
   ai-nginx:
+    <<: *default-security
     image: nginx:1.27-alpine
     container_name: ai_nginx_prod
     restart: unless-stopped
     mem_limit: ${NGINX_MEM_LIMIT:-128m}
+    cpus: ${NGINX_CPU_LIMIT:-0.5}
     logging: *default-logging
     ports:
       - "127.0.0.1:${PORT:-18420}:8080"
     volumes:
       - ./infra/nginx/ai-sse.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - ai-api
+      ai-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - ai_network
 
   ai-pgbouncer:
+    <<: *default-security
     image: edoburu/pgbouncer:latest
     container_name: ai_pgbouncer_prod
     restart: unless-stopped
     mem_limit: ${PGBOUNCER_MEM_LIMIT:-128m}
+    cpus: ${PGBOUNCER_CPU_LIMIT:-0.5}
     logging: *default-logging
     environment:
       DB_HOST: ai-postgres
@@ -129,15 +157,23 @@ services:
     depends_on:
       ai-postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5432 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
     networks:
       - ai_network
 
   ai-prometheus:
+    <<: *default-security
     image: prom/prometheus:latest
     container_name: ai_prometheus_prod
     profiles: ["monitoring"]
     restart: unless-stopped
     mem_limit: ${PROMETHEUS_MEM_LIMIT:-256m}
+    cpus: ${PROMETHEUS_CPU_LIMIT:-0.5}
     logging: *default-logging
     environment:
       INTERNAL_API_KEY: "${INTERNAL_API_KEY:-}"
@@ -150,15 +186,18 @@ services:
     ports:
       - "127.0.0.1:9090:9090"
     depends_on:
-      - ai-api
+      ai-api:
+        condition: service_healthy
     networks:
       - ai_network
 
   ai-postgres:
+    <<: *default-security
     image: postgres:16-alpine
     container_name: ai_postgres_prod
     restart: unless-stopped
     mem_limit: ${POSTGRES_MEM_LIMIT:-512m}
+    cpus: ${POSTGRES_CPU_LIMIT:-1.0}
     logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ai_db}
@@ -175,10 +214,12 @@ services:
       - ai_network
 
   ai-qdrant:
+    <<: *default-security
     image: qdrant/qdrant:latest
     container_name: ai_qdrant_prod
     restart: unless-stopped
     mem_limit: ${QDRANT_MEM_LIMIT:-1024m}
+    cpus: ${QDRANT_CPU_LIMIT:-1.5}
     logging: *default-logging
     volumes:
       - ai_qdrant_data:/qdrant/storage
@@ -191,10 +232,12 @@ services:
       - ai_network
 
   ai-redis:
+    <<: *default-security
     image: redis:7-alpine
     container_name: ai_redis_state_prod
     restart: unless-stopped
     mem_limit: ${REDIS_STATE_MEM_LIMIT:-128m}
+    cpus: ${REDIS_STATE_CPU_LIMIT:-0.5}
     logging: *default-logging
     command:
       - redis-server
@@ -217,10 +260,12 @@ services:
       - ai_network
 
   ai-redis-cache:
+    <<: *default-security
     image: redis:7-alpine
     container_name: ai_redis_cache_prod
     restart: unless-stopped
     mem_limit: ${REDIS_CACHE_MEM_LIMIT:-256m}
+    cpus: ${REDIS_CACHE_CPU_LIMIT:-0.5}
     logging: *default-logging
     command:
       - redis-server
