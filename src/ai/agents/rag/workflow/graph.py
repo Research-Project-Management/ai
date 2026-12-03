@@ -171,12 +171,17 @@ def build_rag_agent_spec(
             if cached is not None:
                 return cached
 
+        attached = parse_attached_sources(context.get("attached_sources"))
+        scoped_source_titles = tuple(
+            src.title.strip() for src in attached if src.title and src.title.strip()
+        )
         sub_input: RagState = {
             "query": query,
             "conversation_tail": tail,
             "space_id": space_id,
             "source_ids": source_ids,
             "source_types": source_types,
+            "scoped_source_titles": scoped_source_titles,
             "attempt": 0,
         }
         result = await subgraph.ainvoke(sub_input, config=run_config)

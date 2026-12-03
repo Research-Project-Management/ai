@@ -281,6 +281,7 @@ class LazyPdfIndexer:
         ttl = int(max(60.0, self._per_file_timeout_seconds * 2.0))
         deadline = time.monotonic() + self._per_file_timeout_seconds
         acquired = False
+        already_indexed = False
         try:
             while time.monotonic() < deadline:
                 ok = await await_redis(self._redis.set(key, token, nx=True, ex=ttl))
@@ -288,10 +289,17 @@ class LazyPdfIndexer:
                     acquired = True
                     break
                 if await self._knowledge_store.has_source(space_id=space_id, source_id=source_id):
+                    already_indexed = True
                     break
                 await asyncio.sleep(0.25)
         except (RedisError, OSError, TimeoutError) as exc:
             logger.warning("Distributed lazy-index lock failed (%s); proceeding locally", exc)
+            acquired = False
+            already_indexed = True
+        if not acquired and not already_indexed:
+            raise TimeoutError(
+                f"Timed out waiting for distributed lazy-index lock for source '{source_id}'"
+            )
         try:
             yield
         finally:
@@ -393,7 +401,7 @@ class LazyPdfIndexer:
 
         semaphore = asyncio.Semaphore(self._max_concurrency)
 
-        async def _check_has_source(sid: str) -> bool:
+        async def _check_has_source(sid: str) -> bool | None:
             async with semaphore:
                 try:
                     return await self._knowledge_store.has_source(
@@ -401,15 +409,24 @@ class LazyPdfIndexer:
                     )
                 except (RuntimeError, OSError, TimeoutError, ValueError, TypeError) as exc:
                     logger.warning("has_source check failed for %s: %s", sid, exc)
-                    return False
+                    return None
 
         unique_sids = list(dict.fromkeys(sid for _, sid, _ in candidates))
         exists_flags = await asyncio.gather(*(_check_has_source(sid) for sid in unique_sids))
         exists_by_sid = dict(zip(unique_sids, exists_flags, strict=True))
 
         for idx, sid, src in candidates:
-            if exists_by_sid.get(sid, False):
+            exists = exists_by_sid.get(sid)
+            if exists is True:
                 outcomes[idx] = _FileIndexOutcome(status="ready", source_id=sid)
+                continue
+            if exists is None:
+                outcomes[idx] = _FileIndexOutcome(
+                    status="failed",
+                    source_id=sid,
+                    title=src.title,
+                    error="Knowledge store unavailable during source check",
+                )
                 continue
 
             file_id = src.file_id

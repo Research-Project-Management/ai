@@ -1,14 +1,10 @@
 """SSRF network guards, policy blocklists, and anti-bot / WAF response detection."""
 
-import asyncio
-import ipaddress
-import socket
 from collections.abc import Callable, Sequence
 from typing import Final
-from urllib.parse import urlparse
 
 from ai.agents.web_search.fetch.contracts import BlockedReason
-from ai.shared.net.ssrf import is_unsafe_ip as _is_unsafe_ip
+from ai.shared.net.ssrf import validate_public_http_url as _validate_public_http_url
 
 DEFAULT_BLOCKED_DOMAINS: Final[frozenset[str]] = frozenset(
     {
@@ -17,17 +13,6 @@ DEFAULT_BLOCKED_DOMAINS: Final[frozenset[str]] = frozenset(
         "sci-hub.ru",
         "sci-hub.mksa.top",
         "coursehero.com",
-    }
-)
-
-_FORBIDDEN_HOSTS: Final[frozenset[str]] = frozenset(
-    {
-        "localhost",
-        "ip6-localhost",
-        "ip6-loopback",
-        "metadata.google.internal",
-        "metadata.goog",
-        "169.254.169.254",
     }
 )
 
@@ -48,77 +33,28 @@ class SsrfBlockedError(ValueError):
     """Raised when a URL targets non-public/local infrastructure or an unsafe scheme."""
 
 
-def _lookup_system_ips(host: str) -> list[str]:
-    infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-    ips: list[str] = []
-    seen: set[str] = set()
-    for info in infos:
-        sockaddr = info[4]
-        if sockaddr and isinstance(sockaddr[0], str):
-            ip_str = sockaddr[0].split("%", 1)[0]
-            if ip_str not in seen:
-                seen.add(ip_str)
-                ips.append(ip_str)
-    return ips
-
-
 async def validate_safe_public_url(
     url: str,
     *,
     dns_resolver: DnsResolver | None = None,
 ) -> str:
     """Validate scheme, hostname, and resolved IP addresses against SSRF vectors."""
-    cleaned = url.strip()
-    if not cleaned:
-        raise SsrfBlockedError("Empty URL")
-
-    parsed = urlparse(cleaned)
-    scheme = (parsed.scheme or "").lower()
-    if scheme not in {"http", "https"}:
-        raise SsrfBlockedError(f"Unsupported URL scheme: '{scheme or 'none'}'")
-
-    host = (parsed.hostname or "").strip(".").lower()
-    if not host:
-        raise SsrfBlockedError("URL has no hostname")
-
-    if host in _FORBIDDEN_HOSTS or host.endswith((".localhost", ".local", ".internal")):
-        raise SsrfBlockedError(f"Blocked internal hostname: '{host}'")
-
-    # Check literal IP directly before attempting DNS
-    try:
-        ip_literal = ipaddress.ip_address(host.split("%", 1)[0])
-    except ValueError:
-        ip_literal = None
-
-    if ip_literal is not None:
-        if _is_unsafe_ip(ip_literal):
-            raise SsrfBlockedError(f"Blocked non-public IP target: '{host}'")
-        return cleaned
-
-    resolved_ips: Sequence[str]
+    async_resolver = None
     if dns_resolver is not None:
-        try:
-            resolved_ips = dns_resolver(host)
-        except OSError as exc:
-            raise SsrfBlockedError(f"DNS resolution failed for host '{host}': {exc}") from exc
-    else:
-        try:
-            resolved_ips = await asyncio.to_thread(_lookup_system_ips, host)
-        except OSError as exc:
-            raise SsrfBlockedError(f"DNS resolution failed for host '{host}': {exc}") from exc
 
-    if not resolved_ips:
-        raise SsrfBlockedError(f"Host '{host}' resolved to no IP addresses")
+        async def _wrapped_resolver(host: str) -> list[str]:
+            return list(dns_resolver(host))
 
-    for raw_ip in resolved_ips:
-        try:
-            parsed_ip = ipaddress.ip_address(str(raw_ip).split("%", 1)[0])
-        except ValueError as exc:
-            raise SsrfBlockedError(f"Host '{host}' resolved to invalid IP '{raw_ip}'") from exc
-        if _is_unsafe_ip(parsed_ip):
-            raise SsrfBlockedError(f"Host '{host}' resolves to blocked IP '{raw_ip}'")
+        async_resolver = _wrapped_resolver
 
-    return cleaned
+    try:
+        return await _validate_public_http_url(
+            url,
+            resolve_dns=True,
+            dns_resolver=async_resolver,
+        )
+    except ValueError as exc:
+        raise SsrfBlockedError(str(exc)) from exc
 
 
 def detect_bot_challenge(body_text: str, status_code: int) -> BlockedReason | None:

@@ -117,6 +117,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
             ),
             redis=RedisConfig(redis_url=SecretStr("redis://ai-redis:6379")),
+            qdrant=QdrantConfig(qdrant_url="http://ai-qdrant:6333"),
         ),
     )
     assert valid_prod.server.is_production is True

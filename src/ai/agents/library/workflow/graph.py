@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from langgraph.graph.state import CompiledStateGraph
 
@@ -21,8 +21,15 @@ from ai.shared.workflow.graph import build_tool_agent_spec, compile_tool_agent_g
 from ai.shared.workflow.plan import ToolAgentConfig
 from ai.shared.workflow.turn import extract_peer_findings
 
-_VALID_SCOPES: frozenset[str] = frozenset({"auto", "personal", "project"})
 _DEFAULT_LIBRARY_AGENT_CONFIG = ToolAgentConfig(max_steps=5, timeout_seconds=60.0)
+
+
+def _parse_scope_type(raw: str) -> Literal["auto", "personal", "project"]:
+    if raw == "personal":
+        return "personal"
+    if raw == "project":
+        return "project"
+    return "auto"
 
 
 def build_library_subgraph(
@@ -77,10 +84,7 @@ def build_library_agent_spec(
             .strip()
             .lower()
         )
-        scope_type: Literal["auto", "personal", "project"] = cast(
-            Literal["auto", "personal", "project"],
-            raw_scope if raw_scope in _VALID_SCOPES else "auto",
-        )
+        scope_type = _parse_scope_type(raw_scope)
         attached = parse_attached_sources(context.get("attached_sources"))
         attached_items = [
             {

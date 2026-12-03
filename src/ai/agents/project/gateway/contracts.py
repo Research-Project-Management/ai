@@ -282,6 +282,7 @@ class WorkItemsPort(Protocol):
         assignee_id: str | None = None,
         label: str | None = None,
         completed: bool | None = None,
+        due_date: str | None = None,
         search: str = "",
         limit: int = 50,
     ) -> list[WorkItemSummary]: ...

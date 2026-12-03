@@ -52,12 +52,16 @@ class ExactNameOrAliasStrategy:
 
     def match(self, query: str, candidates: Sequence[CandidateItem]) -> list[CandidateItem]:
         q = query.strip().lower()
-        hits: list[CandidateItem] = []
-        for cand in candidates:
-            pool = (cand.name, *cand.aliases)
-            if any(token.strip().lower() == q for token in pool if token.strip()):
-                hits.append(cand)
-        return hits
+        name_hits = [
+            cand for cand in candidates if cand.name.strip() and cand.name.strip().lower() == q
+        ]
+        if name_hits:
+            return name_hits
+        return [
+            cand
+            for cand in candidates
+            if any(alias.strip().lower() == q for alias in cand.aliases if alias.strip())
+        ]
 
 
 class SubstringPrefixStrategy:

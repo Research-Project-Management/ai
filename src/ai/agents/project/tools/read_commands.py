@@ -7,7 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ai.agents.project.analytics.widget_builder import build_work_item_overview_widget
 from ai.agents.project.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
@@ -170,7 +169,6 @@ async def handle_list_work_items(
         search=args.search,
         limit=args.limit,
     )
-    runtime.add_widget(build_work_item_overview_widget(items, title="Project Work Items Overview"))
     return ProjectToolResult(
         tool="list_work_items",
         status="ok",
@@ -195,7 +193,6 @@ async def handle_get_my_work_items(
         project_id=pid,
         relation=args.relation,
     )
-    runtime.add_widget(build_work_item_overview_widget(items, title="My Work Items Overview"))
     return ProjectToolResult(
         tool="get_my_work_items",
         status="ok",

@@ -219,12 +219,17 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
                         status_code=422,
                     ) from exc
             else:
+                if not raw_b64.strip():
+                    raise GitHubArtifactError(
+                        f"GitHub file '{clean_path}' returned unsupported encoding '{encoding}' "
+                        "(files >1 MB cannot be decoded inline via the Contents API).",
+                        status_code=422,
+                    )
                 decoded_text = raw_b64
 
-            # Resolve actual commit SHA
+            # Resolve actual commit SHA (never substitute a Git blob SHA as a commit SHA).
             resolved_sha = clean_ref
             if not _SHA_REGEX.match(clean_ref):
-                # Query commit endpoint to get true commit SHA
                 commits_url = f"https://api.github.com/repos/{encoded_repo}/commits/{encoded_ref}"
                 commit_res = await self._send(client, commits_url, token)
                 if commit_res.status_code == 200:
@@ -234,9 +239,6 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
                         commit_data = None
                     if isinstance(commit_data, dict) and "sha" in commit_data:
                         resolved_sha = str(commit_data["sha"])
-                else:
-                    # Fallback to content blob sha if commit lookup fails
-                    resolved_sha = str(data.get("sha") or clean_ref)
 
             file_format = _detect_format(clean_path, decoded_text)
             html_url = str(

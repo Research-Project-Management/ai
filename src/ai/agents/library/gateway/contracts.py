@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ai.shared.gateway.transport import BackendGatewayError
 
@@ -22,6 +22,12 @@ class LibraryScope(BaseModel):
     space_id: str = ""
     user_id: str = ""
     scope_type: Literal["auto", "personal", "project"] = "auto"
+
+    @model_validator(mode="after")
+    def _validate_project_space_id(self) -> Self:
+        if self.scope_type == "project" and not self.space_id.strip():
+            raise ValueError("Project LibraryScope requires a non-empty space_id")
+        return self
 
 
 class ItemSummary(BaseModel):
@@ -43,14 +49,48 @@ class ItemSummary(BaseModel):
     collections: tuple[str, ...] = ()
 
 
+class NoteSummary(BaseModel):
+    """Compact literature note attached to a library item."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    title: str = ""
+    content: str = ""
+
+
+class RelationSummary(BaseModel):
+    """Compact link between two related library items."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    target_item_id: str
+    title: str = ""
+    relation_type: str = "related"
+
+
+class AnnotationSummary(BaseModel):
+    """Compact PDF highlight/comment annotation."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = ""
+    type: str = "highlight"
+    page_index: int | None = None
+    text: str = ""
+    comment: str = ""
+    color: str = ""
+
+
 class ItemDetail(ItemSummary):
     """Full item detail projection with truncated abstract, notes, and relations."""
 
     abstract: str = ""
     citation_key: str = ""
-    notes: tuple[dict[str, Any], ...] = ()
-    relations: tuple[dict[str, Any], ...] = ()
-    annotations: tuple[dict[str, Any], ...] = ()
+    notes: tuple[NoteSummary, ...] = ()
+    relations: tuple[RelationSummary, ...] = ()
+    annotations: tuple[AnnotationSummary, ...] = ()
     attachment_count: int = 0
 
 

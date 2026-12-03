@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from ai.agents.library.gateway.client_base import library_route
 from ai.agents.library.gateway.contracts import (
+    AnnotationSummary,
     ItemDetail,
     LibraryGatewayError,
     LibraryOverview,
@@ -32,6 +33,7 @@ _MAX_ABSTRACT_CHARS: Final[int] = 1500
 _MAX_AUDIT_ENTRIES: Final[int] = 20
 _MAX_CITE_BATCH_IDS: Final[int] = 100
 _MAX_ANNOTATION_ATTACHMENTS: Final[int] = 2
+_MAX_EXPORT_CHARS: Final[int] = 32_000
 
 
 class LibraryReader:
@@ -126,15 +128,17 @@ class LibraryReader:
     ) -> Any:
         try:
             return await self._transport.request("GET", library_route(scope, suffix), params=params)
-        except LibraryGatewayError:
-            # Auxiliary item sub-resources (notes/relations/annotations) degrade gracefully.
-            return None
+        except LibraryGatewayError as exc:
+            # Only treat 404 as absent for optional auxiliary sub-resources; surface auth/5xx/network errors.
+            if exc.status_code == 404:
+                return None
+            raise
 
     async def _fetch_annotations(
         self,
         scope: LibraryScope,
         attachments: Any,
-    ) -> tuple[dict[str, Any], ...]:
+    ) -> tuple[AnnotationSummary, ...]:
         if not isinstance(attachments, list):
             return ()
         att_ids = [
@@ -164,11 +168,14 @@ class LibraryReader:
             raise LibraryGatewayError(502, "Unexpected item response format from Backend")
 
         summary = project_summary(item_raw)
+        attachments = item_raw.get("attachments")
         aux_tasks: dict[str, Any] = {}
         if include_notes:
             aux_tasks["notes"] = self._safe_get(scope, "notes", {"itemId": item_id})
         if include_relations:
             aux_tasks["relations"] = self._safe_get(scope, f"items/{enc_id}/relations")
+        if include_annotations:
+            aux_tasks["annotations"] = self._fetch_annotations(scope, attachments)
 
         aux_results: dict[str, Any] = {}
         if aux_tasks:
@@ -178,18 +185,15 @@ class LibraryReader:
 
         notes = project_notes(aux_results["notes"]) if include_notes else ()
         relations = project_relations(aux_results["relations"]) if include_relations else ()
+        annotations = aux_results["annotations"] if include_annotations else ()
 
         abstract = str(item_raw.get("abstract") or item_raw.get("abstractNote") or "").strip()[
             :_MAX_ABSTRACT_CHARS
         ]
-        attachments = item_raw.get("attachments")
         attachment_count = (
             len(attachments)
             if isinstance(attachments, list)
             else int(item_raw.get("attachmentCount") or 0)
-        )
-        annotations = (
-            await self._fetch_annotations(scope, attachments) if include_annotations else ()
         )
         return ItemDetail(
             **summary.model_dump(),
@@ -249,7 +253,9 @@ class LibraryReader:
         fmt = (export_format or "").strip().lower()
         clean_ids = clean_str_list(item_ids)[:_MAX_CITE_BATCH_IDS]
 
-        if fmt in _EXPORT_FORMATS:
+        if fmt:
+            if fmt not in _EXPORT_FORMATS:
+                raise LibraryGatewayError(400, f"Unsupported export format: {export_format}")
             if clean_ids:
                 raw = await self._transport.request(
                     "POST",
@@ -263,13 +269,23 @@ class LibraryReader:
                     params={"format": fmt},
                 )
             if isinstance(raw, dict):
+                raw_content = str(
+                    raw.get("content") or raw.get("bibtex") or raw.get("text") or ""
+                )
+                truncated = len(raw_content) > _MAX_EXPORT_CHARS
                 return {
                     "format": fmt,
                     "filename": raw.get("filename"),
                     "item_count": raw.get("itemCount") or raw.get("total"),
-                    "content": raw.get("content") or raw.get("bibtex") or raw.get("text") or "",
+                    "content": raw_content[:_MAX_EXPORT_CHARS],
+                    "truncated": truncated,
                 }
-            return {"format": fmt, "content": str(raw)}
+            raw_text = str(raw)
+            return {
+                "format": fmt,
+                "content": raw_text[:_MAX_EXPORT_CHARS],
+                "truncated": len(raw_text) > _MAX_EXPORT_CHARS,
+            }
 
         if not clean_ids:
             raise LibraryGatewayError(

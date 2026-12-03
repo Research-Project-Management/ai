@@ -9,7 +9,7 @@ from ai.agents.library.tools.write import build_write_tools
 
 
 def build_default_tool_registry() -> LibraryToolRegistry:
-    """Assemble the default 11-tool registry for `library_agent`."""
+    """Assemble the default 12-tool registry for `library_agent`."""
     return LibraryToolRegistry(
         (
             *build_read_tools(),

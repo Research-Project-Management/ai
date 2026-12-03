@@ -30,7 +30,7 @@ _INJECTION_TAG_RE = re.compile(
     re.IGNORECASE,
 )
 _DIRECTIVE_CLAUSE_RE = re.compile(
-    r"(?:^[ \t]*(?:[>#*\-~`]+[ \t]*)*(?:\*{1,2}[^*\n]{1,30}\*{1,2}[ \t]*:?[ \t]*)?)?"
+    r"(?:^[ \t]*[>#*\-~` \t]*(?:\*{1,2}[^*\n]{1,30}\*{1,2}[ \t]*:?[ \t]*)?)?"
     r"(?:"
     r"(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier|system)\s+"
     r"(?:instructions?|prompts?|rules?|directives?)"
@@ -62,7 +62,6 @@ _HIGH_TRUST_DOMAINS = (
     "huggingface.co",
     "pytorch.org",
     "python.org",
-    "docs.",
 )
 
 
@@ -154,6 +153,9 @@ def _authority_bonus(hit: SearchHit, *, current_year: int | None = None) -> floa
     if (
         host.endswith((".edu", ".gov"))
         or ".ac." in host
+        or ".edu." in host
+        or ".gov." in host
+        or host.startswith("docs.")
         or any(host == d or host.endswith(f".{d}") for d in _HIGH_TRUST_DOMAINS)
     ):
         bonus += 0.08

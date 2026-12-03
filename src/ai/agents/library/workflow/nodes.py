@@ -31,8 +31,12 @@ from ai.shared.workflow.synthesize import (
     run_synthesize_step,
 )
 
+_MAX_TITLE_SCAN_DEPTH = 10
 
-def _collect_known_titles(value: Any, out: dict[str, str]) -> None:
+
+def _collect_known_titles(value: Any, out: dict[str, str], *, _depth: int = 0) -> None:
+    if _depth >= _MAX_TITLE_SCAN_DEPTH:
+        return
     if isinstance(value, dict):
         title = value.get("title") or value.get("name")
         if isinstance(title, str) and title.strip():
@@ -42,10 +46,10 @@ def _collect_known_titles(value: Any, out: dict[str, str]) -> None:
                 if isinstance(item_id, str) and item_id.strip():
                     out.setdefault(item_id.strip(), clean_title)
         for sub in value.values():
-            _collect_known_titles(sub, out)
+            _collect_known_titles(sub, out, _depth=_depth + 1)
     elif isinstance(value, list | tuple):
         for elem in value:
-            _collect_known_titles(elem, out)
+            _collect_known_titles(elem, out, _depth=_depth + 1)
 
 
 class LibraryWorkflowNodes:

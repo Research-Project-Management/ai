@@ -5,7 +5,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Final
 
-from ai.agents.library.gateway.contracts import CollectionNode, ItemSummary
+from ai.agents.library.gateway.contracts import (
+    AnnotationSummary,
+    CollectionNode,
+    ItemSummary,
+    NoteSummary,
+    RelationSummary,
+)
 
 _MAX_ITEM_NOTES: Final[int] = 10
 _MAX_NOTE_CONTENT_CHARS: Final[int] = 600
@@ -94,23 +100,39 @@ def project_summary(raw: dict[str, Any]) -> ItemSummary:
     )
 
 
-def project_collections(raw_nodes: Any) -> tuple[CollectionNode, ...]:
-    if not isinstance(raw_nodes, list):
+_MAX_COLLECTION_DEPTH = 20
+
+
+def project_collections(
+    raw_nodes: Any,
+    *,
+    _depth: int = 0,
+    _visited: frozenset[str] = frozenset(),
+) -> tuple[CollectionNode, ...]:
+    if not isinstance(raw_nodes, list) or _depth >= _MAX_COLLECTION_DEPTH:
         return ()
     nodes: list[CollectionNode] = []
     for entry in raw_nodes[:50]:
         if not isinstance(entry, dict):
             continue
+        node_id = str(entry.get("id") or "")
+        if node_id and node_id in _visited:
+            continue
+        next_visited = _visited | {node_id} if node_id else _visited
         raw_count = entry.get("itemCount")
         if raw_count is None and isinstance(entry.get("_count"), dict):
             raw_count = entry["_count"].get("items", 0)
         nodes.append(
             CollectionNode(
-                id=str(entry.get("id") or ""),
+                id=node_id,
                 name=str(entry.get("name") or "").strip(),
                 parent_id=str(entry["parentId"]) if entry.get("parentId") else None,
                 item_count=int(raw_count or 0),
-                children=project_collections(entry.get("children")),
+                children=project_collections(
+                    entry.get("children"),
+                    _depth=_depth + 1,
+                    _visited=next_visited,
+                ),
             )
         )
     return tuple(nodes)
@@ -125,28 +147,28 @@ def normalize_read_status(value: str | None) -> str | None:
     return cleaned or None
 
 
-def project_notes(raw: Any) -> tuple[dict[str, Any], ...]:
-    """Project raw Backend note list into bounded LLM-friendly dicts."""
+def project_notes(raw: Any) -> tuple[NoteSummary, ...]:
+    """Project raw Backend note list into bounded typed NoteSummary models."""
     raw_list = raw.get("notes", raw) if isinstance(raw, dict) else raw
     if not isinstance(raw_list, list):
         return ()
-    notes: list[dict[str, Any]] = []
+    notes: list[NoteSummary] = []
     for note in raw_list[:_MAX_ITEM_NOTES]:
         if isinstance(note, dict):
             notes.append(
-                {
-                    "id": str(note.get("id") or ""),
-                    "title": str(note.get("title") or ""),
-                    "content": str(note.get("contentMd") or note.get("content") or "")[
+                NoteSummary(
+                    id=str(note.get("id") or ""),
+                    title=str(note.get("title") or ""),
+                    content=str(note.get("contentMd") or note.get("content") or "")[
                         :_MAX_NOTE_CONTENT_CHARS
                     ],
-                }
+                )
             )
     return tuple(notes)
 
 
-def project_relations(raw: Any) -> tuple[dict[str, Any], ...]:
-    """Project raw Backend relation list into bounded LLM-friendly dicts."""
+def project_relations(raw: Any) -> tuple[RelationSummary, ...]:
+    """Project raw Backend relation list into bounded typed RelationSummary models."""
     raw_list = (
         raw.get("relatedItems")
         if isinstance(raw, dict) and isinstance(raw.get("relatedItems"), list)
@@ -156,25 +178,25 @@ def project_relations(raw: Any) -> tuple[dict[str, Any], ...]:
     )
     if not isinstance(raw_list, list):
         return ()
-    relations: list[dict[str, Any]] = []
+    relations: list[RelationSummary] = []
     for rel in raw_list[:_MAX_ITEM_RELATIONS]:
         if isinstance(rel, dict):
             target_id = str(rel.get("targetItemId") or rel.get("id") or "").strip()
             target_title = str(rel.get("targetTitle") or rel.get("title") or "").strip()
             relations.append(
-                {
-                    "id": target_id,
-                    "target_item_id": target_id,
-                    "title": target_title,
-                    "relation_type": str(rel.get("relationType") or "related"),
-                }
+                RelationSummary(
+                    id=target_id,
+                    target_item_id=target_id,
+                    title=target_title,
+                    relation_type=str(rel.get("relationType") or "related"),
+                )
             )
     return tuple(relations)
 
 
-def project_annotations(batches: Sequence[Any]) -> tuple[dict[str, Any], ...]:
-    """Flatten and bound attachment annotation batches into LLM-friendly dicts."""
-    annotations: list[dict[str, Any]] = []
+def project_annotations(batches: Sequence[Any]) -> tuple[AnnotationSummary, ...]:
+    """Flatten and bound attachment annotation batches into typed AnnotationSummary models."""
+    annotations: list[AnnotationSummary] = []
     for batch in batches:
         raw_anns = (
             batch.get("annotations") or batch.get("items") or []
@@ -196,14 +218,16 @@ def project_annotations(batches: Sequence[Any]) -> tuple[dict[str, Any], ...]:
             ]
             if not text and not comment:
                 continue
+            raw_page_index = ann.get("pageIndex")
+            page_index = int(raw_page_index) if isinstance(raw_page_index, int) else None
             annotations.append(
-                {
-                    "id": str(ann.get("id") or ""),
-                    "type": str(ann.get("type") or "highlight"),
-                    "page_index": ann.get("pageIndex"),
-                    "text": text,
-                    "comment": comment,
-                    "color": str(ann.get("color") or ""),
-                }
+                AnnotationSummary(
+                    id=str(ann.get("id") or ""),
+                    type=str(ann.get("type") or "highlight"),
+                    page_index=page_index,
+                    text=text,
+                    comment=comment,
+                    color=str(ann.get("color") or ""),
+                )
             )
     return tuple(annotations)

@@ -116,13 +116,27 @@ class LlmFaithfulnessVerifier:
                 config=with_nostream(config),
             )
         except (RuntimeError, ValueError, TypeError, TimeoutError, OSError) as exc:
-            logger.warning("Faithfulness verifier failed (%s); using citation check", type(exc).__name__)
-            return base
+            logger.warning(
+                "Faithfulness verifier failed (%s); marking answer unverified",
+                type(exc).__name__,
+            )
+            return base.model_copy(
+                update={
+                    "faithful": False,
+                    "issues": (*base.issues, "faithfulness_verifier_unavailable"),
+                }
+            )
 
         usage = RunUsage.from_message(response)
         payload = parse_json_object(extract_text(response.content))
         if payload is None or "faithful" not in payload:
-            return base.model_copy(update={"usage": usage})
+            return base.model_copy(
+                update={
+                    "faithful": False,
+                    "issues": (*base.issues, "faithfulness_verifier_invalid_output"),
+                    "usage": usage,
+                }
+            )
 
         faithful = bool(payload.get("faithful"))
         revised = str(payload.get("revised_answer") or "").strip()

@@ -75,29 +75,33 @@ _MINIMIZE_PATTERNS = frozenset(
 )
 
 _HEADER_SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_\-@]")
+_SUBTOKEN_SPLIT_RE = re.compile(r"[\s_\-/()@]+")
 _PROPOSED_METHOD_REGEX = re.compile(
-    r"\b(ours|proposed|flux|our\s+model|our\s+framework|our\s+method)\b",
+    r"\b(ours|proposed|our\s+model|our\s+framework|our\s+method)\b",
     re.IGNORECASE,
 )
 
 
 def infer_metric_direction(header: str) -> MetricDirection:
     """Infer whether higher or lower values are optimal based on standard ML literature conventions."""
-    clean = _HEADER_SANITIZE_RE.sub(" ", header).lower().strip()
-    tokens = {t.strip() for t in clean.split() if t.strip()}
-
-    if tokens & _MAXIMIZE_PATTERNS:
+    if "↑" in header or r"\uparrow" in header:
         return MetricDirection.MAXIMIZE
-    if tokens & _MINIMIZE_PATTERNS:
+    if "↓" in header or r"\downarrow" in header:
         return MetricDirection.MINIMIZE
 
-    for tok in tokens:
-        for max_pat in _MAXIMIZE_PATTERNS:
-            if max_pat in tok:
-                return MetricDirection.MAXIMIZE
-        for min_pat in _MINIMIZE_PATTERNS:
-            if min_pat in tok:
-                return MetricDirection.MINIMIZE
+    clean = _HEADER_SANITIZE_RE.sub(" ", header).lower().strip()
+    tokens = {t.strip() for t in clean.split() if t.strip()}
+    sub_tokens = {
+        sub for tok in tokens for sub in _SUBTOKEN_SPLIT_RE.split(tok) if sub
+    }
+    all_tokens = tokens | sub_tokens
+
+    has_max = bool(all_tokens & _MAXIMIZE_PATTERNS)
+    has_min = bool(all_tokens & _MINIMIZE_PATTERNS)
+    if has_max and not has_min:
+        return MetricDirection.MAXIMIZE
+    if has_min and not has_max:
+        return MetricDirection.MINIMIZE
 
     return MetricDirection.NEUTRAL
 

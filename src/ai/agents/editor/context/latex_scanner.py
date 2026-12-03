@@ -150,7 +150,7 @@ def _mask_single_line(
 
                     if env_name in env_stack:
                         rev_idx = len(env_stack) - 1 - env_stack[::-1].index(env_name)
-                        env_stack.pop(rev_idx)
+                        del env_stack[rev_idx:]
                     now_skipped = any(e in skipped_envs for e in env_stack)
                     if not now_skipped:
                         out.append(env_m.group(0))

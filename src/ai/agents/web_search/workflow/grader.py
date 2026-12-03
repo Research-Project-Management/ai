@@ -138,7 +138,12 @@ class LlmCoverageGrader:
                 config=with_nostream(config),
             )
         except (RuntimeError, ValueError, TypeError, TimeoutError, OSError) as exc:
-            logger.warning("Web coverage grader failed (%s); falling back", type(exc).__name__)
+            logger.warning("Web coverage grader failed (%s)", type(exc).__name__)
+            if round_index <= 1:
+                return CoverageVerdict(
+                    sufficient=False,
+                    missing="coverage_grader_unavailable",
+                )
             return await self._fallback.grade(
                 query=query, evidence=evidence, round_index=round_index, config=config
             )
@@ -146,6 +151,12 @@ class LlmCoverageGrader:
         usage = RunUsage.from_message(response)
         parsed = _parse_verdict(extract_text(response.content), max_queries=self._max_queries)
         if parsed is None:
+            if round_index <= 1:
+                return CoverageVerdict(
+                    sufficient=False,
+                    missing="coverage_grader_invalid_output",
+                    usage=usage,
+                )
             fb = await self._fallback.grade(
                 query=query, evidence=evidence, round_index=round_index, config=config
             )

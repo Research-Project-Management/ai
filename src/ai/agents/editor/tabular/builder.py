@@ -107,7 +107,7 @@ def render_latex_booktabs(
     lines.append("  \\end{tabular}")
 
     if opts.notes:
-        clean_notes = opts.notes.strip()
+        clean_notes = escape_latex_text(opts.notes.strip())
         lines.append(f"  \\vspace{{2pt}}\\par\\footnotesize \\textit{{Note:}} {clean_notes}")
 
     lines.append("\\end{table}")

@@ -161,6 +161,7 @@ class WorkItemsClient:
         assignee_id: str | None = None,
         label: str | None = None,
         completed: bool | None = None,
+        due_date: str | None = None,
         search: str = "",
         limit: int = 50,
     ) -> list[WorkItemSummary]:
@@ -170,6 +171,7 @@ class WorkItemsClient:
             "priority": priority.strip().lower() if priority else None,
             "assigneeId": assignee_id.strip() if assignee_id else None,
             "labels": label.strip() if label else None,
+            "dueDate": due_date.strip() if due_date else None,
             "search": search.strip() or None,
             "limit": max(1, min(limit, 200)),
         }

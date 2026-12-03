@@ -917,8 +917,8 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
     finished_name, finished_payload = parsed[-1]
     assert finished_name == "run.finished"
     assert finished_payload["route"] == "project_agent"
-    widgets = finished_payload["artifacts"]["widgets"]
-    assert [w["type"] for w in widgets] == ["work_item_overview", "metric_summary"]
+    widgets = finished_payload["artifacts"].get("widgets", [])
+    assert widgets == []
     assert "jwt-pj-stream" in fake_gw.tokens_seen
 
 
