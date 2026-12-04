@@ -1688,8 +1688,8 @@ async def test_http_editor_gateway_create_page_and_tool_without_open_page() -> N
     import pytest
 
     from ai.agents.editor.tools.contracts import EditorToolRuntime
+    from ai.agents.editor.tools.pages import CreatePageArgs, handle_create_page
     from ai.agents.editor.tools.registry import build_default_editor_tool_registry
-    from ai.agents.editor.tools.write import CreatePageArgs, handle_create_page
 
     captured: list[tuple[str, str, dict[str, Any] | None]] = []
 

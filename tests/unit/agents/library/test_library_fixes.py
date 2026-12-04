@@ -10,8 +10,8 @@ from langchain_core.runnables import RunnableLambda
 
 from ai.agents.library.gateway.contracts import ItemDetail, LibraryScope
 from ai.agents.library.gateway.http import HttpLibraryGateway
+from ai.agents.library.tools.organization import OrganizeItemArgs, _handle_organize_item
 from ai.agents.library.tools.registry import build_default_tool_registry
-from ai.agents.library.tools.write import OrganizeItemArgs, _handle_organize_item
 from ai.agents.library.workflow.nodes import LibraryWorkflowNodes
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal

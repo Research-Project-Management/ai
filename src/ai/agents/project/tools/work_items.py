@@ -1,4 +1,4 @@
-"""Write commands for creating and updating work items, assignments, comments, and labels."""
+"""Work item write tools (`create_work_item`, `update_work_item`, `assign_work_item`)."""
 
 from __future__ import annotations
 
@@ -8,11 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from ai.agents.project.gateway.contracts import ProjectGatewayError, WorkItemSummary
-from ai.agents.project.gateway.transport import (
-    project_label_route,
-    work_item_comment_route,
-    work_item_route,
-)
+from ai.agents.project.gateway.transport import work_item_route
 from ai.agents.project.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
@@ -81,19 +77,6 @@ class AssignWorkItemArgs(BaseModel):
         description="Assignee name/email/user ID; omit or null to unassign.",
     )
     project_id: str | None = None
-
-
-class AddCommentArgs(BaseModel):
-    work_item_id: str = Field(..., min_length=1, description="Work item UUID or identifier.")
-    content: str = Field(..., min_length=1, description="Markdown/text comment body.")
-    project_id: str | None = None
-
-
-class CreateLabelArgs(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255, description="Label name.")
-    project_id: str | None = None
-    color: str | None = Field(default=None, description="Optional hex color (e.g. '#3b82f6').")
-    description: str | None = None
 
 
 async def _resolve_work_item_project(
@@ -175,6 +158,7 @@ async def _safe_get_work_item(
     try:
         return await runtime.gateway.work_items.get_work_item(work_item_id)
     except (ProjectGatewayError, TimeoutError, OSError):
+        # Best-effort snapshot for undo journal; caller proceeds without undo if unavailable.
         return None
 
 
@@ -299,72 +283,6 @@ async def handle_assign_work_item(
     return ProjectToolResult(tool="assign_work_item", status="ok", data=res)
 
 
-async def handle_add_comment(
-    runtime: ProjectToolRuntime, args: AddCommentArgs
-) -> ProjectToolResult:
-    pid = runtime.scope.project_id
-    if args.project_id:
-        pid, err = await runtime.resolve_project_id(args.project_id)
-        if err:
-            return ProjectToolResult(tool="add_work_item_comment", status="error", error=err)
-
-    comment = await runtime.gateway.work_items.add_comment(
-        args.work_item_id,
-        content=args.content,
-        project_id=pid,
-    )
-    if comment.id.strip():
-        record_turn_mutation(
-            MutationRecord(
-                tool="add_work_item_comment",
-                entity_type="comment",
-                entity_id=comment.id,
-                label=args.content[:40],
-                undo_method="DELETE",
-                undo_path=work_item_comment_route(comment.id),
-            )
-        )
-    return ProjectToolResult(
-        tool="add_work_item_comment",
-        status="ok",
-        data={"comment": comment.model_dump(mode="json")},
-    )
-
-
-async def handle_create_label(
-    runtime: ProjectToolRuntime, args: CreateLabelArgs
-) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
-    if err or not pid:
-        return ProjectToolResult(tool="create_label", status="error", error=err)
-
-    label = await runtime.gateway.projects.create_label(
-        pid,
-        name=args.name,
-        color=args.color,
-        description=args.description,
-    )
-    if label.id.strip():
-        record_turn_mutation(
-            MutationRecord(
-                tool="create_label",
-                entity_type="label",
-                entity_id=label.id,
-                label=label.name or args.name,
-                undo_method="DELETE",
-                undo_path=project_label_route(pid, label.id),
-            )
-        )
-    cached = runtime.labels_by_project.get(pid)
-    if cached is not None:
-        cached.append(label)
-    return ProjectToolResult(
-        tool="create_label",
-        status="ok",
-        data={"label": label.model_dump(mode="json")},
-    )
-
-
 def _confirm_create_work_item(args: dict[str, Any]) -> str:
     return f"Create work item `{args.get('title') or 'Untitled'}`"
 
@@ -378,16 +296,8 @@ def _confirm_assign_work_item(args: dict[str, Any]) -> str:
     return f"Assign work item `{args.get('work_item_id') or ''}` to `{target}`"
 
 
-def _confirm_add_comment(args: dict[str, Any]) -> str:
-    return f"Post comment on work item `{args.get('work_item_id') or ''}`"
-
-
-def _confirm_create_label(args: dict[str, Any]) -> str:
-    return f"Create label `{args.get('name') or ''}`"
-
-
-def build_write_tools() -> tuple[ProjectToolSpec, ...]:
-    """Build reversible write commands."""
+def build_work_item_write_tools() -> tuple[ProjectToolSpec, ...]:
+    """Build reversible work-item write commands."""
     return (
         ProjectToolSpec(
             name="create_work_item",
@@ -421,23 +331,5 @@ def build_write_tools() -> tuple[ProjectToolSpec, ...]:
             idempotent=False,
             handler=handle_assign_work_item,
             describe_confirmation=_confirm_assign_work_item,
-        ),
-        ProjectToolSpec(
-            name="add_work_item_comment",
-            description="Post a discussion comment on a work item.",
-            args_schema=AddCommentArgs,
-            risk_tier="write",
-            idempotent=False,
-            handler=handle_add_comment,
-            describe_confirmation=_confirm_add_comment,
-        ),
-        ProjectToolSpec(
-            name="create_label",
-            description="Create a new work-item label in a project.",
-            args_schema=CreateLabelArgs,
-            risk_tier="write",
-            idempotent=False,
-            handler=handle_create_label,
-            describe_confirmation=_confirm_create_label,
         ),
     )

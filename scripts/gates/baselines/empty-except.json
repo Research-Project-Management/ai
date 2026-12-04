@@ -17,9 +17,6 @@
   "src/ai/agents/project/tools/contracts.py": {
     "5dbd9ab0cb6652c5": 1
   },
-  "src/ai/agents/project/tools/write_commands.py": {
-    "80d8bcae8c76b1a1": 1
-  },
   "src/ai/agents/rag/retrieval/engine.py": {
     "767c80def72e7f25": 1
   },

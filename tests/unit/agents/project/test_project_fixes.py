@@ -19,7 +19,7 @@ from ai.agents.project.gateway.http import HttpProjectGateway
 from ai.agents.project.gateway.work_items_client import _compute_is_overdue
 from ai.agents.project.tools.contracts import ProjectToolRuntime
 from ai.agents.project.tools.destructive_commands import UpdateProjectArgs
-from ai.agents.project.tools.write_commands import UpdateWorkItemArgs, handle_update_work_item
+from ai.agents.project.tools.work_items import UpdateWorkItemArgs, handle_update_work_item
 
 
 @pytest.mark.asyncio
