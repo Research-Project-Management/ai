@@ -482,6 +482,44 @@ class HttpEditorGateway:
         )
         return raw if isinstance(raw, dict) else {"result": raw}
 
+    async def list_github_files(
+        self,
+        scope: EditorScope,
+        *,
+        branch: str | None = None,
+    ) -> dict[str, Any]:
+        page_id = self._encoded_page_id(scope)
+        params: dict[str, Any] = {}
+        if branch and branch.strip():
+            params["branch"] = branch.strip()
+        raw = await self._transport.request(
+            "GET",
+            f"/api/v1/integrations/github/pages/{page_id}/files",
+            params=params or None,
+        )
+        return raw if isinstance(raw, dict) else {"result": raw}
+
+    async def read_github_file(
+        self,
+        scope: EditorScope,
+        *,
+        path: str,
+        ref: str | None = None,
+    ) -> dict[str, Any]:
+        page_id = self._encoded_page_id(scope)
+        clean_path = path.strip().lstrip("/")
+        if not clean_path:
+            raise EditorGatewayError(400, "read_github_file requires a non-empty path")
+        params: dict[str, Any] = {"path": clean_path}
+        if ref and ref.strip():
+            params["ref"] = ref.strip()
+        raw = await self._transport.request(
+            "GET",
+            f"/api/v1/integrations/github/pages/{page_id}/file",
+            params=params,
+        )
+        return raw if isinstance(raw, dict) else {"result": raw}
+
     async def push_to_github(
         self,
         scope: EditorScope,

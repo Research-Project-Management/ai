@@ -322,6 +322,21 @@ class EditorGitHubGateway(Protocol):
 
     async def get_github_link(self, scope: EditorScope) -> dict[str, Any]: ...
 
+    async def list_github_files(
+        self,
+        scope: EditorScope,
+        *,
+        branch: str | None = None,
+    ) -> dict[str, Any]: ...
+
+    async def read_github_file(
+        self,
+        scope: EditorScope,
+        *,
+        path: str,
+        ref: str | None = None,
+    ) -> dict[str, Any]: ...
+
     async def push_to_github(
         self,
         scope: EditorScope,

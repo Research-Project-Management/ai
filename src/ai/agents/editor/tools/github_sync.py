@@ -18,6 +18,13 @@ class GetGitHubStatusArgs(BaseModel):
     """No arguments required; inspects the active page's GitHub link status."""
 
 
+class ListGitHubFilesArgs(BaseModel):
+    branch: str | None = Field(
+        default=None,
+        description="Optional branch override; omit to use the linked repository's configured branch.",
+    )
+
+
 class PushToGitHubArgs(BaseModel):
     commit_message: str = Field(
         ...,
@@ -54,6 +61,21 @@ async def handle_get_github_status(
 
     status_data = await runtime.gateway.get_github_link(runtime.scope)
     return EditorToolResult(tool="get_github_status", status="ok", data=status_data)
+
+
+async def handle_list_github_files(
+    runtime: EditorToolRuntime,
+    args: ListGitHubFilesArgs,
+) -> EditorToolResult:
+    if not isinstance(runtime.gateway, EditorGitHubGateway):
+        return EditorToolResult(
+            tool="list_github_files",
+            status="error",
+            error="GitHub integration is not available in the active editor gateway.",
+        )
+
+    listing = await runtime.gateway.list_github_files(runtime.scope, branch=args.branch)
+    return EditorToolResult(tool="list_github_files", status="ok", data=listing)
 
 
 async def handle_push_to_github(
@@ -98,6 +120,19 @@ def build_github_sync_tools() -> tuple[EditorToolSpec, ...]:
             risk_tier="read",
             idempotent=True,
             handler=handle_get_github_status,
+        ),
+        EditorToolSpec(
+            name="list_github_files",
+            description=(
+                "Read-only: list all files in the GitHub repository linked to the active page "
+                "(supports private repos via user's connected GitHub OAuth). Use this to discover "
+                "experiment result files (e.g., .csv, .tsv, .json) before calling "
+                "`insert_experiment_table`."
+            ),
+            args_schema=ListGitHubFilesArgs,
+            risk_tier="read",
+            idempotent=True,
+            handler=handle_list_github_files,
         ),
         EditorToolSpec(
             name="push_to_github",

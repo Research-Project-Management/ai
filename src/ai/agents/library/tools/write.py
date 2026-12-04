@@ -290,15 +290,43 @@ async def _handle_organize_item(
         else:
             effective_tags = incoming
 
-    data = await gateway.write.organize_item(
-        scope,
-        item_id=args.item_id,
-        tags=effective_tags,
-        read_status=args.read_status,
-        is_starred=args.is_starred,
-        link_item_ids=args.link_item_ids,
-        unlink_item_id=args.unlink_item_id,
-    )
+    max_cas_attempts = 3 if needs_tag_merge else 1
+    data: dict[str, Any] = {}
+    for attempt in range(1, max_cas_attempts + 1):
+        if attempt > 1:
+            existing = await _safe_get_existing_item(gateway, scope, args.item_id)
+            if existing is None:
+                return ToolResult(
+                    tool="organize_item",
+                    status="error",
+                    error="Version conflict while merging tags and failed to reload latest item.",
+                )
+            if args.tags is not None and not args.replace_tags:
+                incoming = clean_str_list(args.tags)
+                merged = list(existing.tags)
+                seen_lower = {t.lower() for t in merged}
+                for tag in incoming:
+                    if tag.lower() not in seen_lower:
+                        seen_lower.add(tag.lower())
+                        merged.append(tag)
+                effective_tags = merged
+
+        try:
+            data = await gateway.write.organize_item(
+                scope,
+                item_id=args.item_id,
+                tags=effective_tags,
+                read_status=args.read_status,
+                is_starred=args.is_starred,
+                link_item_ids=args.link_item_ids,
+                unlink_item_id=args.unlink_item_id,
+                expected_version=existing.version if existing is not None else None,
+            )
+            break
+        except LibraryGatewayError as exc:
+            if exc.status_code in (409, 412) and attempt < max_cas_attempts:
+                continue
+            raise
 
     if existing is not None:
         record_organize_item_undo(

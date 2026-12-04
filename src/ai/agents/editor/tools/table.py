@@ -8,7 +8,8 @@ from functools import partial
 from pydantic import BaseModel, Field
 
 from ai.agents.editor.context.latex_scanner import strip_latex_comments
-from ai.agents.editor.github.client import HttpGitHubArtifactClient
+from ai.agents.editor.gateway.contracts import EditorGatewayError, EditorGitHubGateway
+from ai.agents.editor.github.client import HttpGitHubArtifactClient, _detect_format
 from ai.agents.editor.github.contracts import (
     GitHubArtifactContent,
     GitHubArtifactError,
@@ -30,17 +31,23 @@ from ai.agents.editor.tools.file_ops import resolve_and_cache_file
 class InsertExperimentTableArgs(BaseModel):
     """Arguments for fetching GitHub experiment outputs and proposing a LaTeX table patch."""
 
-    repo: str = Field(
-        ...,
-        description="GitHub repository in 'owner/repo' format (e.g. 'deepmind/alpha-exp').",
+    repo: str | None = Field(
+        default=None,
+        description=(
+            "GitHub repository in 'owner/repo' format (e.g. 'deepmind/alpha-exp'). "
+            "Omit to automatically use the active page's linked GitHub repository."
+        ),
     )
     file_path: str = Field(
         ...,
         description="Path to metric file in repo (e.g. 'eval/results.csv' or 'benchmark.json').",
     )
-    ref: str = Field(
-        default="main",
-        description="Branch, tag, or 40-character commit SHA.",
+    ref: str | None = Field(
+        default=None,
+        description=(
+            "Branch, tag, or 40-character commit SHA. Omit to use the linked repository's "
+            "configured branch (or 'main')."
+        ),
     )
     caption: str = Field(
         default="Experimental Results",
@@ -128,6 +135,76 @@ def _failure(error: str) -> EditorToolResult:
     return EditorToolResult(tool="insert_experiment_table", status="error", error=error)
 
 
+async def _resolve_repo_and_ref(
+    runtime: EditorToolRuntime,
+    args: InsertExperimentTableArgs,
+) -> tuple[str | None, str, str | None]:
+    """Resolve `repo` and `ref` from explicit args or the active page's linked GitHub repo."""
+    repo = (args.repo or "").strip() or None
+    ref = (args.ref or "").strip() or None
+    if repo is not None:
+        return repo, ref or "main", None
+
+    if not isinstance(runtime.gateway, EditorGitHubGateway):
+        return (
+            None,
+            "main",
+            "Missing `repo` ('owner/repo') and GitHub link lookup is unavailable.",
+        )
+
+    status = await runtime.gateway.get_github_link(runtime.scope)
+    link = status.get("link") if isinstance(status, dict) else None
+    if not isinstance(link, dict) or not str(link.get("repoFullName") or "").strip():
+        return (
+            None,
+            "main",
+            "This page is not linked to a GitHub repository yet. Link a repository in "
+            "Editor Settings -> GitHub or specify `repo` ('owner/repo').",
+        )
+    resolved_repo = str(link["repoFullName"]).strip()
+    resolved_branch = ref or str(link.get("branch") or "").strip() or "main"
+    return resolved_repo, resolved_branch, None
+
+
+async def _fetch_linked_github_artifact(
+    runtime: EditorToolRuntime,
+    args: InsertExperimentTableArgs,
+) -> tuple[GitHubArtifactContent | None, str | None]:
+    """Read a file from the active page's linked GitHub repo via Backend OAuth."""
+    if not isinstance(runtime.gateway, EditorGitHubGateway):
+        return None, None
+    try:
+        raw = await runtime.gateway.read_github_file(
+            runtime.scope,
+            path=args.file_path,
+            ref=args.ref,
+        )
+    except EditorGatewayError as exc:
+        # Surface backend OAuth/404 failure cleanly to the tool caller as an error string.
+        return None, f"Failed to read linked GitHub file: {exc.detail}"
+
+    content = str(raw.get("content") or "")
+    repo = str(raw.get("repoFullName") or "").strip()
+    path = str(raw.get("path") or args.file_path).strip()
+    commit_sha = str(raw.get("commitSha") or raw.get("branch") or "main").strip()
+    url = str(raw.get("url") or "").strip()
+    if not content or not repo:
+        return None, f"Linked GitHub file '{args.file_path}' returned empty content."
+
+    return (
+        GitHubArtifactContent(
+            repo=repo,
+            path=path,
+            ref=str(raw.get("branch") or args.ref or "main"),
+            commit_sha=commit_sha,
+            content=content,
+            format=_detect_format(path, content),
+            url=url,
+        ),
+        None,
+    )
+
+
 async def handle_insert_experiment_table(
     runtime: EditorToolRuntime,
     args: InsertExperimentTableArgs,
@@ -138,11 +215,26 @@ async def handle_insert_experiment_table(
     if len(runtime.patches) >= runtime.max_patches:
         return _failure(f"Reached maximum patch proposals ({runtime.max_patches}) for one turn.")
 
-    client = artifact_client or HttpGitHubArtifactClient()
-    try:
-        artifact = await client.fetch_artifact(repo=args.repo, path=args.file_path, ref=args.ref)
-    except GitHubArtifactError as exc:
-        return _failure(f"Failed to fetch GitHub artifact: {exc.message}")
+    artifact: GitHubArtifactContent | None = None
+    if artifact_client is None and not (args.repo or "").strip():
+        artifact, linked_err = await _fetch_linked_github_artifact(runtime, args)
+        if linked_err:
+            return _failure(linked_err)
+
+    if artifact is None:
+        resolved_repo, resolved_ref, resolve_err = await _resolve_repo_and_ref(runtime, args)
+        if resolve_err or resolved_repo is None:
+            return _failure(resolve_err or "Could not determine target GitHub repository.")
+
+        client = artifact_client or HttpGitHubArtifactClient()
+        try:
+            artifact = await client.fetch_artifact(
+                repo=resolved_repo,
+                path=args.file_path,
+                ref=resolved_ref,
+            )
+        except GitHubArtifactError as exc:
+            return _failure(f"Failed to fetch GitHub artifact: {exc.message}")
 
     matrix = _parse_matrix(artifact, args.precision)
     if not matrix.rows or not matrix.headers:

@@ -100,8 +100,9 @@ async def test_organize_item_merges_existing_tags_and_records_undo() -> None:
             is_starred: bool | None = None,
             link_item_ids: Any = (),
             unlink_item_id: str | None = None,
+            expected_version: int | None = None,
         ) -> dict[str, Any]:
-            del scope, read_status, is_starred, link_item_ids, unlink_item_id
+            del scope, read_status, is_starred, link_item_ids, unlink_item_id, expected_version
             seen_tags.append(list(tags) if tags is not None else None)
             return {"item_id": item_id, "tags": list(tags or ())}
 
