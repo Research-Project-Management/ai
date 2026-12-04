@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.store.base import BaseStore
@@ -74,6 +74,38 @@ class OrchestratorExtensions:
     preset_registry: PresetRegistry = field(default_factory=PresetRegistry)
     mcp_registry: McpWorkspaceRegistry = field(default_factory=McpWorkspaceRegistry)
     http_client: httpx.AsyncClient | None = None
+
+
+def _attach_turn_images(state: RootState) -> RootState:
+    """Return a shallow state copy with multimodal `image_url` blocks attached to the latest HumanMessage."""
+    raw_ctx = state.get("context")
+    if not isinstance(raw_ctx, dict):
+        return state
+    raw_images = raw_ctx.get("images")
+    if not isinstance(raw_images, list) or not raw_images:
+        return state
+    valid_urls = [
+        str(item.get("data_url") or "").strip()
+        for item in raw_images
+        if isinstance(item, dict) and str(item.get("data_url") or "").strip()
+    ]
+    if not valid_urls:
+        return state
+    messages = list(state.get("messages") or ())
+    for idx in range(len(messages) - 1, -1, -1):
+        msg = messages[idx]
+        if isinstance(msg, HumanMessage):
+            if isinstance(msg.content, list):
+                return state
+            text = extract_text(msg.content).strip()
+            blocks: list[str | dict[str, Any]] = []
+            if text:
+                blocks.append({"type": "text", "text": text})
+            for url in valid_urls[:4]:
+                blocks.append({"type": "image_url", "image_url": {"url": url}})
+            messages[idx] = HumanMessage(content=blocks)
+            return {**state, "messages": messages}
+    return state
 
 
 def has_blocking_output_guards(output_guards: Sequence[OutputGuard]) -> bool:
@@ -343,6 +375,8 @@ class RootGraphNodes:
         if plan_state is not None and (plan_state.active or plan_state.entered):
             return False
         raw_ctx = state.get("context")
+        if isinstance(raw_ctx, dict) and raw_ctx.get("images"):
+            return False
         return not (isinstance(raw_ctx, dict) and bool(str(raw_ctx.get("preset_id") or "").strip()))
 
     async def direct_respond(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
@@ -381,7 +415,7 @@ class RootGraphNodes:
             else []
         )
         response, usage, forced_summary = await self._invoker.invoke(
-            state=state,
+            state=_attach_turn_images(state),
             config=config,
             system_prompt=build_direct_system_prompt(
                 state.get("context"),
