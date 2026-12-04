@@ -47,6 +47,7 @@ class ItemSummary(BaseModel):
     read_status: str = ""
     tags: tuple[str, ...] = ()
     collections: tuple[str, ...] = ()
+    version: int | None = None
 
 
 class NoteSummary(BaseModel):
@@ -57,6 +58,7 @@ class NoteSummary(BaseModel):
     id: str
     title: str = ""
     content: str = ""
+    version: int | None = None
 
 
 class RelationSummary(BaseModel):

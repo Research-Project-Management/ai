@@ -81,6 +81,9 @@ def project_summary(raw: dict[str, Any]) -> ItemSummary:
     if parsed_year is None and isinstance(year_val, str) and year_val.strip().isdigit():
         parsed_year = int(year_val.strip())
 
+    version_val = raw.get("version")
+    parsed_version = int(version_val) if isinstance(version_val, int) and not isinstance(version_val, bool) else None
+
     return ItemSummary(
         id=str(raw.get("id") or ""),
         title=str(raw.get("title") or "Untitled").strip() or "Untitled",
@@ -88,6 +91,7 @@ def project_summary(raw: dict[str, Any]) -> ItemSummary:
         year=parsed_year,
         venue=venue,
         item_type=str(raw.get("itemType") or raw.get("type") or ""),
+        version=parsed_version,
         doi=str(raw["doi"]).strip() if raw.get("doi") else None,
         arxiv_id=str(raw["arxivId"]).strip() if raw.get("arxivId") else None,
         url=str(raw["url"]).strip() if raw.get("url") else None,

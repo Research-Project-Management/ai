@@ -23,13 +23,13 @@ _DELEGATION_REQUIRED_AGENTS: Final[frozenset[str]] = frozenset(
     {AgentName.PROJECT, AgentName.LIBRARY}
 )
 _ACTIVE_EDITOR_MUTATION_RE: Final[re.Pattern[str]] = re.compile(
-    r"(?:\b(?:apply|insert|replace|rewrite|polish|fix|patch|edit|append|integrate|update)\b"
+    r"(?:\b(?:apply|insert|replace|rewrite|polish|fix|patch|edit|append|integrate|update|push|commit|github)\b"
     r"|(?<!cách\s)áp\s*dụng|sửa\s*(?:nội\s*dung|vào|bài|đoạn|câu|dòng|lỗi|lại|giúp|đi)|chỉnh\s*sửa"
     r"|chèn\s*vào|thay\s*thế|cập\s*nhật\s*(?:vào|bài|nội\s*dung|tài\s*liệu)"
     r"|viết\s*(?:tiếp|thêm)\s*vào|viết\s*lại"
     r"|xóa\s*(?:đoạn|câu|dòng|phần|nội\s*dung)"
-    r"|thêm\s*(?:đoạn|phần|câu|vào)|rút\s*gọn"
-    r"|đưa\s*(?:nội\s*dung|đoạn\s*này|vào\s*bài))",
+    r"|thêm\s*(?:đoạn|phần|câu|vào|bảng)|rút\s*gọn"
+    r"|đưa\s*(?:nội\s*dung|đoạn\s*này|nó\s+vào|vào))",
     re.IGNORECASE,
 )
 _CONCEPTUAL_QUESTION_RE: Final[re.Pattern[str]] = re.compile(
@@ -119,9 +119,15 @@ class ActiveEditorEditPolicy:
     """Enforces `editor_agent` when user asks to edit/insert into an active page (round 1 or post-RAG)."""
 
     def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+        mistaken_web_only = (
+            decision.mode == "delegate"
+            and bool(decision.targets)
+            and all(t.agent == AgentName.WEB_SEARCH for t in decision.targets)
+            and not has_external_web_scope(ctx.request_context)
+        )
         if (
             (ctx.intent_hint or "").strip() == "direct"
-            or decision.mode not in ("direct", "synthesize")
+            or (decision.mode not in ("direct", "synthesize") and not mistaken_web_only)
             or AgentName.EDITOR not in ctx.registry.names
             or not _has_active_editor_context(ctx.request_context)
             or any(out.agent == AgentName.EDITOR for out in ctx.prior_outputs)

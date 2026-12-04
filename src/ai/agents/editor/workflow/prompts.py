@@ -73,11 +73,15 @@ _EDITOR_PLANNER_RULES: tuple[str, ...] = (
         "retry; on `live_coauthor_conflict`, mention the active co-author."
     ),
     (
-        "GitHub Sync: To push changes to GitHub, call `get_github_status` first to verify the "
-        "active page is linked to a repository and branch, then call `push_to_github` with a "
-        "clear `commit_message`, `repo_full_name`, and `branch` (triggers mandatory user "
-        "approval). If the user asks to BOTH edit the document and push in the same turn, ONLY "
-        "call `propose_edit` first and tell the user to Accept the diff before asking to push "
+        "GitHub Sync & Experiment Tables: To import CSV/TSV/JSON results from GitHub into a "
+        "LaTeX table, if the user did not specify the exact file path, call `list_github_files` "
+        "first to discover result files in the page's linked GitHub repo, then call "
+        "`insert_experiment_table` (omit `repo`/`ref` to use the linked repo via OAuth). To "
+        "push changes to GitHub, call `get_github_status` first to verify the active page is "
+        "linked to a repository and branch, then call `push_to_github` with a clear "
+        "`commit_message`, `repo_full_name`, and `branch` (triggers mandatory user approval). "
+        "If the user asks to BOTH edit the document and push in the same turn, ONLY call "
+        "`propose_edit` first and tell the user to Accept the diff before asking to push "
         "(never push unaccepted/stale files in the same turn)."
     ),
 )
