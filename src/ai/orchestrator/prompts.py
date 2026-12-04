@@ -115,6 +115,21 @@ def format_user_profile_line(request_context: Mapping[str, Any] | None) -> str:
     return "Signed-in user profile: " + " | ".join(parts)
 
 
+def format_active_space_line(request_context: Mapping[str, Any] | None) -> str:
+    """Format active Flux space (Personal vs Project) for direct-response grounding."""
+    if not isinstance(request_context, Mapping):
+        return ""
+    project_id = str(request_context.get("project_id") or "").strip()
+    project_name = str(request_context.get("project_name") or "").strip()
+    if project_id:
+        label = f"{project_name} ({project_id})" if project_name else project_id
+        return f"Active Flux space: Project — {label}."
+    scope_type = str(request_context.get("scope_type") or "").strip().lower()
+    if scope_type == "personal" or request_context.get("user_id"):
+        return "Active Flux space: Personal (not inside a specific Project)."
+    return ""
+
+
 def build_fast_direct_system_prompt(
     request_context: Mapping[str, Any] | None = None,
 ) -> str:
@@ -123,6 +138,9 @@ def build_fast_direct_system_prompt(
     user_line = format_user_profile_line(request_context)
     if user_line:
         sections.append(user_line)
+    space_line = format_active_space_line(request_context)
+    if space_line:
+        sections.append(space_line)
     if isinstance(request_context, Mapping):
         pref_lines = render_space_memory(request_context)
         if pref_lines:
@@ -152,6 +170,9 @@ def build_direct_system_prompt(
     user_line = format_user_profile_line(request_context)
     if user_line:
         sections.append(user_line)
+    space_line = format_active_space_line(request_context)
+    if space_line:
+        sections.append(space_line)
     if isinstance(request_context, Mapping):
         pref_lines = render_space_memory(request_context)
         if pref_lines:
