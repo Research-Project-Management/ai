@@ -72,6 +72,14 @@ _EDITOR_PLANNER_RULES: tuple[str, ...] = (
         "If `propose_edit` returns an anchor or syntax error, fix args from the error message and "
         "retry; on `live_coauthor_conflict`, mention the active co-author."
     ),
+    (
+        "GitHub Sync: To push changes to GitHub, call `get_github_status` first to verify the "
+        "active page is linked to a repository and branch, then call `push_to_github` with a "
+        "clear `commit_message`, `repo_full_name`, and `branch` (triggers mandatory user "
+        "approval). If the user asks to BOTH edit the document and push in the same turn, ONLY "
+        "call `propose_edit` first and tell the user to Accept the diff before asking to push "
+        "(never push unaccepted/stale files in the same turn)."
+    ),
 )
 
 _EDITOR_SYNTH_RULES: tuple[str, ...] = (

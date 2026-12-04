@@ -473,3 +473,35 @@ class HttpEditorGateway:
         page_id = self._encoded_page_id(scope)
         raw = await self._transport.request("GET", f"/api/v1/pages/docs/{page_id}/presence")
         return project_presence_users(raw)
+
+    async def get_github_link(self, scope: EditorScope) -> dict[str, Any]:
+        page_id = self._encoded_page_id(scope)
+        raw = await self._transport.request(
+            "GET",
+            f"/api/v1/integrations/github/pages/{page_id}",
+        )
+        return raw if isinstance(raw, dict) else {"result": raw}
+
+    async def push_to_github(
+        self,
+        scope: EditorScope,
+        *,
+        commit_message: str,
+        branch: str | None = None,
+    ) -> dict[str, Any]:
+        raw_page_id = self._require_page_id(scope)
+        clean_msg = commit_message.strip()
+        if not clean_msg:
+            raise EditorGatewayError(400, "push_to_github requires a non-empty commit_message")
+        body: dict[str, Any] = {
+            "pageId": raw_page_id,
+            "commitMessage": clean_msg,
+        }
+        if branch and branch.strip():
+            body["branch"] = branch.strip()
+        raw = await self._transport.request(
+            "POST",
+            "/api/v1/integrations/github/pages/push",
+            json_body=body,
+        )
+        return raw if isinstance(raw, dict) else {"result": raw}
