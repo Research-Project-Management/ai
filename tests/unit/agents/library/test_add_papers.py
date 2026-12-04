@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 from ai.agents.library.gateway.contracts import LibraryGateway, LibraryGatewayError, LibraryScope
-from ai.agents.library.tools.write import AddPaperArgs, AddPapersArgs, _handle_add_papers
+from ai.agents.library.tools.papers import AddPaperArgs, AddPapersArgs, _handle_add_papers
 
 
 class _FakeWriteGateway:

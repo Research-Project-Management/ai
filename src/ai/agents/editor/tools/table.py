@@ -205,6 +205,25 @@ async def _fetch_linked_github_artifact(
     )
 
 
+async def _should_use_linked_gateway(
+    runtime: EditorToolRuntime,
+    requested_repo: str,
+) -> bool:
+    """Return True when the requested repo is omitted or matches the page's linked GitHub repo."""
+    if not isinstance(runtime.gateway, EditorGitHubGateway):
+        return False
+    if not requested_repo:
+        return True
+    try:
+        status = await runtime.gateway.get_github_link(runtime.scope)
+    except EditorGatewayError:
+        # If link lookup fails, fall back cleanly to external public GitHub fetch.
+        return False
+    link = status.get("link") if isinstance(status, dict) else None
+    linked_repo = str(link.get("repoFullName") or "").strip() if isinstance(link, dict) else ""
+    return bool(linked_repo and linked_repo.lower() == requested_repo.lower())
+
+
 async def handle_insert_experiment_table(
     runtime: EditorToolRuntime,
     args: InsertExperimentTableArgs,
@@ -216,7 +235,8 @@ async def handle_insert_experiment_table(
         return _failure(f"Reached maximum patch proposals ({runtime.max_patches}) for one turn.")
 
     artifact: GitHubArtifactContent | None = None
-    if artifact_client is None and not (args.repo or "").strip():
+    requested_repo = (args.repo or "").strip()
+    if artifact_client is None and await _should_use_linked_gateway(runtime, requested_repo):
         artifact, linked_err = await _fetch_linked_github_artifact(runtime, args)
         if linked_err:
             return _failure(linked_err)

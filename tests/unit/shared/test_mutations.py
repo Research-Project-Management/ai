@@ -230,15 +230,10 @@ async def test_project_write_tools_record_update_comment_and_label_undos() -> No
         WorkItemComment,
         WorkItemSummary,
     )
+    from ai.agents.project.tools.comments import AddCommentArgs, handle_add_comment
     from ai.agents.project.tools.contracts import ProjectToolRuntime
-    from ai.agents.project.tools.write_commands import (
-        AddCommentArgs,
-        CreateLabelArgs,
-        UpdateWorkItemArgs,
-        handle_add_comment,
-        handle_create_label,
-        handle_update_work_item,
-    )
+    from ai.agents.project.tools.labels import CreateLabelArgs, handle_create_label
+    from ai.agents.project.tools.work_items import UpdateWorkItemArgs, handle_update_work_item
 
     before_item = WorkItemSummary(
         id="wi-10",
@@ -317,12 +312,11 @@ async def test_project_write_tools_record_update_comment_and_label_undos() -> No
 @pytest.mark.asyncio
 async def test_library_write_tools_record_collection_and_note_undos() -> None:
     from ai.agents.library.gateway.contracts import LibraryGateway, LibraryScope
-    from ai.agents.library.tools.write import (
+    from ai.agents.library.tools.collections import (
         ManageCollectionArgs,
-        SaveNoteArgs,
         _handle_manage_collection,
-        _handle_save_note,
     )
+    from ai.agents.library.tools.notes import SaveNoteArgs, _handle_save_note
 
     class _FakeLibWrite:
         async def manage_collection(self, _scope: LibraryScope, **kwargs: Any) -> dict[str, Any]:

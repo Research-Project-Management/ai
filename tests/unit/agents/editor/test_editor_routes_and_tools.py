@@ -19,7 +19,7 @@ from ai.agents.editor.tools.analysis import (
 )
 from ai.agents.editor.tools.contracts import EditorToolRuntime
 from ai.agents.editor.tools.file_ops import EmptyArgs
-from ai.agents.editor.tools.write import CreatePageArgs, handle_create_page
+from ai.agents.editor.tools.pages import CreatePageArgs, handle_create_page
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
 
 

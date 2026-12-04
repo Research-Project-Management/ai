@@ -212,6 +212,7 @@ class LibraryWritePort(Protocol):
         is_starred: bool | None = None,
         link_item_ids: Sequence[str] = (),
         unlink_item_id: str | None = None,
+        expected_version: int | None = None,
     ) -> dict[str, Any]: ...
 
     async def save_note(
