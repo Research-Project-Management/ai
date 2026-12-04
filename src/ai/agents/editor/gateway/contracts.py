@@ -314,3 +314,18 @@ class EditorPresenceGateway(Protocol):
     """Optional real-time collaboration presence capability implemented by `HttpEditorGateway`."""
 
     async def get_presence(self, scope: EditorScope) -> list[EditorPresenceUser]: ...
+
+
+@runtime_checkable
+class EditorGitHubGateway(Protocol):
+    """Optional GitHub page sync capability implemented by `HttpEditorGateway`."""
+
+    async def get_github_link(self, scope: EditorScope) -> dict[str, Any]: ...
+
+    async def push_to_github(
+        self,
+        scope: EditorScope,
+        *,
+        commit_message: str,
+        branch: str | None = None,
+    ) -> dict[str, Any]: ...
