@@ -14,7 +14,8 @@ COPY src ./src
 
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir . \
-    && chown -R appuser:appgroup /app
+    && mkdir -p /tmp/ai-ingest-spool \
+    && chown -R appuser:appgroup /app /tmp/ai-ingest-spool
 
 USER appuser
 
