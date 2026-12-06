@@ -22,7 +22,7 @@ class HttpLibraryGateway:
         *,
         base_url: str,
         timeout_seconds: float = 15.0,
-        max_items_per_call: int = 20,
+        max_items_per_call: int = 25,
         http_client: httpx.AsyncClient | None = None,
         token_provider: Callable[[], str] = get_delegation_token,
         internal_api_key: str = "",

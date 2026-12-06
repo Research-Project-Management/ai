@@ -29,10 +29,10 @@ def _is_personal_scope(scope: LibraryScope) -> bool:
 
 
 def library_route(scope: LibraryScope, suffix: str) -> str:
-    """Build personal or space-scoped Library API path."""
+    """Build personal (`spaces/user`) or space-scoped Library API path."""
     clean_suffix = suffix.lstrip("/")
     if _is_personal_scope(scope):
-        return f"/api/v1/library/{clean_suffix}"
+        return f"/api/v1/spaces/user/library/{clean_suffix}"
     encoded_space = quote(scope.space_id.strip(), safe="")
     return f"/api/v1/spaces/{encoded_space}/library/{clean_suffix}"
 

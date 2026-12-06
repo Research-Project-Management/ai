@@ -6,7 +6,9 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from ai.agents.library.analytics.curation_matrix import build_curation_audit_matrix
 from ai.agents.library.gateway.contracts import ItemSummary, LibraryGateway, LibraryScope
+from ai.agents.library.tools.compare import build_compare_tools
 from ai.agents.library.tools.contracts import LibraryToolSpec, ToolResult
 from ai.shared.contracts.agent_spec import CitationItem
 
@@ -19,7 +21,7 @@ class SearchItemsArgs(BaseModel):
     collection_id: str | None = None
     tag: str | None = None
     read_status: str | None = None
-    limit: int = Field(default=15, ge=1, le=20)
+    limit: int = Field(default=15, ge=1, le=25)
 
 
 class LibraryStatsArgs(BaseModel):
@@ -30,6 +32,7 @@ class GetItemArgs(BaseModel):
     item_id: str = Field(..., min_length=1)
     include_notes: bool = True
     include_relations: bool = True
+    include_annotations: bool = False
 
 
 class AuditLibraryArgs(BaseModel):
@@ -128,6 +131,7 @@ async def _handle_get_item(
         args.item_id,
         include_notes=args.include_notes,
         include_relations=args.include_relations,
+        include_annotations=args.include_annotations,
     )
     dumped = detail.model_dump(mode="json")
     cite = _summary_to_citation(detail)
@@ -145,7 +149,9 @@ async def _handle_audit_library(
     args: AuditLibraryArgs,
 ) -> ToolResult:
     report = await gateway.read.audit_health(scope, check=args.check)
-    return ToolResult(tool="audit_library", status="ok", data=report)
+    enriched = dict(report)
+    enriched["curation_matrix"] = build_curation_audit_matrix(enriched)
+    return ToolResult(tool="audit_library", status="ok", data=enriched)
 
 
 async def _handle_cite_items(
@@ -173,6 +179,7 @@ def build_read_tools() -> tuple[LibraryToolSpec, ...]:
             idempotent=True,
             handler=_handle_search_items,
         ),
+        *build_compare_tools(),
         LibraryToolSpec(
             name="library_stats",
             description="Get real library counts, collection hierarchy tree, and available tags.",
@@ -183,7 +190,10 @@ def build_read_tools() -> tuple[LibraryToolSpec, ...]:
         ),
         LibraryToolSpec(
             name="get_item",
-            description="Inspect full bibliographic metadata, abstract, notes, and relations of a library item by item_id.",
+            description=(
+                "Inspect full bibliographic metadata, abstract, notes, relations, and optional "
+                "PDF annotations (`include_annotations=true`) of a library item by item_id."
+            ),
             args_schema=GetItemArgs,
             risk_tier="read",
             idempotent=True,

@@ -12,7 +12,7 @@ from ai.agents.library.tools.read import build_read_tools
 
 
 def build_default_tool_registry() -> LibraryToolRegistry:
-    """Assemble the default 12-tool registry for `library_agent`."""
+    """Assemble the default 13-tool registry for `library_agent`."""
     return LibraryToolRegistry(
         (
             *build_read_tools(),

@@ -345,7 +345,7 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
                 body,
             )
         )
-        if request.url.path == "/api/v1/library/search":
+        if request.url.path == "/api/v1/spaces/user/library/search":
             return httpx.Response(
                 200,
                 json={
@@ -404,11 +404,11 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
             assert org["state_update"]["readStatus"] == "completed"
 
             with pytest.raises(LibraryGatewayError) as err_exc:
-                await gateway.transport.request("GET", "/api/v1/library/forbidden")
+                await gateway.transport.request("GET", "/api/v1/spaces/user/library/forbidden")
             assert err_exc.value.status_code == 403
             assert "jwt-abc-999" not in str(err_exc.value)
 
-    assert recorded[0][:3] == ("GET", "/api/v1/library/search", "Bearer jwt-abc-999")
+    assert recorded[0][:3] == ("GET", "/api/v1/spaces/user/library/search", "Bearer jwt-abc-999")
     assert recorded[1][0] == "PATCH"
     assert recorded[1][1] == "/api/v1/spaces/proj-99/library/items/it-1/state"
     assert recorded[1][3] == {"readStatus": "completed"}
@@ -420,6 +420,7 @@ def test_library_tool_registry_11_tools_and_policies() -> None:
         "search_items": ("read", True),
         "library_stats": ("read", True),
         "get_item": ("read", True),
+        "compare_items": ("read", True),
         "audit_library": ("read", True),
         "cite_items": ("read", True),
         "add_paper": ("safe_write", False),

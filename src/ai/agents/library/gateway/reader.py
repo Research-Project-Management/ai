@@ -39,7 +39,7 @@ _MAX_EXPORT_CHARS: Final[int] = 32_000
 class LibraryReader:
     """`LibraryReadPort` over the Flux Backend Library REST API."""
 
-    def __init__(self, transport: BackendTransport, *, max_items_per_call: int = 20) -> None:
+    def __init__(self, transport: BackendTransport, *, max_items_per_call: int = 25) -> None:
         self._transport = transport
         self._max_items_per_call = max_items_per_call
 
