@@ -1,14 +1,17 @@
-"""Read-only citation, lint, review comment, and multi-file structure analysis tools."""
+"""Read-only citation, static LaTeX lint, and multi-file structure analysis tools."""
 
 from __future__ import annotations
 
-import asyncio
-from typing import Literal
+import logging
+from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ai.agents.editor.context.citation_audit import audit_citation_gaps
-from ai.agents.editor.context.latex_scanner import is_tex_or_sty_path, normalize_path
+from ai.agents.editor.context.citation_audit import (
+    audit_citation_gaps,
+    audit_project_citation_gaps,
+)
+from ai.agents.editor.context.latex_scanner import normalize_path
 from ai.agents.editor.context.preamble import extract_local_symbols
 from ai.agents.editor.context.project_lint import (
     build_citation_validation_report,
@@ -21,11 +24,13 @@ from ai.agents.editor.tools.contracts import (
     EditorToolRuntime,
     EditorToolSpec,
 )
-from ai.agents.editor.tools.file_ops import (
-    EmptyArgs,
-    find_file_by_path,
-    resolve_and_cache_file,
+from ai.agents.editor.tools.file_ops import EmptyArgs, resolve_and_cache_file
+from ai.agents.editor.tools.project_sources import (
+    collect_project_tex_files,
+    ensure_known_cite_keys,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class InspectCitationsArgs(BaseModel):
@@ -44,28 +49,18 @@ class LintPagesArgs(BaseModel):
     )
 
 
-class ListReviewCommentsArgs(BaseModel):
-    file_id: str | None = Field(default=None, description="Optional target document UUID.")
-    file_path: str | None = Field(
-        default=None,
-        description="Optional file path (defaults to active file).",
-    )
-    status: Literal["open", "resolved", "all"] = Field(
-        default="open",
-        description="Filter review comments by status.",
-    )
-    include_suggestions: bool = Field(
-        default=True,
-        description="Also include pending Track Changes suggestions for the file.",
-    )
-
-
 class ScanCitationGapsArgs(BaseModel):
     file_path: str | None = Field(
         default=None,
-        description="Target .tex file path to scan (defaults to active file).",
+        description="Target .tex file path to scan (defaults to active file when whole_project=false).",
     )
     file_id: str | None = Field(default=None, description="Optional target file UUID.")
+    whole_project: bool = Field(
+        default=False,
+        description=(
+            "Set true to scan all .tex files in the project and identify project-wide unused .bib keys."
+        ),
+    )
     max_candidates: int = Field(
         default=15,
         ge=1,
@@ -98,6 +93,7 @@ async def handle_inspect_citations(
     )
     for entry in entries:
         runtime.known_cite_keys.add(entry.key)
+    runtime.bib_fetch_error = None
     return EditorToolResult(
         tool="inspect_citations",
         status="ok",
@@ -118,84 +114,35 @@ async def handle_inspect_citations(
     )
 
 
-async def _collect_project_tex_files(
-    runtime: EditorToolRuntime,
-) -> tuple[dict[str, str], str | None]:
-    """Hydrate `.tex`/`.sty` sources across project files and runtime cache."""
-    tex_files: dict[str, str] = {}
-    root_path: str | None = None
-
-    files = []
-    if runtime.scope.page_id.strip():
-        try:
-            files = await runtime.gateway.list_files(runtime.scope, include_content=True)
-        except EditorGatewayError:
-            files = []
-
-    to_fetch: list[tuple[str, str]] = []
-    for f in files:
-        clean_path = f.path.strip().replace("\\", "/").lstrip("/") or f.title
-        if not is_tex_or_sty_path(clean_path, is_root=f.is_root):
-            continue
-        if f.is_root:
-            root_path = clean_path
-
-        existing = runtime.get_cached_file(file_id=f.id, file_path=clean_path)
-        if f.content is not None:
-            tex_files[clean_path] = f.content
-            if existing is None:
-                runtime.put_cached_file(file_id=f.id, file_path=clean_path, content=f.content)
-        elif existing is not None:
-            tex_files[clean_path] = existing.content
-        elif len(to_fetch) < 15:
-            to_fetch.append((f.id, clean_path))
-
-    if to_fetch:
-        fetched = await asyncio.gather(
-            *(runtime.gateway.read_file(runtime.scope, fid) for fid, _ in to_fetch),
-            return_exceptions=True,
-        )
-        for (_, clean_path), result in zip(to_fetch, fetched, strict=True):
-            if isinstance(result, EditorGatewayError):
-                continue
-            if isinstance(result, BaseException):
-                raise result
-            runtime.put_cached_file(
-                file_id=result.id, file_path=clean_path, content=result.content
-            )
-            tex_files[clean_path] = result.content
-
-    for entry in runtime.file_cache.values():
-        epath = entry.file_path.strip().replace("\\", "/").lstrip("/")
-        if epath and is_tex_or_sty_path(epath):
-            tex_files[epath] = entry.content
-
-    return tex_files, root_path
-
-
-async def _ensure_known_cite_keys(runtime: EditorToolRuntime) -> None:
-    if runtime.known_cite_keys or not (
-        runtime.scope.space_id.strip() or runtime.scope.page_id.strip()
-    ):
-        return
-    try:
-        bib_entries = await runtime.gateway.list_citations(runtime.scope, limit=500)
-        for bib in bib_entries:
-            runtime.known_cite_keys.add(bib.key)
-    except EditorGatewayError:
-        pass
-
-
 async def handle_validate_citations(
     runtime: EditorToolRuntime,
     args: EmptyArgs,
 ) -> EditorToolResult:
     del args
-    entries = await runtime.gateway.list_citations(runtime.scope, limit=500)
+    try:
+        entries = await runtime.gateway.list_citations(runtime.scope, limit=500)
+    except EditorGatewayError as exc:
+        logger.warning(
+            "validate_citations failed to fetch .bib entries (space=%s, page=%s): %s",
+            runtime.scope.space_id,
+            runtime.scope.page_id,
+            exc,
+        )
+        err_msg = f"Failed to load project .bib entries ({exc.detail})."
+        runtime.bib_fetch_error = err_msg
+        return EditorToolResult(
+            tool="validate_citations",
+            status="error",
+            error=err_msg,
+            data={"bib_fetch_error": err_msg},
+        )
     for entry in entries:
         runtime.known_cite_keys.add(entry.key)
-    tex_files, _ = await _collect_project_tex_files(runtime)
+    runtime.bib_fetch_error = None
+    tex_files, _, skipped_files = await collect_project_tex_files(runtime)
     report = build_citation_validation_report(entries, tex_files, include_unused=True)
+    if skipped_files:
+        report["skipped_files"] = skipped_files
     return EditorToolResult(tool="validate_citations", status="ok", data=report)
 
 
@@ -203,32 +150,43 @@ async def handle_lint_latex(
     runtime: EditorToolRuntime,
     args: LintPagesArgs,
 ) -> EditorToolResult:
-    await _ensure_known_cite_keys(runtime)
+    bib_err = await ensure_known_cite_keys(runtime)
     target_path = normalize_path(args.file_path or runtime.scope.active_file_path) or "main.tex"
     tex_files: dict[str, str] = {}
     root_path: str | None = None
+    skipped_files: list[str] = []
 
     if args.whole_project:
-        tex_files, root_path = await _collect_project_tex_files(runtime)
+        tex_files, root_path, skipped_files = await collect_project_tex_files(runtime)
     else:
         entry, _ = await resolve_and_cache_file(runtime, file_path=target_path)
         if entry is not None:
             tex_files[entry.file_path] = entry.content
             root_path = entry.file_path
         else:
-            tex_files, root_path = await _collect_project_tex_files(runtime)
+            tex_files, root_path, skipped_files = await collect_project_tex_files(runtime)
 
     for content in tex_files.values():
         local_labels, _ = extract_local_symbols(content)
         runtime.known_labels.update(local_labels)
 
+    effective_cite_keys = frozenset() if bib_err else frozenset(runtime.known_cite_keys)
     errors, warnings = lint_tex_files(
         tex_files,
         root_file_hint=root_path or runtime.scope.active_file_path,
-        known_cite_keys=frozenset(runtime.known_cite_keys),
+        known_cite_keys=effective_cite_keys,
         known_labels=frozenset(runtime.known_labels),
         fallback_file=target_path,
     )
+    if bib_err:
+        warnings.append(
+            {
+                "file": target_path,
+                "line": None,
+                "severity": "warning",
+                "message": bib_err,
+            }
+        )
 
     for diag in runtime.compile_errors:
         diag_file = normalize_path(diag.file) or target_path
@@ -245,107 +203,77 @@ async def handle_lint_latex(
         else:
             errors.append(item)
 
-    return EditorToolResult(
-        tool="lint_pages",
-        status="ok",
-        data={
-            "errors": errors,
-            "warnings": warnings,
-            "checkedFiles": sorted(tex_files.keys()),
-        },
-    )
+    data: dict[str, Any] = {
+        "errors": errors,
+        "warnings": warnings,
+        "checkedFiles": sorted(tex_files.keys()),
+    }
+    if bib_err:
+        data["bib_fetch_error"] = bib_err
+    if skipped_files:
+        data["skipped_files"] = skipped_files
+
+    return EditorToolResult(tool="lint_pages", status="ok", data=data)
 
 
 handle_lint_pages = handle_lint_latex
-
-
-async def handle_list_review_comments(
-    runtime: EditorToolRuntime,
-    args: ListReviewCommentsArgs,
-) -> EditorToolResult:
-    target_id = (args.file_id or "").strip() or None
-    target_path = (args.file_path or "").strip().lstrip("/") or None
-    if not target_id and target_path:
-        cached = runtime.get_cached_file(file_path=target_path)
-        if cached and cached.file_id:
-            target_id = cached.file_id
-        else:
-            files = await runtime.gateway.list_files(runtime.scope, include_content=False)
-            exact = find_file_by_path(files, target_path)
-            if exact:
-                target_id = exact[0].id
-    target_id = target_id or runtime.scope.active_file_id or runtime.scope.page_id or None
-
-    status_filter = None if args.status == "all" else args.status
-    if args.include_suggestions:
-        comments, suggestions = await asyncio.gather(
-            runtime.gateway.list_review_comments(
-                runtime.scope,
-                doc_id=target_id,
-                status=status_filter,
-            ),
-            runtime.gateway.list_review_suggestions(
-                runtime.scope,
-                doc_id=target_id,
-                status="pending",
-            ),
-        )
-    else:
-        comments = await runtime.gateway.list_review_comments(
-            runtime.scope,
-            doc_id=target_id,
-            status=status_filter,
-        )
-        suggestions = []
-    return EditorToolResult(
-        tool="list_review_comments",
-        status="ok",
-        data={
-            "doc_id": target_id,
-            "total_comments": len(comments),
-            "comments": [c.model_dump() for c in comments],
-            "total_pending_suggestions": len(suggestions),
-            "suggestions": [s.model_dump() for s in suggestions],
-        },
-    )
 
 
 async def handle_scan_citation_gaps(
     runtime: EditorToolRuntime,
     args: ScanCitationGapsArgs,
 ) -> EditorToolResult:
-    entry, err = await resolve_and_cache_file(
-        runtime,
-        file_id=args.file_id,
-        file_path=args.file_path or runtime.scope.active_file_path,
-    )
-    if err or entry is None:
-        return EditorToolResult(
-            tool="scan_citation_gaps",
-            status="error",
-            error=err or "Could not load file for citation audit.",
+    skipped_files: list[str] = []
+    if args.whole_project:
+        tex_files, _, skipped_files = await collect_project_tex_files(runtime)
+        if not tex_files:
+            return EditorToolResult(
+                tool="scan_citation_gaps",
+                status="error",
+                error="No .tex page files available for citation audit.",
+            )
+        bib_err = await ensure_known_cite_keys(runtime)
+        effective_bib = frozenset() if bib_err else frozenset(runtime.known_cite_keys)
+        report = audit_project_citation_gaps(
+            tex_files,
+            known_bib_keys=effective_bib,
+            max_candidates=args.max_candidates,
+        )
+    else:
+        entry, err = await resolve_and_cache_file(
+            runtime,
+            file_id=args.file_id,
+            file_path=args.file_path or runtime.scope.active_file_path,
+        )
+        if err or entry is None:
+            return EditorToolResult(
+                tool="scan_citation_gaps",
+                status="error",
+                error=err or "Could not load file for citation audit.",
+            )
+        bib_err = await ensure_known_cite_keys(runtime)
+        effective_bib = frozenset() if bib_err else frozenset(runtime.known_cite_keys)
+        report = audit_citation_gaps(
+            entry.content,
+            file_path=entry.file_path,
+            known_bib_keys=effective_bib,
+            max_candidates=args.max_candidates,
+            include_unused_bib=False,
         )
 
-    await _ensure_known_cite_keys(runtime)
-
-    report = audit_citation_gaps(
-        entry.content,
-        file_path=entry.file_path,
-        known_bib_keys=frozenset(runtime.known_cite_keys),
-        max_candidates=args.max_candidates,
-    )
-    return EditorToolResult(
-        tool="scan_citation_gaps",
-        status="ok",
-        data=report.model_dump(mode="json"),
-    )
+    data = report.model_dump(mode="json")
+    if bib_err:
+        data["bib_fetch_error"] = bib_err
+    if skipped_files:
+        data["skipped_files"] = skipped_files
+    return EditorToolResult(tool="scan_citation_gaps", status="ok", data=data)
 
 
 async def handle_audit_page_structure(
     runtime: EditorToolRuntime,
     args: AuditPageStructureArgs,
 ) -> EditorToolResult:
-    tex_files, root_path = await _collect_project_tex_files(runtime)
+    tex_files, root_path, skipped_files = await collect_project_tex_files(runtime)
 
     if not tex_files:
         return EditorToolResult(
@@ -364,15 +292,14 @@ async def handle_audit_page_structure(
         include_unreferenced_labels=args.include_unreferenced_labels,
         max_issues_per_category=args.max_issues_per_category,
     )
-    return EditorToolResult(
-        tool="audit_page_structure",
-        status="ok",
-        data=report.model_dump(mode="json"),
-    )
+    data = report.model_dump(mode="json")
+    if skipped_files:
+        data["skipped_files"] = skipped_files
+    return EditorToolResult(tool="audit_page_structure", status="ok", data=data)
 
 
 def build_analysis_tools() -> tuple[EditorToolSpec, ...]:
-    """Build read-only citation, lint, review comment, and multi-file structure tools."""
+    """Build read-only citation, static LaTeX lint, and multi-file structure tools."""
     return (
         EditorToolSpec(
             name="inspect_citations",
@@ -399,21 +326,10 @@ def build_analysis_tools() -> tuple[EditorToolSpec, ...]:
             handler=handle_lint_pages,
         ),
         EditorToolSpec(
-            name="list_review_comments",
-            description=(
-                "Inspect collaborator review comment threads and pending Track Changes suggestions "
-                "on a page file."
-            ),
-            args_schema=ListReviewCommentsArgs,
-            risk_tier="read",
-            idempotent=True,
-            handler=handle_list_review_comments,
-        ),
-        EditorToolSpec(
             name="scan_citation_gaps",
             description=(
-                "Citation Reviewer: scan a .tex file for undefined \\cite keys, unused .bib entries, "
-                "and claims/benchmarks likely needing citations."
+                "Citation Reviewer: scan a .tex file (or `whole_project=true`) for undefined "
+                "\\cite keys, unused .bib entries, and claims/benchmarks likely needing citations."
             ),
             args_schema=ScanCitationGapsArgs,
             risk_tier="read",

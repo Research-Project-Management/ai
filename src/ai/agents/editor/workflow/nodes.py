@@ -344,11 +344,7 @@ class EditorWorkflowNodes:
         usage = state.get("usage")
         fallback_usage = usage if isinstance(usage, RunUsage) else RunUsage()
 
-        # Clean architectural fast-path:
-        # If the turn generated verified patches and there is no pending explanatory draft,
-        # return a concise natural confirmation directly from the patch artifact title.
-        # This completely eliminates redundant LLM calls, avoids table hallucinations,
-        # and lets the interactive patch card handle the UI.
+        # Fast-path when turn generated clean verified patches with no explanatory draft.
         observations = state.get("observations") or []
         has_patch_warnings = any(
             bool(p.get("warnings")) for p in patches if isinstance(p, dict)

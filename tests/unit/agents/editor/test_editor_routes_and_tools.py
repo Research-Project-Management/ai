@@ -9,9 +9,12 @@ import httpx
 import pytest
 
 from ai.agents.editor.context.contracts import CompileErrorItem
+from ai.agents.editor.context.project_lint import lint_tex_files
+from ai.agents.editor.gateway.authoring_mapping import project_citation_entries
 from ai.agents.editor.gateway.contracts import EditorGatewayError, EditorScope
-from ai.agents.editor.gateway.http import HttpEditorGateway, editor_page_route
-from ai.agents.editor.gateway.mapping import extract_created_page_id, project_citation_entries
+from ai.agents.editor.gateway.doc_mapping import extract_created_page_id
+from ai.agents.editor.gateway.http import HttpEditorGateway
+from ai.agents.editor.gateway.scope_routes import editor_page_route
 from ai.agents.editor.tools.analysis import (
     LintPagesArgs,
     handle_lint_latex,
@@ -126,6 +129,9 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
             http_client=client,
             token_provider=lambda: "jwt-token",
         )
+        assert not hasattr(gw, "validate_citations")
+        assert not hasattr(gw, "lint_pages")
+
         scope = EditorScope(
             page_id="page-1",
             space_id="space-1",
@@ -146,17 +152,15 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
         await gw.resolve_citation(scope, identifier="1706.03762")
         await gw.sync_library_citations(scope, collection_id="col-1")
 
-        # Local citation validation and lint must NEVER call 404 /validate or /diagnostics routes
-        val_report = await gw.validate_citations(scope)
-        assert val_report["valid"] is False
-        assert val_report["undefinedKeys"] == ["missing2099"]
-
-        lint_report = await gw.lint_pages(
-            scope,
-            content="\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\end{document}",
-            file_path="main.tex",
+        errors, _ = lint_tex_files(
+            {
+                "main.tex": (
+                    "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\end{document}"
+                )
+            },
+            root_file_hint="main.tex",
         )
-        assert len(lint_report["errors"]) >= 1
+        assert len(errors) >= 1
 
         comments = await gw.list_review_comments(scope, status="open")
         assert len(comments) == 1
@@ -174,7 +178,7 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
         )
 
         # create_page + undo journal verification
-        args = CreatePageArgs(title="Paper", template_type="article")  # type: ignore[arg-type]
+        args = CreatePageArgs.model_validate({"title": "Paper", "template_type": "article"})
         assert args.template_type == "example"
 
         journal = MemoryJournal()
@@ -204,6 +208,7 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
 
         tool_val = await handle_validate_citations(runtime, EmptyArgs())
         assert tool_val.status == "ok"
+        assert tool_val.data["valid"] is False
         assert "missing2099" in tool_val.data["undefinedKeys"]
 
         tool_lint = await handle_lint_latex(runtime, LintPagesArgs(whole_project=False))
@@ -219,12 +224,14 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
 
 
 @pytest.mark.asyncio
-async def test_http_editor_gateway_get_symbols_prefers_space_route() -> None:
+async def test_http_editor_gateway_get_symbols_requires_space_id() -> None:
     seen: list[tuple[str, str, dict[str, str]]] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
         seen.append((req.method, req.url.path, dict(req.url.params)))
-        return httpx.Response(200, json={"labels": [], "citations": [], "commands": [], "environments": []})
+        return httpx.Response(
+            200, json={"labels": ["sec:intro"], "citations": [], "commands": [], "environments": []}
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         gw = HttpEditorGateway(
@@ -232,10 +239,12 @@ async def test_http_editor_gateway_get_symbols_prefers_space_route() -> None:
             http_client=client,
             token_provider=lambda: "jwt-token",
         )
-        await gw.get_symbols(EditorScope(page_id="page-1", space_id="space-1"))
-        await gw.get_symbols(EditorScope(page_id="page-1", space_id=""))
+        catalog = await gw.get_symbols(EditorScope(page_id="page-1", space_id="space-1"))
+        assert catalog.labels == ("sec:intro",)
+
+        with pytest.raises(EditorGatewayError, match="space_id"):
+            await gw.get_symbols(EditorScope(page_id="page-1", space_id=""))
 
     assert seen == [
         ("GET", "/api/v1/pages/spaces/space-1/structure/symbols", {"pageId": "page-1"}),
-        ("GET", "/api/v1/pages/pages/page-1/structure/symbols", {}),
     ]

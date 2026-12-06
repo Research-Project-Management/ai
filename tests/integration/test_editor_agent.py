@@ -314,20 +314,6 @@ class InMemoryFakeEditorGateway:
             :limit
         ]
 
-    async def validate_citations(self, scope: EditorScope) -> dict[str, Any]:
-        self._record("validate_citations", page_id=scope.page_id)
-        return {"valid": True, "duplicateKeys": [], "missingMetadata": []}
-
-    async def lint_pages(
-        self,
-        scope: EditorScope,
-        *,
-        content: str | None = None,
-        file_path: str | None = None,
-    ) -> dict[str, Any]:
-        self._record("lint_pages", page_id=scope.page_id, file_path=file_path)
-        return {"errors": [], "warnings": [], "checkedChars": len(content or "")}
-
     async def list_review_comments(
         self,
         scope: EditorScope,
@@ -747,16 +733,10 @@ async def test_http_editor_gateway_unwraps_envelope_and_forwards_auth() -> None:
         scope = EditorScope(page_id="page-99", active_file_path="main.tex")
         with bind_delegation_token("Bearer editor-jwt"):
             files = await gw.list_files(scope)
-            lint_res = await gw.lint_pages(
-                scope,
-                content="\\documentclass{article}\\begin{document}Hi\\end{document}",
-                file_path="main.tex",
-            )
             hits = await gw.search_pages(scope, query="Intro")
 
     assert files[0].path == "main.tex"
     assert files[0].is_root is True
-    assert lint_res == {"errors": [], "warnings": []}
     assert seen_headers[0][1] == "/api/v1/pages/docs/page-99/files"
     assert seen_headers[1][1] == "/api/v1/pages/pages/page-99/search"
     assert hits[0].line == 4 and hits[0].file_path == "main.tex"
