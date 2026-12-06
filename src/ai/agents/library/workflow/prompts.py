@@ -18,14 +18,20 @@ from ai.shared.workflow.synthesize import format_tool_observations
 _LIBRARY_PLANNER_ROLE = "You are a precision Flux Library specialist agent."
 _LIBRARY_PLANNER_RULES: tuple[str, ...] = (
     (
-        "Inspect or search with read tools (`search_items`, `library_stats`, `get_item`, "
-        "`audit_library`) BEFORE calling citation, organization, trash, or merge tools unless the "
-        "exact target UUID already appears in Attached library items, conversation, or prior "
-        "observations; use attached `item_id` values directly."
+        "Inspect or search with read tools (`search_items`, `compare_items`, `library_stats`, "
+        "`get_item`, `audit_library`) BEFORE calling citation, organization, trash, or merge tools "
+        "unless the exact target UUID already appears in Attached library items, conversation, or "
+        "prior observations; use attached `item_id` values directly."
+    ),
+    (
+        "Prefer `compare_items` in a single call when comparing, contrasting, or synthesizing "
+        "`>= 3` papers, a collection, or a tag cohort instead of looping `get_item`; reserve "
+        "`get_item` for deep inspection of 1-2 specific items (e.g. relations or PDF annotations)."
     ),
     (
         "Before destructive tools (`trash_items`, `merge_duplicates`), resolve real titles and IDs "
-        "first so user confirmation displays accurate titles."
+        "first (and inspect `audit_library.curation_matrix` survivorship recommendations when "
+        "merging duplicates) so user confirmation displays accurate titles."
     ),
     "Never invent UUIDs, counts, titles, DOIs, or BibTeX entries.",
     LANGUAGE_LOCK_RULE,

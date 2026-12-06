@@ -1,34 +1,73 @@
-"""Regression unit tests for Library agent reader relations, tag merge/undo, and attached titles."""
+"""Regression unit tests for Library routes, reader relations, annotation opt-in, and caps."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from ai.agents.library.gateway.contracts import ItemDetail, LibraryScope
+from ai.agents.library.gateway.client_base import library_route
+from ai.agents.library.gateway.contracts import (
+    ItemDetail,
+    LibraryGateway,
+    LibraryScope,
+)
 from ai.agents.library.gateway.http import HttpLibraryGateway
 from ai.agents.library.tools.organization import OrganizeItemArgs, _handle_organize_item
+from ai.agents.library.tools.read import (
+    GetItemArgs,
+    SearchItemsArgs,
+    _handle_get_item,
+    _handle_search_items,
+)
 from ai.agents.library.tools.registry import build_default_tool_registry
 from ai.agents.library.workflow.nodes import LibraryWorkflowNodes
 from ai.shared.contracts.auth import bind_delegation_token
+from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
 from ai.shared.workflow.plan import ToolAgentConfig
 
 
+def test_library_route_uses_spaces_user_library_prefix_for_personal_scopes() -> None:
+    assert (
+        library_route(LibraryScope(space_id="", scope_type="personal"), "/items")
+        == "/api/v1/spaces/user/library/items"
+    )
+    assert (
+        library_route(LibraryScope(space_id="user", scope_type="auto"), "search")
+        == "/api/v1/spaces/user/library/search"
+    )
+    assert (
+        library_route(LibraryScope(space_id="u-42", user_id="u-42", scope_type="auto"), "notes")
+        == "/api/v1/spaces/user/library/notes"
+    )
+    assert (
+        library_route(LibraryScope(space_id="proj-9", scope_type="project"), "items")
+        == "/api/v1/spaces/proj-9/library/items"
+    )
+
+
 @pytest.mark.asyncio
 async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
+    seen_paths: list[str] = []
+
     def handler(req: httpx.Request) -> httpx.Response:
-        if req.url.path == "/api/v1/library/items/item-1":
+        seen_paths.append(req.url.path)
+        if req.url.path == "/api/v1/spaces/user/library/items/item-1":
             return httpx.Response(
                 200,
-                json={"id": "item-1", "title": "Main Paper", "tags": ["ml"]},
+                json={
+                    "id": "item-1",
+                    "title": "Main Paper",
+                    "tags": ["ml"],
+                    "attachments": [{"id": "att-1", "mimeType": "application/pdf"}],
+                },
             )
-        if req.url.path == "/api/v1/library/notes":
+        if req.url.path == "/api/v1/spaces/user/library/notes":
             return httpx.Response(200, json={"notes": []})
-        if req.url.path == "/api/v1/library/items/item-1/relations":
+        if req.url.path == "/api/v1/spaces/user/library/items/item-1/relations":
             return httpx.Response(
                 200,
                 json={
@@ -43,21 +82,65 @@ async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
                     "total": 1,
                 },
             )
+        if req.url.path == "/api/v1/spaces/user/library/attachments/att-1/annotations":
+            return httpx.Response(
+                200,
+                json={"annotations": [{"id": "a1", "type": "highlight", "text": "Key line"}]},
+            )
         return httpx.Response(404)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         gw = HttpLibraryGateway(base_url="http://backend.local", http_client=client)
+        scope = LibraryScope(space_id="u1", user_id="u1", scope_type="personal")
         with bind_delegation_token("lib-jwt"):
-            detail = await gw.read.get_item(
-                LibraryScope(space_id="u1", user_id="u1", scope_type="personal"),
-                "item-1",
+            # Default GetItemArgs has include_annotations=False -> MUST NOT call /annotations
+            res_default = await _handle_get_item(gw, scope, GetItemArgs(item_id="item-1"))
+            assert res_default.status == "ok"
+            assert res_default.data["annotations"] == []
+            assert "/api/v1/spaces/user/library/attachments/att-1/annotations" not in seen_paths
+            assert not any(p.startswith("/api/v1/library/") for p in seen_paths)
+
+            # Opt-in include_annotations=True fetches PDF annotations cleanly
+            res_with_ann = await _handle_get_item(
+                gw, scope, GetItemArgs(item_id="item-1", include_annotations=True)
             )
+            assert len(res_with_ann.data["annotations"]) == 1
+            assert "/api/v1/spaces/user/library/attachments/att-1/annotations" in seen_paths
+
+            detail = await gw.read.get_item(scope, "item-1")
 
     assert len(detail.relations) == 1
     assert detail.relations[0].id == "item-2"
     assert detail.relations[0].target_item_id == "item-2"
     assert detail.relations[0].title == "Related Transformer Paper"
     assert detail.relations[0].relation_type == "cites"
+
+
+@pytest.mark.asyncio
+async def test_search_items_allows_limit_up_to_25() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/v1/spaces/proj-1/library/items":
+            assert req.url.params.get("limit") == "25"
+            return httpx.Response(
+                200,
+                json={
+                    "items": [{"id": f"it-{i}", "title": f"Paper {i}"} for i in range(25)],
+                    "meta": {"totalCount": 25},
+                },
+            )
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        gw = HttpLibraryGateway(base_url="http://backend.local", http_client=client)
+        with bind_delegation_token("lib-jwt"):
+            res = await _handle_search_items(
+                gw,
+                LibraryScope(space_id="proj-1", scope_type="project"),
+                SearchItemsArgs(limit=25),
+            )
+    assert res.status == "ok"
+    assert res.data["returned_count"] == 25
+    assert len(res.data["items"]) == 25
 
 
 @pytest.mark.asyncio
@@ -109,7 +192,7 @@ async def test_organize_item_merges_existing_tags_and_records_undo() -> None:
     journal = MemoryJournal()
     with bind_turn_journal(journal, space_id="proj-1", trace_id="trace-lib-1"):
         res = await _handle_organize_item(
-            _FakeLibGw(),  # type: ignore[arg-type]
+            cast(LibraryGateway, _FakeLibGw()),
             LibraryScope(space_id="proj-1", scope_type="project"),
             OrganizeItemArgs(item_id="item-1", tags=["rag", "Transformers"]),
         )
@@ -136,8 +219,8 @@ async def test_policy_gate_uses_attached_items_for_known_titles(
 
     registry = build_default_tool_registry()
     nodes = LibraryWorkflowNodes(
-        llm=RunnableLambda(lambda _: None),  # type: ignore[arg-type]
-        gateway=None,  # type: ignore[arg-type]
+        llm=cast(ChatRunnable, RunnableLambda(lambda _: None)),
+        gateway=cast(LibraryGateway, object()),
         tool_registry=registry,
         agent_config=ToolAgentConfig(hitl_policy="destructive"),
     )

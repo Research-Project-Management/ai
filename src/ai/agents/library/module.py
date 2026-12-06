@@ -47,10 +47,15 @@ def build_library_module(
 ) -> LibraryModule:
     """Assemble Library gateway adapter, tool registry, and `library_agent` AgentSpec."""
     cfg = config or LibraryConfig()
+    effective_max_items = (
+        cfg.max_items_per_call
+        if "max_items_per_call" in cfg.model_fields_set
+        else max(cfg.max_items_per_call, 25)
+    )
     active_gateway: LibraryGateway = gateway or HttpLibraryGateway(
         base_url=cfg.backend_url,
         timeout_seconds=cfg.timeout_seconds,
-        max_items_per_call=cfg.max_items_per_call,
+        max_items_per_call=effective_max_items,
         http_client=http_client,
         internal_api_key=internal_api_key,
         circuit_breaker=circuit_breaker,
