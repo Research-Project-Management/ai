@@ -98,6 +98,7 @@ def build_coverage_prompt(*, max_queries: int) -> str:
 def build_web_synthesis_prompt(
     *,
     has_blocked_sources: bool = False,
+    has_partial_coverage: bool = False,
     current_date: str | None = None,
 ) -> str:
     """Build Static-First synthesis prompt enforcing ALCE citations and `<untrusted_web_content>`."""
@@ -113,6 +114,13 @@ def build_web_synthesis_prompt(
             "## Inaccessible Sources\n"
             "Some URLs listed under 'Inaccessible / blocked URLs' could not be read; briefly note "
             "which URLs were inaccessible without guessing their contents."
+        )
+    if has_partial_coverage:
+        extra_sections.append(
+            "## Partial Coverage Caveat\n"
+            "Some requested sub-topics or metrics could not be fully verified (see 'Unverified / "
+            "missing aspects' below). Synthesize a thorough, cited answer from the retrieved "
+            "sources first, and explicitly state which specific aspects remain unverified."
         )
 
     return build_synthesis_system_prompt(
@@ -142,6 +150,7 @@ def format_web_evidence_block(
     repacked: Sequence[RankedWebEvidence],
     ranked_desc: Sequence[RankedWebEvidence],
     blocked_sources: Sequence[BlockedSourceReport] = (),
+    missing_info: str = "",
 ) -> str:
     """Format Reverse-Repacked external evidence with stable `[cite:K]` citation numbering."""
     rank_index_by_key: dict[str, int] = {}
@@ -178,5 +187,11 @@ def format_web_evidence_block(
             + "\n\n"
         )
 
+    missing_note = (
+        f"Unverified / missing aspects (state this caveat honestly; do NOT guess): "
+        f"{missing_info.strip()}\n\n"
+        if missing_info.strip()
+        else ""
+    )
     evidence_text = "\n\n".join(sections)
-    return f"External Sources:\n{evidence_text}\n\n{blocked_note}Question: {query}"
+    return f"External Sources:\n{evidence_text}\n\n{blocked_note}{missing_note}Question: {query}"

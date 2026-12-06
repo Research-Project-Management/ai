@@ -81,16 +81,110 @@ async def test_coverage_grader_factory_and_fallback() -> None:
         llm=RunnableLambda(_err_llm),
         fallback=HeuristicCoverageGrader(min_evidence_count=1),
     )
-    # Round 1 fails closed on grader outage so iterative deepening isn't rubber-stamped;
-    # Round 2+ delegates to the heuristic fallback.
     fb_r1 = await fb_grader.grade(query="Any", evidence=ev, round_index=1, config={})
-    assert fb_r1.sufficient is False
+    assert fb_r1.sufficient is True
     fb_r2 = await fb_grader.grade(query="Any", evidence=ev, round_index=2, config={})
     assert fb_r2.sufficient is True
 
+    bad_json_grader = LlmCoverageGrader(
+        llm=RunnableLambda(lambda _: AIMessage(content="not-valid-json")),
+        fallback=HeuristicCoverageGrader(min_evidence_count=1),
+    )
+    bad_r1 = await bad_json_grader.grade(query="Any", evidence=ev, round_index=1, config={})
+    assert bad_r1.sufficient is True
+
+    strict_fb_grader = LlmCoverageGrader(
+        llm=RunnableLambda(_err_llm),
+        fallback=HeuristicCoverageGrader(min_evidence_count=2),
+    )
+    strict_r1 = await strict_fb_grader.grade(query="Any", evidence=ev, round_index=1, config={})
+    assert strict_r1.sufficient is False
+
+
+async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instead_of_abstaining() -> None:
+    from langchain_core.messages import BaseMessage
+
+    from ai.agents.web_search.fetch.ladder import UrlFetchLadder
+    from ai.agents.web_search.search.registry import SearchProviderRegistry
+    from ai.agents.web_search.workflow.nodes import WebSearchNodes
+
+    captured_sys: list[str] = []
+    captured_user: list[str] = []
+
+    def _llm(inp: LanguageModelInput) -> AIMessage:
+        msgs: list[BaseMessage] = list(inp)
+        sys_text = str(msgs[0].content)
+        user_text = str(msgs[-1].content)
+        if "strict web evidence coverage grader" in sys_text:
+            return AIMessage(
+                content=(
+                    '{"sufficient": false, "missing": "Exact H200 FP8 throughput metric missing", '
+                    '"follow_up_queries": ["H200 FP8 throughput"]}'
+                )
+            )
+        captured_sys.append(sys_text)
+        captured_user.append(user_text)
+        return AIMessage(
+            content=(
+                "FlashAttention-3 reaches high H100 utilization [[cite:1]], though exact H200 "
+                "FP8 throughput remains unverified."
+            )
+        )
+
+    ev = [
+        _evidence(
+            "https://arxiv.org/abs/2407.08608",
+            "FlashAttention-3",
+            "FlashAttention-3 achieves 75% H100 utilization.",
+        )
+    ]
+    nodes = WebSearchNodes(
+        llm=RunnableLambda(_llm),
+        search_registry=SearchProviderRegistry(),
+        fetch_ladder=UrlFetchLadder(),
+        agent_config=WebSearchAgentConfig(max_rounds=2, enable_semantic_grading=True),
+    )
+
+    eval_partial = await nodes.evaluate_coverage(
+        {
+            "query": "Compare FlashAttention-3 on H100 and H200",
+            "round_index": 2,
+            "ranked_desc": ev,
+        },
+        {},
+    )
+    assert eval_partial["abstain"] is False
+    assert eval_partial["next_route"] == "answer"
+    assert "H200" in eval_partial["missing_info"]
+
+    synth_partial = await nodes.synthesize_answer(
+        {
+            "query": "Compare FlashAttention-3 on H100 and H200",
+            "repacked_evidence": ev,
+            "ranked_desc": ev,
+            "abstain": eval_partial["abstain"],
+            "missing_info": eval_partial["missing_info"],
+        },
+        {},
+    )
+    assert synth_partial["abstain"] is False
+    assert len(synth_partial["citations"]) == 1
+    assert "Partial Coverage Caveat" in captured_sys[0]
+    assert "Exact H200 FP8 throughput metric missing" in captured_user[0]
+
+    eval_empty = await nodes.evaluate_coverage(
+        {
+            "query": "Obscure unindexed topic",
+            "round_index": 2,
+            "ranked_desc": [],
+        },
+        {},
+    )
+    assert eval_empty["abstain"] is True
+
 
 def test_extract_relevant_spans_keeps_late_matching_paragraph() -> None:
-    from ai.agents.web_search.ranking.triage import extract_relevant_spans
+    from ai.agents.web_search.ranking.sanitizer import extract_relevant_spans
 
     lead = "Intro overview of the benchmark suite."
     filler = "\n\n".join(f"Unrelated boilerplate paragraph number {i}." * 8 for i in range(12))

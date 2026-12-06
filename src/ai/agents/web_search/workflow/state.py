@@ -27,6 +27,7 @@ class WebSearchState(TypedDict, total=False):
     standalone_query: str
     planned_mode: SearchMode
     sub_queries: list[str]
+    executed_queries: list[str]
     follow_up_queries: list[str]
     missing_info: str
     raw_hits: list[SearchHit]

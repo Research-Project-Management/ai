@@ -24,12 +24,9 @@ from ai.agents.web_search.fetch.mirror_stage import OpenAcademicMirrorStage
 from ai.agents.web_search.fetch.security import SsrfBlockedError, validate_safe_public_url
 from ai.agents.web_search.module import build_web_search_module
 from ai.agents.web_search.ranking.deduplicator import deduplicate_hits
-from ai.agents.web_search.ranking.triage import (
-    curate_evidence_batch,
-    sanitize_untrusted_web_text,
-    score_search_hit,
-    select_urls_for_deep_fetch,
-)
+from ai.agents.web_search.ranking.sanitizer import sanitize_untrusted_web_text
+from ai.agents.web_search.ranking.scorer import score_search_hit, select_urls_for_deep_fetch
+from ai.agents.web_search.ranking.triage import curate_evidence_batch
 from ai.agents.web_search.search.cache import ToolCacheSearchCache
 from ai.agents.web_search.search.contracts import SearchHit, SearchQuery, normalize_domain_entry
 from ai.agents.web_search.search.providers import (

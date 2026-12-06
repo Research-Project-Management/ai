@@ -16,7 +16,7 @@ from ai.agents.web_search.fetch.contracts import (
 from ai.agents.web_search.fetch.ladder import UrlFetchLadder, _fetch_cache_key
 from ai.agents.web_search.fetch.mirror_stage import OpenAcademicMirrorStage
 from ai.agents.web_search.fetch.security import SsrfBlockedError, validate_safe_public_url
-from ai.agents.web_search.ranking.triage import sanitize_untrusted_web_text
+from ai.agents.web_search.ranking.sanitizer import sanitize_untrusted_web_text
 from ai.agents.web_search.search.contracts import SearchHit, SearchQuery
 from ai.agents.web_search.search.registry import SearchProviderRegistry
 from ai.agents.web_search.search.scholar import OpenAlexSearchProvider
@@ -237,7 +237,7 @@ async def test_triage_uses_edge_priority_reorder_and_plan_search_clears_followup
             provider="web",
             category="web",
             title=f"Doc {idx}",
-            url=f"https://example.org/doc-{idx}",
+            url=f"https://doc-{idx}.example.org/post",
             snippet="attention routing benchmark",
             content="attention routing benchmark full text",
             score=1.0 - idx * 0.1,
