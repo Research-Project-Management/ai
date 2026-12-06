@@ -38,6 +38,7 @@ def _compute_is_overdue(due_date: str | None, completed: bool, explicit: Any) ->
                 parsed = parsed.replace(tzinfo=UTC)
         return parsed < datetime.now(UTC)
     except ValueError:
+        # Malformed non-ISO due date strings cannot be evaluated as overdue.
         return False
 
 
@@ -146,7 +147,7 @@ def _parse_comment(item: dict[str, Any]) -> WorkItemComment:
 
 
 class WorkItemsClient:
-    """Adapter for `/api/v1/work-items/...`, `/api/v1/projects/:id/work-items/...` & `/your-work`."""
+    """Adapter for `/api/v1/work-items/...`, `/api/v1/spaces/:id/work-items/...` & `/your-work`."""
 
     def __init__(self, transport: BackendTransport) -> None:
         self._transport = transport
@@ -162,16 +163,22 @@ class WorkItemsClient:
         label: str | None = None,
         completed: bool | None = None,
         due_date: str | None = None,
+        created_at: str | None = None,
+        updated_at: str | None = None,
+        milestone_id: str | None = None,
         search: str = "",
         limit: int = 50,
-    ) -> list[WorkItemSummary]:
+    ) -> tuple[list[WorkItemSummary], int]:
         params: dict[str, Any] = {
             "columnId": column_id.strip() if column_id else None,
             "stateGroup": state_group.strip().lower() if state_group else None,
             "priority": priority.strip().lower() if priority else None,
             "assigneeId": assignee_id.strip() if assignee_id else None,
             "labels": label.strip() if label else None,
-            "dueDate": due_date.strip() if due_date else None,
+            "dueDate": due_date.strip() if due_date and due_date.strip() else None,
+            "createdAt": created_at.strip() if created_at and created_at.strip() else None,
+            "updatedAt": updated_at.strip() if updated_at and updated_at.strip() else None,
+            "milestoneId": milestone_id.strip() if milestone_id and milestone_id.strip() else None,
             "search": search.strip() or None,
             "limit": max(1, min(limit, 200)),
         }
@@ -180,15 +187,25 @@ class WorkItemsClient:
 
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/work-items",
+            f"/api/v1/spaces/{encode_seg(project_id)}/work-items",
             params=params,
         )
         entries = raw.get("workItems") or raw.get("items") or [] if isinstance(raw, dict) else raw
-        if not isinstance(entries, list):
-            return []
-        return [
-            _parse_work_item(item) for item in entries if isinstance(item, dict) and item.get("id")
-        ]
+        items = (
+            [
+                _parse_work_item(item)
+                for item in entries
+                if isinstance(item, dict) and item.get("id")
+            ]
+            if isinstance(entries, list)
+            else []
+        )
+        total = (
+            int(raw["total"])
+            if isinstance(raw, dict) and isinstance(raw.get("total"), int)
+            else len(items)
+        )
+        return items, max(total, len(items))
 
     async def get_my_work_items(
         self,
@@ -197,7 +214,7 @@ class WorkItemsClient:
         relation: Literal["assigned", "created", "subscribed", "all"] = "assigned",
     ) -> list[WorkItemSummary]:
         path = (
-            f"/api/v1/analytics/projects/{encode_seg(project_id)}/your-work"
+            f"/api/v1/analytics/spaces/{encode_seg(project_id)}/your-work"
             if project_id and project_id.strip()
             else "/api/v1/analytics/your-work"
         )
@@ -262,7 +279,7 @@ class WorkItemsClient:
 
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/projects/{encode_seg(project_id)}/work-items",
+            f"/api/v1/spaces/{encode_seg(project_id)}/work-items",
             json_body=body,
         )
         return _parse_work_item(_extract_work_item_dict(raw))
@@ -345,7 +362,7 @@ class WorkItemsClient:
         *,
         assignee_id: str | None = None,
     ) -> dict[str, Any]:
-        base = f"/api/v1/projects/{encode_seg(project_id)}/work-items/{encode_seg(work_item_id)}"
+        base = f"/api/v1/spaces/{encode_seg(project_id)}/work-items/{encode_seg(work_item_id)}"
         if assignee_id:
             raw = await self._transport.request(
                 "POST",

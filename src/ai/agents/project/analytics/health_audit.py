@@ -1,10 +1,12 @@
-"""Rule pipeline auditing project delivery health."""
+"""Rule pipeline auditing project delivery, CPM dependency, and milestone health."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final, Literal, Protocol
+from datetime import UTC, datetime
+from typing import Any, Final, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
@@ -24,6 +26,28 @@ _DEFAULT_SEVERITY_PENALTY: Final[int] = 5
 _MAX_HEALTH_SCORE: Final[int] = 100
 _HEALTHY_SCORE_THRESHOLD: Final[int] = 80
 _AT_RISK_SCORE_THRESHOLD: Final[int] = 50
+_INACTIVE_MILESTONE_STATUSES: Final[frozenset[str]] = frozenset(
+    {"completed", "cancelled", "done", "archived"}
+)
+_DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _is_past_utc(raw_date: Any) -> bool:
+    if not isinstance(raw_date, str) or not raw_date.strip():
+        return False
+    raw = raw_date.strip()
+    try:
+        parsed = (
+            datetime.fromisoformat(f"{raw}T23:59:59+00:00")
+            if _DATE_ONLY_RE.match(raw)
+            else datetime.fromisoformat(raw)
+        )
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed < datetime.now(UTC)
+    except ValueError:
+        # Non-ISO milestone dates cannot be evaluated as overdue.
+        return False
 
 
 class HealthFinding(BaseModel):
@@ -62,6 +86,8 @@ class HealthAuditContext:
     unassigned_high_items: tuple[WorkItemSummary, ...] | None = None
     open_items: tuple[WorkItemSummary, ...] | None = None
     started_items: tuple[WorkItemSummary, ...] | None = None
+    cpm: Mapping[str, Any] | None = None
+    milestones: tuple[Mapping[str, Any], ...] = ()
 
     @classmethod
     def from_items(
@@ -69,6 +95,9 @@ class HealthAuditContext:
         project_id: str,
         items: Sequence[WorkItemSummary],
         analytics: ProjectAnalytics | None = None,
+        *,
+        cpm: Mapping[str, Any] | None = None,
+        milestones: Sequence[Mapping[str, Any]] = (),
     ) -> HealthAuditContext:
         """Single-pass precomputation of common item buckets reused across rules and report."""
         items_tuple = tuple(items)
@@ -96,6 +125,8 @@ class HealthAuditContext:
             unassigned_high_items=tuple(unassigned_high),
             open_items=tuple(open_items),
             started_items=tuple(started),
+            cpm=cpm,
+            milestones=tuple(milestones),
         )
 
 
@@ -105,29 +136,29 @@ class ProjectHealthRule(Protocol):
     def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]: ...
 
 
+def _preview_titles(items: Sequence[WorkItemSummary]) -> str:
+    return ", ".join(
+        w.identifier or w.title[:_MAX_TITLE_PREVIEW_CHARS] for w in items[:_MAX_SUMMARY_TITLES]
+    )
+
+
 class OverdueWorkItemsRule:
     """Flag open work items whose due date has already passed."""
 
     def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
-        overdue = (
-            ctx.overdue_items
-            if ctx.overdue_items is not None
-            else tuple(w for w in ctx.items if w.is_overdue and not w.completed)
+        overdue = ctx.overdue_items or tuple(
+            w for w in ctx.items if w.is_overdue and not w.completed
         )
         if not overdue:
             return ()
-        sev: Literal["high", "medium", "low"] = (
+        sev: Literal["high", "medium"] = (
             "high" if len(overdue) >= _OVERDUE_HIGH_SEVERITY_THRESHOLD else "medium"
-        )
-        titles = ", ".join(
-            w.identifier or w.title[:_MAX_TITLE_PREVIEW_CHARS]
-            for w in overdue[:_MAX_SUMMARY_TITLES]
         )
         return (
             HealthFinding(
                 severity=sev,
                 category="overdue",
-                summary=f"{len(overdue)} work item(s) overdue ({titles}).",
+                summary=f"{len(overdue)} work item(s) overdue ({_preview_titles(overdue)}).",
                 affected_ids=tuple(w.id for w in overdue[:_MAX_AFFECTED_IDS]),
             ),
         )
@@ -151,15 +182,12 @@ class UnassignedPriorityRule:
         )
         if not urgent_unassigned:
             return ()
-        titles = ", ".join(
-            w.identifier or w.title[:_MAX_TITLE_PREVIEW_CHARS]
-            for w in urgent_unassigned[:_MAX_SUMMARY_TITLES]
-        )
+        msg = f"{len(urgent_unassigned)} urgent/high item(s) have no assignee ({_preview_titles(urgent_unassigned)})."
         return (
             HealthFinding(
                 severity="high",
                 category="unassigned_priority",
-                summary=f"{len(urgent_unassigned)} urgent/high item(s) have no assignee ({titles}).",
+                summary=msg,
                 affected_ids=tuple(w.id for w in urgent_unassigned[:_MAX_AFFECTED_IDS]),
             ),
         )
@@ -176,24 +204,17 @@ def _extract_active_assignees(item: WorkItemSummary) -> dict[str, str]:
             clean_uid = uid.strip()
             if not clean_uid:
                 continue
-            indexed_name = (
-                item.assignee_names[idx].strip() if idx < len(item.assignee_names) else ""
+            idx_name = item.assignee_names[idx].strip() if idx < len(item.assignee_names) else ""
+            item_assignees[clean_uid] = idx_name or (
+                primary_name if clean_uid == primary_id and primary_name else clean_uid
             )
-            if indexed_name:
-                label = indexed_name
-            elif clean_uid == primary_id and primary_name:
-                label = primary_name
-            else:
-                label = clean_uid
-            item_assignees[clean_uid] = label
         if primary_id and primary_id not in item_assignees:
             item_assignees[primary_id] = primary_name or primary_id
     elif primary_id:
         item_assignees[primary_id] = primary_name or primary_id
     elif item.assignee_names:
         for raw_name in item.assignee_names:
-            clean_name = raw_name.strip()
-            if clean_name:
+            if clean_name := raw_name.strip():
                 item_assignees[f"name:{clean_name.lower()}"] = clean_name
     elif primary_name:
         item_assignees[f"name:{primary_name.lower()}"] = primary_name
@@ -212,7 +233,6 @@ class WorkloadImbalanceRule:
             if ctx.open_items is not None
             else tuple(w for w in ctx.items if not w.completed and not w.is_archived)
         )
-
         for item in open_items:
             for key, label in _extract_active_assignees(item).items():
                 active_counts[key] = active_counts.get(key, 0) + 1
@@ -222,10 +242,10 @@ class WorkloadImbalanceRule:
         if len(active_counts) < _IMBALANCE_MIN_ASSIGNEES:
             return ()
         top_key, top_count = max(active_counts.items(), key=lambda kv: kv[1])
-        top_name = display_names.get(top_key, top_key)
         total_assigned = sum(active_counts.values())
         share = top_count / max(1, total_assigned)
         if top_count >= _IMBALANCE_MIN_ITEMS and share >= _IMBALANCE_MIN_SHARE:
+            top_name = display_names.get(top_key, top_key)
             return (
                 HealthFinding(
                     severity="medium",
@@ -262,21 +282,102 @@ class WipBottleneckRule:
             if ctx.open_items is not None
             else tuple(w for w in ctx.items if not w.completed and not w.is_archived)
         )
-        if len(started) >= self._min_wip_items and (
-            len(started) / max(1, len(open_items)) >= self._max_wip_ratio
-        ):
-            return (
-                HealthFinding(
-                    severity="medium",
-                    category="wip_bottleneck",
-                    summary=(
-                        f"{len(started)} items actively started out of {len(open_items)} open "
-                        "(high WIP concentration)."
-                    ),
-                    affected_ids=tuple(w.id for w in started[:_MAX_AFFECTED_IDS]),
-                ),
+        if len(started) < self._min_wip_items:
+            return ()
+        if len(started) / max(1, len(open_items)) < self._max_wip_ratio:
+            return ()
+        msg = f"{len(started)} items actively started out of {len(open_items)} open (high WIP concentration)."
+        return (
+            HealthFinding(
+                severity="medium",
+                category="wip_bottleneck",
+                summary=msg,
+                affected_ids=tuple(w.id for w in started[:_MAX_AFFECTED_IDS]),
+            ),
+        )
+
+
+class DependencyCycleRule:
+    """Flag circular dependencies discovered by server-side CPM graph analysis."""
+
+    def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
+        if not ctx.cpm:
+            return ()
+        raw_cycles = ctx.cpm.get("cycles")
+        cycles = raw_cycles if isinstance(raw_cycles, list) else []
+        if not ctx.cpm.get("has_cycles") and not cycles:
+            return ()
+        affected: list[str] = []
+        for entry in cycles:
+            for node in (entry if isinstance(entry, list) else [entry]):
+                nid = str(node.get("id") if isinstance(node, dict) else node).strip()
+                if nid and nid not in affected:
+                    affected.append(nid)
+        msg = f"{max(1, len(cycles))} circular dependency cycle(s) detected in work-item graph."
+        return (
+            HealthFinding(
+                severity="high",
+                category="dependency_cycle",
+                summary=msg,
+                affected_ids=tuple(affected[:_MAX_AFFECTED_IDS]),
+            ),
+        )
+
+
+class ScheduleViolationRule:
+    """Flag timeline dependency violations reported by CPM analysis."""
+
+    def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
+        raw_violations = ctx.cpm.get("violations") if ctx.cpm else None
+        if not isinstance(raw_violations, list) or not raw_violations:
+            return ()
+        affected: list[str] = []
+        for v in raw_violations:
+            raw_id = (
+                v.get("workItemId") or v.get("sourceId") or v.get("targetId") or v.get("id") or ""
+                if isinstance(v, dict)
+                else v
             )
-        return ()
+            if (vid := str(raw_id).strip()) and vid not in affected:
+                affected.append(vid)
+        sev: Literal["high", "medium"] = (
+            "high" if len(raw_violations) >= _OVERDUE_HIGH_SEVERITY_THRESHOLD else "medium"
+        )
+        return (
+            HealthFinding(
+                severity=sev,
+                category="schedule_violation",
+                summary=f"{len(raw_violations)} CPM schedule dependency violation(s) detected.",
+                affected_ids=tuple(affected[:_MAX_AFFECTED_IDS]),
+            ),
+        )
+
+
+class OverdueMilestoneRule:
+    """Flag active milestones whose target/due date has already passed."""
+
+    def evaluate(self, ctx: HealthAuditContext) -> tuple[HealthFinding, ...]:
+        overdue_ms: list[tuple[str, str]] = []
+        for ms in ctx.milestones:
+            if str(ms.get("status") or "").strip().lower() in _INACTIVE_MILESTONE_STATUSES:
+                continue
+            due = ms.get("due_date") or ms.get("target_date") or ms.get("dueDate") or ms.get("targetDate")
+            if _is_past_utc(due):
+                mid = str(ms.get("id") or "").strip()
+                label = str(ms.get("title") or ms.get("name") or mid or "Milestone").strip()
+                overdue_ms.append((mid, label[:_MAX_TITLE_PREVIEW_CHARS]))
+        if not overdue_ms:
+            return ()
+        sev: Literal["high", "medium"] = "high" if len(overdue_ms) >= 2 else "medium"
+        names = ", ".join(lbl for _, lbl in overdue_ms[:_MAX_SUMMARY_TITLES])
+        return (
+            HealthFinding(
+                severity=sev,
+                category="overdue_milestone",
+                summary=f"{len(overdue_ms)} active milestone(s) past due date ({names}).",
+                affected_ids=tuple(mid for mid, _ in overdue_ms[:_MAX_AFFECTED_IDS] if mid),
+            ),
+        )
 
 
 DEFAULT_HEALTH_RULES: tuple[ProjectHealthRule, ...] = (
@@ -284,6 +385,9 @@ DEFAULT_HEALTH_RULES: tuple[ProjectHealthRule, ...] = (
     UnassignedPriorityRule(),
     WorkloadImbalanceRule(),
     WipBottleneckRule(),
+    DependencyCycleRule(),
+    ScheduleViolationRule(),
+    OverdueMilestoneRule(),
 )
 
 
@@ -292,32 +396,23 @@ def audit_project_health(
     analytics: ProjectAnalytics | None = None,
     *,
     project_id: str = "",
+    cpm: Mapping[str, Any] | None = None,
+    milestones: Sequence[Mapping[str, Any]] = (),
     rules: Sequence[ProjectHealthRule] = DEFAULT_HEALTH_RULES,
 ) -> ProjectHealthReport:
     """Evaluate all `ProjectHealthRule` checks and synthesize a normalized health score."""
-    ctx = HealthAuditContext.from_items(project_id, items, analytics)
-    findings: list[HealthFinding] = []
-    for rule in rules:
-        findings.extend(rule.evaluate(ctx))
-
-    penalty = sum(_SEVERITY_PENALTIES.get(f.severity, _DEFAULT_SEVERITY_PENALTY) for f in findings)
-    score = max(0, _MAX_HEALTH_SCORE - penalty)
+    ctx = HealthAuditContext.from_items(project_id, items, analytics, cpm=cpm, milestones=milestones)
+    findings = tuple(f for rule in rules for f in rule.evaluate(ctx))
+    score = max(0, _MAX_HEALTH_SCORE - sum(_SEVERITY_PENALTIES.get(f.severity, _DEFAULT_SEVERITY_PENALTY) for f in findings))
     status: Literal["healthy", "at_risk", "critical"] = (
-        "healthy"
-        if score >= _HEALTHY_SCORE_THRESHOLD
-        else ("at_risk" if score >= _AT_RISK_SCORE_THRESHOLD else "critical")
+        "healthy" if score >= _HEALTHY_SCORE_THRESHOLD else ("at_risk" if score >= _AT_RISK_SCORE_THRESHOLD else "critical")
     )
-
-    overdue_count = len(ctx.overdue_items) if ctx.overdue_items is not None else 0
-    unassigned_high = len(ctx.unassigned_high_items) if ctx.unassigned_high_items is not None else 0
-    total_count = analytics.total_items if analytics and analytics.total_items > 0 else len(items)
-
     return ProjectHealthReport(
         project_id=project_id,
         score=score,
         status=status,
-        total_items=total_count,
-        overdue_count=overdue_count,
-        unassigned_high_priority_count=unassigned_high,
-        findings=tuple(findings),
+        total_items=analytics.total_items if analytics and analytics.total_items > 0 else len(items),
+        overdue_count=max(len(ctx.overdue_items or ()), analytics.overdue_items if analytics else 0),
+        unassigned_high_priority_count=len(ctx.unassigned_high_items or ()),
+        findings=findings,
     )

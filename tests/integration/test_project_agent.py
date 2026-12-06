@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -231,6 +231,14 @@ class InMemoryFakeProjectGateway:
     def analytics(self) -> InMemoryFakeProjectGateway:
         return self
 
+    @property
+    def planning(self) -> InMemoryFakeProjectGateway:
+        return self
+
+    @property
+    def experiments(self) -> InMemoryFakeProjectGateway:
+        return self
+
     def _record(self, op: str, **kwargs: Any) -> None:
         self.calls.append((op, kwargs))
         self.tokens_seen.append(get_delegation_token())
@@ -384,12 +392,15 @@ class InMemoryFakeProjectGateway:
         self,
         *,
         project_id: str | None = None,
+        actor_id: str | None = None,
         entity_type: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
         limit: int = 30,
-    ) -> list[ActivityEntry]:
+    ) -> tuple[list[ActivityEntry], int]:
         self._record("list_activity", project_id=project_id, entity_type=entity_type)
-        del limit
-        return [
+        del actor_id, from_date, to_date, limit
+        entries = [
             ActivityEntry(
                 id="act-1",
                 entity_type="work_item",
@@ -399,6 +410,7 @@ class InMemoryFakeProjectGateway:
                 project_name="Flux Core",
             )
         ]
+        return entries, len(entries)
 
     async def list_work_items(
         self,
@@ -410,11 +422,15 @@ class InMemoryFakeProjectGateway:
         assignee_id: str | None = None,
         label: str | None = None,
         completed: bool | None = None,
+        due_date: str | None = None,
+        created_at: str | None = None,
+        updated_at: str | None = None,
+        milestone_id: str | None = None,
         search: str = "",
         limit: int = 50,
-    ) -> list[WorkItemSummary]:
+    ) -> tuple[list[WorkItemSummary], int]:
         self._record("list_work_items", project_id=project_id, column_id=column_id)
-        del label, limit
+        del label, due_date, created_at, updated_at, milestone_id
         items = [w for w in self.work_item_rows.values() if w.project_id == project_id]
         if column_id:
             items = [w for w in items if w.column_id == column_id]
@@ -428,7 +444,7 @@ class InMemoryFakeProjectGateway:
             items = [w for w in items if w.completed == completed]
         if search:
             items = [w for w in items if search.lower() in w.title.lower()]
-        return items
+        return items[:limit], len(items)
 
     async def get_my_work_items(
         self,
@@ -539,8 +555,10 @@ class InMemoryFakeProjectGateway:
         self.work_item_rows.pop(work_item_id, None)
         return {"message": "Work item deleted"}
 
-    async def archive_work_item(self, work_item_id: str) -> WorkItemSummary:
-        self._record("archive_work_item", work_item_id=work_item_id)
+    async def archive_work_item(
+        self, work_item_id: str, *, project_id: str | None = None
+    ) -> WorkItemSummary:
+        self._record("archive_work_item", work_item_id=work_item_id, project_id=project_id)
         existing = await self.get_work_item(work_item_id)
         self.archived_ids.append(existing.id)
         archived = existing.model_copy(update={"is_archived": True})
@@ -593,6 +611,166 @@ class InMemoryFakeProjectGateway:
             priority={"urgent": 1, "medium": 1},
             assignee=[{"userId": "usr-minh", "name": "Minh Nguyen", "count": 1, "overdueCount": 1}],
         )
+
+    async def get_project_cpm(self, project_id: str) -> dict[str, Any]:
+        self._record("get_project_cpm", project_id=project_id)
+        return {"critical_path": [], "has_cycles": False, "cycles": [], "violations": []}
+
+    async def get_contribution_breakdown(
+        self, project_id: str, *, milestone_id: str | None = None
+    ) -> dict[str, Any]:
+        self._record("get_contribution_breakdown", project_id=project_id, milestone_id=milestone_id)
+        return {"projectId": project_id, "byMember": []}
+
+    async def get_weekly_report(self, project_id: str, *, days: int = 7) -> dict[str, Any]:
+        self._record("get_weekly_report", project_id=project_id, days=days)
+        return {"projectId": project_id, "rangeDays": days, "markdown": "# Weekly Report"}
+
+    async def list_milestones(
+        self, project_id: str, *, status: str | None = None
+    ) -> list[dict[str, Any]]:
+        self._record("list_milestones", project_id=project_id, status=status)
+        return []
+
+    async def create_milestone(
+        self,
+        project_id: str,
+        *,
+        name: str,
+        description: str | None = None,
+        target_date: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]:
+        self._record("create_milestone", project_id=project_id, name=name)
+        return {
+            "id": "ms-1",
+            "name": name,
+            "description": description,
+            "targetDate": target_date,
+            "status": status or "active",
+        }
+
+    async def update_milestone(
+        self,
+        project_id: str,
+        milestone_id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        target_date: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]:
+        self._record("update_milestone", project_id=project_id, milestone_id=milestone_id)
+        return {
+            "id": milestone_id,
+            "name": name,
+            "description": description,
+            "targetDate": target_date,
+            "status": status,
+        }
+
+    async def link_milestone_work_items(
+        self, project_id: str, milestone_id: str, *, work_item_ids: Sequence[str]
+    ) -> dict[str, Any]:
+        self._record(
+            "link_milestone_work_items", project_id=project_id, milestone_id=milestone_id
+        )
+        return {"linked": len(work_item_ids)}
+
+    async def list_status_updates(self, project_id: str) -> list[dict[str, Any]]:
+        self._record("list_status_updates", project_id=project_id)
+        return []
+
+    async def create_status_update(
+        self, project_id: str, *, status: Literal["on_track", "at_risk", "off_track"], message: str
+    ) -> dict[str, Any]:
+        self._record("create_status_update", project_id=project_id, status=status)
+        return {"id": "su-1", "status": status, "message": message}
+
+    async def list_work_item_relations(self, work_item_id: str) -> list[dict[str, Any]]:
+        self._record("list_work_item_relations", work_item_id=work_item_id)
+        return []
+
+    async def add_work_item_relation(
+        self, work_item_id: str, *, target_work_item_id: str, relation_type: str
+    ) -> dict[str, Any]:
+        self._record(
+            "add_work_item_relation",
+            work_item_id=work_item_id,
+            target_work_item_id=target_work_item_id,
+            relation_type=relation_type,
+        )
+        return {"ok": True}
+
+    async def remove_work_item_relation(
+        self, work_item_id: str, target_work_item_id: str
+    ) -> dict[str, Any]:
+        self._record(
+            "remove_work_item_relation",
+            work_item_id=work_item_id,
+            target_work_item_id=target_work_item_id,
+        )
+        return {"ok": True}
+
+    async def list_project_states(self, project_id: str) -> list[dict[str, Any]]:
+        self._record("list_project_states", project_id=project_id)
+        return []
+
+    async def get_work_item_history(
+        self, work_item_id: str, *, sort: Literal["asc", "desc"] = "desc"
+    ) -> list[dict[str, Any]]:
+        self._record("get_work_item_history", work_item_id=work_item_id, sort=sort)
+        return []
+
+    async def list_experiments(
+        self, project_id: str, *, include_deleted: bool = False
+    ) -> list[dict[str, Any]]:
+        self._record("list_experiments", project_id=project_id, include_deleted=include_deleted)
+        return []
+
+    async def list_experiment_runs(
+        self,
+        project_id: str,
+        *,
+        experiment_id: str | None = None,
+        sweep_id: str | None = None,
+        status: str | None = None,
+        search: str = "",
+        starred: bool = False,
+        limit: int = 20,
+    ) -> tuple[list[dict[str, Any]], int]:
+        self._record(
+            "list_experiment_runs",
+            project_id=project_id,
+            experiment_id=experiment_id,
+            sweep_id=sweep_id,
+            status=status,
+            search=search,
+            starred=starred,
+            limit=limit,
+        )
+        return [], 0
+
+    async def compare_experiment_runs(
+        self,
+        project_id: str,
+        *,
+        run_ids: Sequence[str],
+        metric_directions: Mapping[str, Literal["minimize", "maximize"]] | None = None,
+        objective_keys: Sequence[str] | None = None,
+    ) -> dict[str, Any]:
+        self._record(
+            "compare_experiment_runs",
+            project_id=project_id,
+            run_ids=list(run_ids),
+            metric_directions=metric_directions,
+            objective_keys=objective_keys,
+        )
+        return {"rows": [], "paretoOptimalRunIds": []}
+
+    async def analyze_sweep(self, project_id: str, sweep_id: str) -> dict[str, Any]:
+        self._record("analyze_sweep", project_id=project_id, sweep_id=sweep_id)
+        return {"sweep": {"id": sweep_id, "runs": []}, "bestRunId": None, "trialCount": 0}
 
 
 def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, Any]]]:
@@ -728,7 +906,7 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
         seen.append((request.method, request.url.path, body))
         path = request.url.path
 
-        if path == "/api/v1/projects/p1/states" and request.method == "GET":
+        if path == "/api/v1/spaces/p1/states" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -739,7 +917,40 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                     },
                 },
             )
-        if path == "/api/v1/projects/p1/activities" and request.method == "GET":
+        if path == "/api/v1/spaces/p1/overview" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "project": {"id": "p1", "name": "Flux Lab", "identifier": "FLUX"},
+                    "metrics": {"totalWorkItems": 10, "completed": 7, "completionPercentage": 70.0},
+                },
+            )
+        if path == "/api/v1/spaces/p1/labels" and request.method == "GET":
+            return httpx.Response(200, json={"labels": [{"id": "lb-1", "name": "Bug"}]})
+        if path == "/api/v1/spaces/p1/labels" and request.method == "POST":
+            return httpx.Response(201, json={"label": {"id": "lb-2", "name": "AI"}})
+        if path == "/api/v1/spaces/p1/labels/lb-2" and request.method == "DELETE":
+            return httpx.Response(200, json={"message": "Label deleted"})
+        if path == "/api/v1/spaces/p1/work-items" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={"workItems": [{"id": "wi-9", "identifier": "FLUX-9", "title": "Task"}], "total": 1},
+            )
+        if path == "/api/v1/spaces/p1/work-items" and request.method == "POST":
+            return httpx.Response(
+                201,
+                json={"workItem": {"id": "wi-10", "identifier": "FLUX-10", "title": "New Task"}},
+            )
+        if path == "/api/v1/analytics/spaces/p1/your-work" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={"assigned": [{"id": "wi-9", "identifier": "FLUX-9", "title": "Task"}]},
+            )
+        if path == "/api/v1/spaces/p1/work-items/wi-9/assign" and request.method == "POST":
+            return httpx.Response(200, json={"newAssigneeId": "usr-1"})
+        if path == "/api/v1/spaces/p1/work-items/wi-9/unassign" and request.method == "POST":
+            return httpx.Response(200, json={"newAssigneeId": None})
+        if path == "/api/v1/spaces/p1/activities" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -752,7 +963,8 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                                 "verb": "created",
                                 "actor": {"name": "Alice"},
                             }
-                        ]
+                        ],
+                        "total": 1,
                     },
                 },
             )
@@ -771,7 +983,7 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                     },
                 },
             )
-        if path == "/api/v1/projects/p1/work-items/analytics" and request.method == "GET":
+        if path == "/api/v1/spaces/p1/work-items/analytics" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -835,8 +1047,26 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
         states = await gw.projects.list_workflow_states("p1")
         assert len(states) == 1 and states[0].id == "col-1"
 
-        act = await gw.projects.list_activity(project_id="p1")
-        assert len(act) == 1 and act[0].actor_name == "Alice"
+        overview = await gw.projects.get_project_overview("p1")
+        assert overview.name == "Flux Lab" and overview.total_work_items == 10
+
+        labels = await gw.projects.list_labels("p1")
+        assert len(labels) == 1 and labels[0].name == "Bug"
+        created_lb = await gw.projects.create_label("p1", name="AI")
+        assert created_lb.id == "lb-2"
+        await gw.projects.delete_label("p1", "lb-2")
+
+        listed_wi, listed_total = await gw.work_items.list_work_items("p1")
+        assert listed_total == 1 and listed_wi[0].id == "wi-9"
+        created_wi = await gw.work_items.create_work_item("p1", title="New Task")
+        assert created_wi.id == "wi-10"
+        my_wi = await gw.work_items.get_my_work_items(project_id="p1")
+        assert len(my_wi) == 1 and my_wi[0].id == "wi-9"
+        await gw.work_items.assign_work_item("p1", "wi-9", assignee_id="usr-1")
+        await gw.work_items.assign_work_item("p1", "wi-9", assignee_id=None)
+
+        act, act_total = await gw.projects.list_activity(project_id="p1")
+        assert act_total == 1 and len(act) == 1 and act[0].actor_name == "Alice"
 
         moved = await gw.work_items.update_work_item("wi-9", column_id="col-1")
         assert moved.column_id == "col-1" and moved.identifier == "FLUX-9"
@@ -848,10 +1078,19 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
         assert archived.id == "wi-9" and archived.identifier == "FLUX-9"
 
     paths_seen = [(m, p) for m, p, _ in seen]
-    assert ("GET", "/api/v1/projects/p1/states") in paths_seen
-    assert ("GET", "/api/v1/projects/p1/activities") in paths_seen
+    assert ("GET", "/api/v1/spaces/p1/states") in paths_seen
+    assert ("GET", "/api/v1/spaces/p1/overview") in paths_seen
+    assert ("GET", "/api/v1/spaces/p1/labels") in paths_seen
+    assert ("POST", "/api/v1/spaces/p1/labels") in paths_seen
+    assert ("DELETE", "/api/v1/spaces/p1/labels/lb-2") in paths_seen
+    assert ("GET", "/api/v1/spaces/p1/work-items") in paths_seen
+    assert ("POST", "/api/v1/spaces/p1/work-items") in paths_seen
+    assert ("GET", "/api/v1/analytics/spaces/p1/your-work") in paths_seen
+    assert ("POST", "/api/v1/spaces/p1/work-items/wi-9/assign") in paths_seen
+    assert ("POST", "/api/v1/spaces/p1/work-items/wi-9/unassign") in paths_seen
+    assert ("GET", "/api/v1/spaces/p1/activities") in paths_seen
     assert ("PUT", "/api/v1/work-items/wi-9") in paths_seen
-    assert ("GET", "/api/v1/projects/p1/work-items/analytics") in paths_seen
+    assert ("GET", "/api/v1/spaces/p1/work-items/analytics") in paths_seen
     assert ("POST", "/api/v1/projects/p1/archives") in paths_seen
 
 
@@ -918,7 +1157,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
     assert finished_name == "run.finished"
     assert finished_payload["route"] == "project_agent"
     widgets = finished_payload["artifacts"].get("widgets", [])
-    assert widgets == []
+    assert {w["type"] for w in widgets} == {"work_item_overview", "metric_summary"}
     assert "jwt-pj-stream" in fake_gw.tokens_seen
 
 

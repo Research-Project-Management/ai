@@ -14,7 +14,7 @@ from ai.agents.project.analytics.health_audit import (
     HealthAuditContext,
     WorkloadImbalanceRule,
 )
-from ai.agents.project.gateway.contracts import ProjectLabel, ProjectScope, WorkItemSummary
+from ai.agents.project.gateway.contracts import ProjectScope, WorkItemSummary
 from ai.agents.project.gateway.http import HttpProjectGateway
 from ai.agents.project.gateway.work_items_client import _compute_is_overdue
 from ai.agents.project.tools.contracts import ProjectToolRuntime
@@ -24,35 +24,32 @@ from ai.agents.project.tools.work_items import UpdateWorkItemArgs, handle_update
 
 @pytest.mark.asyncio
 async def test_update_work_item_empty_labels_sends_empty_label_ids() -> None:
-    captured_kwargs: dict[str, Any] = {}
+    captured_body: dict[str, Any] = {}
 
-    class _FakeGw:
-        @property
-        def projects(self) -> _FakeGw:
-            return self
+    def _handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/v1/spaces/proj-1/labels" and req.method == "GET":
+            return httpx.Response(200, json={"labels": [{"id": "l1", "name": "Bug"}]})
+        if req.url.path == "/api/v1/work-items/wi-1" and req.method == "PUT":
+            captured_body.update(json.loads(req.content.decode("utf-8")))
+            return httpx.Response(200, json={"workItem": {"id": "wi-1", "title": "Task", "labels": []}})
+        return httpx.Response(404)
 
-        @property
-        def work_items(self) -> _FakeGw:
-            return self
-
-        async def list_labels(self, project_id: str) -> list[ProjectLabel]:
-            del project_id
-            return [ProjectLabel(id="l1", name="Bug")]
-
-        async def update_work_item(self, work_item_id: str, **kwargs: Any) -> WorkItemSummary:
-            captured_kwargs.update(kwargs)
-            return WorkItemSummary(id=work_item_id, title="Task", label_ids=())
-
-    runtime = ProjectToolRuntime(
-        gateway=_FakeGw(),  # type: ignore[arg-type]
-        scope=ProjectScope(project_id="proj-1"),
-    )
-    res = await handle_update_work_item(
-        runtime,
-        UpdateWorkItemArgs(work_item_id="wi-1", labels=[]),
-    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http:
+        gw = HttpProjectGateway(
+            base_url="http://backend.local",
+            http_client=http,
+            token_provider=lambda: "jwt",
+        )
+        runtime = ProjectToolRuntime(
+            gateway=gw,
+            scope=ProjectScope(project_id="proj-1"),
+        )
+        res = await handle_update_work_item(
+            runtime,
+            UpdateWorkItemArgs(work_item_id="wi-1", labels=[]),
+        )
     assert res.status == "ok"
-    assert captured_kwargs["label_ids"] == []
+    assert captured_body["labelIds"] == []
 
 
 def test_workload_imbalance_rule_keys_by_assignee_id_and_multi_assignees() -> None:

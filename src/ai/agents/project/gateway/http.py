@@ -1,4 +1,4 @@
-"""HTTP `ProjectGateway`: one shared transport feeding three area clients."""
+"""HTTP `ProjectGateway`: one shared transport feeding area sub-clients."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import httpx
 
 from ai.agents.project.gateway.analytics_client import AnalyticsClient
 from ai.agents.project.gateway.contracts import ProjectGatewayError
+from ai.agents.project.gateway.experiments_client import ExperimentsClient
+from ai.agents.project.gateway.planning_client import PlanningClient
 from ai.agents.project.gateway.projects_client import ProjectsClient
 from ai.agents.project.gateway.work_items_client import WorkItemsClient
 from ai.shared.contracts.auth import get_delegation_token
@@ -16,7 +18,7 @@ from ai.shared.resilience.circuit_breaker import CircuitBreaker
 
 
 class HttpProjectGateway:
-    """Flux NestJS Project APIs exposed as `projects`, `work_items`, and `analytics` ports."""
+    """Flux NestJS Project & Experiments APIs exposed as typed domain ports."""
 
     def __init__(
         self,
@@ -41,3 +43,5 @@ class HttpProjectGateway:
         self.projects = ProjectsClient(transport)
         self.work_items = WorkItemsClient(transport)
         self.analytics = AnalyticsClient(transport)
+        self.planning = PlanningClient(transport)
+        self.experiments = ExperimentsClient(transport)

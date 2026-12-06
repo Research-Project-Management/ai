@@ -151,7 +151,7 @@ class ProjectsClient:
     async def get_project_overview(self, project_id: str) -> ProjectOverview:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/overview",
+            f"/api/v1/spaces/{encode_seg(project_id)}/overview",
         )
         if not isinstance(raw, dict):
             raise ProjectGatewayError(502, "Unexpected project overview payload from Backend")
@@ -305,7 +305,7 @@ class ProjectsClient:
     async def list_workflow_states(self, project_id: str) -> list[WorkflowState]:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/states",
+            f"/api/v1/spaces/{encode_seg(project_id)}/states",
         )
         entries = raw.get("states") or raw.get("columns") or [] if isinstance(raw, dict) else raw
         if not isinstance(entries, list):
@@ -316,7 +316,7 @@ class ProjectsClient:
     async def list_labels(self, project_id: str) -> list[ProjectLabel]:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/labels",
+            f"/api/v1/spaces/{encode_seg(project_id)}/labels",
             params={"type": "work_item"},
         )
         entries = raw.get("labels", []) if isinstance(raw, dict) else raw
@@ -339,7 +339,7 @@ class ProjectsClient:
             body["description"] = description.strip()
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/projects/{encode_seg(project_id)}/labels",
+            f"/api/v1/spaces/{encode_seg(project_id)}/labels",
             json_body=body,
         )
         return _parse_label(unwrap_nested_dict(raw, "label", {"name": name}))
@@ -352,23 +352,40 @@ class ProjectsClient:
         self,
         *,
         project_id: str | None = None,
+        actor_id: str | None = None,
         entity_type: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
         limit: int = 30,
-    ) -> list[ActivityEntry]:
+    ) -> tuple[list[ActivityEntry], int]:
+        has_pid = bool(project_id and project_id.strip())
         path = (
-            f"/api/v1/projects/{encode_seg(project_id)}/activities"
-            if project_id and project_id.strip()
+            f"/api/v1/spaces/{encode_seg(project_id or '')}/activities"
+            if has_pid
             else "/api/v1/activities/recent"
         )
-        raw = await self._transport.request(
-            "GET",
-            path,
-            params={
-                "limit": max(1, min(limit, 100)),
-                "entityType": entity_type.strip() if entity_type else None,
-            },
-        )
+        params: dict[str, Any] = {
+            "limit": max(1, min(limit, 100 if has_pid else 30)),
+            "entityType": entity_type.strip() if entity_type and entity_type.strip() else None,
+        }
+        if has_pid:
+            if actor_id and actor_id.strip():
+                params["actorId"] = actor_id.strip()
+            if from_date and from_date.strip():
+                params["from"] = from_date.strip()
+            if to_date and to_date.strip():
+                params["to"] = to_date.strip()
+
+        raw = await self._transport.request("GET", path, params=params)
         entries = raw.get("items", []) if isinstance(raw, dict) else raw
-        if not isinstance(entries, list):
-            return []
-        return [_parse_activity(item) for item in entries if isinstance(item, dict)]
+        parsed = (
+            [_parse_activity(item) for item in entries if isinstance(item, dict)]
+            if isinstance(entries, list)
+            else []
+        )
+        total = (
+            int(raw["total"])
+            if isinstance(raw, dict) and isinstance(raw.get("total"), int)
+            else len(parsed)
+        )
+        return parsed, max(total, len(parsed))

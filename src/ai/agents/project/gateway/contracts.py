@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -201,11 +201,8 @@ class ProjectsPort(Protocol):
         priority: str | None = None,
         is_archived: bool | None = None,
     ) -> list[ProjectSummary]: ...
-
     async def get_project(self, project_id: str) -> ProjectSummary: ...
-
     async def get_project_overview(self, project_id: str) -> ProjectOverview: ...
-
     async def update_project(
         self,
         project_id: str,
@@ -217,56 +214,32 @@ class ProjectsPort(Protocol):
         target_date: str | None = None,
         is_archived: bool | None = None,
     ) -> ProjectSummary: ...
-
     async def list_members(
-        self,
-        project_id: str,
-        *,
-        role: str | None = None,
-        search: str = "",
-        limit: int = 50,
+        self, project_id: str, *, role: str | None = None, search: str = "", limit: int = 50
     ) -> list[ProjectMember]: ...
-
     async def add_member(
-        self,
-        project_id: str,
-        *,
-        user_id: str,
-        role: str = "contributor",
+        self, project_id: str, *, user_id: str, role: str = "contributor"
     ) -> ProjectMember: ...
-
     async def update_member_role(
-        self,
-        project_id: str,
-        user_id: str,
-        *,
-        role: str,
+        self, project_id: str, user_id: str, *, role: str
     ) -> ProjectMember: ...
-
     async def remove_member(self, project_id: str, user_id: str) -> dict[str, Any]: ...
-
     async def list_workflow_states(self, project_id: str) -> list[WorkflowState]: ...
-
     async def list_labels(self, project_id: str) -> list[ProjectLabel]: ...
-
     async def create_label(
-        self,
-        project_id: str,
-        *,
-        name: str,
-        color: str | None = None,
-        description: str | None = None,
+        self, project_id: str, *, name: str, color: str | None = None, description: str | None = None
     ) -> ProjectLabel: ...
-
     async def delete_label(self, project_id: str, label_id: str) -> dict[str, Any]: ...
-
     async def list_activity(
         self,
         *,
         project_id: str | None = None,
+        actor_id: str | None = None,
         entity_type: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
         limit: int = 30,
-    ) -> list[ActivityEntry]: ...
+    ) -> tuple[list[ActivityEntry], int]: ...
 
 
 class WorkItemsPort(Protocol):
@@ -283,19 +256,19 @@ class WorkItemsPort(Protocol):
         label: str | None = None,
         completed: bool | None = None,
         due_date: str | None = None,
+        created_at: str | None = None,
+        updated_at: str | None = None,
+        milestone_id: str | None = None,
         search: str = "",
         limit: int = 50,
-    ) -> list[WorkItemSummary]: ...
-
+    ) -> tuple[list[WorkItemSummary], int]: ...
     async def get_my_work_items(
         self,
         *,
         project_id: str | None = None,
         relation: Literal["assigned", "created", "subscribed", "all"] = "assigned",
     ) -> list[WorkItemSummary]: ...
-
     async def get_work_item(self, work_item_id: str) -> WorkItemSummary: ...
-
     async def create_work_item(
         self,
         project_id: str,
@@ -311,7 +284,6 @@ class WorkItemsPort(Protocol):
         labels: Sequence[str] = (),
         parent_work_item_id: str | None = None,
     ) -> WorkItemSummary: ...
-
     async def update_work_item(
         self,
         work_item_id: str,
@@ -328,48 +300,113 @@ class WorkItemsPort(Protocol):
         label_ids: Sequence[str] | None = None,
         labels: Sequence[str] | None = None,
     ) -> WorkItemSummary: ...
-
     async def delete_work_item(self, work_item_id: str) -> dict[str, Any]: ...
-
-    async def archive_work_item(self, work_item_id: str) -> WorkItemSummary: ...
-
+    async def archive_work_item(
+        self, work_item_id: str, *, project_id: str | None = None
+    ) -> WorkItemSummary: ...
     async def assign_work_item(
-        self,
-        project_id: str,
-        work_item_id: str,
-        *,
-        assignee_id: str | None = None,
+        self, project_id: str, work_item_id: str, *, assignee_id: str | None = None
     ) -> dict[str, Any]: ...
-
     async def list_comments(self, work_item_id: str) -> list[WorkItemComment]: ...
-
     async def add_comment(
-        self,
-        work_item_id: str,
-        *,
-        content: str,
-        project_id: str | None = None,
+        self, work_item_id: str, *, content: str, project_id: str | None = None
     ) -> WorkItemComment: ...
 
 
 class AnalyticsPort(Protocol):
-    """Project KPIs, milestones, and CPM schedule analysis."""
+    """Project KPIs, CPM schedule analysis, CRediT breakdown, and weekly reports."""
 
     async def get_project_analytics(self, project_id: str) -> ProjectAnalytics: ...
-
-    async def list_milestones(self, project_id: str) -> list[dict[str, Any]]: ...
-
     async def get_project_cpm(self, project_id: str) -> dict[str, Any]: ...
+    async def get_contribution_breakdown(
+        self, project_id: str, *, milestone_id: str | None = None
+    ) -> dict[str, Any]: ...
+    async def get_weekly_report(self, project_id: str, *, days: int = 7) -> dict[str, Any]: ...
+
+
+class PlanningPort(Protocol):
+    """Milestones, status updates, work-item relations, project states, and item history."""
+
+    async def list_milestones(
+        self, project_id: str, *, status: str | None = None
+    ) -> list[dict[str, Any]]: ...
+    async def create_milestone(
+        self,
+        project_id: str,
+        *,
+        name: str,
+        description: str | None = None,
+        target_date: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]: ...
+    async def update_milestone(
+        self,
+        project_id: str,
+        milestone_id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        target_date: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]: ...
+    async def link_milestone_work_items(
+        self, project_id: str, milestone_id: str, *, work_item_ids: Sequence[str]
+    ) -> dict[str, Any]: ...
+    async def list_status_updates(self, project_id: str) -> list[dict[str, Any]]: ...
+    async def create_status_update(
+        self, project_id: str, *, status: Literal["on_track", "at_risk", "off_track"], message: str
+    ) -> dict[str, Any]: ...
+    async def list_work_item_relations(self, work_item_id: str) -> list[dict[str, Any]]: ...
+    async def add_work_item_relation(
+        self, work_item_id: str, *, target_work_item_id: str, relation_type: str
+    ) -> dict[str, Any]: ...
+    async def remove_work_item_relation(
+        self, work_item_id: str, target_work_item_id: str
+    ) -> dict[str, Any]: ...
+    async def list_project_states(self, project_id: str) -> list[dict[str, Any]]: ...
+    async def get_work_item_history(
+        self, work_item_id: str, *, sort: Literal["asc", "desc"] = "desc"
+    ) -> list[dict[str, Any]]: ...
+
+
+class ExperimentsPort(Protocol):
+    """Experiments, runs, Welford/Ablation/Pareto comparison, and sweep analysis."""
+
+    async def list_experiments(
+        self, project_id: str, *, include_deleted: bool = False
+    ) -> list[dict[str, Any]]: ...
+    async def list_experiment_runs(
+        self,
+        project_id: str,
+        *,
+        experiment_id: str | None = None,
+        sweep_id: str | None = None,
+        status: str | None = None,
+        search: str = "",
+        starred: bool = False,
+        limit: int = 20,
+    ) -> tuple[list[dict[str, Any]], int]: ...
+    async def compare_experiment_runs(
+        self,
+        project_id: str,
+        *,
+        run_ids: Sequence[str],
+        metric_directions: Mapping[str, Literal["minimize", "maximize"]] | None = None,
+        objective_keys: Sequence[str] | None = None,
+    ) -> dict[str, Any]: ...
+    async def analyze_sweep(self, project_id: str, sweep_id: str) -> dict[str, Any]: ...
 
 
 class ProjectGateway(Protocol):
-    """Gateway protocol between `project_agent` and Flux Project Backend APIs, grouped by area."""
+    """Gateway protocol between `project_agent` and Flux Project Backend APIs."""
 
     @property
     def projects(self) -> ProjectsPort: ...
-
     @property
     def work_items(self) -> WorkItemsPort: ...
-
     @property
     def analytics(self) -> AnalyticsPort: ...
+    @property
+    def planning(self) -> PlanningPort: ...
+    @property
+    def experiments(self) -> ExperimentsPort: ...
