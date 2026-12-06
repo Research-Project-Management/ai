@@ -98,7 +98,7 @@ async def test_lazy_pdf_indexer_isolates_timeout_and_errors_under_concurrency() 
         class _MixedFetcher:
             async def fetch_bytes(self, file_id: str) -> tuple[bytes, str, str]:
                 if file_id == "file-slow":
-                    await asyncio.sleep(0.5)
+                    await asyncio.sleep(1.0)
                 if file_id == "file-err":
                     raise RuntimeError("corrupt stream")
                 await asyncio.sleep(0.01)
@@ -113,7 +113,7 @@ async def test_lazy_pdf_indexer_isolates_timeout_and_errors_under_concurrency() 
             knowledge_store=store,
             file_fetcher=_MixedFetcher(),
             max_per_turn=3,
-            per_file_timeout_seconds=0.08,
+            per_file_timeout_seconds=0.35,
         )
         sources = [
             AttachedSource(

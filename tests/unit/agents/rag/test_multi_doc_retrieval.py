@@ -7,9 +7,9 @@ from collections.abc import Sequence
 import pytest
 
 from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.retrieval.engine import (
+from ai.agents.rag.retrieval.engine import RetrievalEngine
+from ai.agents.rag.retrieval.fusion import (
     _MAX_MULTI_DOC_TOP_K,
-    RetrievalEngine,
     _compute_effective_top_k,
 )
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput, KnowledgeHit

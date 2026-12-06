@@ -5,8 +5,9 @@ from __future__ import annotations
 from qdrant_client import AsyncQdrantClient
 
 from ai.agents.rag.retrieval.contracts import RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine, _is_current_state_query
+from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
+from ai.agents.rag.retrieval.temporal import _is_current_state_query
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore

@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
+from ai.agents.rag.retrieval.coverage_matrix import RetrievalCoverageMatrix
 from ai.agents.rag.workflow.contracts import GradeResult, RagAgentConfig
-from ai.agents.rag.workflow.prompts import (
-    build_grade_prompt,
-    format_passage_snippets,
+from ai.agents.rag.workflow.coverage_rescue import (
+    build_missing_source_queries,
+    format_missing_coverage_summary,
+    format_source_label,
+    resolve_source_title_map,
 )
+from ai.agents.rag.workflow.prompts import build_grade_prompt, format_passage_snippets
 from ai.agents.rag.workflow.router import classify_complexity
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
@@ -40,10 +44,11 @@ class EvidenceGrader(Protocol):
 
 
 class HeuristicGrader:
-    """O(1) passage-count grader used as fast default or resilience fallback."""
+    """O(1) passage-count and multi-source coverage grader."""
 
-    def __init__(self, *, min_passages: int = 1) -> None:
+    def __init__(self, *, min_passages: int = 1, max_queries: int = 3) -> None:
         self._min_passages = max(1, min_passages)
+        self._max_queries = max(1, max_queries)
 
     async def grade(
         self,
@@ -52,13 +57,68 @@ class HeuristicGrader:
         passages: Sequence[RankedPassage],
         attempt: int,
         config: RunnableConfig,
+        coverage_matrix: RetrievalCoverageMatrix | None = None,
+        scoped_source_ids: Sequence[str] = (),
+        sub_queries: Sequence[str] = (),
+        scoped_source_titles: Sequence[str] = (),
+        source_title_map: Mapping[str, str] | None = None,
     ) -> GradeResult:
-        del query, attempt, config
-        ok = len(passages) >= self._min_passages
-        return GradeResult(
-            sufficient=ok,
-            missing="" if ok else "Insufficient retrieved passages.",
+        del config
+        if len(passages) < self._min_passages:
+            return GradeResult(sufficient=False, missing="Insufficient retrieved passages.")
+
+        matrix = coverage_matrix or (
+            RetrievalCoverageMatrix.from_passages(
+                passages, scoped_source_ids=scoped_source_ids, sub_queries=sub_queries
+            )
+            if len(scoped_source_ids) > 1
+            else None
         )
+        if (
+            attempt <= 1
+            and matrix is not None
+            and len(matrix.scoped_source_ids) > 1
+            and matrix.missing_sources
+        ):
+            titles = resolve_source_title_map(
+                matrix.scoped_source_ids, scoped_source_titles, source_title_map
+            )
+            missing_msg = format_missing_coverage_summary(matrix, title_map=titles)
+            follow_ups = build_missing_source_queries(
+                query,
+                matrix,
+                passages=passages,
+                scoped_source_titles=scoped_source_titles,
+                title_map=titles,
+                max_queries=self._max_queries,
+            )
+            return GradeResult(sufficient=False, missing=missing_msg, follow_up_queries=follow_ups)
+
+        return GradeResult(sufficient=True, missing="")
+
+
+def _select_grade_indices(passages: Sequence[RankedPassage], *, max_passages: int) -> list[int]:
+    """Guarantee at least one passage per retrieved source within `max_passages` when grading."""
+    total = len(passages)
+    budget = max(1, max_passages)
+    if total <= budget:
+        return list(range(1, total + 1))
+
+    selected: list[int] = []
+    seen_sources: set[str] = set()
+    for idx, p in enumerate(passages, start=1):
+        if p.source_id not in seen_sources:
+            seen_sources.add(p.source_id)
+            selected.append(idx)
+            if len(selected) >= budget:
+                break
+
+    selected_set = set(selected)
+    for idx in range(1, total + 1):
+        if len(selected_set) >= budget:
+            break
+        selected_set.add(idx)
+    return sorted(selected_set)
 
 
 def _format_grade_input(
@@ -66,13 +126,46 @@ def _format_grade_input(
     passages: Sequence[RankedPassage],
     *,
     max_passages: int,
+    coverage_matrix: RetrievalCoverageMatrix | None = None,
+    scoped_source_titles: Sequence[str] = (),
+    source_title_map: Mapping[str, str] | None = None,
 ) -> str:
-    lines: list[str] = [
-        f"Question: {query}",
-        "",
-        "Retrieved passages:",
-        *format_passage_snippets(passages, max_passages=max_passages, include_title=True),
-    ]
+    selected_indices = _select_grade_indices(passages, max_passages=max_passages)
+    lines: list[str] = [f"Question: {query}"]
+
+    clean_titles = tuple(t.strip() for t in scoped_source_titles if t.strip())
+    if clean_titles:
+        lines.append(f"Scoped attached document(s): {', '.join(clean_titles)}")
+
+    if coverage_matrix is not None and len(coverage_matrix.scoped_source_ids) > 1:
+        titles = resolve_source_title_map(
+            coverage_matrix.scoped_source_ids, clean_titles, source_title_map
+        )
+        lines.append("Scoped source coverage:")
+        if coverage_matrix.covered_sources:
+            cov = ", ".join(format_source_label(s, titles) for s in coverage_matrix.covered_sources)
+            lines.append(f"- Covered sources: {cov}")
+        if coverage_matrix.thin_sources:
+            thin = ", ".join(format_source_label(s, titles) for s in coverage_matrix.thin_sources)
+            lines.append(f"- Thin attached sources (below quota): {thin}")
+        if coverage_matrix.missing_sources:
+            miss = ", ".join(
+                format_source_label(s, titles) for s in coverage_matrix.missing_sources
+            )
+            lines.append(f"- Missing attached sources (0 passages): {miss}")
+
+    lines.extend(
+        [
+            "",
+            "Retrieved passages:",
+            *format_passage_snippets(
+                passages,
+                max_passages=max_passages,
+                include_title=True,
+                selected_indices=selected_indices,
+            ),
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -80,11 +173,9 @@ def _parse_grade(raw_text: str, *, max_queries: int) -> GradeResult | None:
     payload = parse_json_object(raw_text)
     if payload is None or "sufficient" not in payload:
         return None
-
     sufficient = bool(payload.get("sufficient"))
     missing = str(payload.get("missing") or "").strip()
     queries = dedupe_str_list(payload.get("follow_up_queries"), max_items=max_queries)
-
     return GradeResult(
         sufficient=sufficient,
         missing="" if sufficient else missing,
@@ -106,7 +197,32 @@ class LlmEvidenceGrader:
         self._llm = llm
         self._max_passages = max(1, max_passages)
         self._max_queries = max(1, max_queries)
-        self._fallback: EvidenceGrader = fallback or HeuristicGrader()
+        self._fallback: EvidenceGrader = fallback or HeuristicGrader(max_queries=self._max_queries)
+
+    async def _call_fallback(
+        self,
+        *,
+        query: str,
+        passages: Sequence[RankedPassage],
+        attempt: int,
+        config: RunnableConfig,
+        coverage_matrix: RetrievalCoverageMatrix | None,
+        scoped_source_titles: Sequence[str],
+        source_title_map: Mapping[str, str] | None,
+    ) -> GradeResult:
+        if isinstance(self._fallback, HeuristicGrader):
+            return await self._fallback.grade(
+                query=query,
+                passages=passages,
+                attempt=attempt,
+                config=config,
+                coverage_matrix=coverage_matrix,
+                scoped_source_titles=scoped_source_titles,
+                source_title_map=source_title_map,
+            )
+        return await self._fallback.grade(
+            query=query, passages=passages, attempt=attempt, config=config
+        )
 
     async def grade(
         self,
@@ -115,31 +231,59 @@ class LlmEvidenceGrader:
         passages: Sequence[RankedPassage],
         attempt: int,
         config: RunnableConfig,
+        coverage_matrix: RetrievalCoverageMatrix | None = None,
+        scoped_source_ids: Sequence[str] = (),
+        sub_queries: Sequence[str] = (),
+        scoped_source_titles: Sequence[str] = (),
+        source_title_map: Mapping[str, str] | None = None,
     ) -> GradeResult:
         if not passages:
             return GradeResult(sufficient=False, missing="No passages retrieved.")
 
+        matrix = coverage_matrix or (
+            RetrievalCoverageMatrix.from_passages(
+                passages, scoped_source_ids=scoped_source_ids, sub_queries=sub_queries
+            )
+            if len(scoped_source_ids) > 1
+            else None
+        )
         sys_prompt = build_grade_prompt(max_queries=self._max_queries)
-        user_prompt = _format_grade_input(query, passages, max_passages=self._max_passages)
+        user_prompt = _format_grade_input(
+            query,
+            passages,
+            max_passages=self._max_passages,
+            coverage_matrix=matrix,
+            scoped_source_titles=scoped_source_titles,
+            source_title_map=source_title_map,
+        )
         try:
             response = await self._llm.ainvoke(
-                [
-                    SystemMessage(content=sys_prompt),
-                    HumanMessage(content=user_prompt),
-                ],
+                [SystemMessage(content=sys_prompt), HumanMessage(content=user_prompt)],
                 config=with_nostream(config),
             )
         except (RuntimeError, ValueError, TypeError, TimeoutError, OSError) as exc:
             logger.warning("Semantic grader failed (%s); falling back", type(exc).__name__)
-            return await self._fallback.grade(
-                query=query, passages=passages, attempt=attempt, config=config
+            return await self._call_fallback(
+                query=query,
+                passages=passages,
+                attempt=attempt,
+                config=config,
+                coverage_matrix=matrix,
+                scoped_source_titles=scoped_source_titles,
+                source_title_map=source_title_map,
             )
 
         usage = RunUsage.from_message(response)
         parsed = _parse_grade(extract_text(response.content), max_queries=self._max_queries)
         if parsed is None:
-            fb = await self._fallback.grade(
-                query=query, passages=passages, attempt=attempt, config=config
+            fb = await self._call_fallback(
+                query=query,
+                passages=passages,
+                attempt=attempt,
+                config=config,
+                coverage_matrix=matrix,
+                scoped_source_titles=scoped_source_titles,
+                source_title_map=source_title_map,
             )
             return fb.model_copy(update={"usage": usage})
         return parsed.model_copy(update={"usage": usage})
@@ -165,8 +309,25 @@ class AdaptiveEvidenceGrader:
         passages: Sequence[RankedPassage],
         attempt: int,
         config: RunnableConfig,
+        coverage_matrix: RetrievalCoverageMatrix | None = None,
+        scoped_source_ids: Sequence[str] = (),
+        sub_queries: Sequence[str] = (),
+        scoped_source_titles: Sequence[str] = (),
+        source_title_map: Mapping[str, str] | None = None,
     ) -> GradeResult:
         delegate = self._complex_grader if complexity == "complex" else self._simple_grader
+        if isinstance(delegate, (HeuristicGrader, LlmEvidenceGrader)):
+            return await delegate.grade(
+                query=query,
+                passages=passages,
+                attempt=attempt,
+                config=config,
+                coverage_matrix=coverage_matrix,
+                scoped_source_ids=scoped_source_ids,
+                sub_queries=sub_queries,
+                scoped_source_titles=scoped_source_titles,
+                source_title_map=source_title_map,
+            )
         return await delegate.grade(
             query=query, passages=passages, attempt=attempt, config=config
         )
@@ -178,14 +339,27 @@ class AdaptiveEvidenceGrader:
         passages: Sequence[RankedPassage],
         attempt: int,
         config: RunnableConfig,
+        coverage_matrix: RetrievalCoverageMatrix | None = None,
+        scoped_source_ids: Sequence[str] = (),
+        sub_queries: Sequence[str] = (),
+        scoped_source_titles: Sequence[str] = (),
+        source_title_map: Mapping[str, str] | None = None,
     ) -> GradeResult:
-        complexity = classify_complexity(query=query)
+        effective_ids = (
+            coverage_matrix.scoped_source_ids if coverage_matrix is not None else scoped_source_ids
+        )
+        complexity = classify_complexity(query=query, source_ids=effective_ids)
         return await self.grade_for_complexity(
             complexity=complexity,
             query=query,
             passages=passages,
             attempt=attempt,
             config=config,
+            coverage_matrix=coverage_matrix,
+            scoped_source_ids=scoped_source_ids,
+            sub_queries=sub_queries,
+            scoped_source_titles=scoped_source_titles,
+            source_title_map=source_title_map,
         )
 
 
@@ -196,7 +370,7 @@ def build_grader(
     complex_grader: EvidenceGrader | None = None,
 ) -> EvidenceGrader:
     """Factory creating the configured EvidenceGrader strategy."""
-    heuristic = HeuristicGrader(min_passages=cfg.min_passages)
+    heuristic = HeuristicGrader(min_passages=cfg.min_passages, max_queries=cfg.max_queries)
     if cfg.enable_adaptive_routing:
         semantic: EvidenceGrader = complex_grader or LlmEvidenceGrader(
             llm=llm,

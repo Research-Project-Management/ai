@@ -8,11 +8,12 @@ from qdrant_client import AsyncQdrantClient
 
 from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
 from ai.agents.rag.ingestion.contracts import ParsedDocument, ParsedPage
-from ai.agents.rag.ingestion.lazy_indexer import HttpFileContentFetcher, LazyPdfIndexer
+from ai.agents.rag.ingestion.file_fetcher import HttpFileContentFetcher
+from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.ingestion.parsers import build_default_parser_registry
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.retrieval.engine import _is_current_state_query
 from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
+from ai.agents.rag.retrieval.temporal import _is_current_state_query
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.knowledge import KnowledgeHit
 from ai.shared.contracts.sources import AttachedSource

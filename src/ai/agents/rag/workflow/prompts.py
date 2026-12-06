@@ -21,10 +21,17 @@ def format_passage_snippets(
     *,
     max_passages: int,
     include_title: bool = False,
+    selected_indices: Sequence[int] | None = None,
 ) -> list[str]:
-    """Format compact numbered passage snippets for grading and verification prompts."""
+    """Format compact numbered passage snippets preserving canonical 1-based passage indices."""
+    indices = (
+        [idx for idx in selected_indices if 1 <= idx <= len(passages)]
+        if selected_indices is not None
+        else list(range(1, min(len(passages), max(0, max_passages)) + 1))
+    )
     lines: list[str] = []
-    for idx, p in enumerate(passages[:max_passages], start=1):
+    for idx in indices:
+        p = passages[idx - 1]
         snippet = p.content.strip().replace("\n", " ")[:MAX_SNIPPET_CHARS]
         if include_title:
             title = p.title or p.source_id
@@ -84,9 +91,10 @@ def build_grade_prompt(*, max_queries: int) -> str:
                 "the Question accurately without guessing."
             ),
             (
-                "If evidence is partial or missing an entity, metric, or link needed for a "
-                f"multi-hop answer, set `sufficient` to false, explain what is missing in "
-                f"`missing`, and propose 1 to {max_queries} targeted `follow_up_queries`."
+                "If 'Missing attached sources (0 passages)' are listed under Scoped source coverage "
+                "or evidence is partial/missing an entity, metric, or link needed for a multi-hop "
+                f"answer, set `sufficient` to false, explain what is missing in `missing`, and "
+                f"propose 1 to {max_queries} targeted `follow_up_queries` rescuing those sources."
             ),
         ),
     )
