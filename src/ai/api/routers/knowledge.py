@@ -1,9 +1,15 @@
 """Space-isolated Hybrid RAG ingestion, retrieval, and cleanup endpoints."""
 
 import json
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+from redis.exceptions import RedisError
 
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
 from ai.agents.rag.ingestion.digest import upsert_timeline_digest
@@ -41,7 +47,32 @@ from ai.shared.contracts.knowledge import (
 )
 from ai.shared.contracts.rate_limit import RateLimiter
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(verify_internal_key)])
+
+_STORAGE_ERRORS = (
+    ResponseHandlingException,
+    UnexpectedResponse,
+    RedisError,
+    httpx.HTTPError,
+    OSError,
+    TimeoutError,
+)
+
+
+@contextmanager
+def _guard_knowledge_storage(operation: str) -> Iterator[None]:
+    try:
+        yield
+    except _STORAGE_ERRORS as exc:
+        logger.warning("Knowledge storage error during %s: %s", operation, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "knowledge_store_unavailable",
+                "message": "Knowledge index is temporarily unavailable. Please retry shortly.",
+            },
+        ) from exc
 
 
 def _to_ingest_response(record: IngestionJobRecord) -> KnowledgeIngestResponse:
@@ -114,7 +145,8 @@ async def ingest_knowledge_file(
         metadata=parsed_meta,
     )
     try:
-        record = await runner.enqueue(request)
+        with _guard_knowledge_storage("ingest"):
+            record = await runner.enqueue(request)
     except IngestionQueueFullError as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -131,7 +163,8 @@ async def get_ingestion_job(
     space_id: Annotated[str | None, Query(min_length=1)] = None,
 ) -> KnowledgeIngestResponse:
     """Return the latest status of an asynchronous knowledge ingestion job."""
-    record = await runner.get_job(job_id)
+    with _guard_knowledge_storage("get_job"):
+        record = await runner.get_job(job_id)
     if record is None or (space_id is not None and record.space_id != space_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -150,40 +183,41 @@ async def upsert_knowledge(
     """Embed and idempotently index explicit chunks or structure-chunk plain content."""
     await enforce_space_rate_limit(payload.space_id, limiter)
     try:
-        if payload.chunks:
-            doc = KnowledgeDocumentInput(
-                space_id=payload.space_id,
-                source_type=payload.source_type,
-                source_id=payload.source_id,
-                title=payload.title,
-                url=payload.url,
-                content=payload.content,
-                chunks=tuple(
-                    KnowledgeChunkInput(
-                        chunk_index=c.chunk_index,
-                        content=c.content,
-                        page=c.page,
-                        metadata=c.metadata,
-                    )
-                    for c in payload.chunks
-                ),
-                metadata=payload.metadata,
-            )
-            chunks_indexed = await store.upsert(doc)
-        else:
-            ingest_res = await pipeline.ingest(
-                IngestDocumentRequest(
+        with _guard_knowledge_storage("upsert"):
+            if payload.chunks:
+                doc = KnowledgeDocumentInput(
                     space_id=payload.space_id,
                     source_type=payload.source_type,
                     source_id=payload.source_id,
                     title=payload.title,
-                    filename=f"{payload.source_id}.md",
-                    content=payload.content,
                     url=payload.url,
+                    content=payload.content,
+                    chunks=tuple(
+                        KnowledgeChunkInput(
+                            chunk_index=c.chunk_index,
+                            content=c.content,
+                            page=c.page,
+                            metadata=c.metadata,
+                        )
+                        for c in payload.chunks
+                    ),
                     metadata=payload.metadata,
                 )
-            )
-            chunks_indexed = ingest_res.chunks_indexed
+                chunks_indexed = await store.upsert(doc)
+            else:
+                ingest_res = await pipeline.ingest(
+                    IngestDocumentRequest(
+                        space_id=payload.space_id,
+                        source_type=payload.source_type,
+                        source_id=payload.source_id,
+                        title=payload.title,
+                        filename=f"{payload.source_id}.md",
+                        content=payload.content,
+                        url=payload.url,
+                        metadata=payload.metadata,
+                    )
+                )
+                chunks_indexed = ingest_res.chunks_indexed
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -206,15 +240,16 @@ async def search_knowledge(
 ) -> KnowledgeSearchResponse:
     """Execute Hybrid RRF search + rerank strictly within `space_id`."""
     await enforce_space_rate_limit(payload.space_id, limiter)
-    batch = await retrieval_engine.retrieve(
-        RetrievalQuery(
-            space_id=payload.space_id,
-            primary_query=payload.query,
-            source_types=tuple(payload.source_types),
-            source_ids=tuple(payload.source_ids),
-            top_k=payload.limit,
+    with _guard_knowledge_storage("search"):
+        batch = await retrieval_engine.retrieve(
+            RetrievalQuery(
+                space_id=payload.space_id,
+                primary_query=payload.query,
+                source_types=tuple(payload.source_types),
+                source_ids=tuple(payload.source_ids),
+                top_k=payload.limit,
+            )
         )
-    )
     return KnowledgeSearchResponse(
         hits=[passage.to_knowledge_hit() for passage in batch.ranked_desc]
     )
@@ -228,11 +263,12 @@ async def delete_knowledge_source(
     space_id: Annotated[str, Query(min_length=1)],
 ) -> KnowledgeDeleteResponse:
     """Remove all indexed chunks for a specific source inside `space_id`."""
-    deleted = await store.delete_source(
-        space_id=space_id,
-        source_type=source_type,
-        source_id=source_id,
-    )
+    with _guard_knowledge_storage("delete_source"):
+        deleted = await store.delete_source(
+            space_id=space_id,
+            source_type=source_type,
+            source_id=source_id,
+        )
     return KnowledgeDeleteResponse(
         space_id=space_id,
         deleted=deleted,
@@ -250,13 +286,14 @@ async def create_timeline_digest(
     """Compile chronological project events into an indexed timeline digest."""
     await enforce_space_rate_limit(payload.space_id, limiter)
     try:
-        res = await upsert_timeline_digest(
-            store,
-            space_id=payload.space_id,
-            digest_source_id=payload.digest_source_id,
-            period_label=payload.period_label,
-            events=payload.events,
-        )
+        with _guard_knowledge_storage("timeline_digest"):
+            res = await upsert_timeline_digest(
+                store,
+                space_id=payload.space_id,
+                digest_source_id=payload.digest_source_id,
+                period_label=payload.period_label,
+                events=payload.events,
+            )
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -278,5 +315,6 @@ async def delete_space_knowledge(
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
 ) -> KnowledgeDeleteResponse:
     """Purge all indexed vector knowledge belonging to a Flux space."""
-    deleted = await store.delete_space(space_id=space_id)
+    with _guard_knowledge_storage("delete_space"):
+        deleted = await store.delete_space(space_id=space_id)
     return KnowledgeDeleteResponse(space_id=space_id, deleted=deleted)

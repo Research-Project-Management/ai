@@ -24,10 +24,11 @@ from ai.shared.contracts.health import HealthProbe
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry
-from ai.shared.llm.factory import LLMOverride, bind_llm_override
+from ai.shared.llm.override import LLMOverride, bind_llm_override
 from ai.shared.resilience.logging import bind_log_context
+from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, bind_turn_journal
-from ai.shared.resilience.observability import TokenBudget, TokenQuotaStatus, ToolExecutionMetrics
+from ai.shared.resilience.token_budget import TokenBudget, TokenQuotaStatus
 from ai.shared.resilience.tool_runner import bind_tool_metrics
 
 
@@ -207,12 +208,19 @@ def _raise_rate_limit_exceeded(
     reason: str,
     user_id: str | None = None,
 ) -> None:
+    retry_after = max(1, result.reset_after_seconds)
     headers = {
-        "Retry-After": str(max(1, result.reset_after_seconds)),
+        "Retry-After": str(retry_after),
         **rate_limit_headers(result),
     }
+    message = (
+        "Too many AI requests from your account. Please retry in a moment."
+        if scope == "user"
+        else "Workspace AI request rate limit reached. Please retry in a moment."
+    )
     detail: dict[str, object] = {
         "error": "rate_limit_exceeded",
+        "message": message,
         "scope": scope,
         "space_id": space_id,
         "limit": result.limit,
@@ -267,15 +275,21 @@ async def enforce_space_token_budget(
     """Enforce per-`space_id` token budget and return 429 when quota is exhausted."""
     quota = await budget.check(space_id)
     if not quota.allowed:
+        retry_after = max(1, quota.reset_after_seconds)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail={
                 "error": "token_budget_exceeded",
+                "message": (
+                    "Workspace AI token quota exhausted for this window. Please try again later."
+                ),
                 "space_id": space_id,
                 "used_tokens": quota.used_tokens,
                 "limit_tokens": quota.limit_tokens,
                 "remaining_tokens": quota.remaining_tokens,
+                "reset_after_seconds": retry_after,
                 "estimated_cost_usd": quota.estimated_cost_usd,
             },
+            headers={"Retry-After": str(retry_after)},
         )
     return quota

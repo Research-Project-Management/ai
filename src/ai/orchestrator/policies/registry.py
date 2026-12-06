@@ -1,4 +1,4 @@
-"""Ordered routing policies applied after Supervisor planning."""
+"""Default routing policy chain registry applied after Supervisor planning."""
 
 from __future__ import annotations
 

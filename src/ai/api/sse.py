@@ -24,10 +24,11 @@ from ai.api.sse_translator import (
 )
 from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage, ThreadLease
-from ai.shared.llm.factory import LLMOverride
+from ai.shared.llm.override import LLMOverride
 from ai.shared.resilience.concurrency import ConcurrencyPermit
+from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
-from ai.shared.resilience.observability import TokenBudget, ToolExecutionMetrics
+from ai.shared.resilience.token_budget import TokenBudget
 
 logger = logging.getLogger(__name__)
 CANCEL_CHECK_INTERVAL_SECONDS: Final[float] = 0.3
@@ -78,6 +79,8 @@ async def _handle_cancellation(
     partial = translator.observed_text.strip()
     await _commit_interrupted_prefix(spec, partial)
     final_usage = await finalize_once()
+    if spec.mutation_journal is not None:
+        await spec.mutation_journal.aflush()
     revert_art = build_revert_artifact(
         spec.mutation_journal,
         space_id=spec.space_id,
@@ -126,6 +129,8 @@ async def _emit_completion_or_interrupt(
             artifacts = serialize_artifacts(values.get("artifacts")) or artifacts
 
     final_usage = await finalize_once()
+    if spec.mutation_journal is not None:
+        await spec.mutation_journal.aflush()
     revert_art = build_revert_artifact(
         spec.mutation_journal, space_id=spec.space_id, trace_id=spec.trace_id
     )

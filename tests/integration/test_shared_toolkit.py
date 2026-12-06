@@ -372,7 +372,7 @@ class _GatewayBoom(Exception):
 
 
 async def test_run_tool_batch_isolates_failures_and_reports_metrics() -> None:
-    from ai.shared.resilience.observability import ToolExecutionMetrics
+    from ai.shared.resilience.metrics import ToolExecutionMetrics
     from ai.shared.resilience.tool_runner import bind_tool_metrics
     from ai.shared.workflow.execute import run_tool_batch
 

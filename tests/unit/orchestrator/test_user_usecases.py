@@ -22,7 +22,7 @@ from ai.orchestrator.contracts import (
     AgentTaskAssignment,
     RoutingDecision,
 )
-from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
+from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.shared.contracts.agent_spec import AgentSpec
 
 

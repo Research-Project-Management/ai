@@ -7,9 +7,15 @@ import logging
 import secrets
 from typing import Any
 
+from fastapi import HTTPException, status
+
 from ai.api.sse import RunSpec, iter_graph_events
-from ai.shared.contracts.stream import RunLifecycleStatus, RunStreamHub
-from ai.shared.persistence.stream import BackgroundTaskTracker
+from ai.shared.contracts.stream import (
+    RunLifecycleStatus,
+    RunStreamHub,
+    StreamUnavailableError,
+)
+from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +25,15 @@ _TERMINAL_STATUS_MAP: dict[str, RunLifecycleStatus] = {
     "run.error": "error",
     "run.finished": "completed",
 }
+
+
+async def _release_spec_slots(spec: RunSpec) -> None:
+    try:
+        if spec.concurrency_permit is not None:
+            await spec.concurrency_permit.release()
+    finally:
+        if spec.lease is not None:
+            await spec.lease.release()
 
 
 class BackgroundRunRunner:
@@ -40,13 +55,17 @@ class BackgroundRunRunner:
         try:
             await hub.start_run(active_spec.space_id, active_spec.chat_id, run_id)
             task = asyncio.create_task(self._execute(run_id=run_id, hub=hub, spec=active_spec))
+        except StreamUnavailableError as exc:
+            await _release_spec_slots(active_spec)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "error": "stream_unavailable",
+                    "message": "Event stream store is temporarily unavailable. Please retry.",
+                },
+            ) from exc
         except BaseException:
-            try:
-                if active_spec.concurrency_permit is not None:
-                    await active_spec.concurrency_permit.release()
-            finally:
-                if active_spec.lease is not None:
-                    await active_spec.lease.release()
+            await _release_spec_slots(active_spec)
             raise
         self._tasks.track(task)
         return run_id

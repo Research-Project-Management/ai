@@ -33,7 +33,7 @@ from ai.orchestrator.contracts import (
 )
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.planner import parse_routing_decision
-from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
+from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import build_supervisor_prompt
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig

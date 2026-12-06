@@ -24,13 +24,13 @@ from ai.api.errors import translate_upstream_errors
 from ai.api.run_dispatch import (
     PreparedRun,
     acquire_run_slots,
-    build_command_events,
     build_run_spec,
     effective_token_budget,
     prepare_run_input,
     start_background_run,
 )
 from ai.api.schemas import ChatRequest, ChatResponse, ResumeRequest
+from ai.api.slash_commands import build_command_events
 from ai.api.sse import (
     format_sse,
     serialize_artifacts,
@@ -42,7 +42,7 @@ from ai.orchestrator.contracts import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
-from ai.shared.resilience.observability import TokenBudget
+from ai.shared.resilience.token_budget import TokenBudget
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["chat"], dependencies=[Depends(verify_internal_key)])
@@ -80,6 +80,8 @@ async def _build_sync_response(
     if token_budget is not None:
         await token_budget.record(prepared.space.space_id, usage)
     artifacts = serialize_artifacts(result.get("artifacts"))
+    if mutation_journal is not None:
+        await mutation_journal.aflush()
     revert_art = build_revert_artifact(
         mutation_journal, space_id=prepared.space.space_id, trace_id=prepared.space.trace_id
     )

@@ -33,8 +33,9 @@ from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
 from ai.shared.contracts.session import ContextBudget
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
-from ai.shared.llm.factory import ChatRunnable, ContextAwareChatRunnable, build_chat_model
-from ai.shared.persistence.checkpointer import create_checkpointer
+from ai.shared.llm.factory import ChatRunnable, build_chat_model
+from ai.shared.llm.pool_router import ContextAwareChatRunnable
+from ai.shared.persistence.checkpointer import create_checkpointer, create_postgres_pool
 from ai.shared.persistence.knowledge import create_knowledge_store
 from ai.shared.persistence.memory import StoreSpaceMemory
 from ai.shared.persistence.qdrant import create_qdrant_client
@@ -43,7 +44,7 @@ from ai.shared.persistence.spill import create_spill_store
 from ai.shared.persistence.store import create_memory_store
 from ai.shared.resilience.cache import create_tool_cache
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
-from ai.shared.resilience.observability import LLMCallMetrics
+from ai.shared.resilience.metrics import LLMCallMetrics
 from ai.shared.workflow.spill import SpillConfig, spill_hook
 from ai.shared.workflow.tools import (
     load_skill_tool,
@@ -157,7 +158,10 @@ async def enter_infra(
             timeout=settings.server.http_timeout_seconds,
         )
     )
-    checkpointer = await stack.enter_async_context(create_checkpointer(settings.database.postgres))
+    pg_pool = await stack.enter_async_context(create_postgres_pool(settings.database.postgres))
+    checkpointer = await stack.enter_async_context(
+        create_checkpointer(settings.database.postgres, pool=pg_pool)
+    )
     redis = await stack.enter_async_context(create_redis_client(settings.database.redis))
     cache_url = settings.database.redis.effective_cache_url
     state_url = settings.database.redis.redis_url.get_secret_value().strip()
@@ -179,7 +183,9 @@ async def enter_infra(
     active_memory = (
         memory_store
         if memory_store is not None
-        else await stack.enter_async_context(create_memory_store(settings.database.postgres))
+        else await stack.enter_async_context(
+            create_memory_store(settings.database.postgres, pool=pg_pool)
+        )
     )
     active_knowledge = (
         knowledge_store

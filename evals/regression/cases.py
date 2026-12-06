@@ -12,12 +12,29 @@ from ai.orchestrator.compaction import RollingSummaryCompactor
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
 from ai.orchestrator.contracts import AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.planner import parse_routing_decision
-from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
+from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.shared.citations import select_indexed_citations
 from ai.shared.contracts.hooks import HookContext
+from ai.shared.contracts.interaction import (
+    ClarificationQuestion,
+    PlanState,
+    QuestionOption,
+    TodoItem,
+    validate_todo_list,
+)
 from ai.shared.contracts.session import CompactionConfig
+from ai.shared.extensions.commands import CommandRegistry
+from ai.shared.extensions.mcp import (
+    McpServerConfig,
+    McpWorkspaceRegistry,
+    build_mcp_langchain_tools,
+    normalize_mcp_tool_name,
+)
+from ai.shared.extensions.presets import PresetRegistry
+from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.persistence.spill import MemorySpillStore
 from ai.shared.workflow.guard import CALL_SIG_KEY, call_signature, check_repeat
+from ai.shared.workflow.interaction import create_ask_user_tool
 from ai.shared.workflow.spill import SpillConfig, spill_hook
 from ai.shared.workflow.tools import read_spill_tool
 
@@ -56,6 +73,7 @@ async def _eval_routing_create_page_goes_to_editor() -> bool:
             request_context={"project_id": "p1"},
             prior_outputs=(),
             registry=reg,
+            has_delegation_token=True,
         ),
     )
     return final.mode == "delegate" and [t.agent for t in final.targets] == ["editor_agent"]
@@ -161,27 +179,11 @@ async def _eval_tool_repeat_guard_and_spill_roundtrip() -> bool:
     return res.status == "ok" and res.data["content"] == "HEAD_" and denied.status == "error"
 
 
-from ai.shared.contracts.interaction import (
-    ClarificationQuestion,
-    PlanState,
-    QuestionOption,
-    TodoItem,
-    validate_todo_list,
-)
-from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.mcp import (
-    McpServerConfig,
-    McpWorkspaceRegistry,
-    build_mcp_langchain_tools,
-    normalize_mcp_tool_name,
-)
-from ai.shared.extensions.presets import PresetRegistry
-from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
-from ai.shared.workflow.interaction import create_ask_user_tool
-
-
 async def _eval_todo_invariants_and_parallel_policy() -> bool:
-    items = [TodoItem(content="A", status="in_progress"), TodoItem(content="B", status="in_progress")]
+    items = [
+        TodoItem(content="A", status="in_progress"),
+        TodoItem(content="B", status="in_progress"),
+    ]
     try:
         validate_todo_list(items, allow_parallel_in_progress=False)
         return False
@@ -281,15 +283,43 @@ async def _eval_mcp_pinned_namespace_atomic_swap_and_scrub() -> bool:
 
 REGRESSION_CASES: tuple[EvalCase, ...] = (
     EvalCase("routing", "create_page_targets_editor", _eval_routing_create_page_goes_to_editor),
-    EvalCase("routing", "unknown_agent_falls_back_direct", _eval_routing_unknown_agent_falls_back_to_direct),
+    EvalCase(
+        "routing",
+        "unknown_agent_falls_back_direct",
+        _eval_routing_unknown_agent_falls_back_to_direct,
+    ),
     EvalCase("routing", "parallel_rag_and_web_dispatch", _eval_routing_parallel_rag_and_web),
-    EvalCase("citations", "keep_valid_and_drop_hallucinated", _eval_citations_keep_valid_and_drop_hallucinated),
-    EvalCase("compaction", "preserve_turn1_constraint_after_compaction", _eval_compaction_preserves_turn1_constraint),
-    EvalCase("tools", "repeat_guard_and_spill_tenant_isolation", _eval_tool_repeat_guard_and_spill_roundtrip),
-    EvalCase("interaction", "todo_invariants_and_parallel_policy", _eval_todo_invariants_and_parallel_policy),
-    EvalCase("interaction", "plan_mode_kv_cache_prefix_stability", _eval_plan_mode_kv_cache_prefix_stability),
+    EvalCase(
+        "citations",
+        "keep_valid_and_drop_hallucinated",
+        _eval_citations_keep_valid_and_drop_hallucinated,
+    ),
+    EvalCase(
+        "compaction",
+        "preserve_turn1_constraint_after_compaction",
+        _eval_compaction_preserves_turn1_constraint,
+    ),
+    EvalCase(
+        "tools",
+        "repeat_guard_and_spill_tenant_isolation",
+        _eval_tool_repeat_guard_and_spill_roundtrip,
+    ),
+    EvalCase(
+        "interaction",
+        "todo_invariants_and_parallel_policy",
+        _eval_todo_invariants_and_parallel_policy,
+    ),
+    EvalCase(
+        "interaction",
+        "plan_mode_kv_cache_prefix_stability",
+        _eval_plan_mode_kv_cache_prefix_stability,
+    ),
     EvalCase("interaction", "subagent_clarification_blocked", _eval_subagent_clarification_blocked),
     EvalCase("extensions", "slash_commands_and_presets", _eval_slash_commands_and_presets),
     EvalCase("extensions", "skill_digest_dedup_and_lazy_load", _eval_skill_digest_dedup_and_lazy_load),
-    EvalCase("extensions", "mcp_pinned_namespace_atomic_swap_and_scrub", _eval_mcp_pinned_namespace_atomic_swap_and_scrub),
+    EvalCase(
+        "extensions",
+        "mcp_pinned_namespace_atomic_swap_and_scrub",
+        _eval_mcp_pinned_namespace_atomic_swap_and_scrub,
+    ),
 )

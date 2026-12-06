@@ -12,10 +12,9 @@ from typing import Any, Protocol
 import httpx
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, StructuredTool
+from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
 from langgraph.store.base import BaseStore
-from pydantic import BaseModel, Field
 
 from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.interaction import (
@@ -38,16 +37,12 @@ from ai.shared.workflow.interaction import (
     create_exit_plan_mode_tool,
     create_todo_write_tool,
 )
+from ai.shared.workflow.tools import create_remember_preference_tool
 
 logger = logging.getLogger(__name__)
 
 MAX_DIRECT_TOOL_ROUNDS = 3
 _SEQUENTIAL_DIRECT_TOOLS = frozenset({"ask_user_question", "exit_plan_mode"})
-
-
-class _RememberArgs(BaseModel):
-    key: str = Field(..., min_length=2, max_length=64)
-    value: str = Field(..., min_length=1, max_length=500)
 
 
 @dataclass(frozen=True)
@@ -121,28 +116,6 @@ DEFAULT_DIRECT_TOOL_REDUCERS: Mapping[str, DirectToolStateReducer] = {
 }
 
 
-def _create_remember_tool(store: BaseStore, space_id: str) -> BaseTool:
-    memory = StoreSpaceMemory(store)
-
-    async def _remember(key: str, value: str) -> str:
-        try:
-            saved = await memory.put(space_id, key=key, value=value, source="agent")
-        except ValueError as exc:
-            # Return validation or quota errors to the model so it can adjust the key/value.
-            return f"Could not save preference: {exc}"
-        return f"Saved workspace preference `{saved.key}` = `{saved.value}`."
-
-    return StructuredTool.from_function(
-        coroutine=_remember,
-        name="remember_preference",
-        description=(
-            "Save a durable workspace preference (e.g., citation_style, language, formatting rules) "
-            "so future chats in this workspace remember it automatically."
-        ),
-        args_schema=_RememberArgs,
-    )
-
-
 def resolve_space_id(state: RootState, config: RunnableConfig) -> str:
     """Resolve active workspace/space ID from RunnableConfig or RootState context."""
     configurable = config.get("configurable") or {}
@@ -172,7 +145,7 @@ def build_direct_tools(
 
     space_id = resolve_space_id(state, config)
     if store is not None and space_id:
-        tools.append(_create_remember_tool(store, space_id))
+        tools.append(create_remember_preference_tool(StoreSpaceMemory(store), space_id))
 
     if space_id:
         for server in mcp_registry.list_servers(space_id):
