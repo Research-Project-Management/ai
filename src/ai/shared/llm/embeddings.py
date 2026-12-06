@@ -7,6 +7,8 @@ import re
 from collections import OrderedDict
 from collections.abc import Sequence
 
+import httpx
+import openai
 from langchain_openai import OpenAIEmbeddings
 from pydantic import SecretStr
 
@@ -17,6 +19,14 @@ from ai.shared.contracts.knowledge import Embedder
 logger = logging.getLogger(__name__)
 _TOKEN_RE = re.compile(r"\w+")
 _QUERY_CACHE_CAPACITY = 256
+_EMBEDDER_FAILOVER_ERRORS = (
+    openai.APIError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    TimeoutError,
+    ValueError,
+)
 
 
 class DeterministicHashEmbedder:
@@ -131,14 +141,14 @@ class FallbackEmbedder:
             return []
         try:
             return await self._primary.embed_documents(texts)
-        except Exception as exc:  # noqa: BLE001 - intentional provider failover boundary
+        except _EMBEDDER_FAILOVER_ERRORS as exc:
             logger.warning("Primary embedder batch failed (%s); switching to fallback", exc)
             return await self._fallback.embed_documents(texts)
 
     async def embed_query(self, text: str) -> list[float]:
         try:
             return await self._primary.embed_query(text)
-        except Exception as exc:  # noqa: BLE001 - intentional provider failover boundary
+        except _EMBEDDER_FAILOVER_ERRORS as exc:
             logger.warning("Primary embedder query failed (%s); switching to fallback", exc)
             return await self._fallback.embed_query(text)
 

@@ -10,12 +10,9 @@ from langchain_core.runnables import RunnableLambda, RunnableWithFallbacks
 from pydantic import SecretStr
 
 from ai.shared.config.llm import LLMConfig
-from ai.shared.llm.factory import (
-    ContextAwareChatRunnable,
-    LLMOverride,
-    bind_llm_override,
-    build_chat_model,
-)
+from ai.shared.llm.factory import build_chat_model
+from ai.shared.llm.override import LLMOverride, bind_llm_override
+from ai.shared.llm.pool_router import ContextAwareChatRunnable
 
 
 def _extract_primary_key(target: Any) -> str:

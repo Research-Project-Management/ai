@@ -31,7 +31,7 @@ from ai.orchestrator.contracts import (
     RoutingDecision,
 )
 from ai.orchestrator.nodes import RootGraphNodes
-from ai.orchestrator.policies import (
+from ai.orchestrator.policies.registry import (
     AttachedSourcePolicy,
     PolicyChain,
     PolicyContext,

@@ -115,7 +115,7 @@ async def test_redis_journal_write_through_persists_across_restarts() -> None:
     j1.record("s1", "t1", _sample("pg-1", "Page 1"))
 
     # Simulate process restart with empty local cache reading from same Redis
-    await j1._flush_pending()
+    await j1.aflush()
     j2 = RedisJournal(cast(Redis, fake), ttl_seconds=3600)
     loaded = await j2.alist("s1", "t1")
     assert [m.entity_id for m in loaded] == ["wi-1", "pg-1"]
@@ -306,7 +306,7 @@ async def test_project_write_tools_record_update_comment_and_label_undos() -> No
     assert muts[1].undo_method == "DELETE"
     assert muts[1].undo_path == "/api/v1/work-items/comments/cmt-5"
     assert muts[2].undo_method == "DELETE"
-    assert muts[2].undo_path == "/api/v1/projects/proj-1/labels/lbl-9"
+    assert muts[2].undo_path == "/api/v1/spaces/proj-1/labels/lbl-9"
 
 
 @pytest.mark.asyncio
@@ -361,4 +361,4 @@ async def test_library_write_tools_record_collection_and_note_undos() -> None:
     assert muts[1].undo_body == {"itemIds": ["it-1", "it-2"]}
     assert muts[2].undo_path == "/api/v1/spaces/sp-99/library/collections/col-7/items"
     assert muts[2].undo_body == {"itemIds": ["it-1"]}
-    assert muts[3].undo_path == "/api/v1/library/notes/note-8"
+    assert muts[3].undo_path == "/api/v1/spaces/user/library/notes/note-8"

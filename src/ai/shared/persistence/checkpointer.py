@@ -1,8 +1,10 @@
-"""LangGraph checkpointer lifecycle (pooled Postgres in production, in-memory fallback)."""
+"""LangGraph checkpointer lifecycle and shared Postgres connection pool."""
+
+from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Final
+from typing import Any, Final
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
@@ -31,14 +33,12 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
 
 
 @asynccontextmanager
-async def create_checkpointer(config: PostgresConfig) -> AsyncIterator[BaseCheckpointSaver]:
-    """Yield an async LangGraph checkpointer configured from PostgresConfig."""
-    serde = JsonPlusSerializer(allowed_msgpack_modules=_ALLOWED_MSGPACK_MODULES)
+async def create_postgres_pool(config: PostgresConfig) -> AsyncIterator[Any | None]:
+    """Open a single bounded `AsyncConnectionPool` per worker lifespan when Postgres is configured."""
     if not config.is_configured:
-        yield MemorySaver(serde=serde)
+        yield None
         return
 
-    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
     from psycopg import AsyncConnection
     from psycopg.rows import DictRow, dict_row
     from psycopg_pool import AsyncConnectionPool
@@ -57,7 +57,35 @@ async def create_checkpointer(config: PostgresConfig) -> AsyncIterator[BaseCheck
         },
     )
     async with pool:
+        yield pool
+
+
+@asynccontextmanager
+async def create_checkpointer(
+    config: PostgresConfig,
+    *,
+    pool: Any | None = None,
+) -> AsyncIterator[BaseCheckpointSaver]:
+    """Yield an async LangGraph checkpointer reusing `pool` when provided."""
+    serde = JsonPlusSerializer(allowed_msgpack_modules=_ALLOWED_MSGPACK_MODULES)
+    if not config.is_configured:
+        yield MemorySaver(serde=serde)
+        return
+
+    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
+    if pool is not None:
         saver = AsyncPostgresSaver(pool, serde=serde)
+        if config.pg_setup_on_startup:
+            await saver.setup()
+        yield saver
+        return
+
+    async with create_postgres_pool(config) as owned_pool:
+        if owned_pool is None:
+            yield MemorySaver(serde=serde)
+            return
+        saver = AsyncPostgresSaver(owned_pool, serde=serde)
         if config.pg_setup_on_startup:
             await saver.setup()
         yield saver

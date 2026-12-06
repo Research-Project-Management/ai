@@ -16,7 +16,20 @@ SECRET_RE: Final[re.Pattern[str]] = re.compile(
 )
 
 
-def sanitize_error_message(exc: Exception | str, *, max_len: int = 200) -> str:
+_UNSAFE_BRACKET_RE: Final[re.Pattern[str]] = re.compile(r"[{<]+")
+
+CONTEXT_OVERFLOW_MARKERS: Final[tuple[str, ...]] = (
+    "context_length_exceeded",
+    "maximum context length",
+    "too many tokens",
+    "context window",
+    "prompt is too long",
+    "exceeds the context",
+    "input is too long",
+)
+
+
+def sanitize_error_message(exc: Exception | str, *, max_len: int = 150) -> str:
     """Return a client-safe error summary stripped of internal URLs, paths, secrets, and tracebacks."""
     if isinstance(exc, (TimeoutError, httpx.TimeoutException, openai.APITimeoutError)):
         return "The AI request timed out. Please try again."
@@ -31,9 +44,10 @@ def sanitize_error_message(exc: Exception | str, *, max_len: int = 200) -> str:
     redacted = _URL_RE.sub("[redacted-url]", first_line)
     redacted = SECRET_RE.sub("[redacted]", redacted)
     redacted = _PATH_RE.sub("[redacted-path]", redacted)
+    redacted = _UNSAFE_BRACKET_RE.sub("", redacted).strip()
     if not redacted or redacted in {"[redacted-url]", "[redacted]", "[redacted-path]"}:
         return "An unexpected error occurred while processing the request."
     return redacted[:max_len]
 
 
-__all__ = ["SECRET_RE", "sanitize_error_message"]
+__all__ = ["CONTEXT_OVERFLOW_MARKERS", "SECRET_RE", "sanitize_error_message"]

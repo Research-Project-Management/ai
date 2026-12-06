@@ -9,6 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
+from ai.shared.contracts.context import safe_reset_contextvar
 from ai.shared.net.ssrf import is_safe_public_http_url
 
 
@@ -69,4 +70,4 @@ def bind_llm_override(override: LLMOverride | None) -> Iterator[None]:
     try:
         yield
     finally:
-        _ACTIVE_LLM_OVERRIDE.reset(token)
+        safe_reset_contextvar(_ACTIVE_LLM_OVERRIDE, token)

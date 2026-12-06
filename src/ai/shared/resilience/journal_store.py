@@ -110,6 +110,8 @@ class JournalStore(Protocol):
 
     async def aclear(self, space_id: str, trace_id: str) -> None: ...
 
+    async def aflush(self) -> None: ...
+
 
 class MemoryJournal:
     """Bounded LRU in-memory mutation repository evicting oldest turns past `max_turns`."""
@@ -178,6 +180,9 @@ class MemoryJournal:
     async def aclear(self, space_id: str, trace_id: str) -> None:
         self.clear(space_id, trace_id)
 
+    async def aflush(self) -> None:
+        return None
+
 
 class RedisJournal:
     """Write-through journal combining fast local cache with Redis persistence."""
@@ -210,7 +215,8 @@ class RedisJournal:
         self._pending.add(task)
         task.add_done_callback(self._pending.discard)
 
-    async def _flush_pending(self) -> None:
+    async def aflush(self) -> None:
+        """Await any in-flight background Redis journal writes."""
         if not self._pending:
             return
         tasks = list(self._pending)
@@ -262,7 +268,7 @@ class RedisJournal:
         clean_trace = trace_id.strip()
         if not clean_space or not clean_trace:
             return ()
-        await self._flush_pending()
+        await self.aflush()
         key = self._key(clean_space, clean_trace)
         try:
             raw_items = await await_redis(self._redis.lrange(key, 0, -1))
@@ -273,6 +279,7 @@ class RedisJournal:
                     try:
                         parsed.append(MutationRecord.model_validate_json(text))
                     except ValidationError:
+                        # Skip corrupt Redis journal entries rather than failing turn revert.
                         continue
                 if parsed:
                     self._local.replace(clean_space, clean_trace, parsed)
@@ -299,7 +306,7 @@ class RedisJournal:
         clean_trace = trace_id.strip()
         if not clean_space or not clean_trace:
             return
-        await self._flush_pending()
+        await self.aflush()
         self._local.clear(clean_space, clean_trace)
         await self._write_list(clean_space, clean_trace, ())
 

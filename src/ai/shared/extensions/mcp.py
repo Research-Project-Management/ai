@@ -19,6 +19,9 @@ from ai.shared.net.ssrf import is_safe_public_http_url, validate_public_http_url
 _SAFE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 _MAX_TOOL_NAME_LEN = 64
+_FORBIDDEN_MCP_HEADERS = frozenset(
+    {"host", "content-length", "transfer-encoding", "connection", "upgrade"}
+)
 
 
 def normalize_mcp_tool_name(slug: str, raw_name: str) -> str:
@@ -73,6 +76,20 @@ class McpServerConfig(BaseModel):
         if not is_safe_public_http_url(clean):
             raise ValueError("MCP server URL must be a valid public http(s) URL")
         return clean
+
+    @field_validator("headers")
+    @classmethod
+    def _validate_headers(cls, value: dict[str, str]) -> dict[str, str]:
+        cleaned: dict[str, str] = {}
+        for raw_key, raw_val in value.items():
+            key = str(raw_key).strip()
+            val = str(raw_val).strip()
+            if not key or "\r" in key or "\n" in key or "\r" in val or "\n" in val:
+                raise ValueError("Invalid HTTP header name or value in MCP configuration")
+            if key.lower() in _FORBIDDEN_MCP_HEADERS:
+                raise ValueError(f"Forbidden HTTP header in MCP configuration: '{key}'")
+            cleaned[key] = val
+        return cleaned
 
 
 class McpToolDescriptor(BaseModel):
@@ -171,7 +188,7 @@ class McpWorkspaceRegistry:
                 self._tools.pop(key, None)
 
     async def ahydrate_space(self, space_id: str) -> None:
-        """Load persisted MCP server configs for `space_id` from BaseStore into local cache."""
+        """Load persisted MCP server configs and refreshed tools for `space_id` from BaseStore."""
         if self._store is None:
             return
         items = await self._store.asearch(("space_mcp", space_id), limit=50)
@@ -191,8 +208,33 @@ class McpWorkspaceRegistry:
             self._evict_if_needed()
         else:
             self._configs.pop(space_id, None)
+
+        tool_items = await self._store.asearch(("space_mcp_tools", space_id), limit=50)
+        hydrated_tool_slugs: set[str] = set()
+        for item in tool_items:
+            slug = str(item.key).strip().lower()
+            if slug not in hydrated or not isinstance(item.value, Mapping):
+                continue
+            raw_tools = item.value.get("tools")
+            if not isinstance(raw_tools, list):
+                continue
+            staged: dict[str, McpToolDescriptor] = {}
+            for raw_desc in raw_tools:
+                if not isinstance(raw_desc, Mapping):
+                    continue
+                try:
+                    desc = McpToolDescriptor.model_validate(raw_desc)
+                except ValueError:
+                    # Skip malformed tool descriptor entries while keeping valid tools.
+                    continue
+                staged[desc.pinned_name] = desc
+            self._tools[(space_id, slug)] = staged
+            hydrated_tool_slugs.add(slug)
+
         for key_space, key_slug in [
-            k for k in self._tools if k[0] == space_id and k[1] not in hydrated
+            k
+            for k in self._tools
+            if k[0] == space_id and (k[1] not in hydrated or (tool_items and k[1] not in hydrated_tool_slugs))
         ]:
             self._tools.pop((key_space, key_slug), None)
 
@@ -216,6 +258,9 @@ class McpWorkspaceRegistry:
             if prior is not None:
                 await self._store.adelete(("space_mcp", space_id), clean)
                 existed = True
+            prior_tools = await self._store.aget(("space_mcp_tools", space_id), clean)
+            if prior_tools is not None:
+                await self._store.adelete(("space_mcp_tools", space_id), clean)
         return existed
 
     async def alist_servers(self, space_id: str) -> list[McpServerStatus]:
@@ -298,7 +343,14 @@ class McpWorkspaceRegistry:
                 else {},
             )
         self._tools[(space_id, slug)] = staged
-        return list(staged.values())
+        descriptors = list(staged.values())
+        if self._store is not None:
+            await self._store.aput(
+                ("space_mcp_tools", space_id),
+                slug,
+                {"tools": [d.model_dump(mode="json") for d in descriptors]},
+            )
+        return descriptors
 
 
 class _DynamicArgs(BaseModel):

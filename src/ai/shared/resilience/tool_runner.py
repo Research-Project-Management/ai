@@ -9,9 +9,10 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, cast
 
+from ai.shared.contracts.context import safe_reset_contextvar
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
 from ai.shared.resilience.contracts import ToolCache
-from ai.shared.resilience.observability import ToolExecutionMetrics
+from ai.shared.resilience.metrics import ToolExecutionMetrics
 
 _ACTIVE_METRICS: ContextVar[ToolExecutionMetrics | None] = ContextVar(
     "flux_tool_metrics", default=None
@@ -25,7 +26,7 @@ def bind_tool_metrics(metrics: ToolExecutionMetrics | None) -> Iterator[None]:
     try:
         yield
     finally:
-        _ACTIVE_METRICS.reset(token)
+        safe_reset_contextvar(_ACTIVE_METRICS, token)
 
 
 def _record(name: str, started: float, *, ok: bool, cache_hit: bool = False) -> None:

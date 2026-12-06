@@ -8,9 +8,8 @@ import logging
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from redis.exceptions import RedisError
 
-from ai.shared.contracts.hooks import HookContext, HookPatch, SpillMeta, ToolHook
+from ai.shared.contracts.hooks import HookContext, HookPatch, SpillMeta, SpillStore, ToolHook
 from ai.shared.contracts.session import ContextBudget
-from ai.shared.contracts.spill import SpillStore
 
 logger = logging.getLogger(__name__)
 

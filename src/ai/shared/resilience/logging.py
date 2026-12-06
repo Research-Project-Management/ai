@@ -11,6 +11,8 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+from ai.shared.contracts.context import safe_reset_contextvar
+
 _TRACE_ID_CTX: ContextVar[str] = ContextVar("ai_log_trace_id", default="")
 _SPACE_ID_CTX: ContextVar[str] = ContextVar("ai_log_space_id", default="")
 
@@ -23,8 +25,8 @@ def bind_log_context(*, trace_id: str = "", space_id: str = "") -> Iterator[None
     try:
         yield
     finally:
-        _TRACE_ID_CTX.reset(t_tok)
-        _SPACE_ID_CTX.reset(s_tok)
+        safe_reset_contextvar(_TRACE_ID_CTX, t_tok)
+        safe_reset_contextvar(_SPACE_ID_CTX, s_tok)
 
 
 class JsonLogFormatter(logging.Formatter):

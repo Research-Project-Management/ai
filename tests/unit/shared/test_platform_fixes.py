@@ -20,14 +20,10 @@ from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
-from ai.shared.llm.factory import (
-    ContextAwareChatRunnable,
-    LLMOverride,
-    bind_llm_override,
-    build_chat_model,
-    parse_llm_override,
-)
+from ai.shared.llm.factory import build_chat_model
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning
+from ai.shared.llm.override import LLMOverride, bind_llm_override, parse_llm_override
+from ai.shared.llm.pool_router import ContextAwareChatRunnable
 from ai.shared.persistence.health import PostgresCheckpointerProbe
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore
 from ai.shared.resilience.circuit_breaker import CircuitBreaker

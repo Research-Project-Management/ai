@@ -9,7 +9,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.resilience.observability import RedisTokenBudget
+from ai.shared.resilience.token_budget import RedisTokenBudget
 
 
 class _PipelineFakeRedis:
@@ -219,7 +219,7 @@ async def test_redis_token_budget_zset_prunes_expired_and_caps_snapshot_at_500(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     now = {"t": 1000.0}
-    monkeypatch.setattr("ai.shared.resilience.observability.time.time", lambda: now["t"])
+    monkeypatch.setattr("ai.shared.resilience.token_budget.time.time", lambda: now["t"])
 
     fake = _PipelineFakeRedis()
     budget = RedisTokenBudget(

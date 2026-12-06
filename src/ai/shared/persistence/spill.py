@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
 from collections import OrderedDict
 from typing import Any
 
-from ai.shared.contracts.spill import SpillStore
+from redis.exceptions import RedisError
+
+from ai.shared.contracts.hooks import SpillStore
+from ai.shared.persistence.redis import await_redis
+
+logger = logging.getLogger(__name__)
 
 
 def _new_spill_id() -> str:
@@ -53,7 +59,7 @@ class MemorySpillStore(SpillStore):
 
 
 class RedisSpillStore(SpillStore):
-    """Redis-backed SpillStore with TTL expiry and space-scoped keys."""
+    """Redis-backed SpillStore with TTL expiry, `await_redis`, and fail-soft reads."""
 
     def __init__(self, redis_client: Any, *, ttl_seconds: int = 1800) -> None:
         if ttl_seconds < 60:
@@ -64,7 +70,13 @@ class RedisSpillStore(SpillStore):
     async def save_text(self, *, space_id: str, tool: str, text: str) -> str:
         del tool
         spill_id = _new_spill_id()
-        await self._redis.set(_redis_key(space_id, spill_id), text, ex=self._ttl_seconds)
+        try:
+            await await_redis(
+                self._redis.set(_redis_key(space_id, spill_id), text, ex=self._ttl_seconds)
+            )
+        except (RedisError, OSError, TimeoutError) as exc:
+            logger.warning("RedisSpillStore.save_text failed: %s", type(exc).__name__)
+            raise
         return spill_id
 
     async def read_slice(
@@ -75,7 +87,11 @@ class RedisSpillStore(SpillStore):
         offset: int = 0,
         limit: int = 4000,
     ) -> str | None:
-        raw = await self._redis.get(_redis_key(space_id, spill_id))
+        try:
+            raw = await await_redis(self._redis.get(_redis_key(space_id, spill_id)))
+        except (RedisError, OSError, TimeoutError) as exc:
+            logger.warning("RedisSpillStore.read_slice failed: %s", type(exc).__name__)
+            return None
         if raw is None:
             return None
         text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)

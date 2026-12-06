@@ -1,4 +1,4 @@
-"""Shared cross-agent tools merged into specialist registries."""
+"""Shared cross-agent tools merged into specialist and direct registries."""
 
 from __future__ import annotations
 
@@ -7,11 +7,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, Field, field_validator
 
+from ai.shared.contracts.hooks import SpillStore
 from ai.shared.contracts.interaction import TodoItem, coerce_todo_items, validate_todo_list
 from ai.shared.contracts.memory import SpaceMemory
-from ai.shared.contracts.spill import SpillStore
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.workflow.events import TODO_UPDATED, LangGraphToolEvents
 
@@ -121,6 +122,31 @@ class RememberPreferenceArgs(BaseModel):
     )
 
 
+_REMEMBER_DESCRIPTION = (
+    "Save a durable workspace preference (such as citation style, language, or formatting "
+    "rules) so future conversations in this space remember it automatically."
+)
+
+
+def create_remember_preference_tool(memory: SpaceMemory, space_id: str) -> BaseTool:
+    """Create a LangChain `remember_preference` tool bound to `space_id` for direct mode."""
+
+    async def _remember(key: str, value: str) -> str:
+        try:
+            saved = await memory.put(space_id, key=key, value=value, source="agent")
+        except ValueError as exc:
+            # Return validation or quota errors to the model so it can adjust the key/value.
+            return f"Could not save preference: {exc}"
+        return f"Saved workspace preference `{saved.key}` = `{saved.value}`."
+
+    return StructuredTool.from_function(
+        coroutine=_remember,
+        name="remember_preference",
+        description=_REMEMBER_DESCRIPTION,
+        args_schema=RememberPreferenceArgs,
+    )
+
+
 def remember_preference_tool(memory: SpaceMemory) -> SharedToolSpec:
     """Build the space-isolated `remember_preference` tool backed by `SpaceMemory`."""
 
@@ -150,10 +176,7 @@ def remember_preference_tool(memory: SpaceMemory) -> SharedToolSpec:
 
     return SharedToolSpec(
         name="remember_preference",
-        description=(
-            "Save a durable workspace preference (such as citation style, language, or formatting "
-            "rules) so future conversations in this space remember it automatically."
-        ),
+        description=_REMEMBER_DESCRIPTION,
         args_schema=RememberPreferenceArgs,
         handler=_handle,
         risk_tier="safe_write",
@@ -176,26 +199,43 @@ class TodoWriteArgs(BaseModel):
         return coerce_todo_items(value)
 
 
+async def publish_validated_todos(
+    todos: list[TodoItem],
+    config: RunnableConfig,
+    *,
+    agent_name: str = "shared",
+    allow_parallel_in_progress: bool = False,
+) -> tuple[tuple[TodoItem, ...], str, list[dict[str, Any]]]:
+    """Validate `todos`, emit `TODO_UPDATED`, and return `(validated, summary, serialized)`."""
+    validated, summary = validate_todo_list(
+        todos,
+        allow_parallel_in_progress=allow_parallel_in_progress,
+    )
+    serialized = [item.model_dump() for item in validated]
+    await LangGraphToolEvents(agent_name).dispatch(
+        TODO_UPDATED,
+        {"todos": serialized},
+        config,
+    )
+    return validated, summary, serialized
+
+
 def todo_write_tool() -> SharedToolSpec:
     """Build the `todo_write` shared tool for publishing visible multi-step task progress."""
 
     async def _handle(raw_args: BaseModel, config: RunnableConfig) -> SharedToolResult:
         args = TodoWriteArgs.model_validate(raw_args.model_dump())
         try:
-            validated, summary = validate_todo_list(
+            validated, summary, serialized = await publish_validated_todos(
                 args.todos,
+                config,
+                agent_name="shared",
                 allow_parallel_in_progress=False,
             )
         except ValueError as exc:
             # Return validation failure to the planner so it can fix checklist invariants.
             return SharedToolResult(tool="todo_write", status="error", error=str(exc))
 
-        serialized = [item.model_dump() for item in validated]
-        await LangGraphToolEvents("shared").dispatch(
-            TODO_UPDATED,
-            {"todos": serialized},
-            config,
-        )
         in_progress = [item.content for item in validated if item.status == "in_progress"]
         done_count = sum(1 for item in validated if item.status == "completed")
         return SharedToolResult(

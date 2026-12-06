@@ -63,33 +63,70 @@ class ConcurrencyGate(Protocol):
 _BYTES_PER_GIB = 1024.0**3
 _SLOTS_PER_CPU = 32
 _SLOTS_PER_GIB = 32
+_DEFAULT_MEM_MAX_PATH = Path("/sys/fs/cgroup/memory.max")
+_DEFAULT_PROC_MEMINFO_PATH = Path("/proc/meminfo")
 
 
-def _detect_ram_gb() -> float | None:
-    """Detect effective RAM in GiB (Linux cgroup v2 / /proc/meminfo or Windows)."""
-    for path in (Path("/sys/fs/cgroup/memory.max"),):
-        if path.is_file():
-            try:
-                raw = path.read_text(encoding="utf-8").strip()
-                if raw and raw != "max" and int(raw) > 0:
-                    return int(raw) / _BYTES_PER_GIB
-            except (OSError, ValueError):
-                # Fall through to host memory detection when cgroup limit is unreadable.
-                pass
+def _read_cgroup_memory_gb(mem_max_path: Path) -> float | None:
+    if not mem_max_path.is_file():
+        return None
+    try:
+        raw = mem_max_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        # Unreadable cgroup file; fall through to host memory detection.
+        return None
+    if not raw or raw == "max":
+        return None
+    try:
+        limit_bytes = int(raw)
+    except ValueError:
+        # Unexpected cgroup limit format; ignore cgroup quota.
+        return None
+    return (limit_bytes / _BYTES_PER_GIB) if limit_bytes > 0 else None
 
-    proc_mem = Path("/proc/meminfo")
-    if proc_mem.is_file():
-        try:
-            for line in proc_mem.read_text(encoding="utf-8").splitlines():
-                if line.startswith("MemTotal:"):
-                    kb = int(line.split()[1])
-                    if kb > 0:
-                        return (kb * 1024.0) / _BYTES_PER_GIB
-        except (OSError, ValueError, IndexError):
-            # Fall through if /proc/meminfo format is unexpected.
-            pass
 
-    if sys.platform == "win32":
+def _read_proc_meminfo_gb(proc_meminfo_path: Path) -> float | None:
+    if not proc_meminfo_path.is_file():
+        return None
+    try:
+        lines = proc_meminfo_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        # Unreadable /proc/meminfo; fall through to OS fallback.
+        return None
+    for line in lines:
+        if line.startswith("MemTotal:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                try:
+                    kb = int(parts[1])
+                except ValueError:
+                    # Malformed MemTotal value; return None cleanly.
+                    return None
+                if kb > 0:
+                    return (kb * 1024.0) / _BYTES_PER_GIB
+    return None
+
+
+def detect_ram_gb(
+    mem_max_path: Path = _DEFAULT_MEM_MAX_PATH,
+    proc_meminfo_path: Path = _DEFAULT_PROC_MEMINFO_PATH,
+    *,
+    allow_windows_fallback: bool | None = None,
+) -> float | None:
+    """Detect effective RAM ceiling in GiB from cgroup v2, `/proc/meminfo`, or Windows API."""
+    cgroup_gb = _read_cgroup_memory_gb(mem_max_path)
+    host_gb = _read_proc_meminfo_gb(proc_meminfo_path)
+    if cgroup_gb is not None and host_gb is not None:
+        return min(cgroup_gb, host_gb)
+    if cgroup_gb is not None or host_gb is not None:
+        return cgroup_gb if cgroup_gb is not None else host_gb
+
+    use_win = (
+        allow_windows_fallback
+        if allow_windows_fallback is not None
+        else (mem_max_path == _DEFAULT_MEM_MAX_PATH and proc_meminfo_path == _DEFAULT_PROC_MEMINFO_PATH)
+    )
+    if use_win and sys.platform == "win32":
         class _MemoryStatusEx(ctypes.Structure):
             _fields_ = [
                 ("dwLength", ctypes.c_ulong),
@@ -117,7 +154,7 @@ def compute_concurrency_limits(
 ) -> tuple[int, int]:
     """Compute hardware-proportional `(max_global, max_per_space)` from effective CPU and RAM."""
     cpus = max(1, cpu_count if cpu_count is not None else (os.cpu_count() or 1))
-    mem = ram_gb if ram_gb is not None else _detect_ram_gb()
+    mem = ram_gb if ram_gb is not None else detect_ram_gb()
     cpu_cap = cpus * _SLOTS_PER_CPU
     if mem is not None and mem > 0:
         max_global = max(32, min(cpu_cap, int(mem * _SLOTS_PER_GIB)))

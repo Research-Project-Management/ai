@@ -11,6 +11,8 @@ from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.contracts.context import safe_reset_contextvar
+
 
 class AuditMessage(BaseModel):
     """Compact snapshot of one message sent to an LLM."""
@@ -74,7 +76,7 @@ def bind_run_audit(
     try:
         yield
     finally:
-        _AUDIT_CTX.reset(token)
+        safe_reset_contextvar(_AUDIT_CTX, token)
 
 
 def _clip(text: str, limit: int = 3_000) -> str:

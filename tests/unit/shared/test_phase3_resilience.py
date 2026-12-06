@@ -13,14 +13,14 @@ from pydantic import SecretStr
 from ai.agents.rag.workflow.response_cache import RagResponseCache
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agent_spec import AgentOutput
-from ai.shared.llm.factory import (
+from ai.shared.llm.pool_router import (
     ContextAwareChatRunnable,
     _schedule_close_chat_runnable,
 )
 from ai.shared.persistence.retention import prune_expired_checkpoints
-from ai.shared.persistence.stream import BackgroundTaskTracker
 from ai.shared.resilience.logging import JsonLogFormatter, bind_log_context
 from ai.shared.resilience.prometheus import render_prometheus_metrics
+from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
 
 class _InMemoryCacheRedis:

@@ -21,16 +21,16 @@ from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.llm.factory import ChatRunnable, ContextAwareChatRunnable
-from ai.shared.resilience.observability import (
+from ai.shared.llm.factory import ChatRunnable
+from ai.shared.llm.pool_router import ContextAwareChatRunnable
+from ai.shared.resilience.metrics import LLMCallMetrics, ToolExecutionMetrics
+from ai.shared.resilience.prometheus import render_prometheus_metrics
+from ai.shared.resilience.token_budget import (
     InMemoryTokenBudget,
-    LLMCallMetrics,
     RedisTokenBudget,
     TokenBudget,
-    ToolExecutionMetrics,
     create_token_budget,
 )
-from ai.shared.resilience.prometheus import render_prometheus_metrics
 
 
 def _test_settings() -> Settings:
@@ -79,7 +79,7 @@ async def test_in_memory_token_budget_cost_quota_and_sliding_window(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     now = {"t": 1000.0}
-    monkeypatch.setattr("ai.shared.resilience.observability.time.monotonic", lambda: now["t"])
+    monkeypatch.setattr("ai.shared.resilience.token_budget.time.monotonic", lambda: now["t"])
 
     guard = InMemoryTokenBudget(
         max_tokens_per_window=1000,
