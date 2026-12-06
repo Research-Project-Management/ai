@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict
 
@@ -81,6 +82,7 @@ class CitationGapCandidate(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    file_path: str = ""
     line: int
     section: str = ""
     sentence: str
@@ -136,13 +138,19 @@ def _is_structural_directive(text: str) -> bool:
 def _compare_bib_keys(
     used_keys_ordered: tuple[str, ...],
     known_bib_keys: frozenset[str],
+    *,
+    include_unused_bib: bool = True,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     if not known_bib_keys:
         return (), ()
     known_lower = {k.lower() for k in known_bib_keys}
     used_lower = {k.lower() for k in used_keys_ordered}
     undefined_keys = tuple(sorted(k for k in used_keys_ordered if k.lower() not in known_lower))
-    unused_bib_keys = tuple(sorted(k for k in known_bib_keys if k.lower() not in used_lower)[:40])
+    unused_bib_keys = (
+        tuple(sorted(k for k in known_bib_keys if k.lower() not in used_lower)[:40])
+        if include_unused_bib
+        else ()
+    )
     return undefined_keys, unused_bib_keys
 
 
@@ -207,6 +215,7 @@ def _classify_uncited_sentence(sentence: str) -> str:
 def _find_unsupported_claims(
     paragraphs: list[tuple[int, str, str]],
     *,
+    file_path: str = "",
     max_candidates: int,
 ) -> tuple[CitationGapCandidate, ...]:
     candidates: list[CitationGapCandidate] = []
@@ -220,6 +229,7 @@ def _find_unsupported_claims(
                 continue
             candidates.append(
                 CitationGapCandidate(
+                    file_path=file_path,
                     line=para_line,
                     section=section,
                     sentence=clean_sent[:280],
@@ -237,16 +247,25 @@ def audit_citation_gaps(
     file_path: str,
     known_bib_keys: frozenset[str] = frozenset(),
     max_candidates: int = 15,
+    include_unused_bib: bool = True,
 ) -> CitationAuditReport:
     """Scan a LaTeX file for undefined \\cite keys, unused .bib keys, and uncited claims."""
     no_verbatim_or_comments = "\n".join(
         mask_environments(content, skipped_envs=VERBATIM_ENVS, strip_inline_verb=True)
     )
     used_keys_ordered = extract_cite_keys(no_verbatim_or_comments)
-    undefined_keys, unused_bib_keys = _compare_bib_keys(used_keys_ordered, known_bib_keys)
+    undefined_keys, unused_bib_keys = _compare_bib_keys(
+        used_keys_ordered,
+        known_bib_keys,
+        include_unused_bib=include_unused_bib,
+    )
     lines = mask_environments(content, skipped_envs=_SKIPPED_ENVIRONMENTS)
     paragraphs = _extract_body_paragraphs(lines)
-    candidates = _find_unsupported_claims(paragraphs, max_candidates=max_candidates)
+    candidates = _find_unsupported_claims(
+        paragraphs,
+        file_path=file_path,
+        max_candidates=max_candidates,
+    )
 
     return CitationAuditReport(
         file_path=file_path,
@@ -255,4 +274,54 @@ def audit_citation_gaps(
         undefined_keys=undefined_keys,
         unused_bib_keys=unused_bib_keys,
         unsupported_claims=candidates,
+    )
+
+
+def audit_project_citation_gaps(
+    tex_files: Mapping[str, str],
+    *,
+    known_bib_keys: frozenset[str] = frozenset(),
+    max_candidates: int = 15,
+) -> CitationAuditReport:
+    """Scan all `.tex` files in a project for undefined \\cite keys, unused .bib keys, and claims."""
+    seen_used: dict[str, None] = {}
+    candidates: list[CitationGapCandidate] = []
+    tex_items = [
+        (path, content)
+        for path, content in sorted(tex_files.items())
+        if not path.lower().endswith(".sty")
+    ]
+
+    for path, content in tex_items:
+        no_verbatim_or_comments = "\n".join(
+            mask_environments(content, skipped_envs=VERBATIM_ENVS, strip_inline_verb=True)
+        )
+        for key in extract_cite_keys(no_verbatim_or_comments):
+            seen_used.setdefault(key, None)
+        if len(candidates) < max_candidates:
+            lines = mask_environments(content, skipped_envs=_SKIPPED_ENVIRONMENTS)
+            paragraphs = _extract_body_paragraphs(lines)
+            remaining = max_candidates - len(candidates)
+            candidates.extend(
+                _find_unsupported_claims(
+                    paragraphs,
+                    file_path=path,
+                    max_candidates=remaining,
+                )
+            )
+
+    used_keys_ordered = tuple(seen_used.keys())
+    undefined_keys, unused_bib_keys = _compare_bib_keys(
+        used_keys_ordered,
+        known_bib_keys,
+        include_unused_bib=True,
+    )
+    label_path = tex_items[0][0] if len(tex_items) == 1 else "project"
+    return CitationAuditReport(
+        file_path=label_path,
+        total_citations_used=len(used_keys_ordered),
+        total_bib_entries=len(known_bib_keys),
+        undefined_keys=undefined_keys,
+        unused_bib_keys=unused_bib_keys,
+        unsupported_claims=tuple(candidates[:max_candidates]),
     )

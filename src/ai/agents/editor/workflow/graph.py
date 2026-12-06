@@ -54,27 +54,32 @@ def _extract_provenance_artifacts(observations: Sequence[Any]) -> list[dict[str,
         data = obs.get("data")
         if not isinstance(data, dict):
             continue
-        artifact = data.get("artifact")
-        if not isinstance(artifact, dict):
-            continue
-        repo = str(artifact.get("repo") or "").strip()
-        path = str(artifact.get("path") or "").strip()
-        commit_sha = str(artifact.get("commit_sha") or "").strip()
-        url = str(artifact.get("url") or "").strip()
-        if not (repo and path and commit_sha and url):
-            continue
-        key = (repo, path, commit_sha)
-        if key in seen:
-            continue
-        seen.add(key)
-        items.append(
-            {
-                "repo": repo,
-                "path": path,
-                "commit_sha": commit_sha,
-                "url": url,
-            }
-        )
+        raw_entries: list[Any] = []
+        if isinstance(data.get("artifacts"), list):
+            raw_entries.extend(data["artifacts"])
+        elif isinstance(data.get("artifact"), dict):
+            raw_entries.append(data["artifact"])
+        for artifact in raw_entries:
+            if not isinstance(artifact, dict):
+                continue
+            repo = str(artifact.get("repo") or "").strip()
+            path = str(artifact.get("path") or "").strip()
+            commit_sha = str(artifact.get("commit_sha") or "").strip()
+            url = str(artifact.get("url") or "").strip()
+            if not (repo and path and commit_sha and url):
+                continue
+            key = (repo, path, commit_sha)
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(
+                {
+                    "repo": repo,
+                    "path": path,
+                    "commit_sha": commit_sha,
+                    "url": url,
+                }
+            )
     return items
 
 

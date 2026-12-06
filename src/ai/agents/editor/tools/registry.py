@@ -11,7 +11,7 @@ from ai.agents.editor.tools.file_ops import build_file_tools
 from ai.agents.editor.tools.github_sync import build_github_sync_tools
 from ai.agents.editor.tools.pages import build_page_write_tools
 from ai.agents.editor.tools.patch import build_patch_tools
-from ai.agents.editor.tools.review import build_review_write_tools
+from ai.agents.editor.tools.review import build_review_tools
 from ai.agents.editor.tools.table import build_table_tools
 
 
@@ -29,7 +29,7 @@ def build_default_editor_tool_registry(
             *build_table_tools(artifact_client=artifact_client),
             *build_page_write_tools(),
             *build_citation_write_tools(),
-            *build_review_write_tools(),
+            *build_review_tools(),
             *build_github_sync_tools(),
         ]
     )

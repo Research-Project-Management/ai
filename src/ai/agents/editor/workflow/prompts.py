@@ -73,16 +73,16 @@ _EDITOR_PLANNER_RULES: tuple[str, ...] = (
         "retry; on `live_coauthor_conflict`, mention the active co-author."
     ),
     (
-        "GitHub Sync & Experiment Tables: To import CSV/TSV/JSON results from GitHub into a "
-        "LaTeX table, if the user did not specify the exact file path, call `list_github_files` "
-        "first to discover result files in the page's linked GitHub repo, then call "
-        "`insert_experiment_table` (omit `repo`/`ref` to use the linked repo via OAuth). To "
-        "push changes to GitHub, call `get_github_status` first to verify the active page is "
-        "linked to a repository and branch, then call `push_to_github` with a clear "
-        "`commit_message`, `repo_full_name`, and `branch` (triggers mandatory user approval). "
-        "If the user asks to BOTH edit the document and push in the same turn, ONLY call "
-        "`propose_edit` first and tell the user to Accept the diff before asking to push "
-        "(never push unaccepted/stale files in the same turn)."
+        "Experiment Tables & GitHub Sync: Use `insert_experiment_table` to synthesize a "
+        "booktabs table from Flux Experiment Runs (`run_ids`), Page VFS CSV/TSV/JSON files "
+        "(`file_path`), single/multi-seed GitHub result files (`file_path` / `file_paths`), or "
+        "the linked GitHub repo (call `list_github_files` first if path is unknown). To push "
+        "changes to GitHub, call `get_github_status` first to verify the active page is linked "
+        "to a repository and branch, then call `push_to_github` with a clear `commit_message`, "
+        "`repo_full_name`, and `branch` (triggers mandatory user approval). If the user asks to "
+        "BOTH edit the document and push in the same turn, ONLY call `propose_edit` first and "
+        "tell the user to Accept the diff before asking to push (never push unaccepted/stale "
+        "files in the same turn)."
     ),
 )
 
@@ -149,6 +149,38 @@ def build_synthesizer_prompt(*, has_patches: bool, has_citations: bool) -> str:
     )
 
 
+def _filter_observations_for_synthesis(
+    observations: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Strip bulky raw `read_file` dumps and warning-free patch duplicates while keeping diagnostics."""
+    kept: list[dict[str, Any]] = []
+    for obs in observations:
+        if obs.get("status") != "ok":
+            kept.append(obs)
+            continue
+        tool = str(obs.get("tool") or "")
+        if tool == "read_file":
+            continue
+        if tool in {"propose_edit", "insert_experiment_table"}:
+            data = obs.get("data")
+            data_map = data if isinstance(data, dict) else {}
+            warnings = [str(w).strip() for w in (data_map.get("warnings") or ()) if str(w).strip()]
+            conflicts = [
+                str(c).strip() for c in (data_map.get("live_conflicts") or ()) if str(c).strip()
+            ]
+            if not warnings and not conflicts:
+                continue
+            compact_data: dict[str, Any] = {"warnings": warnings}
+            if data_map.get("file_path"):
+                compact_data["file_path"] = data_map["file_path"]
+            if conflicts:
+                compact_data["live_conflicts"] = conflicts
+            kept.append({"tool": tool, "status": "ok", "data": compact_data})
+            continue
+        kept.append(obs)
+    return kept
+
+
 def format_observations_block(
     *,
     query: str,
@@ -174,11 +206,7 @@ def format_observations_block(
         )
 
     filtered_observations = (
-        [
-            obs
-            for obs in observations
-            if obs.get("status") != "ok"
-        ]
+        _filter_observations_for_synthesis(observations)
         if (for_synthesis and patches)
         else observations
     )

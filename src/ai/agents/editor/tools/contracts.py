@@ -40,6 +40,7 @@ class EditorToolRuntime:
     patches: list[EditorPatchProposal] = field(default_factory=list)
     compile_errors: tuple[CompileErrorItem, ...] = ()
     max_patches: int = 8
+    bib_fetch_error: str | None = None
 
     def get_cached_file(
         self,

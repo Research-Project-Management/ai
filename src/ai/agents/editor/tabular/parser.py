@@ -7,7 +7,8 @@ import io
 import json
 import math
 from collections import defaultdict
-from typing import Any
+from collections.abc import Sequence
+from typing import Any, Literal
 
 from ai.agents.editor.tabular.contracts import (
     MetricDirection,
@@ -29,6 +30,7 @@ def _parse_float(raw: Any) -> float | None:
         val = float(cleaned)
         return None if math.isnan(val) or math.isinf(val) else val
     except ValueError:
+        # Non-numeric string cell; return None so the caller preserves raw text.
         return None
 
 
@@ -41,6 +43,48 @@ def _calculate_stats(values: list[float]) -> tuple[float, float | None]:
         std = math.sqrt(variance)
         return mean, std
     return mean, None
+
+
+def _extract_csv_records(raw_text: str, *, delimiter: str = ",") -> tuple[list[str], list[dict[str, Any]]]:
+    reader = csv.reader(io.StringIO(raw_text.strip()), delimiter=delimiter)
+    raw_rows = [row for row in reader if row and any(cell.strip() for cell in row)]
+    if not raw_rows:
+        return [], []
+    headers = [h.strip() for h in raw_rows[0] if h.strip()]
+    if not headers:
+        return [], []
+    dict_rows: list[dict[str, Any]] = [
+        {headers[i]: r[i].strip() if i < len(r) else "" for i in range(len(headers))}
+        for r in raw_rows[1:]
+    ]
+    return headers, dict_rows
+
+
+def _extract_json_records(
+    raw_json: str | list[dict[str, Any]] | dict[str, Any],
+) -> tuple[list[str], list[dict[str, Any]]]:
+    payload = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
+    records: list[dict[str, Any]] = []
+    if isinstance(payload, list):
+        records = [r for r in payload if isinstance(r, dict)]
+    elif isinstance(payload, dict):
+        if "results" in payload and isinstance(payload["results"], list):
+            records = [r for r in payload["results"] if isinstance(r, dict)]
+        elif "experiments" in payload and isinstance(payload["experiments"], list):
+            records = [r for r in payload["experiments"] if isinstance(r, dict)]
+        else:
+            for k, v in payload.items():
+                if isinstance(v, dict):
+                    records.append({"method": k, **v})
+                else:
+                    records.append({"metric": k, "value": v})
+    if not records:
+        return [], []
+    headers_set: dict[str, None] = {}
+    for r in records:
+        for k in r:
+            headers_set[k] = None
+    return list(headers_set.keys()), records
 
 
 class TabularDataParser:
@@ -57,17 +101,9 @@ class TabularDataParser:
         direction_overrides: dict[str, MetricDirection] | None = None,
     ) -> TabularMatrix:
         """Parse delimited text (CSV/TSV) into a ranked TabularMatrix."""
-        reader = csv.reader(io.StringIO(raw_text.strip()), delimiter=delimiter)
-        raw_rows = [row for row in reader if row and any(cell.strip() for cell in row)]
-        if not raw_rows:
+        headers, dict_rows = _extract_csv_records(raw_text, delimiter=delimiter)
+        if not headers or not dict_rows:
             return TabularMatrix(headers=(), rows=())
-
-        headers = [h.strip() for h in raw_rows[0]]
-        dict_rows: list[dict[str, str]] = []
-        for r in raw_rows[1:]:
-            row_dict = {headers[i]: r[i].strip() if i < len(r) else "" for i in range(len(headers))}
-            dict_rows.append(row_dict)
-
         return self.parse_records(
             dict_rows,
             headers=headers,
@@ -81,40 +117,39 @@ class TabularDataParser:
         direction_overrides: dict[str, MetricDirection] | None = None,
     ) -> TabularMatrix:
         """Parse JSON metric objects or lists into a TabularMatrix."""
-        if isinstance(raw_json, str):
-            payload = json.loads(raw_json)
-        else:
-            payload = raw_json
-
-        records: list[dict[str, Any]] = []
-        if isinstance(payload, list):
-            records = [r for r in payload if isinstance(r, dict)]
-        elif isinstance(payload, dict):
-            # Check if dict of {method: {metric: val}} or {results: [...]}
-            if "results" in payload and isinstance(payload["results"], list):
-                records = [r for r in payload["results"] if isinstance(r, dict)]
-            elif "experiments" in payload and isinstance(payload["experiments"], list):
-                records = [r for r in payload["experiments"] if isinstance(r, dict)]
-            else:
-                for k, v in payload.items():
-                    if isinstance(v, dict):
-                        records.append({"method": k, **v})
-                    else:
-                        records.append({"metric": k, "value": v})
-
-        if not records:
+        headers, records = _extract_json_records(raw_json)
+        if not headers or not records:
             return TabularMatrix(headers=(), rows=())
-
-        # Collect unique headers preserving insertion order
-        headers_set: dict[str, None] = {}
-        for r in records:
-            for k in r:
-                headers_set[k] = None
-        headers = list(headers_set.keys())
-
         return self.parse_records(
             records,
             headers=headers,
+            direction_overrides=direction_overrides,
+        )
+
+    def parse_sources(
+        self,
+        sources: Sequence[tuple[str, Literal["csv", "tsv", "json"]]],
+        *,
+        direction_overrides: dict[str, MetricDirection] | None = None,
+    ) -> TabularMatrix:
+        """Pool records across one or more CSV/TSV/JSON files (e.g. multi-seed runs) into one matrix."""
+        combined_headers: dict[str, None] = {}
+        combined_records: list[dict[str, Any]] = []
+        for raw_text, fmt in sources:
+            if fmt == "json":
+                hdrs, recs = _extract_json_records(raw_text)
+            else:
+                hdrs, recs = _extract_csv_records(
+                    raw_text, delimiter="\t" if fmt == "tsv" else ","
+                )
+            for h in hdrs:
+                combined_headers.setdefault(h, None)
+            combined_records.extend(recs)
+        if not combined_headers or not combined_records:
+            return TabularMatrix(headers=(), rows=())
+        return self.parse_records(
+            combined_records,
+            headers=list(combined_headers.keys()),
             direction_overrides=direction_overrides,
         )
 
@@ -129,7 +164,6 @@ class TabularDataParser:
         if not records or not headers:
             return TabularMatrix(headers=(), rows=())
 
-        # Determine method / row label column
         method_candidates = (
             "method",
             "model",
@@ -147,7 +181,6 @@ class TabularDataParser:
             h for h in headers if h != method_col and h.strip().lower() not in excluded_meta_cols
         ]
 
-        # Group by method name to support multi-seed aggregations
         grouped_metrics: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
         raw_strings: dict[str, dict[str, str]] = defaultdict(dict)
         method_order: list[str] = []
@@ -166,13 +199,11 @@ class TabularDataParser:
                 else:
                     raw_strings[raw_method][m] = str(raw_val or "").strip()
 
-        # Determine directions
         directions: dict[str, MetricDirection] = {}
         overrides = direction_overrides or {}
         for m in metric_cols:
             directions[m] = overrides.get(m, infer_metric_direction(m))
 
-        # Build intermediate numeric cells to compute best / 2nd best
         metric_means: dict[str, list[tuple[str, float]]] = defaultdict(list)
         stats_by_method: dict[str, dict[str, tuple[float, float | None]]] = defaultdict(dict)
 
@@ -184,7 +215,6 @@ class TabularDataParser:
                     stats_by_method[method][m] = (mean_val, std_val)
                     metric_means[m].append((method, mean_val))
 
-        # Rank each metric column
         best_by_metric: dict[str, set[str]] = defaultdict(set)
         second_best_by_metric: dict[str, set[str]] = defaultdict(set)
 
@@ -199,12 +229,10 @@ class TabularDataParser:
             sorted_candidates = sorted(candidates, key=lambda x: x[1], reverse=reverse)
             top_val = sorted_candidates[0][1]
 
-            # Collect all methods that achieve the top value
             for meth, val in sorted_candidates:
                 if math.isclose(val, top_val, abs_tol=1e-6):
                     best_by_metric[m].add(meth)
 
-            # Find second best
             second_candidates = [
                 (meth, val) for meth, val in sorted_candidates if meth not in best_by_metric[m]
             ]
@@ -214,7 +242,6 @@ class TabularDataParser:
                     if math.isclose(val, second_val, abs_tol=1e-6):
                         second_best_by_metric[m].add(meth)
 
-        # Assemble final TabularRows
         rows: list[TabularRow] = []
         for method in method_order:
             cells: dict[str, TabularCell] = {}

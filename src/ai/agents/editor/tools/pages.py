@@ -6,8 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from ai.agents.editor.gateway.http import editor_page_route
-from ai.agents.editor.gateway.mapping import extract_created_page_id
+from ai.agents.editor.gateway.doc_mapping import extract_created_page_id
+from ai.agents.editor.gateway.scope_routes import editor_page_route
 from ai.agents.editor.tools.contracts import (
     EditorToolResult,
     EditorToolRuntime,
@@ -38,7 +38,7 @@ class CreatePageArgs(BaseModel):
 
     @field_validator("template_type", mode="before")
     @classmethod
-    def _coerce_template_type(cls, value: Any) -> Any:
+    def _coerce_template_type(_cls, value: Any) -> Any:
         if value is None:
             return None
         if isinstance(value, str):

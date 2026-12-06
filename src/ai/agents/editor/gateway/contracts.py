@@ -209,16 +209,6 @@ class EditorGateway(Protocol):
         limit: int = 100,
     ) -> list[EditorCitationEntry]: ...
 
-    async def validate_citations(self, scope: EditorScope) -> dict[str, Any]: ...
-
-    async def lint_pages(
-        self,
-        scope: EditorScope,
-        *,
-        content: str | None = None,
-        file_path: str | None = None,
-    ) -> dict[str, Any]: ...
-
     async def list_review_comments(
         self,
         scope: EditorScope,
@@ -343,4 +333,21 @@ class EditorGitHubGateway(Protocol):
         *,
         commit_message: str,
         branch: str | None = None,
+    ) -> dict[str, Any]: ...
+
+
+@runtime_checkable
+class EditorExperimentRunsGateway(Protocol):
+    """Optional Flux Experiment Runs LaTeX export capability implemented by `HttpEditorGateway`."""
+
+    async def export_experiment_runs_latex(
+        self,
+        scope: EditorScope,
+        *,
+        run_ids: Sequence[str],
+        metric_keys: Sequence[str] = (),
+        style: Literal["booktabs", "ieee", "plain"] = "booktabs",
+        caption: str = "Experimental Results",
+        label: str = "tab:results",
+        highlight_best: bool = True,
     ) -> dict[str, Any]: ...

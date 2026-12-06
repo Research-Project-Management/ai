@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -14,6 +15,63 @@ from ai.agents.editor.context.latex_scanner import (
 from ai.agents.editor.context.structure_audit import StructureAuditor
 from ai.agents.editor.gateway.contracts import EditorCitationEntry
 from ai.agents.editor.patching.validator import lint_latex_syntax
+
+_CITE_WARN_PREFIX = "Citation key(s) not verified in project .bib files:"
+_REF_WARN_PREFIX = "Reference label(s) not found in known page labels:"
+_INLINE_CITE_CMD_RE = re.compile(r"\\(?:[a-zA-Z]*cite[a-zA-Z]*)\*?(?:\[[^\]]*\])*\{([^}]+)\}")
+_INLINE_REF_CMD_RE = re.compile(
+    r"\\(?:ref|eqref|pageref|autoref|nameref|cref|Cref)\{([^}]+)\}"
+)
+
+
+def _extract_syntax_warned_keys(
+    warnings: Sequence[Mapping[str, Any]],
+) -> tuple[set[str], set[str]]:
+    """Extract exact citation keys (lowercased) and reference keys from syntax warnings."""
+    cite_keys: set[str] = set()
+    ref_keys: set[str] = set()
+    for warn in warnings:
+        msg = str(warn.get("message") or "").strip()
+        if not msg:
+            continue
+        if msg.startswith(_CITE_WARN_PREFIX):
+            suffix = msg[len(_CITE_WARN_PREFIX) :].rstrip(".")
+            for tok in suffix.split(","):
+                clean = tok.strip()
+                if clean:
+                    cite_keys.add(clean.lower())
+        elif msg.startswith(_REF_WARN_PREFIX):
+            suffix = msg[len(_REF_WARN_PREFIX) :].rstrip(".")
+            for tok in suffix.split(","):
+                clean = tok.strip()
+                if clean:
+                    ref_keys.add(clean)
+        for cm in _INLINE_CITE_CMD_RE.finditer(msg):
+            for tok in cm.group(1).split(","):
+                clean = tok.strip()
+                if clean:
+                    cite_keys.add(clean.lower())
+        for rm in _INLINE_REF_CMD_RE.finditer(msg):
+            for tok in rm.group(1).split(","):
+                clean = tok.strip()
+                if clean:
+                    ref_keys.add(clean)
+    return cite_keys, ref_keys
+
+
+def _parse_first_location(
+    locations: Sequence[str],
+    default_file: str,
+) -> tuple[str, int | None]:
+    """Parse `'path/to/file.tex:L42'` from `dup.locations[0]` into `(file, line)`."""
+    if not locations:
+        return default_file, None
+    first = locations[0].strip()
+    if ":L" in first:
+        file_part, line_part = first.rsplit(":L", 1)
+        if file_part.strip() and line_part.isdigit():
+            return file_part.strip(), int(line_part)
+    return (first or default_file), None
 
 
 def build_citation_validation_report(
@@ -61,7 +119,12 @@ def build_citation_validation_report(
         )
         for key in extract_cite_keys(clean):
             used_lower.add(key.lower())
-        gap = audit_citation_gaps(content, file_path=path, known_bib_keys=known_bib)
+        gap = audit_citation_gaps(
+            content,
+            file_path=path,
+            known_bib_keys=known_bib,
+            include_unused_bib=False,
+        )
         undefined_keys.update(gap.undefined_keys)
 
     unused_keys = (
@@ -90,7 +153,6 @@ def lint_tex_files(
     """Run syntax linting, citation gap checks, and multi-file structure auditing on `.tex` files."""
     errors: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
-    warned_keys: set[str] = set()
 
     for path, content in tex_files.items():
         if path.lower().endswith(".sty"):
@@ -104,16 +166,22 @@ def lint_tex_files(
         errors.extend(f_errs)
         warnings.extend(f_warns)
 
-    syntax_warn_blob = "\n".join(str(w.get("message", "")) for w in warnings)
+    warned_cite_keys, warned_ref_keys = _extract_syntax_warned_keys(warnings)
 
     if known_cite_keys:
         for path, content in tex_files.items():
             if path.lower().endswith(".sty"):
                 continue
-            gap = audit_citation_gaps(content, file_path=path, known_bib_keys=known_cite_keys)
+            gap = audit_citation_gaps(
+                content,
+                file_path=path,
+                known_bib_keys=known_cite_keys,
+                include_unused_bib=False,
+            )
             for ukey in gap.undefined_keys:
-                if ukey not in warned_keys and ukey not in syntax_warn_blob:
-                    warned_keys.add(ukey)
+                ukey_low = ukey.lower()
+                if ukey_low not in warned_cite_keys:
+                    warned_cite_keys.add(ukey_low)
                     warnings.append(
                         {
                             "file": path,
@@ -129,18 +197,20 @@ def lint_tex_files(
             tex_files,
             root_file_hint=root_file_hint,
         )
+        default_dup_file = root_file_hint or fallback_file
         for dup in struct.duplicate_labels:
+            dup_file, dup_line = _parse_first_location(dup.locations, default_dup_file)
             warnings.append(
                 {
-                    "file": root_file_hint or fallback_file,
-                    "line": None,
+                    "file": dup_file,
+                    "line": dup_line,
                     "severity": "warning",
                     "message": f"Duplicate label `{dup.label}` at {', '.join(dup.locations)}",
                 }
             )
         for uref in struct.undefined_refs:
-            if uref.key not in warned_keys and uref.key not in syntax_warn_blob:
-                warned_keys.add(uref.key)
+            if uref.key not in warned_ref_keys:
+                warned_ref_keys.add(uref.key)
                 warnings.append(
                     {
                         "file": uref.file_path,
