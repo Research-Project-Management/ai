@@ -5,11 +5,8 @@ from dataclasses import dataclass
 import httpx
 
 from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.lazy_indexer import (
-    FileContentFetcher,
-    HttpFileContentFetcher,
-    LazyPdfIndexer,
-)
+from ai.agents.rag.ingestion.file_fetcher import FileContentFetcher, HttpFileContentFetcher
+from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.ingestion.parsers import ParserRegistry, build_default_parser_registry
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.retrieval.contracts import Reranker

@@ -1,29 +1,24 @@
-"""On-demand Cache-Aside PDF fetcher and indexer for attached Library papers."""
+"""On-demand Cache-Aside PDF indexer with Redis lock coordination for attached Library papers."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 import uuid
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Literal, Protocol, runtime_checkable
-from urllib.parse import quote, unquote, urljoin, urlparse
+from typing import Any, Literal
 
-import httpx
 from redis.exceptions import RedisError
 
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
+from ai.agents.rag.ingestion.file_fetcher import FileContentFetcher
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.sources import AttachedSource
-from ai.shared.net.ssrf import validate_public_http_url
 from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
@@ -34,161 +29,6 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then
 end
 return 0
 """
-
-_REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
-_FILENAME_STAR_RE = re.compile(r"filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;\s]+)", re.IGNORECASE)
-_FILENAME_RE = re.compile(r'filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\s]+)', re.IGNORECASE)
-
-
-@runtime_checkable
-class FileContentFetcher(Protocol):
-    """Port interface for downloading raw attached file bytes by Backend file ID."""
-
-    async def fetch_bytes(self, file_id: str) -> tuple[bytes, str, str]:
-        """Return `(raw_bytes, filename, mime_type)` for `file_id`."""
-        ...
-
-
-def _extract_filename(content_disposition: str | None, *, fallback: str) -> str:
-    if not content_disposition:
-        return fallback
-    star_match = _FILENAME_STAR_RE.search(content_disposition)
-    if star_match:
-        decoded = Path(unquote(star_match.group(1)).strip().strip('"')).name
-        if decoded:
-            return decoded
-    basic_match = _FILENAME_RE.search(content_disposition)
-    if basic_match:
-        candidate = basic_match.group(1) or basic_match.group(2) or ""
-        cleaned = Path(candidate.strip().strip('"')).name
-        if cleaned:
-            return cleaned
-    return fallback
-
-
-class HttpFileContentFetcher:
-    """Downloads file bytes from Backend `/api/v1/files/{id}/content` with safe redirects."""
-
-    def __init__(
-        self,
-        *,
-        backend_url: str,
-        timeout_seconds: float = 20.0,
-        max_bytes: int = 50 * 1024 * 1024,
-        http_client: httpx.AsyncClient | None = None,
-        internal_api_key: str = "",
-        dns_resolver: Callable[[str], Sequence[str]] | None = None,
-    ) -> None:
-        self._backend_url = backend_url.strip().rstrip("/")
-        self._timeout_seconds = timeout_seconds
-        self._max_bytes = max_bytes
-        self._http_client = http_client
-        self._internal_api_key = internal_api_key.strip()
-        self._dns_resolver = dns_resolver
-
-    async def fetch_bytes(self, file_id: str) -> tuple[bytes, str, str]:
-        """Download binary bytes using active delegation token; strip auth on cross-origin redirects."""
-        clean_id = file_id.strip()
-        if not clean_id:
-            raise ValueError("file_id must not be empty")
-        if not self._backend_url:
-            raise RuntimeError("LIBRARY_BACKEND_URL is not configured for file download")
-
-        token = get_delegation_token()
-        if not token:
-            raise RuntimeError("Missing user delegation token for file download")
-
-        if self._http_client is not None:
-            return await self._download(self._http_client, clean_id, token)
-
-        async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
-            return await self._download(client, clean_id, token)
-
-    async def _download(
-        self,
-        client: httpx.AsyncClient,
-        file_id: str,
-        token: str,
-    ) -> tuple[bytes, str, str]:
-        base_parsed = urlparse(self._backend_url)
-        url = f"{self._backend_url}/api/v1/files/{quote(file_id, safe='')}/content"
-        same_origin_headers: dict[str, str] = {"Authorization": f"Bearer {token}"}
-        if self._internal_api_key:
-            same_origin_headers["X-Internal-Key"] = self._internal_api_key
-        headers: dict[str, str] = dict(same_origin_headers)
-        async_resolver = None
-        if self._dns_resolver is not None:
-            sync_resolver = self._dns_resolver
-
-            async def _resolve_sync(host: str) -> list[str]:
-                return list(await asyncio.to_thread(sync_resolver, host))
-
-            async_resolver = _resolve_sync
-
-        for _ in range(5):
-            async with client.stream(
-                "GET",
-                url,
-                headers=headers,
-                follow_redirects=False,
-            ) as resp:
-                if resp.status_code in _REDIRECT_STATUSES:
-                    location = (resp.headers.get("location") or "").strip()
-                    if not location:
-                        raise RuntimeError(f"Redirect without Location header for file {file_id}")
-                    next_url = urljoin(url, location)
-                    next_parsed = urlparse(next_url)
-                    same_origin = (next_parsed.scheme, next_parsed.netloc) == (
-                        base_parsed.scheme,
-                        base_parsed.netloc,
-                    )
-                    if not same_origin:
-                        next_url = await validate_public_http_url(
-                            next_url,
-                            dns_resolver=async_resolver,
-                        )
-                    # Never forward Flux Bearer or internal keys to external presigned S3/R2 URLs.
-                    headers = dict(same_origin_headers) if same_origin else {}
-                    url = next_url
-                    continue
-
-                if resp.status_code != 200:
-                    raise RuntimeError(f"Failed to download file {file_id}: HTTP {resp.status_code}")
-
-                raw_len = resp.headers.get("content-length")
-                if raw_len:
-                    try:
-                        declared_len = int(raw_len)
-                    except ValueError:
-                        declared_len = None
-                    if declared_len is not None and declared_len > self._max_bytes:
-                        raise ValueError(
-                            f"File size {raw_len} exceeds max_bytes={self._max_bytes}"
-                        )
-
-                chunks: list[bytes] = []
-                total_bytes = 0
-                async for chunk in resp.aiter_bytes():
-                    total_bytes += len(chunk)
-                    if total_bytes > self._max_bytes:
-                        raise ValueError(
-                            f"File size {total_bytes} exceeds max_bytes={self._max_bytes}"
-                        )
-                    chunks.append(chunk)
-
-                raw_bytes = b"".join(chunks)
-                if not raw_bytes:
-                    raise ValueError(f"Downloaded file {file_id} is empty")
-
-                filename = _extract_filename(
-                    resp.headers.get("content-disposition"),
-                    fallback=f"{file_id}.pdf",
-                )
-                mime_raw = resp.headers.get("content-type") or "application/pdf"
-                mime_type = mime_raw.split(";", 1)[0].strip().lower() or "application/pdf"
-                return raw_bytes, filename, mime_type
-
-        raise RuntimeError(f"Too many redirects downloading file {file_id}")
 
 
 @dataclass(frozen=True)
@@ -201,24 +41,14 @@ class LazyIndexReport:
     failed: tuple[dict[str, str], ...] = ()
 
     def resolve_source_ids(
-        self,
-        attached: Sequence[AttachedSource],
-        raw_doc_ids: Sequence[str],
+        self, attached: Sequence[AttachedSource], raw_doc_ids: Sequence[str]
     ) -> tuple[str, ...]:
         """Combine ready source IDs with non-failed, non-metadata-only fallback IDs."""
-        metadata_only_items = {
-            s.item_id for s in attached if s.item_id and not s.effective_source_id
-        }
-        failed_ids = {f["source_id"] for f in self.failed if f.get("source_id")}
-        ready_set = set(self.ready_source_ids)
-        extra_fallbacks = tuple(
-            doc_id
-            for doc_id in raw_doc_ids
-            if doc_id not in metadata_only_items
-            and doc_id not in failed_ids
-            and doc_id not in ready_set
-        )
-        return (*self.ready_source_ids, *extra_fallbacks)
+        metadata_only = {s.item_id for s in attached if s.item_id and not s.effective_source_id}
+        excluded = metadata_only | {f["source_id"] for f in self.failed if f.get("source_id")}
+        excluded |= set(self.ready_source_ids)
+        extra = tuple(doc_id for doc_id in raw_doc_ids if doc_id not in excluded)
+        return (*self.ready_source_ids, *extra)
 
     def to_artifacts(self) -> dict[str, Any]:
         """Build artifact telemetry when lazy indexing took action or had skips/failures."""
@@ -241,11 +71,7 @@ class _FileIndexOutcome:
     error: str | None = None
 
     def to_failure_dict(self) -> dict[str, str]:
-        return {
-            "source_id": self.source_id,
-            "title": self.title,
-            "error": self.error or "",
-        }
+        return {"source_id": self.source_id, "title": self.title, "error": self.error or ""}
 
 
 class LazyPdfIndexer:
@@ -284,8 +110,7 @@ class LazyPdfIndexer:
         already_indexed = False
         try:
             while time.monotonic() < deadline:
-                ok = await await_redis(self._redis.set(key, token, nx=True, ex=ttl))
-                if ok:
+                if await await_redis(self._redis.set(key, token, nx=True, ex=ttl)):
                     acquired = True
                     break
                 if await self._knowledge_store.has_source(space_id=space_id, source_id=source_id):
@@ -294,7 +119,6 @@ class LazyPdfIndexer:
                 await asyncio.sleep(0.25)
         except (RedisError, OSError, TimeoutError) as exc:
             logger.warning("Distributed lazy-index lock failed (%s); proceeding locally", exc)
-            acquired = False
             already_indexed = True
         if not acquired and not already_indexed:
             raise TimeoutError(
@@ -311,19 +135,50 @@ class LazyPdfIndexer:
 
     def _lock_for(self, space_id: str, source_id: str) -> asyncio.Lock:
         key = (space_id, source_id)
-        lock = self._locks.get(key)
-        if lock is not None:
+        if (lock := self._locks.get(key)) is not None:
             self._locks.move_to_end(key)
             return lock
         lock = asyncio.Lock()
         self._locks[key] = lock
         if len(self._locks) > 512:
-            for candidate_key, candidate_lock in list(self._locks.items()):
+            for cand_key, cand_lock in list(self._locks.items()):
                 if len(self._locks) <= 512:
                     break
-                if candidate_key != key and not candidate_lock.locked():
-                    del self._locks[candidate_key]
+                if cand_key != key and not cand_lock.locked():
+                    del self._locks[cand_key]
         return lock
+
+    async def _run_index_step(
+        self,
+        *,
+        space_id: str,
+        source_id: str,
+        file_id: str,
+        source: AttachedSource,
+        semaphore: asyncio.Semaphore,
+    ) -> _FileIndexOutcome:
+        async with self._lock_for(space_id, source_id), self._distributed_lock(space_id, source_id):
+            if await self._knowledge_store.has_source(space_id=space_id, source_id=source_id):
+                return _FileIndexOutcome(status="ready", source_id=source_id)
+            async with semaphore:
+                raw_bytes, filename, mime_type = await asyncio.wait_for(
+                    self._file_fetcher.fetch_bytes(file_id), timeout=self._per_file_timeout_seconds
+                )
+                meta = {"file_id": file_id, **({"item_id": source.item_id} if source.item_id else {})}
+                req = IngestDocumentRequest(
+                    space_id=space_id,
+                    source_type="file",
+                    source_id=source_id,
+                    title=source.title or filename,
+                    filename=filename,
+                    mime_type=mime_type,
+                    raw_bytes=raw_bytes,
+                    metadata=meta,
+                )
+                await asyncio.wait_for(
+                    self._ingestion_pipeline.ingest(req), timeout=self._per_file_timeout_seconds
+                )
+                return _FileIndexOutcome(status="indexed", source_id=source_id)
 
     async def _index_one(
         self,
@@ -335,78 +190,47 @@ class LazyPdfIndexer:
         source: AttachedSource,
         semaphore: asyncio.Semaphore,
     ) -> tuple[int, _FileIndexOutcome]:
-        lock = self._lock_for(space_id, source_id)
-        try:
-            async with lock, self._distributed_lock(space_id, source_id):
-                if await self._knowledge_store.has_source(space_id=space_id, source_id=source_id):
-                    return order_idx, _FileIndexOutcome(status="ready", source_id=source_id)
-
-                async with semaphore:
-                    raw_bytes, filename, mime_type = await asyncio.wait_for(
-                        self._file_fetcher.fetch_bytes(file_id),
-                        timeout=self._per_file_timeout_seconds,
-                    )
-                    meta: dict[str, str] = {"file_id": file_id}
-                    if source.item_id:
-                        meta["item_id"] = source.item_id
-
-                    await asyncio.wait_for(
-                        self._ingestion_pipeline.ingest(
-                            IngestDocumentRequest(
-                                space_id=space_id,
-                                source_type="file",
-                                source_id=source_id,
-                                title=source.title or filename,
-                                filename=filename,
-                                mime_type=mime_type,
-                                raw_bytes=raw_bytes,
-                                metadata=meta,
-                            )
-                        ),
-                        timeout=self._per_file_timeout_seconds,
-                    )
-                    return order_idx, _FileIndexOutcome(status="indexed", source_id=source_id)
-        except Exception as exc:  # noqa: BLE001 - keep turn alive on individual file errors
-            logger.warning("Lazy PDF index failed for source_id=%s: %s", source_id, exc)
-            return (
-                order_idx,
-                _FileIndexOutcome(
-                    status="failed",
-                    source_id=source_id,
-                    title=source.title,
-                    error=str(exc)[:200],
-                ),
+        (res,) = await asyncio.gather(
+            self._run_index_step(
+                space_id=space_id,
+                source_id=source_id,
+                file_id=file_id,
+                source=source,
+                semaphore=semaphore,
+            ),
+            return_exceptions=True,
+        )
+        if isinstance(res, BaseException):
+            if not isinstance(res, Exception):
+                raise res
+            logger.warning("Lazy PDF index failed for source_id=%s: %s", source_id, res)
+            return order_idx, _FileIndexOutcome(
+                status="failed", source_id=source_id, title=source.title, error=str(res)[:200]
             )
+        return order_idx, res
 
     async def ensure_indexed(
-        self,
-        *,
-        space_id: str,
-        sources: Sequence[AttachedSource],
+        self, *, space_id: str, sources: Sequence[AttachedSource]
     ) -> LazyIndexReport:
         """Index missing PDF-backed sources lazily with bounded concurrency."""
         skipped_metadata: list[str] = []
         outcomes: dict[int, _FileIndexOutcome] = {}
         pending: list[tuple[int, str, str, AttachedSource]] = []
         pending_sids: set[str] = set()
-
         candidates: list[tuple[int, str, AttachedSource]] = []
+
         for idx, src in enumerate(sources):
-            sid = src.effective_source_id
-            if not sid:
-                label = src.item_id or src.title or "unknown"
-                skipped_metadata.append(label)
-                continue
-            candidates.append((idx, sid, src))
+            if not (sid := src.effective_source_id):
+                skipped_metadata.append(src.item_id or src.title or "unknown")
+            else:
+                candidates.append((idx, sid, src))
 
         semaphore = asyncio.Semaphore(self._max_concurrency)
 
         async def _check_has_source(sid: str) -> bool | None:
             async with semaphore:
                 try:
-                    return await self._knowledge_store.has_source(
-                        space_id=space_id, source_id=sid
-                    )
+                    return await self._knowledge_store.has_source(space_id=space_id, source_id=sid)
                 except (RuntimeError, OSError, TimeoutError, ValueError, TypeError) as exc:
                     logger.warning("has_source check failed for %s: %s", sid, exc)
                     return None
@@ -419,35 +243,25 @@ class LazyPdfIndexer:
             exists = exists_by_sid.get(sid)
             if exists is True:
                 outcomes[idx] = _FileIndexOutcome(status="ready", source_id=sid)
-                continue
-            if exists is None:
+            elif exists is None:
                 outcomes[idx] = _FileIndexOutcome(
                     status="failed",
                     source_id=sid,
                     title=src.title,
                     error="Knowledge store unavailable during source check",
                 )
-                continue
-
-            file_id = src.file_id
-            if not file_id:
+            elif not src.file_id:
                 outcomes[idx] = _FileIndexOutcome(
-                    status="failed",
-                    source_id=sid,
-                    title=src.title,
-                    error="not indexed and no file_id",
+                    status="failed", source_id=sid, title=src.title, error="not indexed and no file_id"
                 )
-                continue
-
-            if sid not in pending_sids:
+            elif sid not in pending_sids:
                 pending_sids.add(sid)
-                pending.append((idx, sid, file_id, src))
+                pending.append((idx, sid, src.file_id, src))
 
         indexed_count = 0
         pos = 0
         while pos < len(pending) and indexed_count < self._max_per_turn:
-            budget = self._max_per_turn - indexed_count
-            wave = pending[pos : pos + budget]
+            wave = pending[pos : pos + (self._max_per_turn - indexed_count)]
             pos += len(wave)
             wave_results = await asyncio.gather(
                 *(
@@ -469,33 +283,21 @@ class LazyPdfIndexer:
 
         for order_idx, sid, _file_id, src in pending[pos:]:
             outcomes[order_idx] = _FileIndexOutcome(
-                status="failed",
-                source_id=sid,
-                title=src.title,
-                error="lazy_index_turn_limit_reached",
+                status="failed", source_id=sid, title=src.title, error="lazy_index_turn_limit_reached"
             )
 
-        ready: list[str] = []
-        ready_seen: set[str] = set()
-        newly_indexed: list[str] = []
-        newly_indexed_seen: set[str] = set()
-        failed: list[dict[str, str]] = []
-
-        for idx in sorted(outcomes):
-            outcome = outcomes[idx]
-            if outcome.status in {"ready", "indexed"}:
-                if outcome.source_id not in ready_seen:
-                    ready_seen.add(outcome.source_id)
-                    ready.append(outcome.source_id)
-                if outcome.status == "indexed" and outcome.source_id not in newly_indexed_seen:
-                    newly_indexed_seen.add(outcome.source_id)
-                    newly_indexed.append(outcome.source_id)
-            else:
-                failed.append(outcome.to_failure_dict())
-
-        return LazyIndexReport(
-            ready_source_ids=tuple(ready),
-            newly_indexed=tuple(newly_indexed),
-            skipped_metadata_only=tuple(skipped_metadata),
-            failed=tuple(failed),
+        ordered_items = [outcomes[i] for i in sorted(outcomes)]
+        ready = tuple(
+            dict.fromkeys(o.source_id for o in ordered_items if o.status in {"ready", "indexed"})
         )
+        newly = tuple(dict.fromkeys(o.source_id for o in ordered_items if o.status == "indexed"))
+        failed = tuple(o.to_failure_dict() for o in ordered_items if o.status == "failed")
+        return LazyIndexReport(
+            ready_source_ids=ready,
+            newly_indexed=newly,
+            skipped_metadata_only=tuple(skipped_metadata),
+            failed=failed,
+        )
+
+
+__all__ = ["LazyIndexReport", "LazyPdfIndexer"]

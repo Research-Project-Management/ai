@@ -12,7 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.workflow.contracts import RagAgentConfig, VerifyResult
 from ai.agents.rag.workflow.prompts import build_verify_prompt, format_passage_snippets
-from ai.shared.citations import sanitize_citation_markers
+from ai.shared.citations import extract_cited_indices, sanitize_citation_markers
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
@@ -58,6 +58,29 @@ class CitationVerifier:
         )
 
 
+def _select_verify_indices(
+    answer: str,
+    *,
+    total_passages: int,
+    max_passages: int,
+) -> list[int]:
+    """Include every `[cite:K]`/`[[cite:K]]` index cited in `answer`, then fill up to `max_passages`."""
+    if total_passages <= 0:
+        return []
+    cited = extract_cited_indices(
+        answer,
+        max_index=total_passages,
+        allow_legacy_fallback=True,
+    )
+    selected = set(cited)
+    target = max(1, max_passages)
+    for idx in range(1, total_passages + 1):
+        if len(selected) >= target:
+            break
+        selected.add(idx)
+    return sorted(selected)
+
+
 def _format_verify_input(
     query: str,
     answer: str,
@@ -65,11 +88,20 @@ def _format_verify_input(
     *,
     max_passages: int,
 ) -> str:
+    selected_indices = _select_verify_indices(
+        answer,
+        total_passages=len(passages),
+        max_passages=max_passages,
+    )
     lines: list[str] = [
         f"Question: {query}",
         "",
         "Evidence:",
-        *format_passage_snippets(passages, max_passages=max_passages),
+        *format_passage_snippets(
+            passages,
+            max_passages=max_passages,
+            selected_indices=selected_indices,
+        ),
         "",
         f"Draft Answer:\n{answer}",
     ]

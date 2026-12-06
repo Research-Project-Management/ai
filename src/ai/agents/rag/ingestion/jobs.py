@@ -9,7 +9,7 @@ from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 from redis.asyncio import Redis
 
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
@@ -113,7 +113,7 @@ class RedisIngestionJobStore:
             return None
         try:
             return IngestionJobRecord.model_validate_json(raw)
-        except Exception as exc:  # noqa: BLE001 - corrupt cache payload should degrade cleanly
+        except (ValidationError, ValueError) as exc:
             logger.warning("Failed decoding ingestion job %s from Redis (%s)", job_id, exc)
             return None
 
@@ -171,21 +171,24 @@ class IngestionJobRunner:
         active = queued
         async with self._semaphore:
             active = await self._save_update(active, status="running")
-            try:
-                result = await self._pipeline.ingest(request)
-                await self._save_update(
-                    active,
-                    status="completed",
-                    title=result.title,
-                    pages_parsed=result.pages_parsed,
-                    chunks_indexed=result.chunks_indexed,
-                    error="",
-                )
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # noqa: BLE001 - worker boundary persists error on job record
-                logger.warning("Ingestion job %s failed (%s)", queued.job_id, exc)
-                await self._save_update(active, status="failed", error=str(exc))
+            (outcome,) = await asyncio.gather(
+                self._pipeline.ingest(request),
+                return_exceptions=True,
+            )
+            if isinstance(outcome, BaseException):
+                if not isinstance(outcome, Exception):
+                    raise outcome
+                logger.warning("Ingestion job %s failed (%s)", queued.job_id, outcome)
+                await self._save_update(active, status="failed", error=str(outcome))
+                return
+            await self._save_update(
+                active,
+                status="completed",
+                title=outcome.title,
+                pages_parsed=outcome.pages_parsed,
+                chunks_indexed=outcome.chunks_indexed,
+                error="",
+            )
 
     async def enqueue(self, request: IngestDocumentRequest) -> IngestionJobRecord:
         """Accept an ingestion command into the bounded queue or raise `IngestionQueueFullError`."""

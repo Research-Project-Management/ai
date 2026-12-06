@@ -14,6 +14,7 @@ from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.grader import (
     HeuristicGrader,
     LlmEvidenceGrader,
+    _format_grade_input,
     build_grader,
 )
 from ai.agents.rag.workflow.graph import build_rag_subgraph
@@ -267,3 +268,121 @@ def test_pdf_parser_rejoins_academic_hyphenated_line_breaks() -> None:
     assert _normalize_academic_markdown(raw) == (
         "Sparse transformer architecture cuts latency.\n\nNext section."
     )
+
+
+async def test_coverage_matrix_rescues_missing_attached_source_in_crag_round_two() -> None:
+    from ai.agents.rag.retrieval.coverage_matrix import RetrievalCoverageMatrix
+
+    passages_attempt_1 = [
+        _passage("doc-a", 0, "Paper Alpha reports 12ms latency."),
+    ]
+    matrix = RetrievalCoverageMatrix.from_passages(
+        passages_attempt_1,
+        scoped_source_ids=("doc-a", "doc-b"),
+        sub_queries=("Paper Alpha latency",),
+    )
+    assert matrix.missing_sources == ("doc-b",)
+
+    grade_input = _format_grade_input(
+        "Compare latency across attached papers",
+        passages_attempt_1,
+        max_passages=5,
+        coverage_matrix=matrix,
+        scoped_source_titles=("Paper Alpha", "Paper Beta Quantization"),
+    )
+    assert "Scoped attached document(s): Paper Alpha, Paper Beta Quantization" in grade_input
+    assert "Missing attached sources (0 passages): doc-b (Paper Beta Quantization)" in grade_input
+    assert "Thin attached sources (below quota): doc-a (Paper Alpha)" in grade_input
+
+    heuristic = HeuristicGrader(min_passages=1, max_queries=2)
+    h_r1 = await heuristic.grade(
+        query="Compare latency",
+        passages=passages_attempt_1,
+        attempt=1,
+        config={},
+        coverage_matrix=matrix,
+        scoped_source_titles=("Paper Alpha", "Paper Beta Quantization"),
+    )
+    assert h_r1.sufficient is False
+    assert "doc-b" in h_r1.missing
+    assert any("Paper Beta Quantization" in q for q in h_r1.follow_up_queries)
+
+    # Attempt 2 with heuristic grader does not loop infinitely
+    h_r2 = await heuristic.grade(
+        query="Compare latency",
+        passages=passages_attempt_1,
+        attempt=2,
+        config={},
+        coverage_matrix=matrix,
+        scoped_source_titles=("Paper Alpha", "Paper Beta Quantization"),
+    )
+    assert h_r2.sufficient is True
+
+    # End-to-end subgraph: Attempt 1 misses doc-b due to narrow query; CRAG Round 2 rescues doc-b
+    qdrant = AsyncQdrantClient(location=":memory:")
+    try:
+        store = QdrantKnowledgeStore(qdrant, DeterministicHashEmbedder(dimensions=64))
+        await store.upsert(
+            KnowledgeDocumentInput(
+                space_id="sp-rescue",
+                source_type="file",
+                source_id="doc-a",
+                title="Helios Routing Paper",
+                content="Helios sparse routing achieves 3.9ms latency on H100.",
+            )
+        )
+        await store.upsert(
+            KnowledgeDocumentInput(
+                space_id="sp-rescue",
+                source_type="file",
+                source_id="doc-b",
+                title="Zephyr Quantization Paper",
+                content="Zephyr KV quantization cuts memory footprint by 4.1x.",
+            )
+        )
+        engine = RetrievalEngine(
+            knowledge_store=store,
+            reranker=LexicalHybridReranker(),
+            default_top_k=6,
+            default_min_score=0.32,
+        )
+
+        def _rescue_llm(inp: LanguageModelInput) -> AIMessage:
+            msgs: list[BaseMessage] = list(inp)
+            sys_text = str(msgs[0].content)
+            if "precision query planner" in sys_text:
+                return AIMessage(
+                    content=(
+                        '{"standalone_query": "Compare Helios and Zephyr", '
+                        '"search_queries": ["Helios sparse routing H100"]}'
+                    )
+                )
+            return AIMessage(
+                content=(
+                    "Helios achieves 3.9ms latency [[cite:1]] while Zephyr cuts memory 4.1x [[cite:2]]."
+                )
+            )
+
+        subgraph = build_rag_subgraph(
+            RunnableLambda(_rescue_llm),
+            engine,
+            config=RagAgentConfig(max_attempts=2, min_passages=1, enable_semantic_grading=False),
+        )
+        out = await subgraph.ainvoke(
+            {
+                "query": "Compare both attached papers",
+                "space_id": "sp-rescue",
+                "source_ids": ("doc-a", "doc-b"),
+                "scoped_source_titles": (
+                    "Helios Routing Paper",
+                    "Zephyr KV quantization memory",
+                ),
+                "attempt": 0,
+            }
+        )
+        assert out["attempt"] == 2
+        assert out["abstain"] is False
+        cited_ids = {c.source_id for c in out["citations"]}
+        assert cited_ids == {"doc-a", "doc-b"}
+    finally:
+        await qdrant.close()

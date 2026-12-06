@@ -155,34 +155,21 @@ def _split_blocks(
             kind = "prose"
 
         blocks.append(
-            _Block(
-                kind=kind,
-                text=text,
-                section=current_section(),
-                page_number=page_number,
-            )
+            _Block(kind=kind, text=text, section=current_section(), page_number=page_number)
         )
 
     return blocks
 
 
 def _format_contextual_header(*, doc_title: str, section: str) -> str:
-    header_parts: list[str] = []
-    if doc_title:
-        header_parts.append(f"Document: {doc_title}")
-    if section:
-        header_parts.append(f"Section: {section}")
-    if not header_parts:
-        return ""
-    return f"[{' | '.join(header_parts)}]\n"
+    parts = [
+        *(f"Document: {doc_title}" for _ in (1,) if doc_title),
+        *(f"Section: {section}" for _ in (1,) if section),
+    ]
+    return f"[{' | '.join(parts)}]\n" if parts else ""
 
 
-def _format_contextual_chunk(
-    *,
-    doc_title: str,
-    section: str,
-    body: str,
-) -> str:
+def _format_contextual_chunk(*, doc_title: str, section: str, body: str) -> str:
     header = _format_contextual_header(doc_title=doc_title, section=section)
     return f"{header}{body}" if header else body
 

@@ -1,21 +1,32 @@
 """Workflow nodes for query transformation, retrieval, CRAG evaluation, and grounded answering."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
+from ai.agents.rag.retrieval.coverage_matrix import (
+    RetrievalCoverageMatrix,
+    select_quota_stratified_passages,
+)
 from ai.agents.rag.retrieval.engine import RetrievalEngine, filter_and_repack
+from ai.agents.rag.retrieval.fusion import _compute_effective_top_k
 from ai.agents.rag.workflow.contracts import (
     ABSTENTION_RESPONSE,
     QueryTransformResult,
     RagAgentConfig,
 )
+from ai.agents.rag.workflow.coverage_rescue import (
+    enforce_missing_source_rescue,
+    resolve_source_title_map,
+)
 from ai.agents.rag.workflow.grader import (
     AdaptiveEvidenceGrader,
     EvidenceGrader,
+    HeuristicGrader,
+    LlmEvidenceGrader,
     build_grader,
 )
 from ai.agents.rag.workflow.prompts import (
@@ -48,10 +59,8 @@ def _parse_query_transform(
 
     standalone = str(payload.get("standalone_query") or fallback_query).strip() or fallback_query
     queries = dedupe_str_list(payload.get("search_queries"), max_items=max_queries)
-
     if not queries:
         queries = [standalone]
-
     return QueryTransformResult(standalone_query=standalone, search_queries=tuple(queries))
 
 
@@ -71,16 +80,18 @@ def _looks_like_abstention(text: str) -> bool:
 
 
 def _merge_passages(
-    prev: list[RankedPassage],
-    curr: list[RankedPassage],
+    prev: Sequence[RankedPassage],
+    curr: Sequence[RankedPassage],
     *,
     limit: int,
+    source_ids: Sequence[str] = (),
+    sub_queries: Sequence[str] = (),
+    min_chunks_per_scoped_doc: int = 2,
 ) -> list[RankedPassage]:
-    """Deduplicate passages across hops by `(source_type, source_id, chunk_index)`, keeping top scores."""
-    if not prev:
-        return list(curr[:limit])
-    if not curr:
-        return list(prev[:limit])
+    """Deduplicate passages across hops and preserve minority-source quota via 2D stratification."""
+    effective_limit = max(1, limit)
+    if not prev and not curr:
+        return []
     by_key: dict[tuple[str, str, int], RankedPassage] = {}
     for item in (*prev, *curr):
         key = (item.source_type, item.source_id, item.chunk_index)
@@ -88,7 +99,20 @@ def _merge_passages(
         if existing is None or item.rerank_score > existing.rerank_score:
             by_key[key] = item
     merged = sorted(by_key.values(), key=lambda p: p.rerank_score, reverse=True)
-    return merged[: max(1, limit)]
+    distinct_scoped = tuple(dict.fromkeys(s.strip() for s in source_ids if s.strip()))
+    effective_sources = distinct_scoped or tuple(
+        dict.fromkeys(p.source_id.strip() for p in (*prev, *curr) if p.source_id.strip())
+    )
+    if len(effective_sources) > 1:
+        return select_quota_stratified_passages(
+            merged,
+            effective_sources,
+            sub_queries=sub_queries,
+            min_score=0.0,
+            top_k=effective_limit,
+            min_chunks_per_scoped_doc=min_chunks_per_scoped_doc,
+        )
+    return merged[:effective_limit]
 
 
 def build_rag_nodes(
@@ -117,21 +141,16 @@ def build_rag_nodes(
             }
 
         prior = state.get("search_queries") or []
-        tail = state.get("conversation_tail") or []
-        tail_block = format_conversation_tail(tail)
+        tail_block = format_conversation_tail(state.get("conversation_tail") or [])
         scoped_titles = state.get("scoped_source_titles") or ()
         scoped_block = (
-            f"Scoped attached document(s): {', '.join(scoped_titles)}\n"
-            if scoped_titles
-            else ""
+            f"Scoped attached document(s): {', '.join(scoped_titles)}\n" if scoped_titles else ""
         )
-        missing_info = str(state.get("missing_info") or "")
-
         sys_prompt = build_query_transform_prompt(
             attempt=attempt,
             max_queries=agent_config.max_queries,
             prior_queries=prior,
-            missing_info=missing_info,
+            missing_info=str(state.get("missing_info") or ""),
         )
         response = await llm.ainvoke(
             [
@@ -163,42 +182,38 @@ def build_rag_nodes(
         primary_query = (
             search_queries[0] if state.get("attempt", 1) > 1 and search_queries else standalone
         )
+        scoped_ids = tuple(state.get("source_ids") or ())
+        distinct_scoped = tuple(dict.fromkeys(s.strip() for s in scoped_ids if s.strip()))
+        active_queries = dedupe_str_list(
+            [standalone, *search_queries], max_items=len(search_queries) + 2
+        )
         batch = await retrieval_engine.retrieve(
             RetrievalQuery(
                 space_id=space_id,
                 primary_query=primary_query,
                 expanded_queries=tuple(search_queries),
                 source_types=tuple(state.get("source_types") or ()),
-                source_ids=tuple(state.get("source_ids") or ()),
+                source_ids=scoped_ids,
             )
+        )
+        merge_limit = _compute_effective_top_k(
+            agent_config.max_merged_passages,
+            len(distinct_scoped),
+            min_chunks_per_scoped_doc=retrieval_engine.min_chunks_per_scoped_doc,
         )
         prior_seen = list(state.get("seen_passages") or ())
         curr_ranked = list(batch.ranked_desc)
-        if prior_seen and curr_ranked:
+        if prior_seen:
             merged_desc = _merge_passages(
                 prior_seen,
                 curr_ranked,
-                limit=agent_config.max_merged_passages,
+                limit=merge_limit,
+                source_ids=distinct_scoped,
+                sub_queries=active_queries,
+                min_chunks_per_scoped_doc=retrieval_engine.min_chunks_per_scoped_doc,
             )
             repacked, ranked_desc = filter_and_repack(
-                merged_desc,
-                min_score=0.0,
-                top_k=agent_config.max_merged_passages,
-                relative_ratio=0.0,
-            )
-            return {
-                "passages": list(repacked),
-                "ranked_desc": list(ranked_desc),
-                "seen_passages": list(ranked_desc),
-                "total_candidates": int(state.get("total_candidates", 0)) + batch.total_candidates,
-            }
-
-        if not curr_ranked and prior_seen:
-            repacked, ranked_desc = filter_and_repack(
-                prior_seen,
-                min_score=0.0,
-                top_k=agent_config.max_merged_passages,
-                relative_ratio=0.0,
+                merged_desc, min_score=0.0, top_k=merge_limit, relative_ratio=0.0
             )
             return {
                 "passages": list(repacked),
@@ -218,9 +233,22 @@ def build_rag_nodes(
         ranked_desc = state.get("ranked_desc") or []
         attempt = state.get("attempt", 1)
         query = str(state.get("standalone_query") or state.get("query") or "")
+        scoped_ids = tuple(
+            dict.fromkeys(s.strip() for s in (state.get("source_ids") or ()) if s.strip())
+        )
+        search_queries = tuple(state.get("search_queries") or ([query] if query else ()))
+        scoped_titles = tuple(state.get("scoped_source_titles") or ())
+        title_map = resolve_source_title_map(
+            scoped_ids, scoped_titles, state.get("source_title_map")
+        )
+        matrix = RetrievalCoverageMatrix.from_passages(
+            ranked_desc,
+            scoped_source_ids=scoped_ids,
+            sub_queries=search_queries,
+            min_chunks_per_scoped_doc=retrieval_engine.min_chunks_per_scoped_doc,
+        )
         complexity = state.get("complexity") or classify_complexity(
-            query=query,
-            source_ids=tuple(state.get("source_ids") or ()),
+            query=query, source_ids=scoped_ids
         )
         if isinstance(active_grader, AdaptiveEvidenceGrader):
             verdict = await active_grader.grade_for_complexity(
@@ -229,17 +257,37 @@ def build_rag_nodes(
                 passages=ranked_desc,
                 attempt=attempt,
                 config=config,
+                coverage_matrix=matrix,
+                scoped_source_titles=scoped_titles,
+                source_title_map=title_map,
             )
-        else:
+        elif isinstance(active_grader, (HeuristicGrader, LlmEvidenceGrader)):
             verdict = await active_grader.grade(
                 query=query,
                 passages=ranked_desc,
                 attempt=attempt,
                 config=config,
+                coverage_matrix=matrix,
+                scoped_source_titles=scoped_titles,
+                source_title_map=title_map,
             )
-        prior_usage = state.get("usage") or RunUsage()
-        merged_usage = prior_usage.merge(verdict.usage)
+        else:
+            verdict = await active_grader.grade(
+                query=query, passages=ranked_desc, attempt=attempt, config=config
+            )
 
+        if attempt <= 1 and len(scoped_ids) > 1 and matrix.missing_sources:
+            verdict = enforce_missing_source_rescue(
+                verdict,
+                query=query,
+                passages=ranked_desc,
+                matrix=matrix,
+                scoped_titles=scoped_titles,
+                title_map=title_map,
+                max_queries=agent_config.max_queries,
+            )
+
+        merged_usage = (state.get("usage") or RunUsage()).merge(verdict.usage)
         if verdict.sufficient:
             return {
                 "abstain": False,
@@ -295,10 +343,7 @@ def build_rag_nodes(
         )
         draft_text = strip_reasoning(extract_text(response.content))
         verify_res = await active_verifier.verify(
-            query=standalone,
-            answer=draft_text,
-            passages=ranked_desc,
-            config=config,
+            query=standalone, answer=draft_text, passages=ranked_desc, config=config
         )
         answer_text = verify_res.answer
         all_citations = [passage.to_citation() for passage in ranked_desc]
@@ -319,8 +364,11 @@ def build_rag_nodes(
                     citations.append(cite)
                     if len(citations) >= 3:
                         break
-        prior_usage = state.get("usage") or RunUsage()
-        merged_usage = prior_usage.merge(RunUsage.from_message(response)).merge(verify_res.usage)
+        merged_usage = (
+            (state.get("usage") or RunUsage())
+            .merge(RunUsage.from_message(response))
+            .merge(verify_res.usage)
+        )
         return {
             "final_answer": answer_text,
             "citations": citations,

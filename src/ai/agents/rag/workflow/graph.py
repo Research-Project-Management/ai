@@ -175,6 +175,11 @@ def build_rag_agent_spec(
         scoped_source_titles = tuple(
             src.title.strip() for src in attached if src.title and src.title.strip()
         )
+        source_title_map = {
+            sid: src.title.strip()
+            for src in attached
+            if (sid := src.effective_source_id) and src.title and src.title.strip()
+        }
         sub_input: RagState = {
             "query": query,
             "conversation_tail": tail,
@@ -182,6 +187,7 @@ def build_rag_agent_spec(
             "source_ids": source_ids,
             "source_types": source_types,
             "scoped_source_titles": scoped_source_titles,
+            "source_title_map": source_title_map,
             "attempt": 0,
         }
         result = await subgraph.ainvoke(sub_input, config=run_config)
