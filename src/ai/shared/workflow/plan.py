@@ -121,6 +121,7 @@ def bind_planner_tools(
         try:
             return cast(ChatRunnable, bind_fn(openai_tools)), True
         except (NotImplementedError, TypeError):
+            # Stub/test runnables without native tool binding fall back to JSON planning.
             return llm, False
     return llm, False
 

@@ -7,28 +7,14 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.types import interrupt
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from ai.shared.contracts.interaction import (
     ClarificationAnswer,
     ClarificationQuestion,
     TodoItem,
-    coerce_todo_items,
-    validate_todo_list,
 )
-from ai.shared.workflow.events import TODO_UPDATED, LangGraphToolEvents
-
-
-class _TodoWriteInput(BaseModel):
-    todos: list[TodoItem] = Field(
-        ...,
-        description="Complete replacement list of todo items for the current turn.",
-    )
-
-    @field_validator("todos", mode="before")
-    @classmethod
-    def _coerce_todos(cls, value: Any) -> Any:
-        return coerce_todo_items(value)
+from ai.shared.workflow.tools import TodoWriteArgs, publish_validated_todos
 
 
 class _AskUserInput(BaseModel):
@@ -54,7 +40,6 @@ def create_todo_write_tool(
     agent_name: str = "supervisor",
 ) -> BaseTool:
     """Create a validated `todo_write` tool with explicit sequential/parallel policy."""
-    events = LangGraphToolEvents(agent_name)
     policy_note = (
         "Multiple items may be 'in_progress' simultaneously."
         if allow_parallel_in_progress
@@ -62,13 +47,11 @@ def create_todo_write_tool(
     )
 
     async def _run(todos: list[TodoItem], config: RunnableConfig) -> str:
-        validated, summary = validate_todo_list(
-            todos, allow_parallel_in_progress=allow_parallel_in_progress
-        )
-        await events.dispatch(
-            TODO_UPDATED,
-            {"todos": [item.model_dump() for item in validated]},
+        _, summary, _ = await publish_validated_todos(
+            todos,
             config,
+            agent_name=agent_name,
+            allow_parallel_in_progress=allow_parallel_in_progress,
         )
         return summary
 
@@ -79,7 +62,7 @@ def create_todo_write_tool(
             "Replace the current turn's live task checklist. Use for multi-step work so the user "
             f"can track progress. {policy_note}"
         ),
-        args_schema=_TodoWriteInput,
+        args_schema=TodoWriteArgs,
     )
 
 

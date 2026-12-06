@@ -60,6 +60,7 @@ def parse_attached_sources(raw: Any, *, max_items: int = 30) -> tuple[AttachedSo
         try:
             source = AttachedSource.model_validate(entry)
         except ValidationError:
+            # Skip malformed attached_sources entries rather than rejecting the whole turn.
             continue
         if (
             source.item_id is None

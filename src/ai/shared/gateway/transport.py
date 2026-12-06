@@ -163,4 +163,5 @@ class BackendTransport:
         try:
             return unwrap_envelope(response.json())
         except ValueError:
+            # Non-JSON success body returned by backend; wrap raw text cleanly.
             return {"text": response.text}

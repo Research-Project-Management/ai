@@ -4,6 +4,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from ai.shared.contracts.context import safe_reset_contextvar
+
 _DELEGATION_TOKEN: ContextVar[str] = ContextVar("flux_delegation_token", default="")
 
 
@@ -22,4 +24,4 @@ def bind_delegation_token(token: str) -> Iterator[None]:
     try:
         yield
     finally:
-        _DELEGATION_TOKEN.reset(reset_token)
+        safe_reset_contextvar(_DELEGATION_TOKEN, reset_token)

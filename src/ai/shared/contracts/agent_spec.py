@@ -13,7 +13,15 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.session import SessionSummary
 
 RESERVED_NODE_NAMES: Final[frozenset[str]] = frozenset(
-    {"turn_init", "supervisor", "round_gate", "direct_respond", "synthesizer", "output_guard"}
+    {
+        "turn_init",
+        "supervisor",
+        "round_gate",
+        "direct_respond",
+        "direct_tools",
+        "synthesizer",
+        "output_guard",
+    }
 )
 _AGENT_NAME_RE: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9_]{1,48}$")
 

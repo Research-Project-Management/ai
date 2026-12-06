@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
 
 from ai.shared.config.llm import LLMConfig
-from ai.shared.llm.factory import LLMOverride
+from ai.shared.llm.override import LLMOverride
 
 logger = logging.getLogger(__name__)
 

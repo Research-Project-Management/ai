@@ -1,8 +1,18 @@
 """Verified workspace scope context injected from the backend gateway."""
 
+from contextvars import ContextVar, Token
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+
+def safe_reset_contextvar(var: ContextVar[Any], token: Token[Any]) -> None:
+    """Reset `var` cleanly even if an async generator is closed in a different Context."""
+    try:
+        var.reset(token)
+    except ValueError:
+        # Starlette/Uvicorn may finalize disconnected SSE async generators across Contexts.
+        pass
 
 
 class SpaceContext(BaseModel):

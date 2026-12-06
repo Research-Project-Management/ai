@@ -12,6 +12,10 @@ from pydantic import BaseModel, ConfigDict, Field
 RunLifecycleStatus = Literal["running", "completed", "cancelled", "interrupted", "error"]
 
 
+class StreamUnavailableError(RuntimeError):
+    """Raised when the backing event stream store cannot initialize a run stream."""
+
+
 class StreamEnvelope(BaseModel):
     """Unified sequenced event envelope flowing from `ai/` through `backend/` to `frontend/`."""
 

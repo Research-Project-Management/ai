@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
 from ai.shared.config.llm import LLMConfig
-from ai.shared.llm.factory import ContextAwareChatRunnable
+from ai.shared.llm.pool_router import ContextAwareChatRunnable
 
 
 class _FakeRateLimitError(RuntimeError):

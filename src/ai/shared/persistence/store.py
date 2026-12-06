@@ -1,41 +1,43 @@
-"""LangGraph long-term cross-thread Store lifecycle (Postgres or in-memory)."""
+"""LangGraph long-term cross-thread Store lifecycle (shared Postgres pool or in-memory)."""
+
+from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from langgraph.store.base import BaseStore
 from langgraph.store.memory import InMemoryStore
 
 from ai.shared.config.database import PostgresConfig
+from ai.shared.persistence.checkpointer import create_postgres_pool
 
 
 @asynccontextmanager
-async def create_memory_store(config: PostgresConfig) -> AsyncIterator[BaseStore]:
-    """Yield an async cross-thread BaseStore using Postgres when configured."""
+async def create_memory_store(
+    config: PostgresConfig,
+    *,
+    pool: Any | None = None,
+) -> AsyncIterator[BaseStore]:
+    """Yield an async cross-thread BaseStore reusing `pool` when provided."""
     if not config.is_configured:
         yield InMemoryStore()
         return
 
     from langgraph.store.postgres.aio import AsyncPostgresStore
-    from psycopg import AsyncConnection
-    from psycopg.rows import DictRow, dict_row
-    from psycopg_pool import AsyncConnectionPool
 
-    pool = AsyncConnectionPool(
-        conninfo=config.database_url.get_secret_value(),
-        connection_class=AsyncConnection[DictRow],
-        min_size=config.pg_pool_min_size,
-        max_size=config.pg_pool_max_size,
-        timeout=config.pg_pool_timeout_seconds,
-        open=False,
-        kwargs={
-            "autocommit": True,
-            "prepare_threshold": 0,
-            "row_factory": dict_row,
-        },
-    )
-    async with pool:
+    if pool is not None:
         store = AsyncPostgresStore(pool)
+        if config.pg_setup_on_startup:
+            await store.setup()
+        yield store
+        return
+
+    async with create_postgres_pool(config) as owned_pool:
+        if owned_pool is None:
+            yield InMemoryStore()
+            return
+        store = AsyncPostgresStore(owned_pool)
         if config.pg_setup_on_startup:
             await store.setup()
         yield store

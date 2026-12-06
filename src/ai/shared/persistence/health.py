@@ -5,14 +5,30 @@ import time
 from collections.abc import Sequence
 from typing import Any, Literal
 
+import httpx
+import psycopg
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from qdrant_client import AsyncQdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from ai.shared.config.database import DatabaseConfig
 from ai.shared.contracts.health import ComponentStatus, HealthProbe
 from ai.shared.persistence.redis import await_redis
+
+_PROBE_ERRORS = (
+    psycopg.Error,
+    RedisError,
+    ResponseHandlingException,
+    UnexpectedResponse,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    LookupError,
+)
 
 
 def _elapsed_ms(start: float) -> float:
@@ -88,7 +104,8 @@ class PostgresCheckpointerProbe:
                 latency_ms=_elapsed_ms(start),
                 detail=f"SELECT 1 timed out after {self._query_timeout_seconds}s",
             )
-        except Exception as exc:  # noqa: BLE001
+        except _PROBE_ERRORS as exc:
+            # Surface degraded probe status rather than failing readiness HTTP response.
             return ComponentStatus(
                 name=self.name,
                 status="degraded",
@@ -201,6 +218,7 @@ async def _run_probe(probe: HealthProbe, timeout_seconds: float) -> ComponentSta
     try:
         return await asyncio.wait_for(probe.check(), timeout=timeout_seconds)
     except TimeoutError:
+        # Probe timed out; report degraded component status without raising.
         return ComponentStatus(
             name=probe.name,
             status="degraded",
@@ -208,7 +226,8 @@ async def _run_probe(probe: HealthProbe, timeout_seconds: float) -> ComponentSta
             latency_ms=_elapsed_ms(start),
             detail=f"probe timed out after {timeout_seconds}s",
         )
-    except Exception as exc:  # noqa: BLE001
+    except _PROBE_ERRORS as exc:
+        # Report driver or transport errors as degraded component status.
         return ComponentStatus(
             name=probe.name,
             status="degraded",

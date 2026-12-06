@@ -1,11 +1,11 @@
-"""Tool execution metrics and per-space token budgets (in-memory and Redis)."""
+"""Per-space token budgets and cost accounting (in-memory and distributed Redis)."""
 
 from __future__ import annotations
 
 import logging
-import threading
+import math
 import time
-from collections import OrderedDict, defaultdict, deque
+from collections import OrderedDict, deque
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
@@ -14,10 +14,18 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from ai.shared.config.token_budget import TokenBudgetConfig
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_MAX_IN_MEMORY_SCOPES = 1024
+_MAX_REDIS_SNAPSHOT_SCOPES = 500
+_DEFAULT_MAX_TOKENS_PER_WINDOW = 500_000
+_DEFAULT_WINDOW_SECONDS = 86_400
+_DEFAULT_COST_PER_1K_INPUT_USD = 0.0005
+_DEFAULT_COST_PER_1K_OUTPUT_USD = 0.0015
 
 
 class TokenQuotaStatus(BaseModel):
@@ -30,6 +38,7 @@ class TokenQuotaStatus(BaseModel):
     limit_tokens: int = Field(ge=0)
     remaining_tokens: int = Field(ge=0)
     estimated_cost_usd: float = Field(ge=0.0)
+    reset_after_seconds: int = Field(default=60, ge=0)
 
 
 @runtime_checkable
@@ -41,156 +50,6 @@ class TokenBudget(Protocol):
     async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus: ...
 
     async def snapshot(self) -> dict[str, Any]: ...
-
-
-@dataclass
-class _ToolStat:
-    calls: int = 0
-    errors: int = 0
-    cache_hits: int = 0
-    total_latency_ms: float = 0.0
-
-
-class ToolExecutionMetrics:
-    """Thread-safe per-tool latency, error, and cache-hit counter registry."""
-
-    def __init__(self, *, max_tools: int = 256) -> None:
-        self._stats: dict[str, _ToolStat] = defaultdict(_ToolStat)
-        self._max_tools = max(16, max_tools)
-        self._lock = threading.Lock()
-
-    def record_call(
-        self,
-        tool_name: str,
-        *,
-        latency_ms: float,
-        ok: bool,
-        cache_hit: bool = False,
-    ) -> None:
-        """Record a single tool execution outcome and elapsed latency in milliseconds."""
-        clean_name = tool_name.strip() or "unknown"
-        bounded_latency = max(0.0, float(latency_ms))
-        with self._lock:
-            if clean_name not in self._stats and len(self._stats) >= self._max_tools:
-                clean_name = "other"
-            stat = self._stats[clean_name]
-            stat.calls += 1
-            if not ok:
-                stat.errors += 1
-            if cache_hit:
-                stat.cache_hits += 1
-            stat.total_latency_ms += bounded_latency
-
-    def snapshot(self) -> dict[str, dict[str, int | float]]:
-        """Return a JSON-ready metrics breakdown per tool including computed avg_latency_ms."""
-        with self._lock:
-            out: dict[str, dict[str, int | float]] = {}
-            for name, stat in self._stats.items():
-                avg = stat.total_latency_ms / stat.calls if stat.calls > 0 else 0.0
-                out[name] = {
-                    "calls": stat.calls,
-                    "errors": stat.errors,
-                    "cache_hits": stat.cache_hits,
-                    "total_latency_ms": round(stat.total_latency_ms, 2),
-                    "avg_latency_ms": round(avg, 2),
-                }
-            return out
-
-
-@dataclass
-class _LLMStat:
-    role: str
-    model: str
-    calls: int = 0
-    errors: int = 0
-    input_tokens: int = 0
-    output_tokens: int = 0
-    total_latency_ms: float = 0.0
-
-
-_MAX_LLM_STATS_ENTRIES = 256
-_DEFAULT_MAX_IN_MEMORY_SCOPES = 1024
-_MAX_REDIS_SNAPSHOT_SCOPES = 500
-
-
-class LLMCallMetrics:
-    """Thread-safe per-(role, model) LLM latency, error, and token counter registry."""
-
-    def __init__(self, *, max_entries: int = _MAX_LLM_STATS_ENTRIES) -> None:
-        self._max_entries = max(1, max_entries)
-        self._stats: dict[str, _LLMStat] = {}
-        self._lock = threading.Lock()
-
-    def record_call(
-        self,
-        role: str,
-        model: str,
-        *,
-        latency_ms: float,
-        ok: bool,
-        input_tokens: int = 0,
-        output_tokens: int = 0,
-    ) -> None:
-        """Record a single LLM invocation by `(role, model)` with latency and token usage."""
-        clean_role = role.strip() or "default"
-        clean_model = model.strip() or "unknown"
-        key = f"{clean_role}:{clean_model}"
-        bounded_latency = max(0.0, float(latency_ms))
-        in_tok = max(0, int(input_tokens))
-        out_tok = max(0, int(output_tokens))
-        with self._lock:
-            stat = self._stats.get(key)
-            if stat is None and len(self._stats) >= self._max_entries:
-                clean_model = "other"
-                key = f"{clean_role}:other"
-                stat = self._stats.get(key)
-                if stat is None:
-                    evict_key = next(
-                        (k for k in self._stats if not k.endswith(":other")),
-                        next(iter(self._stats)),
-                    )
-                    evicted = self._stats.pop(evict_key)
-                    stat = _LLMStat(role=clean_role, model=clean_model)
-                    if evicted.role == clean_role:
-                        stat.calls = evicted.calls
-                        stat.errors = evicted.errors
-                        stat.input_tokens = evicted.input_tokens
-                        stat.output_tokens = evicted.output_tokens
-                        stat.total_latency_ms = evicted.total_latency_ms
-                    self._stats[key] = stat
-            elif stat is None:
-                stat = _LLMStat(role=clean_role, model=clean_model)
-                self._stats[key] = stat
-            stat.calls += 1
-            if not ok:
-                stat.errors += 1
-            stat.input_tokens += in_tok
-            stat.output_tokens += out_tok
-            stat.total_latency_ms += bounded_latency
-
-    def snapshot(self) -> dict[str, dict[str, int | float | str]]:
-        """Return JSON-ready breakdown keyed by `role:model` including `avg_latency_ms`."""
-        with self._lock:
-            out: dict[str, dict[str, int | float | str]] = {}
-            for key, stat in self._stats.items():
-                avg = stat.total_latency_ms / stat.calls if stat.calls > 0 else 0.0
-                out[key] = {
-                    "role": stat.role,
-                    "model": stat.model,
-                    "calls": stat.calls,
-                    "errors": stat.errors,
-                    "input_tokens": stat.input_tokens,
-                    "output_tokens": stat.output_tokens,
-                    "total_latency_ms": round(stat.total_latency_ms, 2),
-                    "avg_latency_ms": round(avg, 2),
-                }
-            return out
-
-
-_DEFAULT_MAX_TOKENS_PER_WINDOW = 500_000
-_DEFAULT_WINDOW_SECONDS = 86_400
-_DEFAULT_COST_PER_1K_INPUT_USD = 0.0005
-_DEFAULT_COST_PER_1K_OUTPUT_USD = 0.0015
 
 
 def _compute_usage_cost(
@@ -219,12 +78,14 @@ class InMemoryTokenBudget:
     def __init__(
         self,
         *,
+        enabled: bool = True,
         max_tokens_per_window: int = _DEFAULT_MAX_TOKENS_PER_WINDOW,
         window_seconds: int = _DEFAULT_WINDOW_SECONDS,
         cost_per_1k_input_usd: float = _DEFAULT_COST_PER_1K_INPUT_USD,
         cost_per_1k_output_usd: float = _DEFAULT_COST_PER_1K_OUTPUT_USD,
         max_scopes: int = _DEFAULT_MAX_IN_MEMORY_SCOPES,
     ) -> None:
+        self._enabled = enabled
         self._max_tokens = max(0, max_tokens_per_window)
         self._window_seconds = max(1, window_seconds)
         self._cost_in_per_1k = max(0.0, cost_per_1k_input_usd)
@@ -237,15 +98,20 @@ class InMemoryTokenBudget:
         while bucket and bucket[0].timestamp <= cutoff:
             bucket.popleft()
 
-    def _status(self, bucket: Iterable[_UsageEvent]) -> TokenQuotaStatus:
+    def _status(self, bucket: Iterable[_UsageEvent], *, now: float | None = None) -> TokenQuotaStatus:
         events = list(bucket)
         used = sum(ev.total_tokens for ev in events)
+        if events and now is not None:
+            reset_after = max(1, math.ceil(self._window_seconds - (now - events[0].timestamp)))
+        else:
+            reset_after = self._window_seconds
         return TokenQuotaStatus(
-            allowed=used < self._max_tokens,
+            allowed=(not self._enabled) or (used < self._max_tokens),
             used_tokens=used,
             limit_tokens=self._max_tokens,
             remaining_tokens=max(0, self._max_tokens - used),
             estimated_cost_usd=round(sum(ev.cost_usd for ev in events), 6),
+            reset_after_seconds=reset_after,
         )
 
     async def check(self, scope: str) -> TokenQuotaStatus:
@@ -253,13 +119,13 @@ class InMemoryTokenBudget:
         now = time.monotonic()
         bucket = self._events.get(clean_scope)
         if bucket is None:
-            return self._status(())
+            return self._status((), now=now)
         self._prune_bucket(bucket, now)
         if not bucket:
             del self._events[clean_scope]
-            return self._status(())
+            return self._status((), now=now)
         self._events.move_to_end(clean_scope)
-        return self._status(bucket)
+        return self._status(bucket, now=now)
 
     async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus:
         clean_scope = scope.strip() or "default"
@@ -277,7 +143,7 @@ class InMemoryTokenBudget:
             self._prune_bucket(bucket, now)
             self._events.move_to_end(clean_scope)
         bucket.append(_UsageEvent(timestamp=now, total_tokens=tokens, cost_usd=cost_usd))
-        return self._status(bucket)
+        return self._status(bucket, now=now)
 
     async def snapshot(self) -> dict[str, Any]:
         now = time.monotonic()
@@ -308,6 +174,7 @@ class RedisTokenBudget:
         self,
         redis: Redis,
         *,
+        enabled: bool = True,
         max_tokens_per_window: int = _DEFAULT_MAX_TOKENS_PER_WINDOW,
         window_seconds: int = _DEFAULT_WINDOW_SECONDS,
         cost_per_1k_input_usd: float = _DEFAULT_COST_PER_1K_INPUT_USD,
@@ -315,6 +182,7 @@ class RedisTokenBudget:
         key_prefix: str = "flux:budget:",
     ) -> None:
         self._redis = redis
+        self._enabled = enabled
         self._max_tokens = max(0, max_tokens_per_window)
         self._window_seconds = max(1, window_seconds)
         self._cost_in_per_1k = max(0.0, cost_per_1k_input_usd)
@@ -331,11 +199,12 @@ class RedisTokenBudget:
     def _status(self, used_tokens: int, cost_micros: int) -> TokenQuotaStatus:
         remaining = max(0, self._max_tokens - used_tokens)
         return TokenQuotaStatus(
-            allowed=(used_tokens < self._max_tokens),
+            allowed=(not self._enabled) or (used_tokens < self._max_tokens),
             used_tokens=used_tokens,
             limit_tokens=self._max_tokens,
             remaining_tokens=remaining,
             estimated_cost_usd=round(cost_micros / 1_000_000.0, 6),
+            reset_after_seconds=self._window_seconds,
         )
 
     def _fail_open_status(self) -> TokenQuotaStatus:
@@ -345,6 +214,7 @@ class RedisTokenBudget:
             limit_tokens=self._max_tokens,
             remaining_tokens=self._max_tokens,
             estimated_cost_usd=0.0,
+            reset_after_seconds=self._window_seconds,
         )
 
     async def check(self, scope: str) -> TokenQuotaStatus:
@@ -445,17 +315,44 @@ class RedisTokenBudget:
 def create_token_budget(
     redis: Redis | None,
     *,
-    max_tokens: int = _DEFAULT_MAX_TOKENS_PER_WINDOW,
-    window_seconds: int = _DEFAULT_WINDOW_SECONDS,
+    config: TokenBudgetConfig | None = None,
+    max_tokens: int | None = None,
+    window_seconds: int | None = None,
 ) -> TokenBudget:
     """Factory creating `RedisTokenBudget` when Redis is configured, else `InMemoryTokenBudget`."""
+    effective_max = (
+        max_tokens
+        if max_tokens is not None
+        else (
+            config.max_tokens_per_window
+            if config is not None
+            else _DEFAULT_MAX_TOKENS_PER_WINDOW
+        )
+    )
+    effective_window = (
+        window_seconds
+        if window_seconds is not None
+        else (config.window_seconds if config is not None else _DEFAULT_WINDOW_SECONDS)
+    )
+    enabled = config.enabled if config is not None else True
     if redis is not None:
         return RedisTokenBudget(
             redis,
-            max_tokens_per_window=max_tokens,
-            window_seconds=window_seconds,
+            enabled=enabled,
+            max_tokens_per_window=effective_max,
+            window_seconds=effective_window,
         )
     return InMemoryTokenBudget(
-        max_tokens_per_window=max_tokens,
-        window_seconds=window_seconds,
+        enabled=enabled,
+        max_tokens_per_window=effective_max,
+        window_seconds=effective_window,
     )
+
+
+__all__ = [
+    "InMemoryTokenBudget",
+    "RedisTokenBudget",
+    "TokenBudget",
+    "TokenQuotaStatus",
+    "create_token_budget",
+]

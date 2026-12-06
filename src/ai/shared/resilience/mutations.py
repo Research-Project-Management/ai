@@ -10,6 +10,7 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict
 
+from ai.shared.contracts.context import safe_reset_contextvar
 from ai.shared.gateway.transport import BackendTransport
 from ai.shared.resilience.journal_store import (
     JournalStore,
@@ -62,7 +63,7 @@ def bind_turn_journal(
     try:
         yield
     finally:
-        _TURN_JOURNAL_CTX.reset(token)
+        safe_reset_contextvar(_TURN_JOURNAL_CTX, token)
 
 
 def is_turn_journal_bound() -> bool:

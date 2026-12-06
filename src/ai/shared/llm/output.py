@@ -183,6 +183,7 @@ def parse_json_object(raw_text: str) -> dict[str, Any] | None:
         direct = json.loads(cleaned)
         return direct if isinstance(direct, dict) else None
     except json.JSONDecodeError:
+        # Not plain top-level JSON; fall through to fenced code-block extraction.
         pass
 
     for fence in _CODE_FENCE_RE.finditer(cleaned):
@@ -192,6 +193,7 @@ def parse_json_object(raw_text: str) -> dict[str, Any] | None:
         try:
             payload = json.loads(candidate)
         except json.JSONDecodeError:
+            # Skip non-JSON Markdown code fences and inspect remaining fences.
             continue
         if isinstance(payload, dict):
             return payload
