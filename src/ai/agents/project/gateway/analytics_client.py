@@ -1,4 +1,4 @@
-"""Sub-client handling project analytics endpoints."""
+"""Sub-client handling project analytics, CPM, CRediT breakdown, and weekly reports."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from ai.shared.gateway.transport import BackendTransport, encode_seg
 
 
 class AnalyticsClient:
-    """Adapter for `/api/v1/projects/:id/analytics`."""
+    """Adapter for `/api/v1/spaces/:spaceId/work-items/analytics|cpm` and `/analytics/...`."""
 
     def __init__(self, transport: BackendTransport) -> None:
         self._transport = transport
@@ -20,7 +20,7 @@ class AnalyticsClient:
     async def get_project_analytics(self, project_id: str) -> ProjectAnalytics:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/work-items/analytics",
+            f"/api/v1/spaces/{encode_seg(project_id)}/work-items/analytics",
         )
         if not isinstance(raw, dict):
             raise ProjectGatewayError(502, "Unexpected analytics payload format from Backend")
@@ -77,42 +77,11 @@ class AnalyticsClient:
             ),
         )
 
-    async def list_milestones(self, project_id: str) -> list[dict[str, Any]]:
-        """Fetch project milestones with completion progress."""
-        raw = await self._transport.request(
-            "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/milestones",
-        )
-        items = (
-            raw.get("milestones") or raw.get("items") or raw.get("data") or []
-            if isinstance(raw, dict)
-            else raw
-        )
-        if not isinstance(items, list):
-            return []
-        result: list[dict[str, Any]] = []
-        for entry in items[:25]:
-            if not isinstance(entry, dict):
-                continue
-            result.append(
-                {
-                    "id": str(entry.get("id") or ""),
-                    "title": str(entry.get("title") or entry.get("name") or "").strip(),
-                    "status": str(entry.get("status") or ""),
-                    "due_date": entry.get("dueDate") or entry.get("targetDate"),
-                    "progress": entry.get("progress"),
-                    "total_items": entry.get("totalWorkItems") or entry.get("totalItems"),
-                    "completed_items": entry.get("completedWorkItems")
-                    or entry.get("completedItems"),
-                }
-            )
-        return result
-
     async def get_project_cpm(self, project_id: str) -> dict[str, Any]:
         """Fetch server-side Critical Path Method (CPM), dependency cycles, and schedule violations."""
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/work-items/cpm",
+            f"/api/v1/spaces/{encode_seg(project_id)}/work-items/cpm",
         )
         if not isinstance(raw, dict):
             return {}
@@ -127,3 +96,35 @@ class AnalyticsClient:
             "project_duration_days": raw.get("projectDurationDays")
             or raw.get("projectDuration"),
         }
+
+    async def get_contribution_breakdown(
+        self,
+        project_id: str,
+        *,
+        milestone_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Fetch researcher contribution matrix (tasks, fractional credit, pages, notes, runs)."""
+        params = (
+            {"milestoneId": milestone_id.strip()}
+            if milestone_id and milestone_id.strip()
+            else None
+        )
+        raw = await self._transport.request(
+            "GET",
+            f"/api/v1/spaces/{encode_seg(project_id)}/analytics/breakdown",
+            params=params,
+        )
+        if isinstance(raw, dict) and isinstance(raw.get("data"), dict):
+            return raw["data"]
+        return raw if isinstance(raw, dict) else {}
+
+    async def get_weekly_report(self, project_id: str, *, days: int = 7) -> dict[str, Any]:
+        """Fetch server-generated weekly lab progress report."""
+        raw = await self._transport.request(
+            "GET",
+            f"/api/v1/spaces/{encode_seg(project_id)}/analytics/report",
+            params={"days": max(1, min(days, 90))},
+        )
+        if isinstance(raw, dict) and isinstance(raw.get("data"), dict):
+            return raw["data"]
+        return raw if isinstance(raw, dict) else {}

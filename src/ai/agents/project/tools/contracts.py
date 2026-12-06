@@ -65,6 +65,8 @@ class ProjectToolRuntime:
     ) -> tuple[str | None, str | None]:
         raw = (explicit or "").strip()
         if raw:
+            if self.scope.project_id and raw == self.scope.project_id.strip():
+                return self.scope.project_id.strip(), None
             projects = await self.get_projects()
             res = resolve_project(raw, projects)
             if res.ok and res.match is not None:
@@ -77,6 +79,7 @@ class ProjectToolRuntime:
                     self.projects.append(fetched)
                 return fetched.id, None
             except ProjectGatewayError:
+                # Direct backend lookup failed; surface the entity-resolver diagnostic.
                 return None, res.error or f"Project '{raw}' was not found."
 
         if self.scope.project_id and self.scope.project_id.strip():
@@ -202,17 +205,17 @@ class ProjectToolRuntime:
     async def fetch_milestones_safe(self, project_id: str) -> list[dict[str, Any]]:
         """Fetch optional project milestones with fail-open error handling."""
         try:
-            return await self.gateway.analytics.list_milestones(project_id)
-        except (ProjectGatewayError, OSError, TimeoutError, AttributeError):
-            # Fail-open if milestone endpoint is unavailable or omitted on test stubs.
+            return await self.gateway.planning.list_milestones(project_id)
+        except (ProjectGatewayError, OSError, TimeoutError):
+            # Fail-open when milestone endpoint is transiently unavailable.
             return []
 
     async def fetch_cpm_safe(self, project_id: str) -> dict[str, Any]:
         """Fetch optional project CPM analysis with fail-open error handling."""
         try:
             return await self.gateway.analytics.get_project_cpm(project_id)
-        except (ProjectGatewayError, OSError, TimeoutError, AttributeError):
-            # Fail-open if CPM endpoint is unavailable or omitted on test stubs.
+        except (ProjectGatewayError, OSError, TimeoutError):
+            # Fail-open when CPM endpoint is transiently unavailable.
             return {}
 
     def add_widget(self, widget: dict[str, Any]) -> None:
