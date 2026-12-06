@@ -30,6 +30,7 @@ class ParsedScholarWork:
     pmid: str | None = None
     authors: tuple[str, ...] = ()
     published_year: int | None = None
+    citation_count: int | None = None
     open_access_pdf_url: str | None = None
 
 
@@ -176,7 +177,13 @@ def extract_openalex_work(item: dict[str, Any]) -> ParsedScholarWork | None:
     authors = _extract_openalex_authors(item.get("authorships"))
     abstract = reconstruct_openalex_abstract(item.get("abstract_inverted_index"))
     pub_year = item.get("publication_year")
-    year = int(pub_year) if isinstance(pub_year, int) else None
+    year = int(pub_year) if isinstance(pub_year, int) and not isinstance(pub_year, bool) else None
+    raw_cited_by = item.get("cited_by_count")
+    citation_count = (
+        int(raw_cited_by)
+        if isinstance(raw_cited_by, int) and not isinstance(raw_cited_by, bool) and raw_cited_by >= 0
+        else None
+    )
 
     return ParsedScholarWork(
         title=title,
@@ -186,6 +193,7 @@ def extract_openalex_work(item: dict[str, Any]) -> ParsedScholarWork | None:
         pmid=pmid,
         authors=authors,
         published_year=year,
+        citation_count=citation_count,
         open_access_pdf_url=oa_pdf,
     )
 

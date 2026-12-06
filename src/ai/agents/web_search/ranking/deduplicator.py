@@ -88,6 +88,15 @@ def _merge_hits(primary: SearchHit, incoming: SearchHit) -> SearchHit:
         else primary.url
     )
     better_title = incoming.title if len(incoming.title) > len(primary.title) else primary.title
+    better_citations = (
+        max(primary.citation_count, incoming.citation_count)
+        if primary.citation_count is not None and incoming.citation_count is not None
+        else (
+            primary.citation_count
+            if primary.citation_count is not None
+            else incoming.citation_count
+        )
+    )
     return SearchHit(
         provider=f"{primary.provider},{incoming.provider}"
         if incoming.provider not in primary.provider.split(",")
@@ -102,6 +111,7 @@ def _merge_hits(primary: SearchHit, incoming: SearchHit) -> SearchHit:
         pmid=primary.pmid or incoming.pmid,
         authors=better_authors,
         published_year=primary.published_year or incoming.published_year,
+        citation_count=better_citations,
         open_access_pdf_url=primary.open_access_pdf_url or incoming.open_access_pdf_url,
         score=max(primary.score, incoming.score),
     )

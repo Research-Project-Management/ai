@@ -3,43 +3,27 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, cast
+from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.web_search.fetch.contracts import (
-    TERMINAL_SECURITY_BLOCKS,
-    AcademicIdentifiers,
-    FetchRequest,
-)
-from ai.agents.web_search.fetch.extractor import extract_academic_identifiers
+from ai.agents.web_search.fetch.contracts import TERMINAL_SECURITY_BLOCKS
 from ai.agents.web_search.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.ranking.contracts import BlockedSourceReport
-from ai.agents.web_search.ranking.deduplicator import (
-    canonicalize_url,
-    compute_canonical_id,
-    deduplicate_hits,
-)
-from ai.agents.web_search.ranking.triage import (
-    curate_evidence_batch,
-    score_search_hits,
-    select_urls_for_deep_fetch,
-)
+from ai.agents.web_search.ranking.deduplicator import deduplicate_hits
+from ai.agents.web_search.ranking.scorer import score_search_hits, select_urls_for_deep_fetch
+from ai.agents.web_search.ranking.triage import curate_evidence_batch
 from ai.agents.web_search.search.contracts import SearchHit, SearchQuery
 from ai.agents.web_search.search.registry import SearchProviderRegistry
 from ai.agents.web_search.search.scope import is_url_in_scope
 from ai.agents.web_search.workflow.contracts import (
-    VALID_MODES,
     WEB_ABSTENTION_RESPONSE,
     SearchMode,
-    SearchPlan,
     WebSearchAgentConfig,
 )
-from ai.agents.web_search.workflow.grader import (
-    CoverageGrader,
-    build_coverage_grader,
-)
+from ai.agents.web_search.workflow.grader import CoverageGrader, build_coverage_grader
+from ai.agents.web_search.workflow.plan_parser import build_fetch_requests, parse_search_plan
 from ai.agents.web_search.workflow.prompts import (
     build_search_planner_prompt,
     build_web_synthesis_prompt,
@@ -49,54 +33,9 @@ from ai.agents.web_search.workflow.state import WebSearchState
 from ai.shared.citations import sanitize_citation_markers, select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream
+from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream
 from ai.shared.workflow.synthesize import format_conversation_tail
 from ai.shared.workflow.turn import dedupe_str_list
-
-
-def _parse_search_plan(
-    raw_text: str,
-    *,
-    fallback_query: str,
-    max_sub_queries: int,
-    has_seed_urls: bool,
-    mode_override: SearchMode | None,
-) -> SearchPlan:
-    default_mode: SearchMode = (
-        mode_override
-        if mode_override is not None
-        else ("direct_url" if has_seed_urls else "hybrid")
-    )
-    payload = parse_json_object(raw_text)
-    if payload is None:
-        return SearchPlan(
-            standalone_query=fallback_query,
-            mode=default_mode,
-            sub_queries=() if default_mode == "direct_url" else (fallback_query,),
-        )
-
-    standalone = str(payload.get("standalone_query") or fallback_query).strip() or fallback_query
-    raw_mode = str(payload.get("mode") or default_mode).strip().lower()
-    if mode_override is not None:
-        resolved_mode: SearchMode = mode_override
-    elif raw_mode in VALID_MODES:
-        resolved_mode = cast(SearchMode, raw_mode)
-    else:
-        resolved_mode = default_mode
-
-    if resolved_mode == "direct_url" and not has_seed_urls:
-        resolved_mode = "hybrid"
-
-    queries = dedupe_str_list(payload.get("sub_queries"), max_items=max_sub_queries)
-
-    if resolved_mode != "direct_url" and not queries:
-        queries = [standalone]
-
-    return SearchPlan(
-        standalone_query=standalone,
-        mode=resolved_mode,
-        sub_queries=tuple(queries),
-    )
 
 
 def _format_abstention_with_blocks(blocked_sources: Sequence[BlockedSourceReport]) -> str:
@@ -107,70 +46,6 @@ def _format_abstention_with_blocks(blocked_sources: Sequence[BlockedSourceReport
         f"{WEB_ABSTENTION_RESPONSE}\n\n"
         f"Các nguồn bị chặn hoặc không thể truy cập trực tiếp:\n{details}"
     )
-
-
-def _build_fetch_requests(
-    *,
-    seed_urls: tuple[str, ...],
-    client_sources: tuple[Any, ...],
-    to_fetch_hits: Sequence[SearchHit],
-    allowed_domains: tuple[str, ...],
-    blocked_domains: tuple[str, ...],
-) -> list[FetchRequest]:
-    """Deduplicate fetch requests across seed URLs, caller-supplied sources, and search hits."""
-    fetch_requests: list[FetchRequest] = []
-    queued_keys: set[str] = set()
-
-    scoped_client_sources = tuple(
-        src
-        for src in client_sources
-        if is_url_in_scope(
-            src.url,
-            allowed_domains=allowed_domains,
-            blocked_domains=blocked_domains,
-        )
-    )
-
-    def _enqueue(url: str, *, identifiers_hint: Any = None) -> None:
-        canon_url = canonicalize_url(url) or url.strip()
-        derived = extract_academic_identifiers(url)
-        merged_ids = derived.merge(identifiers_hint) if identifiers_hint is not None else derived
-        cid = compute_canonical_id(url=url, doi=merged_ids.doi, arxiv_id=merged_ids.arxiv_id)
-        if cid in queued_keys or canon_url in queued_keys:
-            return
-        queued_keys.add(cid)
-        queued_keys.add(canon_url)
-        fetch_requests.append(
-            FetchRequest(
-                url=url,
-                identifiers=merged_ids,
-                client_sources=scoped_client_sources,
-                allowed_domains=allowed_domains,
-                blocked_domains=blocked_domains,
-            )
-        )
-
-    for url in seed_urls:
-        _enqueue(url)
-    for src in scoped_client_sources:
-        _enqueue(src.url)
-    for hit in to_fetch_hits:
-        if not is_url_in_scope(
-            hit.url,
-            allowed_domains=allowed_domains,
-            blocked_domains=blocked_domains,
-        ):
-            continue
-        _enqueue(
-            hit.url,
-            identifiers_hint=AcademicIdentifiers(
-                doi=hit.doi,
-                arxiv_id=hit.arxiv_id,
-                pmid=hit.pmid,
-            ),
-        )
-
-    return fetch_requests
 
 
 class WebSearchNodes:
@@ -196,11 +71,8 @@ class WebSearchNodes:
         query = str(state.get("query") or "").strip()
         round_index = int(state.get("round_index", 0)) + 1
         seed_urls = state.get("seed_urls") or []
-        prior_queries = state.get("sub_queries") or []
-        tail = state.get("conversation_tail") or []
         mode_override = state.get("search_mode_override")
 
-        # Fast-path: caller pinned direct_url reading with explicit URLs/client sources
         if round_index == 1 and mode_override == "direct_url" and seed_urls:
             return {
                 "round_index": round_index,
@@ -209,31 +81,27 @@ class WebSearchNodes:
                 "sub_queries": [],
             }
 
-        # Fast-path on retry: reuse targeted follow-up queries emitted by CoverageGrader
         follow_up = dedupe_str_list(
-            list(state.get("follow_up_queries") or ()),
-            max_items=self._cfg.max_sub_queries,
+            list(state.get("follow_up_queries") or ()), max_items=self._cfg.max_sub_queries
         )
         if round_index > 1 and follow_up:
             prior_mode: SearchMode = state.get("planned_mode") or "hybrid"
-            retry_mode: SearchMode = "hybrid" if prior_mode == "direct_url" else prior_mode
             return {
                 "round_index": round_index,
                 "standalone_query": str(state.get("standalone_query") or query).strip() or query,
-                "planned_mode": retry_mode,
+                "planned_mode": "hybrid" if prior_mode == "direct_url" else prior_mode,
                 "sub_queries": follow_up,
                 "follow_up_queries": [],
             }
 
-        missing_info = str(state.get("missing_info") or "").strip()
-        tail_block = format_conversation_tail(tail)
+        tail_block = format_conversation_tail(state.get("conversation_tail") or [])
         sys_prompt = build_search_planner_prompt(
             round_index=round_index,
             max_sub_queries=self._cfg.max_sub_queries,
             has_seed_urls=bool(seed_urls),
-            prior_queries=prior_queries,
+            prior_queries=state.get("sub_queries") or [],
             mode_override=mode_override,
-            missing_info=missing_info,
+            missing_info=str(state.get("missing_info") or "").strip(),
         )
         response = await self._llm.ainvoke(
             [
@@ -242,7 +110,7 @@ class WebSearchNodes:
             ],
             config=with_nostream(config),
         )
-        parsed = _parse_search_plan(
+        parsed = parse_search_plan(
             extract_text(response.content),
             fallback_query=query,
             max_sub_queries=self._cfg.max_sub_queries,
@@ -287,26 +155,28 @@ class WebSearchNodes:
                 for q in sub_queries
             ]
             round_hits = await self._search_registry.search_many(
-                queries,
-                timeout_seconds=self._cfg.search_timeout_seconds,
+                queries, timeout_seconds=self._cfg.search_timeout_seconds
             )
 
         all_hits = [
             hit
             for hit in deduplicate_hits([*(state.get("raw_hits") or []), *round_hits])
             if is_url_in_scope(
-                hit.url,
-                allowed_domains=allowed_domains,
-                blocked_domains=blocked_domains,
+                hit.url, allowed_domains=allowed_domains, blocked_domains=blocked_domains
             )
         ]
-        scored = score_search_hits(standalone, all_hits)
-        to_fetch_hits = select_urls_for_deep_fetch(
-            scored,
-            max_deep_fetch=self._cfg.max_deep_fetch_urls,
-            seed_urls=seed_urls,
+        executed_queries = dedupe_str_list(
+            [*(state.get("executed_queries") or []), *sub_queries], max_items=12
         )
-        fetch_requests = _build_fetch_requests(
+        active_queries = dedupe_str_list(
+            [standalone, *executed_queries] if standalone else [base_query, *executed_queries],
+            max_items=13,
+        )
+        scored = score_search_hits(active_queries or [base_query], all_hits)
+        to_fetch_hits = select_urls_for_deep_fetch(
+            scored, max_deep_fetch=self._cfg.max_deep_fetch_urls, seed_urls=seed_urls
+        )
+        fetch_requests = build_fetch_requests(
             seed_urls=seed_urls,
             client_sources=client_sources,
             to_fetch_hits=to_fetch_hits,
@@ -315,10 +185,12 @@ class WebSearchNodes:
         )
         fetch_results = await self._fetch_ladder.fetch_many(fetch_requests)
         batch = curate_evidence_batch(
-            query=standalone,
+            query=standalone or base_query,
+            queries=active_queries,
             hits=all_hits,
             fetch_results=fetch_results,
             seed_urls=seed_urls,
+            allowed_domains=allowed_domains,
             top_k=self._cfg.top_k_evidence,
             min_score=self._cfg.min_relevance_score,
             already_deduplicated=True,
@@ -327,12 +199,12 @@ class WebSearchNodes:
         seen_blocked = {(item.url, item.reason) for item in prior_blocked}
         merged_blocked = list(prior_blocked)
         for item in batch.blocked_sources:
-            key = (item.url, item.reason)
-            if key not in seen_blocked:
-                seen_blocked.add(key)
+            if (item.url, item.reason) not in seen_blocked:
+                seen_blocked.add((item.url, item.reason))
                 merged_blocked.append(item)
         return {
             "raw_hits": all_hits,
+            "executed_queries": executed_queries,
             "repacked_evidence": list(batch.repacked),
             "ranked_desc": list(batch.ranked_desc),
             "blocked_sources": merged_blocked,
@@ -346,13 +218,9 @@ class WebSearchNodes:
         round_index = int(state.get("round_index", 1))
         query = str(state.get("standalone_query") or state.get("query") or "")
         verdict = await self._grader.grade(
-            query=query,
-            evidence=ranked,
-            round_index=round_index,
-            config=config,
+            query=query, evidence=ranked, round_index=round_index, config=config
         )
-        prior_usage = state.get("usage") or RunUsage()
-        merged_usage = prior_usage.merge(verdict.usage)
+        merged_usage = (state.get("usage") or RunUsage()).merge(verdict.usage)
 
         if verdict.sufficient:
             return {
@@ -364,7 +232,9 @@ class WebSearchNodes:
             }
 
         blocked = state.get("blocked_sources") or []
-        if not ranked and blocked and all(item.reason in TERMINAL_SECURITY_BLOCKS for item in blocked):
+        if not ranked and blocked and all(
+            item.reason in TERMINAL_SECURITY_BLOCKS for item in blocked
+        ):
             return {
                 "abstain": True,
                 "next_route": "answer",
@@ -382,7 +252,7 @@ class WebSearchNodes:
                 "usage": merged_usage,
             }
         return {
-            "abstain": True,
+            "abstain": not bool(ranked),
             "next_route": "answer",
             "missing_info": verdict.missing,
             "follow_up_queries": [],
@@ -406,6 +276,7 @@ class WebSearchNodes:
 
         raw_query = str(state.get("query") or "").strip()
         standalone = str(state.get("standalone_query") or "").strip()
+        missing_info = str(state.get("missing_info") or "").strip()
         if raw_query and standalone and raw_query.lower() != standalone.lower():
             query = f"{raw_query}\n(Resolved search context: {standalone})"
         else:
@@ -415,20 +286,20 @@ class WebSearchNodes:
             repacked=repacked,
             ranked_desc=ranked_desc,
             blocked_sources=blocked,
+            missing_info=missing_info,
+        )
+        sys_prompt = build_web_synthesis_prompt(
+            has_blocked_sources=bool(blocked),
+            has_partial_coverage=bool(missing_info),
         )
         response = await self._llm.ainvoke(
-            [
-                SystemMessage(content=build_web_synthesis_prompt(has_blocked_sources=bool(blocked))),
-                HumanMessage(content=user_prompt),
-            ],
+            [SystemMessage(content=sys_prompt), HumanMessage(content=user_prompt)],
             config=config,
         )
         raw_answer = strip_reasoning(extract_text(response.content))
-        valid_indices = frozenset(range(1, len(ranked_desc) + 1))
         answer_text, _, phantom_count = sanitize_citation_markers(
-            raw_answer, valid_indices=valid_indices
+            raw_answer, valid_indices=frozenset(range(1, len(ranked_desc) + 1))
         )
-        verified = phantom_count == 0
         citations = select_indexed_citations(
             answer_text,
             [item.to_citation() for item in ranked_desc],
@@ -439,7 +310,7 @@ class WebSearchNodes:
             "final_answer": answer_text,
             "citations": citations,
             "abstain": False,
-            "verified": verified,
+            "verified": phantom_count == 0,
             "usage": prior_usage.merge(RunUsage.from_message(response)),
         }
 

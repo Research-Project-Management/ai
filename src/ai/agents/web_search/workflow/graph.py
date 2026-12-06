@@ -1,5 +1,6 @@
 """Subgraph compiler and Root Orchestrator AgentSpec adapter for `web_search_agent`."""
 
+import logging
 from collections.abc import Sequence
 from typing import Any, cast
 
@@ -20,6 +21,8 @@ from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.turn import latest_query, recent_tail
+
+logger = logging.getLogger(__name__)
 
 _WILDCARD_DOMAINS = frozenset({"*", "*.*"})
 
@@ -114,18 +117,18 @@ def build_web_search_agent_spec(
             context.get("blocked_domains") or context.get("exclude_domains"),
             configurable.get("blocked_domains") or configurable.get("exclude_domains"),
         )
+        filtered_allowed = [d for d in raw_allowed if d.strip() not in _WILDCARD_DOMAINS]
         try:
-            filtered_allowed = [d for d in raw_allowed if d.strip() not in _WILDCARD_DOMAINS]
             allowed_domains = [normalize_domain_entry(d) for d in filtered_allowed]
             blocked_domains = [normalize_domain_entry(d) for d in raw_blocked]
             if allowed_domains and blocked_domains:
-                raise ValueError(
-                    "Cannot specify both allowed_domains and blocked_domains simultaneously"
-                )
+                raise ValueError("Cannot specify both allowed_domains and blocked_domains simultaneously")
             client_sources = _parse_client_sources(
                 context.get("external_sources") or context.get("client_sources")
             )
         except (ValueError, ValidationError) as exc:
+            # Invalid caller-supplied domain scope or external_sources payload; return error output.
+            logger.debug("Invalid web_search scope or external_sources payload: %s", exc)
             return AgentOutput(
                 agent="web_search_agent",
                 content=f"Tham số phạm vi nguồn ngoài không hợp lệ: {exc}",

@@ -1,5 +1,6 @@
 """Fetch stage doing SSRF-guarded HTTP with bounded redirect hops."""
 
+import logging
 from urllib.parse import urljoin
 
 import httpx
@@ -20,6 +21,8 @@ from ai.agents.web_search.fetch.security import (
     validate_safe_public_url,
 )
 from ai.agents.web_search.search.scope import url_matches_domain_scope
+
+logger = logging.getLogger(__name__)
 
 _ALLOWED_TEXT_MIME_PREFIXES = (
     "text/html",
@@ -120,7 +123,9 @@ class SafeHttpFetchStage:
             return None, self._blocked(request, url, "domain_blocked")
         try:
             validated = await validate_safe_public_url(url, dns_resolver=self._dns_resolver)
-        except SsrfBlockedError:
+        except SsrfBlockedError as exc:
+            # Convert SSRF rejection into a structured ssrf_blocked FetchResult.
+            logger.debug("SSRF guard blocked URL %s: %s", url, exc)
             return None, self._blocked(request, url, "ssrf_blocked")
         return validated, None
 
@@ -149,7 +154,9 @@ class SafeHttpFetchStage:
         for _ in range(self._max_redirects + 1):
             try:
                 response, raw_bytes = await self._send_single_hop(current_url, client=client)
-            except httpx.HTTPError:
+            except httpx.HTTPError as exc:
+                # Convert transport/timeout error into a structured network_error FetchResult.
+                logger.debug("HTTP fetch hop failed for %s: %s", current_url, exc)
                 return self._blocked(request, current_url, "network_error")
 
             if response.status_code in _REDIRECT_STATUSES:

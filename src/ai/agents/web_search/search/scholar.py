@@ -1,6 +1,7 @@
 """Scholarly `SearchProvider` adapters: OpenAlex, arXiv, and Crossref."""
 
 import asyncio
+import logging
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from typing import Any
@@ -22,6 +23,8 @@ from ai.agents.web_search.search.scholar_parsers import (
 )
 from ai.agents.web_search.search.scope import url_matches_domain_scope
 from ai.shared.citations import format_citation_snippet
+
+logger = logging.getLogger(__name__)
 
 
 def _project_scholar_hits(
@@ -58,6 +61,7 @@ def _project_scholar_hits(
                 pmid=work.pmid,
                 authors=work.authors,
                 published_year=work.published_year,
+                citation_count=work.citation_count,
                 open_access_pdf_url=work.open_access_pdf_url,
                 score=score_with_abstract if work.abstract else score_without_abstract,
             )
@@ -114,7 +118,7 @@ class OpenAlexSearchProvider(_BaseScholarSearchProvider):
 
     _SELECT_FIELDS = (
         "id,doi,title,publication_year,authorships,primary_location,open_access,"
-        "abstract_inverted_index,ids"
+        "abstract_inverted_index,ids,cited_by_count"
     )
 
     def __init__(
@@ -199,7 +203,9 @@ class ArxivSearchProvider(_BaseScholarSearchProvider):
         )
         try:
             root = ET.fromstring(response.text)
-        except ET.ParseError:
+        except ET.ParseError as exc:
+            # Malformed upstream Atom XML feed; degrade gracefully with empty hits.
+            logger.debug("Failed to parse arXiv Atom XML for query %r: %s", query.query, exc)
             return ()
 
         return _project_scholar_hits(

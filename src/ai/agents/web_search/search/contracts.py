@@ -104,6 +104,7 @@ class SearchHit(BaseModel):
     pmid: str | None = None
     authors: tuple[str, ...] = ()
     published_year: int | None = None
+    citation_count: int | None = Field(default=None, ge=0)
     open_access_pdf_url: str | None = None
     score: float = Field(default=0.0, ge=0.0)
 

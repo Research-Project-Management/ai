@@ -1,5 +1,6 @@
 """Fetch stage resolving open-access copies from arXiv, Europe PMC, OpenAlex, and Crossref."""
 
+import logging
 import xml.etree.ElementTree as ET
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -20,6 +21,8 @@ from ai.agents.web_search.search.scholar_parsers import (
     strip_html_tags,
 )
 from ai.agents.web_search.search.scope import is_url_in_scope
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAcademicMirrorStage:
@@ -129,7 +132,9 @@ class OpenAcademicMirrorStage:
             if resp.status_code != 200:
                 return None
             root = ET.fromstring(resp.text)
-        except (httpx.HTTPError, ET.ParseError, ValueError):
+        except (httpx.HTTPError, ET.ParseError, ValueError) as exc:
+            # Best-effort mirror probe; fall through to remaining resolvers or HTTP fetch.
+            logger.debug("arXiv mirror lookup failed for %s: %s", ids.arxiv_id, exc)
             return None
 
         entry = root.find("atom:entry", ATOM_NS)
@@ -174,7 +179,9 @@ class OpenAcademicMirrorStage:
             if resp.status_code != 200:
                 return None
             data = resp.json()
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError) as exc:
+            # Best-effort mirror probe; fall through to next resolver stage.
+            logger.debug("Europe PMC mirror lookup failed for %s: %s", original_url, exc)
             return None
 
         records = (data.get("resultList") or {}).get("result") if isinstance(data, dict) else None
@@ -219,7 +226,9 @@ class OpenAcademicMirrorStage:
             if resp.status_code != 200:
                 return None
             rec = resp.json()
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError) as exc:
+            # Best-effort mirror probe; fall through to Crossref or direct HTTP fetch.
+            logger.debug("OpenAlex DOI mirror lookup failed for %s: %s", ids.doi, exc)
             return None
 
         if not isinstance(rec, dict):
@@ -251,7 +260,9 @@ class OpenAcademicMirrorStage:
             if resp.status_code != 200:
                 return None
             payload = resp.json()
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError) as exc:
+            # Best-effort mirror probe; fall through to next resolver stage.
+            logger.debug("Crossref DOI mirror lookup failed for %s: %s", ids.doi, exc)
             return None
 
         msg = payload.get("message") if isinstance(payload, dict) else None
