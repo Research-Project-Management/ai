@@ -15,7 +15,7 @@ from ai.bootstrap import AppContainer
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.run_control import RunUsage, ThreadLease
-from ai.shared.llm.factory import LLMOverride
+from ai.shared.llm.override import LLMOverride
 
 
 def build_command_events(space: SpaceContext, reply: str) -> list[tuple[str, dict[str, Any]]]:

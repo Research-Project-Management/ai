@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+import psycopg
 from redis.exceptions import RedisError
 
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
@@ -28,7 +29,8 @@ from ai.agents.rag.module import build_rag_module
 from ai.runtime_builder import build_models, enter_infra
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
-from ai.shared.llm.factory import ContextAwareChatRunnable
+from ai.shared.llm.pool_router import ContextAwareChatRunnable
+from ai.shared.persistence.redis import await_redis
 from ai.shared.persistence.retention import prune_expired_checkpoints
 from ai.shared.resilience.logging import configure_logging
 
@@ -37,10 +39,83 @@ logger = logging.getLogger(__name__)
 _RECLAIM_INTERVAL_SECONDS = 60.0
 _RECLAIM_MIN_IDLE_MS = 120_000
 _RETENTION_INTERVAL_SECONDS = 6 * 3600.0
+_MAX_DELIVERY_ATTEMPTS = 5
+_ATTEMPT_TTL_SECONDS = 86_400
 
 
 def _utc_now_iso() -> str:
     return datetime.now(tz=UTC).isoformat()
+
+
+async def _resolve_delivery_attempts(
+    queue: Any,
+    *,
+    message_id: str,
+    job_id: str,
+) -> int:
+    """Resolve 1-based delivery count via Redis `XPENDING` with bounded retry-counter fallback."""
+    redis_client = getattr(queue, "_redis", None)
+    stream_key = getattr(queue, "stream_key", None)
+    group_name = getattr(queue, "group_name", None)
+    if redis_client is not None:
+        xpending_fn = getattr(redis_client, "xpending_range", None)
+        if callable(xpending_fn) and isinstance(stream_key, str) and isinstance(group_name, str):
+            rows: Any = None
+            try:
+                rows = await await_redis(
+                    xpending_fn(
+                        name=stream_key, groupname=group_name, min=message_id, max=message_id, count=1
+                    )
+                )
+            except (RedisError, OSError, TimeoutError, ValueError, TypeError):
+                # Fall back to retry counter key when XPENDING is unavailable.
+                rows = None
+            if isinstance(rows, list) and rows:
+                first = rows[0]
+                if isinstance(first, dict) and "times_delivered" in first:
+                    return max(1, int(first["times_delivered"]))
+                if isinstance(first, (list, tuple)) and len(first) >= 4:
+                    return max(1, int(first[3]))
+
+        incr_fn = getattr(redis_client, "incr", None)
+        expire_fn = getattr(redis_client, "expire", None)
+        if callable(incr_fn):
+            try:
+                attempt_key = f"ai:ingest:attempts:{job_id}"
+                raw_count: Any = await await_redis(incr_fn(attempt_key))
+                count = int(raw_count)
+                if callable(expire_fn):
+                    await await_redis(expire_fn(attempt_key, _ATTEMPT_TTL_SECONDS))
+                return max(1, count)
+            except (RedisError, OSError, TimeoutError, ValueError):
+                # Fall back to initial delivery count when Redis retry counter fails.
+                return 1
+
+    local_counts: dict[str, int] | None = getattr(queue, "_delivery_attempts", None)
+    if local_counts is None:
+        local_counts = {}
+        try:
+            queue._delivery_attempts = local_counts
+        except AttributeError:
+            # Slotted/frozen queue doubles cannot attach _delivery_attempts; treat as first attempt.
+            return 1
+    current = local_counts.get(message_id, 0) + 1
+    local_counts[message_id] = current
+    return current
+
+
+async def _clear_delivery_counter(queue: Any, *, message_id: str, job_id: str) -> None:
+    redis_client = getattr(queue, "_redis", None)
+    delete_fn = getattr(redis_client, "delete", None) if redis_client is not None else None
+    if callable(delete_fn):
+        try:
+            await await_redis(delete_fn(f"ai:ingest:attempts:{job_id}"))
+        except (RedisError, OSError, TimeoutError):
+            # Best-effort cleanup; key already carries a bounded TTL.
+            pass
+    local_counts: dict[str, int] | None = getattr(queue, "_delivery_attempts", None)
+    if isinstance(local_counts, dict):
+        local_counts.pop(message_id, None)
 
 
 async def _process_queued_message(
@@ -51,8 +126,14 @@ async def _process_queued_message(
     store: RedisIngestionJobStore,
     queue: RedisIngestionQueue,
     semaphore: asyncio.Semaphore,
+    max_deliveries: int = _MAX_DELIVERY_ATTEMPTS,
 ) -> None:
     async with semaphore:
+        delivery_count = await _resolve_delivery_attempts(
+            queue,
+            message_id=message_id,
+            job_id=payload.job_id,
+        )
         now = _utc_now_iso()
         existing = await store.get(payload.job_id)
         active = (
@@ -118,17 +199,50 @@ async def _process_queued_message(
             )
             should_ack = True
         except (httpx.HTTPError, RedisError, RuntimeError, OSError, TimeoutError) as exc:
-            # Transient infra error: leave un-ACKed and preserve spool so PEL reclaim retries.
-            logger.warning(
-                "Worker ingestion job %s hit transient error (%s); leaving pending for retry",
-                payload.job_id,
-                exc,
+            if delivery_count >= max_deliveries:
+                logger.error(
+                    "Worker ingestion job %s exhausted %d deliveries; dead-lettering (%s)",
+                    payload.job_id,
+                    delivery_count,
+                    exc,
+                )
+                await store.save(
+                    active.model_copy(
+                        update={
+                            "status": "failed",
+                            "error": f"Exceeded {max_deliveries} delivery attempts: {exc}",
+                            "updated_at": _utc_now_iso(),
+                        }
+                    )
+                )
+                should_ack = True
+            else:
+                # Transient infra error: leave un-ACKed and preserve spool so PEL reclaim retries.
+                logger.warning(
+                    "Worker ingestion job %s hit transient error on attempt %d/%d (%s); leaving pending",
+                    payload.job_id,
+                    delivery_count,
+                    max_deliveries,
+                    exc,
+                )
+                should_ack = False
+        except Exception as exc:
+            logger.exception("Worker ingestion job %s crashed unexpectedly", payload.job_id)
+            await store.save(
+                active.model_copy(
+                    update={
+                        "status": "failed",
+                        "error": f"{type(exc).__name__}: {exc}",
+                        "updated_at": _utc_now_iso(),
+                    }
+                )
             )
-            should_ack = False
+            should_ack = True
         finally:
             if should_ack:
                 await queue.ack(message_id)
                 await asyncio.to_thread(cleanup_spool_file, payload.spool_path)
+                await _clear_delivery_counter(queue, message_id=message_id, job_id=payload.job_id)
 
 
 async def run_worker(settings: Settings | None = None) -> None:
@@ -226,7 +340,7 @@ async def run_worker(settings: Settings | None = None) -> None:
                         cfg.database.postgres.database_url.get_secret_value(),
                         retention_days=cfg.database.postgres.pg_checkpoint_retention_days,
                     )
-                except (OSError, RuntimeError, TimeoutError) as exc:
+                except (psycopg.Error, OSError, RuntimeError, TimeoutError) as exc:
                     logger.warning("Checkpoint retention prune skipped (%s)", exc)
 
             available = max_concurrency - len(in_flight)

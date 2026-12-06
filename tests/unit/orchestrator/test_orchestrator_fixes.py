@@ -23,9 +23,10 @@ from ai.orchestrator.contracts import (
 )
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.guards import DefaultInputGuard
-from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
-from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT, build_synthesizer_prompt
+from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
+from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
 from ai.orchestrator.rewind import list_thread_checkpoints
+from ai.orchestrator.synthesis import prepare_synthesis_bundle
 from ai.shared.citations import sanitize_citation_markers
 from ai.shared.contracts.agent_spec import RootState
 
@@ -78,7 +79,12 @@ async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streami
         registry=registry,
         max_rounds=3,
     )
-    await graph.ainvoke({"messages": [HumanMessage(content="Read then edit")]})
+    await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content="Read then edit")],
+            "context": {"file_content": "\\section{Intro}"},
+        }
+    )
 
     assert TAG_NOSTREAM in seen_tags["r1"]
     # Round-2 specialist MUST also have TAG_NOSTREAM because prior agent_outputs exist!
@@ -86,7 +92,7 @@ async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streami
 
 
 def test_synthesizer_prompt_remaps_inline_citations_globally_and_includes_snippets() -> None:
-    prompt = build_synthesizer_prompt(
+    prompt, _ = prepare_synthesis_bundle(
         [
             AgentOutput(
                 agent="rag_agent",
@@ -194,6 +200,7 @@ def test_active_editor_policy_conceptual_questions_vietnamese_verbs_and_direct_p
                 request_context=ed_ctx,
                 prior_outputs=(),
                 registry=registry,
+                has_delegation_token=True,
             ),
         )
         assert upgraded.mode == "delegate", f"Missed edit query: {edit_q}"
@@ -259,7 +266,7 @@ def _make_rag_web_registry() -> AgentRegistry:
 
 def test_crag_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
     from ai.orchestrator.contracts import AgentOutput, RoutingDecision
-    from ai.orchestrator.policies import (
+    from ai.orchestrator.policies.registry import (
         DEFAULT_POLICIES,
         PolicyContext,
         should_fallback_rag_to_web,
@@ -296,7 +303,7 @@ def test_crag_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> No
 
 def test_crag_web_fallback_stays_closed_box_when_web_disabled() -> None:
     from ai.orchestrator.contracts import AgentOutput, RoutingDecision
-    from ai.orchestrator.policies import (
+    from ai.orchestrator.policies.registry import (
         DEFAULT_POLICIES,
         PolicyContext,
         should_fallback_rag_to_web,
@@ -325,7 +332,7 @@ def test_crag_web_fallback_stays_closed_box_when_web_disabled() -> None:
 
 def test_crag_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
     from ai.orchestrator.contracts import AgentOutput
-    from ai.orchestrator.policies import should_fallback_rag_to_web
+    from ai.orchestrator.policies.registry import should_fallback_rag_to_web
 
     registry = _make_rag_web_registry()
     rag_ok = AgentOutput(
@@ -338,7 +345,7 @@ def test_crag_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
 
 def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> None:
     from ai.orchestrator.contracts import AgentTaskAssignment, RoutingDecision
-    from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
+    from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 
     registry = _make_rag_web_registry()
     direct_decision = RoutingDecision(mode="direct", response_tier="fast", reasoning="quick")

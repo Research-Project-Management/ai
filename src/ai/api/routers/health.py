@@ -18,8 +18,8 @@ from ai.bootstrap import AppContainer
 from ai.shared.config.server import ServerConfig
 from ai.shared.contracts.health import HealthProbe
 from ai.shared.persistence.health import evaluate_health
-from ai.shared.resilience.observability import TokenBudget
 from ai.shared.resilience.prometheus import render_prometheus_metrics
+from ai.shared.resilience.token_budget import TokenBudget
 
 router = APIRouter(tags=["health"])
 

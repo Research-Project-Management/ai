@@ -80,7 +80,7 @@ async def test_delegation_guard_drops_auth_specialists_when_unauthenticated() ->
     assert [t.agent for t in res["routing_decision"].targets] == ["rag_agent"]
 
 
-async def test_delegation_guard_falls_back_to_rag_or_direct_when_only_auth_agents() -> None:
+async def test_delegation_guard_routes_to_direct_never_rag_when_only_auth_agents() -> None:
     planner = _FixedPlanner(
         RoutingDecision(
             mode="delegate",
@@ -96,17 +96,41 @@ async def test_delegation_guard_falls_back_to_rag_or_direct_when_only_auth_agent
         "messages": [HumanMessage(content="Tài liệu Helios-AI đạt accuracy mấy?")],
         "round_count": 0,
     }
-    res_rag = await nodes_with_rag.supervisor(state, {"configurable": {"space_id": "sp-1"}})
-    assert res_rag["route"] == "rag_agent"
-    assert res_rag["routing_decision"].needs_followup is False
+    res = await nodes_with_rag.supervisor(state, {"configurable": {"space_id": "sp-1"}})
+    assert res["route"] == "direct"
+    assert res["routing_decision"].mode == "direct"
+    assert res["routing_decision"].targets == ()
 
-    nodes_no_rag = _build_nodes(
-        planner=planner,
-        agent_names=("library_agent",),
+
+async def test_delegation_guard_gates_editor_without_inlined_file_content_and_allows_inlined() -> None:
+    editor_planner = _FixedPlanner(
+        RoutingDecision(
+            mode="delegate",
+            targets=(AgentTaskAssignment(agent="editor_agent", instruction="Create page"),),
+            needs_followup=False,
+        )
     )
-    res_direct = await nodes_no_rag.supervisor(state, {"configurable": {"space_id": "sp-1"}})
-    assert res_direct["route"] == "direct"
-    assert res_direct["routing_decision"].mode == "direct"
+    nodes = _build_nodes(
+        planner=editor_planner,
+        agent_names=("rag_agent", "editor_agent"),
+    )
+    state_no_inline: RootState = {
+        "messages": [HumanMessage(content="Create a new page")],
+        "round_count": 0,
+        "context": {"page_id": "p-1"},
+    }
+    res_blocked = await nodes.supervisor(state_no_inline, {"configurable": {"space_id": "sp-1"}})
+    assert res_blocked["route"] == "direct"
+    assert res_blocked["routing_decision"].mode == "direct"
+
+    state_inlined: RootState = {
+        "messages": [HumanMessage(content="Polish abstract")],
+        "round_count": 0,
+        "context": {"page_id": "p-1", "file_content": "\\section{Intro}\nHello."},
+    }
+    res_inlined = await nodes.supervisor(state_inlined, {"configurable": {"space_id": "sp-1"}})
+    assert res_inlined["route"] == "editor_agent"
+    assert [t.agent for t in res_inlined["routing_decision"].targets] == ["editor_agent"]
 
 
 async def test_delegation_policy_preserves_targets_with_token_and_guards_intent_hint() -> None:
@@ -133,12 +157,13 @@ async def test_delegation_policy_preserves_targets_with_token_and_guards_intent_
     assert res_auth["route"] == "project_agent"
     assert res_hint_auth["route"] == "library_agent"
 
-    # Without a delegation token, intent_hint must still pass through DelegationTokenPolicy.
+    # Without a delegation token, intent_hint must route to direct (never silently to rag_agent).
     res_hint_unauth = await nodes.supervisor(
         {**state, "intent_hint": "library_agent"},
         {"configurable": {"space_id": "sp-1"}},
     )
-    assert res_hint_unauth["route"] == "rag_agent"
+    assert res_hint_unauth["route"] == "direct"
+    assert res_hint_unauth["routing_decision"].mode == "direct"
 
 
 async def test_attached_source_policy_respects_intent_hint_and_compile_fixes() -> None:
@@ -154,6 +179,7 @@ async def test_attached_source_policy_respects_intent_hint_and_compile_fixes() -
         agent_names=("rag_agent", "editor_agent"),
     )
     attached_ctx = {
+        "file_content": "\\section{Method}\nDraft text.",
         "attached_sources": [
             {
                 "kind": "upload",
@@ -162,7 +188,7 @@ async def test_attached_source_policy_respects_intent_hint_and_compile_fixes() -
                 "title": "Experiment.pdf",
                 "has_pdf": True,
             }
-        ]
+        ],
     }
 
     # 1. Planner-routed editor turn referencing PDF -> enforces rag_agent read prerequisite

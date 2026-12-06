@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -20,14 +20,16 @@ from ai.api.dependencies import (
     rate_limit_headers,
     verify_internal_key,
 )
-from ai.api.run_dispatch import build_command_events, prepare_run_input, start_background_run
+from ai.api.run_dispatch import acquire_thread_lease, prepare_run_input, start_background_run
 from ai.api.schemas import ChatRequest, ResumeRequest
+from ai.api.slash_commands import build_command_events
 from ai.bootstrap import AppContainer
 from ai.orchestrator.contracts import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry
+from ai.shared.contracts.stream import StreamUnavailableError
 from ai.shared.resilience.mutations import JournalStore
-from ai.shared.resilience.observability import TokenBudget
+from ai.shared.resilience.token_budget import TokenBudget
 
 router = APIRouter(tags=["runs"], dependencies=[Depends(verify_internal_key)])
 
@@ -97,20 +99,40 @@ async def _dedup_or_launch(
 
     space = prepared.space
     if prepared.command_reply is not None:
-        run_id = uuid4().hex
-        await container.stream_hub.start_run(space.space_id, space.chat_id, run_id)
-        for ev_type, data in build_command_events(space, prepared.command_reply):
-            await container.stream_hub.publish(space.space_id, space.chat_id, run_id, ev_type, data)
-        await container.stream_hub.close(space.space_id, space.chat_id, run_id, status="completed")
-        if req_key is not None:
-            await container.stream_hub.bind_request_run(space.space_id, space.chat_id, req_key, run_id)
-        return RunAcceptedResponse(
-            run_id=run_id,
-            chat_id=space.chat_id,
-            space_id=space.space_id,
-            trace_id=space.trace_id,
-            status="completed",
-        )
+        lease = await acquire_thread_lease(container, space, stateless=prepared.stateless)
+        try:
+            run_id = uuid4().hex
+            try:
+                await container.stream_hub.start_run(space.space_id, space.chat_id, run_id)
+            except StreamUnavailableError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail={
+                        "error": "stream_unavailable",
+                        "message": "Event stream store is temporarily unavailable. Please retry.",
+                    },
+                ) from exc
+            for ev_type, data in build_command_events(space, prepared.command_reply):
+                await container.stream_hub.publish(
+                    space.space_id, space.chat_id, run_id, ev_type, data
+                )
+            await container.stream_hub.close(
+                space.space_id, space.chat_id, run_id, status="completed"
+            )
+            if req_key is not None:
+                await container.stream_hub.bind_request_run(
+                    space.space_id, space.chat_id, req_key, run_id
+                )
+            return RunAcceptedResponse(
+                run_id=run_id,
+                chat_id=space.chat_id,
+                space_id=space.space_id,
+                trace_id=space.trace_id,
+                status="completed",
+            )
+        finally:
+            if lease is not None:
+                await lease.release()
 
     run_id, _ = await start_background_run(
         container=container,

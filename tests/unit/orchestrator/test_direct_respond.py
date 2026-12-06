@@ -15,7 +15,7 @@ from ai.orchestrator.contracts import (
     RoutingDecision,
 )
 from ai.orchestrator.nodes import RootGraphNodes
-from ai.orchestrator.policies import DEFAULT_POLICIES, PolicyContext
+from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
 from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.run_control import RunUsage
@@ -91,6 +91,7 @@ def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() ->
             request_context={"page_id": "page-123", "active_file_path": "main.tex"},
             prior_outputs=(),
             registry=registry,
+            has_delegation_token=True,
         ),
     )
     assert upgraded.mode == "delegate"
@@ -104,6 +105,7 @@ def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() ->
             request_context={"page_id": "page-123", "active_file_path": "main.tex"},
             prior_outputs=(),
             registry=registry,
+            has_delegation_token=True,
         ),
     )
     assert greeting.mode == "direct"

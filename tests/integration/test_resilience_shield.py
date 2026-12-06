@@ -22,13 +22,13 @@ from ai.orchestrator.planner import LLMSupervisorPlanner
 from ai.orchestrator.prompts import build_supervisor_prompt
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agent_spec import RootState
-from ai.shared.llm.factory import (
-    ContextAwareChatRunnable,
+from ai.shared.llm.factory import build_chat_model
+from ai.shared.llm.override import (
     LLMOverride,
     bind_llm_override,
-    build_chat_model,
     parse_llm_override,
 )
+from ai.shared.llm.pool_router import ContextAwareChatRunnable
 from ai.shared.resilience.cache import (
     InMemoryToolCache,
     RedisToolCache,

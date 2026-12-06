@@ -15,6 +15,7 @@ from ai.shared.contracts.session import (
     SessionSummary,
     estimate_tokens,
 )
+from ai.shared.errors import CONTEXT_OVERFLOW_MARKERS
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
 from ai.shared.prompts import CLEAN_TYPOGRAPHY_RULE
@@ -29,15 +30,7 @@ _COMPACTION_SYSTEM_PROMPT = (
     f"2. Rely strictly on the transcript and prior summary; never invent details. {CLEAN_TYPOGRAPHY_RULE}"
 )
 
-_OVERFLOW_MARKERS = (
-    "context_length_exceeded",
-    "maximum context length",
-    "too many tokens",
-    "context window",
-    "prompt is too long",
-    "exceeds the context",
-    "input is too long",
-)
+_OVERFLOW_MARKERS = CONTEXT_OVERFLOW_MARKERS
 
 
 def is_context_overflow_error(exc: Exception) -> bool:

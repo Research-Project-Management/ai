@@ -22,10 +22,8 @@ from ai.agents.library.gateway.contracts import (
 )
 from ai.agents.library.module import build_library_module
 from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.lazy_indexer import (
-    HttpFileContentFetcher,
-    LazyPdfIndexer,
-)
+from ai.agents.rag.ingestion.file_fetcher import HttpFileContentFetcher
+from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.ingestion.parsers import build_default_parser_registry
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.module import build_rag_module

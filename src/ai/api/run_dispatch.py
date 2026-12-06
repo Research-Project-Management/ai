@@ -11,11 +11,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
-from ai.api.checkpoint_diff import (
-    resolve_graph_messages,
-    select_new_checkpoint_messages,
-    to_langchain_messages,
-)
+from ai.api.checkpoint_diff import resolve_graph_messages, to_langchain_messages
 from ai.api.dependencies import (
     build_space_context,
     enforce_space_rate_limit,
@@ -23,12 +19,7 @@ from ai.api.dependencies import (
 )
 from ai.api.run_runner import BackgroundRunRunner
 from ai.api.schemas import ChatRequest, ResumeRequest
-from ai.api.slash_commands import (
-    build_command_events,
-)
-from ai.api.slash_commands import (
-    execute_slash_command as _execute_slash_command,
-)
+from ai.api.slash_commands import execute_slash_command
 from ai.api.sse import RunSpec
 from ai.bootstrap import AppContainer
 from ai.orchestrator.contracts import InputGuard, InputGuardViolation
@@ -41,11 +32,11 @@ from ai.shared.contracts.run_control import (
     ThreadLease,
 )
 from ai.shared.llm.catalog import resolve_catalog_override
-from ai.shared.llm.factory import LLMOverride, parse_llm_override
+from ai.shared.llm.override import LLMOverride, parse_llm_override
 from ai.shared.net.ssrf import validate_public_http_url
 from ai.shared.resilience.concurrency import ConcurrencyLimitError, ConcurrencyPermit
 from ai.shared.resilience.mutations import JournalStore
-from ai.shared.resilience.observability import TokenBudget
+from ai.shared.resilience.token_budget import TokenBudget
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,29 +194,6 @@ async def require_pending_interrupt(
         )
 
 
-async def execute_slash_command(
-    *,
-    container: AppContainer,
-    payload: ChatRequest,
-    space: SpaceContext,
-    graph: CompiledStateGraph,
-    run_config: RunnableConfig,
-    llm_override: LLMOverride | None = None,
-    stateless: bool = False,
-) -> tuple[str | None, ChatRequest]:
-    """Intercept user slash commands before LLM execution (outside conversation history)."""
-    return await _execute_slash_command(
-        container=container,
-        payload=payload,
-        space=space,
-        graph=graph,
-        run_config=run_config,
-        acquire_lease=acquire_thread_lease,
-        llm_override=llm_override,
-        stateless=stateless,
-    )
-
-
 async def prepare_run_input(
     payload: ChatRequest | ResumeRequest,
     raw_request: Request,
@@ -249,6 +217,7 @@ async def prepare_run_input(
             space=space,
             graph=graph,
             run_config=run_config,
+            acquire_lease=acquire_thread_lease,
             llm_override=llm_override,
             stateless=is_stateless,
         )
@@ -295,14 +264,26 @@ async def prepare_run_input(
 
 async def acquire_thread_lease(
     container: AppContainer,
-    space: SpaceContext,
+    space_or_id: SpaceContext | str,
+    chat_id: str = "",
     *,
-    stateless: bool,
+    stateless: bool = False,
 ) -> ThreadLease | None:
-    if stateless or not space.chat_id.strip():
+    """Acquire an exclusive thread lease, translating contention to 409 and outages to 503."""
+    if isinstance(space_or_id, SpaceContext):
+        resolved_space = space_or_id.space_id
+        resolved_chat = space_or_id.chat_id
+    else:
+        resolved_space = space_or_id
+        resolved_chat = chat_id
+
+    if stateless or not resolved_chat.strip():
+        return None
+    thread_leases: Any = getattr(container, "thread_leases", None)
+    if thread_leases is None:
         return None
     try:
-        return await container.thread_leases.acquire(space.space_id, space.chat_id)
+        lease: ThreadLease | None = await thread_leases.acquire(resolved_space, resolved_chat)
     except ThreadBusyError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -319,6 +300,15 @@ async def acquire_thread_lease(
                 "message": "Thread coordination store is temporarily unavailable. Please retry.",
             },
         ) from exc
+    if lease is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": "thread_busy",
+                "message": "Another run is already in progress for this chat.",
+            },
+        )
+    return lease
 
 
 async def acquire_concurrency_permit(
@@ -433,17 +423,12 @@ __all__ = [
     "acquire_run_slots",
     "acquire_thread_lease",
     "build_chat_graph_input",
-    "build_command_events",
     "build_run_config",
     "build_run_spec",
     "effective_token_budget",
-    "execute_slash_command",
     "prepare_run_input",
     "prepare_run_request",
     "require_pending_interrupt",
-    "resolve_graph_messages",
-    "select_new_checkpoint_messages",
     "start_background_run",
-    "to_langchain_messages",
     "validate_messages",
 ]

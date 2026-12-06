@@ -12,6 +12,16 @@ from pathlib import Path
 from evals.bench.metrics import EvalSummary, TrialRecord, summarize_eval_run
 from evals.regression.cases import REGRESSION_CASES, EvalCase
 
+_EVAL_TRIAL_ERRORS = (
+    AssertionError,
+    LookupError,
+    OSError,
+    RuntimeError,
+    TimeoutError,
+    TypeError,
+    ValueError,
+)
+
 
 @dataclass(frozen=True)
 class EvalResult:
@@ -38,7 +48,7 @@ async def run_all_evals(
                 ok = await case.run()
                 if not ok:
                     case_passed = False
-            except Exception as exc:
+            except _EVAL_TRIAL_ERRORS as exc:
                 case_passed = False
                 case_error = f"{type(exc).__name__}: {exc}"
         elapsed_ms = (time.perf_counter() - started) * 1000.0 / max(1, trials)
@@ -69,7 +79,7 @@ async def run_scientific_evals(
             try:
                 ok = bool(await case.run())
                 err = None
-            except Exception as exc:
+            except _EVAL_TRIAL_ERRORS as exc:
                 ok = False
                 err = f"{type(exc).__name__}: {exc}"
             elapsed_ms = (time.perf_counter() - started) * 1000.0

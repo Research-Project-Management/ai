@@ -8,7 +8,7 @@ from ai.agents.rag.workflow.prompts import build_grounded_answer_prompt, format_
 from ai.agents.web_search.workflow.prompts import build_web_synthesis_prompt
 from ai.orchestrator.contracts import AgentOutput, CitationItem, DraftOutput
 from ai.orchestrator.guards import CitationIntegrityGuard
-from ai.orchestrator.prompts import build_synthesizer_prompt
+from ai.orchestrator.synthesis import prepare_synthesis_bundle
 from ai.shared.citations import (
     extract_cited_indices,
     format_citation_snippet,
@@ -123,7 +123,7 @@ async def test_reranker_soft_demotes_bibliography_unless_user_asks_for_reference
 def test_all_synthesis_prompts_enforce_canonical_cites_and_no_leak() -> None:
     rag_prompt = build_grounded_answer_prompt()
     web_prompt = build_web_synthesis_prompt()
-    synth_prompt = build_synthesizer_prompt(
+    synth_prompt, _ = prepare_synthesis_bundle(
         [
             AgentOutput(
                 agent="rag_agent",

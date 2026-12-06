@@ -20,7 +20,8 @@ from ai.shared.llm.catalog import (
     list_model_catalog,
     resolve_catalog_override,
 )
-from ai.shared.llm.factory import ChatRunnable, parse_llm_override
+from ai.shared.llm.factory import ChatRunnable
+from ai.shared.llm.override import parse_llm_override
 
 
 def _stub_llm() -> ChatRunnable:

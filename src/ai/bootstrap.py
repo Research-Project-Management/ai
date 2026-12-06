@@ -13,7 +13,9 @@ from fastapi import FastAPI
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.base import BaseStore
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from ai.agents.editor.gateway.contracts import EditorGateway
 from ai.agents.library.gateway.contracts import LibraryGateway
@@ -56,7 +58,8 @@ from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
-from ai.shared.llm.factory import ChatRunnable, ContextAwareChatRunnable
+from ai.shared.llm.factory import ChatRunnable
+from ai.shared.llm.pool_router import ContextAwareChatRunnable
 from ai.shared.persistence.audit import MemoryAuditStore, create_audit_store
 from ai.shared.persistence.health import build_infrastructure_probes
 from ai.shared.persistence.lease import MemoryLeaseStore, create_lease_store
@@ -64,20 +67,18 @@ from ai.shared.persistence.memory import StoreSpaceMemory
 from ai.shared.persistence.rate_limiter import build_rate_limiter, build_user_rate_limiter
 from ai.shared.persistence.redis import await_redis
 from ai.shared.persistence.run_control import build_run_cancellation
-from ai.shared.persistence.stream import BackgroundTaskTracker, MemoryStreamHub, create_stream_hub
+from ai.shared.persistence.stream import create_stream_hub
+from ai.shared.persistence.stream_memory import MemoryStreamHub
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
 from ai.shared.resilience.concurrency import (
     ConcurrencyGate,
     RunConcurrencyGate,
     build_concurrency_gate,
 )
+from ai.shared.resilience.metrics import LLMCallMetrics, ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, build_journal
-from ai.shared.resilience.observability import (
-    LLMCallMetrics,
-    TokenBudget,
-    ToolExecutionMetrics,
-    create_token_budget,
-)
+from ai.shared.resilience.task_tracker import BackgroundTaskTracker
+from ai.shared.resilience.token_budget import TokenBudget, create_token_budget
 
 logger = logging.getLogger(__name__)
 LifespanFactory = Callable[[FastAPI], AbstractAsyncContextManager[None]]
@@ -161,7 +162,16 @@ async def _run_bounded_warmup_step(
     """Run one startup warmup check within `timeout_seconds`, failing open on error."""
     try:
         await asyncio.wait_for(awaitable, timeout=timeout_seconds)
-    except Exception as exc:  # noqa: BLE001 - startup warmup is intentionally fail-open
+    except (
+        RedisError,
+        ResponseHandlingException,
+        UnexpectedResponse,
+        httpx.HTTPError,
+        OSError,
+        RuntimeError,
+        TimeoutError,
+        ValueError,
+    ) as exc:
         logger.warning("Startup warmup skipped for %s (%s)", name, exc)
 
 
@@ -366,7 +376,7 @@ def build_lifespan(
                 retrieval_engine=agents.retrieval_engine,
                 cancel_registry=cancel_registry,
                 rate_limiter=rate_limiter,
-                token_budget=create_token_budget(infra.redis),
+                token_budget=create_token_budget(infra.redis, config=settings.token_budget),
                 llm_metrics=llm_metrics,
                 tool_metrics=ToolExecutionMetrics(),
                 circuit_breakers=agents.circuit_breakers,

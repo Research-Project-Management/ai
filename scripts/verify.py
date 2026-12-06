@@ -8,7 +8,7 @@ Usage:
     python scripts/verify.py test <name|all> [extra pytest args...]
 
 Subsystems:
-    editor | library | project | rag | web-search | orchestrator | api | shared
+    editor | library | project | rag | web-search | orchestrator | api | shared | evals
 """
 
 from __future__ import annotations
@@ -85,7 +85,14 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
     ),
     "api": SubsystemSpec(
         name="api",
-        src_paths=("src/ai/api",),
+        src_paths=(
+            "src/ai/api",
+            "src/ai/main.py",
+            "src/ai/bootstrap.py",
+            "src/ai/runtime_builder.py",
+            "src/ai/serve.py",
+            "src/ai/worker.py",
+        ),
         test_paths=(
             "tests/unit/api",
             "tests/integration/test_serve.py",
@@ -106,6 +113,11 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
             "tests/integration/test_resilience_shield.py",
             "tests/integration/test_skeleton.py",
         ),
+    ),
+    "evals": SubsystemSpec(
+        name="evals",
+        src_paths=("evals",),
+        test_paths=(),
     ),
 }
 
@@ -241,7 +253,7 @@ def _cmd_test(args: list[str]) -> int:
 def _cmd_quick() -> int:
     ruff = _venv_bin("ruff")
     py = _venv_bin("python")
-    if _run("[quick] ruff check", [ruff, "check", "src", "tests", "scripts"]) != 0:
+    if _run("[quick] ruff check", [ruff, "check", "src", "tests", "scripts", "evals"]) != 0:
         return 1
     if _run("[quick] ast-gates (--strict-stale)", [py, "scripts/gates/run_gates.py", "--strict-stale"]) != 0:
         return 1

@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
 
-from ai.orchestrator.contracts import AgentName, AgentTaskAssignment, RoutingDecision
+from ai.orchestrator.contracts import AgentName, RoutingDecision
 from ai.orchestrator.policies.contracts import PolicyContext
 from ai.shared.contracts.auth import get_delegation_token
 
-_DELEGATION_REQUIRED_AGENTS: Final[frozenset[str]] = frozenset(
+_ALWAYS_AUTH_REQUIRED_AGENTS: Final[frozenset[str]] = frozenset(
     {AgentName.PROJECT, AgentName.LIBRARY}
 )
+
+
+def _has_inlined_file_content(request_context: Mapping[str, Any] | None) -> bool:
+    if not isinstance(request_context, Mapping):
+        return False
+    raw = request_context.get("file_content")
+    return isinstance(raw, str) and bool(raw.strip())
 
 
 class DelegationTokenPolicy:
@@ -24,24 +32,20 @@ class DelegationTokenPolicy:
         )
         if decision.mode != "delegate" or not decision.targets or has_token:
             return decision
-        if not any(target.agent in _DELEGATION_REQUIRED_AGENTS for target in decision.targets):
+
+        gated_agents = (
+            _ALWAYS_AUTH_REQUIRED_AGENTS
+            if _has_inlined_file_content(ctx.request_context)
+            else (_ALWAYS_AUTH_REQUIRED_AGENTS | {AgentName.EDITOR})
+        )
+        if not any(target.agent in gated_agents for target in decision.targets):
             return decision
 
         remaining = tuple(
-            target for target in decision.targets if target.agent not in _DELEGATION_REQUIRED_AGENTS
+            target for target in decision.targets if target.agent not in gated_agents
         )
         if remaining:
             return decision.model_copy(update={"targets": remaining})
-        if AgentName.RAG in ctx.registry.names:
-            fallback_instruction = ctx.query or "Answer using space knowledge"
-            return decision.model_copy(
-                update={
-                    "targets": (
-                        AgentTaskAssignment(agent=AgentName.RAG, instruction=fallback_instruction),
-                    ),
-                    "needs_followup": False,
-                }
-            )
         return RoutingDecision(
             mode="direct",
             reasoning="delegation token missing for specialist targets",

@@ -13,7 +13,7 @@ import httpx
 import openai
 from fastapi import HTTPException, status
 
-from ai.shared.errors import sanitize_error_message
+from ai.shared.errors import CONTEXT_OVERFLOW_MARKERS, sanitize_error_message
 from ai.shared.resilience.contracts import CircuitOpenError
 
 logger = logging.getLogger(__name__)
@@ -29,13 +29,7 @@ _QUOTA_MARKERS: Final[tuple[str, ...]] = (
     "spend limit",
     "spending limit",
 )
-_CONTEXT_LIMIT_MARKERS: Final[tuple[str, ...]] = (
-    "context_length_exceeded",
-    "maximum context length",
-    "context window",
-    "too many tokens",
-    "prompt is too long",
-)
+_CONTEXT_LIMIT_MARKERS: Final[tuple[str, ...]] = CONTEXT_OVERFLOW_MARKERS
 
 
 @dataclass(frozen=True, slots=True)
