@@ -1,4 +1,4 @@
-"""Comprehensive tests for all 7 community-standard AI service pillars."""
+"""Integration tests for persistence, checkpointer, memory, and runtime foundations."""
 
 import asyncio
 import json

@@ -1,20 +1,12 @@
 """Async Redis client factory and typing helper."""
 
-import inspect
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import cast
 
 from redis.asyncio import Redis
 
 from ai.shared.config.database import RedisConfig
-
-
-async def await_redis[T](value: T | Awaitable[T]) -> T:
-    """Resolve `redis.asyncio` methods typed as `T | Awaitable[T]`."""
-    if inspect.isawaitable(value):
-        return await cast(Awaitable[T], value)
-    return value
+from ai.shared.resilience.contracts import await_redis
 
 
 @asynccontextmanager
@@ -48,3 +40,6 @@ async def create_redis_client(
         yield client
     finally:
         await client.aclose()
+
+
+__all__ = ["await_redis", "create_redis_client"]

@@ -8,6 +8,7 @@ import logging
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from redis.exceptions import RedisError
 
+from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext, HookPatch, SpillMeta, SpillStore, ToolHook
 from ai.shared.contracts.session import ContextBudget
 
@@ -80,6 +81,8 @@ def spill_hook(
     cfg = config or SpillConfig()
 
     async def _hook(ctx: HookContext) -> HookPatch | None:
+        if not HarnessProfile.from_config(ctx.config).execution_governor:
+            return None
         data = ctx.observation.get("data")
         if data is None:
             return None

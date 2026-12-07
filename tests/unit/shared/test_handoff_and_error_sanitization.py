@@ -1,4 +1,4 @@
-"""Unit tests for Workstream A shared/orchestrator/worker fixes."""
+"""Unit tests for handoff bounds, error sanitization, and reserved graph node names."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from redis.exceptions import RedisError
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest, IngestResult
 from ai.agents.rag.ingestion.jobs import IngestionJobRecord
 from ai.agents.rag.ingestion.queue import QueuedIngestionPayload
+from ai.harness.blackboard import build_structured_handoff
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
 from ai.orchestrator.contracts import (
     AgentOutput,
@@ -25,7 +26,6 @@ from ai.orchestrator.contracts import (
     CitationItem,
     RoutingDecision,
 )
-from ai.orchestrator.handoff import build_structured_handoff
 from ai.orchestrator.nodes import RootGraphNodes
 from ai.runtime_builder import enter_infra
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig

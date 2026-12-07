@@ -1,6 +1,7 @@
 """Shared agent output, citation, specification, and root state contracts."""
 
 import re
+from collections.abc import Mapping
 from typing import Annotated, Any, Final, Literal
 
 from langchain_core.messages import BaseMessage
@@ -8,6 +9,7 @@ from langgraph.graph.message import add_messages
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing_extensions import TypedDict
 
+from ai.shared.contracts.harness import BlackboardEntry, HarnessProfile, HarnessTelemetry
 from ai.shared.contracts.interaction import PlanState, TodoItem
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.session import SessionSummary
@@ -26,6 +28,8 @@ RESERVED_NODE_NAMES: Final[frozenset[str]] = frozenset(
 _AGENT_NAME_RE: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9_]{1,48}$")
 
 RESET_AGENT_OUTPUTS: Final[str] = "__RESET__"
+RESET_BLACKBOARD: Final[str] = "__RESET_BLACKBOARD__"
+RESET_HARNESS_TELEMETRY: Final[str] = "__RESET_TELEMETRY__"
 RESET_RUN_USAGE: Final[str] = "__RESET_USAGE__"
 
 
@@ -59,6 +63,7 @@ class AgentOutput(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     agent: str = Field(..., min_length=1)
+    task_id: str = ""
     content: str = ""
     status: Literal["ok", "error"] = "ok"
     stop_reason: AgentStopReason = "completed"
@@ -80,6 +85,7 @@ class AgentSpec(BaseModel):
     handler: Any
     capabilities: tuple[str, ...] = ()
     timeout_seconds: float = Field(default=60.0, gt=0.0, le=600.0)
+    air_gapped: bool = False
 
     @field_validator("name")
     @classmethod
@@ -100,12 +106,15 @@ class AgentSpec(BaseModel):
 
 
 class AgentTaskAssignment(BaseModel):
-    """A single delegated task targeting one registered specialist agent."""
+    """A single delegated task slice targeting a registered specialist agent."""
 
     model_config = ConfigDict(frozen=True)
 
     agent: str = Field(..., min_length=1)
     instruction: str = Field(..., min_length=1)
+    task_id: str = ""
+    source_ids: tuple[str, ...] = ()
+    target_urls: tuple[str, ...] = ()
 
 
 class RoutingDecision(BaseModel):
@@ -133,6 +142,30 @@ def reduce_agent_outputs(
     return list(existing or [])
 
 
+def _coerce_blackboard_entry(item: BlackboardEntry | Mapping[str, Any]) -> BlackboardEntry:
+    return item if isinstance(item, BlackboardEntry) else BlackboardEntry.model_validate(item)
+
+
+def reduce_blackboard(
+    existing: list[BlackboardEntry | Mapping[str, Any]] | None,
+    update: list[BlackboardEntry | Mapping[str, Any]] | str,
+) -> list[BlackboardEntry]:
+    """Accumulate typed Blackboard entries across parallel/multi-round steps, or reset per turn."""
+    if update == RESET_BLACKBOARD:
+        return []
+    coerced_existing = [_coerce_blackboard_entry(item) for item in (existing or [])]
+    if isinstance(update, list):
+        by_id: dict[str, BlackboardEntry] = {entry.entry_id: entry for entry in coerced_existing}
+        ordered: list[BlackboardEntry] = list(coerced_existing)
+        for raw_entry in update:
+            entry = _coerce_blackboard_entry(raw_entry)
+            if entry.entry_id not in by_id:
+                by_id[entry.entry_id] = entry
+                ordered.append(entry)
+        return ordered
+    return coerced_existing
+
+
 def reduce_run_usage(
     existing: RunUsage | None,
     update: RunUsage | str,
@@ -144,6 +177,29 @@ def reduce_run_usage(
         base = existing or RunUsage()
         return base.merge(update)
     return existing or RunUsage()
+
+
+def _coerce_harness_telemetry(
+    item: HarnessTelemetry | Mapping[str, Any] | None,
+) -> HarnessTelemetry:
+    if isinstance(item, HarnessTelemetry):
+        return item
+    if isinstance(item, Mapping):
+        return HarnessTelemetry.model_validate(item)
+    return HarnessTelemetry()
+
+
+def reduce_harness_telemetry(
+    existing: HarnessTelemetry | Mapping[str, Any] | None,
+    update: HarnessTelemetry | Mapping[str, Any] | str | None,
+) -> HarnessTelemetry:
+    """Accumulate white-box Harness telemetry counters within a turn, or reset between turns."""
+    if update == RESET_HARNESS_TELEMETRY:
+        return HarnessTelemetry()
+    base = _coerce_harness_telemetry(existing)
+    if isinstance(update, (HarnessTelemetry, Mapping)):
+        return base.merge(_coerce_harness_telemetry(update))
+    return base
 
 
 class RootState(TypedDict, total=False):
@@ -162,7 +218,17 @@ class RootState(TypedDict, total=False):
     routing_decision: RoutingDecision | None
     route: str
     active_agent: str
+    active_task_id: str
     active_instruction: str
+    active_source_ids: tuple[str, ...]
+    active_target_urls: tuple[str, ...]
+    supervisor_delegated: bool
+    harness_profile: HarnessProfile
+    harness_telemetry: Annotated[HarnessTelemetry, reduce_harness_telemetry]
+    peer_findings_enabled: bool
+    blackboard: Annotated[list[BlackboardEntry], reduce_blackboard]
+    verification_feedback: str
+    verification_retries: int
     agent_outputs: Annotated[list[AgentOutput], reduce_agent_outputs]
     citations: list[CitationItem]
     artifacts: dict[str, Any]

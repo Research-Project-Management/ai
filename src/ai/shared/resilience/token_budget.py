@@ -16,7 +16,7 @@ from redis.exceptions import RedisError
 
 from ai.shared.config.token_budget import TokenBudgetConfig
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.persistence.redis import await_redis
+from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
 

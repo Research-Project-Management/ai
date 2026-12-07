@@ -11,7 +11,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 from ai.shared.contracts.context import safe_reset_contextvar
-from ai.shared.gateway.transport import BackendTransport
+from ai.shared.resilience.contracts import CompensatingTransport
 from ai.shared.resilience.journal_store import (
     JournalStore,
     MemoryJournal,
@@ -142,8 +142,8 @@ async def revert_turn_mutations(
     *,
     space_id: str,
     trace_id: str,
-    transport: BackendTransport | None = None,
-    transport_resolver: Callable[[MutationRecord], BackendTransport] | None = None,
+    transport: CompensatingTransport | None = None,
+    transport_resolver: Callable[[MutationRecord], CompensatingTransport] | None = None,
     gateway_error: type[Exception] = MutationRevertError,
     entity_ids: Sequence[str] | None = None,
 ) -> list[RevertStepResult]:

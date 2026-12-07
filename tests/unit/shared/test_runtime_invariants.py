@@ -1,4 +1,4 @@
-"""Unit tests for shared platform fixes: SSRF BYOK, cache bounds, config, resilience, workflow, output."""
+"""Unit tests for SSRF validation, cache bounds, configuration, resilience, and workflow invariants."""
 
 from __future__ import annotations
 
@@ -314,7 +314,7 @@ async def test_qdrant_upsert_embeds_before_deleting_existing_vectors() -> None:
 async def test_workflow_gate_retry_batch_tracker_registry_turn_and_output_helpers() -> None:
     from typing_extensions import TypedDict
 
-    # 1. C3: route_after_gate loops back to plan_and_act on validation error when step < max_steps
+    # 1. route_after_gate loops back to plan_and_act on validation error when step < max_steps
     class _State(TypedDict, total=False):
         step: int
         done: bool
@@ -353,7 +353,7 @@ async def test_workflow_gate_retry_batch_tracker_registry_turn_and_output_helper
     out = await graph.ainvoke({})
     assert out["final_answer"] == "recovered_at_step_2"
 
-    # 2. H1: BatchTracker only marks all-ok `propose` batches terminal
+    # 2. BatchTracker only marks all-ok `propose` batches terminal
     write_batch = BatchTracker(expected_calls=1)
     write_batch.observe(risk_tier="write", status="ok")
     assert write_batch.is_terminal is False
@@ -362,7 +362,7 @@ async def test_workflow_gate_retry_batch_tracker_registry_turn_and_output_helper
     propose_batch.observe(risk_tier="propose", status="ok")
     assert propose_batch.is_terminal is True
 
-    # 3. H2: format_args_hint renders Literal, Optional/Union, and generic containers
+    # 3. format_args_hint renders Literal, Optional/Union, and generic containers
     class _RichArgs(BaseModel):
         mode: Literal["a", "b"]
         note: str | None = None
@@ -373,7 +373,7 @@ async def test_workflow_gate_retry_batch_tracker_registry_turn_and_output_helper
     assert "note: str | None" in hint
     assert "tags: list[str]" in hint
 
-    # 4. H4: recent_tail 2400-char limit with [...truncated], query dedupe, and peer citations
+    # 4. recent_tail 2400-char limit with [...truncated], query dedupe, and peer citations
     long_msg = HumanMessage(content="x" * 2600)
     tail = recent_tail([long_msg, HumanMessage(content="current q")], exclude_query="current q")
     assert len(tail) == 1

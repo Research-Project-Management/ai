@@ -1,4 +1,4 @@
-"""Unit tests for Phase 3 graceful SSE drain, RAG corpus_version invalidation, and BYOK cleanup."""
+"""Unit tests for graceful SSE drain, corpus-version cache invalidation, and BYOK client cleanup."""
 
 from __future__ import annotations
 
