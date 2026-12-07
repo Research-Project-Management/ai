@@ -26,15 +26,11 @@ _PRIVATE_CONTEXT_KEYS: Final[frozenset[str]] = frozenset(
 _ALWAYS_AUTH_REQUIRED_AGENTS: Final[frozenset[str]] = frozenset(
     {AgentName.PROJECT, AgentName.LIBRARY, AgentName.EXPERIMENT}
 )
-_SELF_RETRYING_AGENTS: Final[frozenset[str]] = frozenset(
-    {AgentName.RAG, AgentName.WEB_SEARCH}
-)
+_SELF_RETRYING_AGENTS: Final[frozenset[str]] = frozenset({AgentName.RAG, AgentName.WEB_SEARCH})
 _DOWNSTREAM_ACTION_AGENTS: Final[frozenset[str]] = frozenset(
     {AgentName.PROJECT, AgentName.EDITOR, AgentName.EXPERIMENT}
 )
-_READ_PREREQ_AGENTS: Final[frozenset[str]] = frozenset(
-    {AgentName.RAG, AgentName.LIBRARY}
-)
+_READ_PREREQ_AGENTS: Final[frozenset[str]] = frozenset({AgentName.RAG, AgentName.LIBRARY})
 
 _ACTIVE_EDITOR_MUTATION_RE: Final[re.Pattern[str]] = re.compile(
     r"(?:\b(?:apply|insert|replace|rewrite|polish|fix|patch|edit|append|integrate|update|push|commit|github)\b"
@@ -177,8 +173,7 @@ def should_fallback_rag_to_web(
     if not has_external_web_scope(request_context):
         return False
     rag_abstained = any(
-        out.agent == AgentName.RAG and bool(out.artifacts.get("abstained"))
-        for out in prior_outputs
+        out.agent == AgentName.RAG and bool(out.artifacts.get("abstained")) for out in prior_outputs
     )
     if not rag_abstained:
         return False
@@ -410,9 +405,7 @@ class DelegationTokenPolicy:
         if not any(target.agent in gated_agents for target in decision.targets):
             return decision
 
-        remaining = tuple(
-            target for target in decision.targets if target.agent not in gated_agents
-        )
+        remaining = tuple(target for target in decision.targets if target.agent not in gated_agents)
         if remaining:
             return decision.model_copy(update={"targets": remaining})
         return RoutingDecision(

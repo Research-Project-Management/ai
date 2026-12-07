@@ -8,10 +8,10 @@ from typing import Any
 from langchain_core.messages import BaseMessage, SystemMessage, ToolMessage
 
 from ai.shared.contracts.session import ContextBudget, SessionSummary, estimate_tokens
+from ai.shared.contracts.text import prune_head_tail
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.output import extract_text
 from ai.shared.llm.override import get_llm_override
-from ai.shared.workflow.spill import prune_head_tail
 
 
 def resolve_turn_budget(
@@ -144,7 +144,9 @@ class SlidingWindowContextPolicy:
         max_messages = budget.max_history_messages if budget is not None else self._max_messages
         max_chars = budget.max_history_chars if budget is not None else self._max_chars
         max_tokens = budget.max_history_tokens if budget is not None else self._max_tokens
-        prune_threshold = budget.spill_threshold_chars if budget is not None else self._prune_threshold
+        prune_threshold = (
+            budget.spill_threshold_chars if budget is not None else self._prune_threshold
+        )
         prune_head = budget.spill_head_chars if budget is not None else self._prune_head
         prune_tail = budget.spill_tail_chars if budget is not None else self._prune_tail
 
@@ -154,7 +156,9 @@ class SlidingWindowContextPolicy:
             and bool(summary.text.strip())
         )
         active_messages = (
-            messages[summary.compacted_count :] if has_valid_summary and summary is not None else messages
+            messages[summary.compacted_count :]
+            if has_valid_summary and summary is not None
+            else messages
         )
 
         selected: list[BaseMessage] = []

@@ -44,9 +44,7 @@ def verify_turn_completion(
         bool(outputs) and all(bool(out.artifacts.get("low_evidence")) for out in outputs)
     )
     todos = state.get("todos") or ()
-    incomplete_todos = sum(
-        1 for item in todos if getattr(item, "status", "") != "completed"
-    )
+    incomplete_todos = sum(1 for item in todos if getattr(item, "status", "") != "completed")
     ran_agents = frozenset(out.agent for out in outputs if out.status == "ok")
     plan_summary = str(state.get("plan_summary") or "")
     decision = state.get("routing_decision")
@@ -86,7 +84,10 @@ def verify_turn_completion(
         and (bool(unexecuted_agents) or (incomplete_todos > 0 and bool(outputs)))
     )
     if can_replan:
-        feedback = " ".join(reasons) + " Dispatch the remaining planned specialist step before synthesizing."
+        feedback = (
+            " ".join(reasons)
+            + " Dispatch the remaining planned specialist step before synthesizing."
+        )
         return VerificationVerdict(
             approved=False,
             should_replan=True,

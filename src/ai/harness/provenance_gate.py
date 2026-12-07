@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ai.shared.citations import sanitize_citation_markers
 from ai.shared.contracts.agent_spec import CitationItem
+from ai.shared.contracts.citations import sanitize_citation_markers
 from ai.shared.contracts.orchestration import DraftOutput
 
 
@@ -26,8 +26,7 @@ def apply_citation_provenance_gate(
             unique.append(cite)
 
     valid_indices = frozenset(
-        cite.index if cite.index is not None else idx
-        for idx, cite in enumerate(unique, start=1)
+        cite.index if cite.index is not None else idx for idx, cite in enumerate(unique, start=1)
     )
     cleaned_text, _, phantom_count = sanitize_citation_markers(
         draft.content,

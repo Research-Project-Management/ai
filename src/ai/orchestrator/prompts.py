@@ -7,17 +7,17 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ai.orchestrator.context_sections import render_request_context, render_space_memory
-from ai.orchestrator.contracts import AgentOutput
+from ai.shared.contracts.agent_spec import AgentOutput
 from ai.shared.contracts.harness import BlackboardEntry
 from ai.shared.contracts.interaction import PlanState
-from ai.shared.extensions.presets import PresetRegistry
-from ai.shared.prompts import (
+from ai.shared.contracts.prompts import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
     build_json_system_prompt,
     format_numbered_rules,
 )
+from ai.shared.extensions.presets import PresetRegistry
 
 _PRESET_REGISTRY = PresetRegistry()
 
@@ -60,30 +60,22 @@ _CLARIFICATION_RULE = (
     "defaults without assuming approval."
 )
 
-DIRECT_FAST_SYSTEM_PROMPT = (
-    f"{_DIRECT_ROLE}\n"
-    "Rules:\n"
-    + format_numbered_rules(
-        (
-            LANGUAGE_LOCK_RULE,
-            _CONVERSATIONAL_REGISTER_RULE,
-            CLEAN_TYPOGRAPHY_RULE,
-            _DIRECT_BOUNDARY_RULE,
-        )
+DIRECT_FAST_SYSTEM_PROMPT = f"{_DIRECT_ROLE}\nRules:\n" + format_numbered_rules(
+    (
+        LANGUAGE_LOCK_RULE,
+        _CONVERSATIONAL_REGISTER_RULE,
+        CLEAN_TYPOGRAPHY_RULE,
+        _DIRECT_BOUNDARY_RULE,
     )
 )
 
-DIRECT_RESPOND_SYSTEM_PROMPT = (
-    f"{_DIRECT_ROLE}\n"
-    "Rules:\n"
-    + format_numbered_rules(
-        (
-            LANGUAGE_LOCK_RULE,
-            _CONVERSATIONAL_REGISTER_RULE,
-            CLEAN_TYPOGRAPHY_RULE,
-            _DIRECT_BOUNDARY_RULE,
-            _CLARIFICATION_RULE,
-        )
+DIRECT_RESPOND_SYSTEM_PROMPT = f"{_DIRECT_ROLE}\nRules:\n" + format_numbered_rules(
+    (
+        LANGUAGE_LOCK_RULE,
+        _CONVERSATIONAL_REGISTER_RULE,
+        CLEAN_TYPOGRAPHY_RULE,
+        _DIRECT_BOUNDARY_RULE,
+        _CLARIFICATION_RULE,
     )
 )
 
@@ -206,9 +198,9 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
     (
         'For a single-step or independent parallel task, choose "mode": "delegate" with '
         '"needs_followup": false. When comparing or combining internal workspace docs (`rag_agent`) '
-        'with external web/scholarly literature (`web_search_agent`), dispatch BOTH in parallel in '
+        "with external web/scholarly literature (`web_search_agent`), dispatch BOTH in parallel in "
         '"targets" with "needs_followup": false. When analyzing multiple distinct attached '
-        'documents or distinct search sub-topics independently, you may include multiple parallel '
+        "documents or distinct search sub-topics independently, you may include multiple parallel "
         'entries for `rag_agent` (each scoped via `"source_ids"`) or `web_search_agent` (each '
         'with a focused sub-query or `"target_urls"`).'
     ),
@@ -287,6 +279,7 @@ def build_supervisor_prompt(
     skill_catalog: str = "",
     plan_state: PlanState | None = None,
     blackboard: Sequence[BlackboardEntry] = (),
+    entity_ledger: Sequence[Mapping[str, Any]] = (),
     verification_feedback: str = "",
     blackboard_enabled: bool = True,
 ) -> str:
@@ -300,6 +293,23 @@ def build_supervisor_prompt(
     context_block = render_request_context(request_context).strip()
     if context_block:
         volatile_parts.append(context_block)
+
+    if blackboard_enabled and entity_ledger and not prior_outputs:
+        ledger_pairs: list[str] = []
+        for item in reversed(entity_ledger):
+            if not isinstance(item, Mapping):
+                continue
+            producer = str(item.get("producer") or "specialist")
+            raw_ids = item.get("verified_ids")
+            if isinstance(raw_ids, Mapping):
+                for key, vals in raw_ids.items():
+                    if isinstance(vals, list | tuple):
+                        for val in vals[:3]:
+                            pair = f"{key}={val} ({producer})"
+                            if pair not in ledger_pairs and len(ledger_pairs) < 12:
+                                ledger_pairs.append(pair)
+        if ledger_pairs:
+            volatile_parts.append("Prior Turn Verified Entities: " + ", ".join(ledger_pairs))
 
     if prior_outputs:
         snippet_cap = 2400 if blackboard_enabled else 600
@@ -330,9 +340,7 @@ def build_supervisor_prompt(
             if id_rows:
                 progress_lines.append("Blackboard Verified Entities: " + ", ".join(id_rows[:16]))
             if unresolved_rows:
-                progress_lines.append(
-                    "Unresolved Questions: " + "; ".join(unresolved_rows[:6])
-                )
+                progress_lines.append("Unresolved Questions: " + "; ".join(unresolved_rows[:6]))
         volatile_parts.append("\n".join(progress_lines))
 
     if verification_feedback.strip():

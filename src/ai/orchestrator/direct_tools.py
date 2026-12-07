@@ -14,7 +14,6 @@ from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
-from langgraph.store.base import BaseStore
 
 from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.interaction import (
@@ -23,7 +22,7 @@ from ai.shared.contracts.interaction import (
     coerce_todo_items,
     validate_todo_list,
 )
-from ai.shared.contracts.memory import StoreSpaceMemory
+from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.mcp import (
     McpWorkspaceRegistry,
@@ -128,7 +127,7 @@ def build_direct_tools(
     *,
     state: RootState,
     config: RunnableConfig,
-    store: BaseStore | None,
+    space_memory: SpaceMemory | None = None,
     skill_registry: SkillRegistry,
     mcp_registry: McpWorkspaceRegistry,
     http_client: httpx.AsyncClient | None = None,
@@ -144,8 +143,8 @@ def build_direct_tools(
         tools.append(create_exit_plan_mode_tool())
 
     space_id = resolve_space_id(state, config)
-    if store is not None and space_id:
-        tools.append(create_remember_preference_tool(StoreSpaceMemory(store), space_id))
+    if space_memory is not None and space_id:
+        tools.append(create_remember_preference_tool(space_memory, space_id))
 
     if space_id:
         for server in mcp_registry.list_servers(space_id):
@@ -242,7 +241,9 @@ async def execute_direct_tool_calls(
             continue
 
         batch: list[Mapping[str, Any]] = []
-        while idx < total and str(tool_calls[idx].get("name") or "") not in _SEQUENTIAL_DIRECT_TOOLS:
+        while (
+            idx < total and str(tool_calls[idx].get("name") or "") not in _SEQUENTIAL_DIRECT_TOOLS
+        ):
             batch.append(tool_calls[idx])
             idx += 1
 

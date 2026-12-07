@@ -18,10 +18,11 @@ from ai.shared.contracts.agent_spec import (
     CitationItem,
     RootState,
 )
+from ai.shared.contracts.errors import BackendGatewayError
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
+from ai.shared.contracts.interaction import coerce_todo_items
 from ai.shared.contracts.orchestration import AgentName, AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.gateway.transport import BackendGatewayError
 from ai.shared.llm.output import extract_text, with_nostream
 
 logger = logging.getLogger(__name__)
@@ -171,7 +172,11 @@ def make_specialist_node(
         active_tid = str(state.get("active_task_id") or "")
         if active_tid and not out.task_id:
             out = out.model_copy(update={"task_id": active_tid})
-        return {"agent_outputs": [out], "usage": out.usage}
+        node_delta: dict[str, Any] = {"agent_outputs": [out], "usage": out.usage}
+        raw_todos = out.artifacts.get("todos")
+        if isinstance(raw_todos, list) and raw_todos:
+            node_delta["todos"] = list(coerce_todo_items(raw_todos))
+        return node_delta
 
     return _run_specialist
 
@@ -197,6 +202,7 @@ class SpecialistNodeRunner:
             return "synthesizer" if state.get("agent_outputs") else "direct_respond"
 
         entries = state.get("blackboard") or ()
+        ledger = state.get("entity_ledger") or ()
         raw_ctx = state.get("context")
         dispatched: list[Send] = []
         for target in decision.targets:
@@ -209,6 +215,13 @@ class SpecialistNodeRunner:
                 blackboard_enabled=profile.handoff_blackboard,
                 airgap_enabled=profile.scope_airgap,
             )
+            if not handoff and ledger:
+                handoff = self._harness.build_cross_turn_handoff(
+                    ledger,
+                    target_is_air_gapped=is_air_gapped,
+                    blackboard_enabled=profile.handoff_blackboard,
+                    airgap_enabled=profile.scope_airgap,
+                )
             projected_ctx, _ = self._harness.project_worker_context(
                 raw_ctx,
                 target_is_air_gapped=is_air_gapped,

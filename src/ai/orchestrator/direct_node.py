@@ -10,7 +10,6 @@ import httpx
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
-from langgraph.store.base import BaseStore
 
 from ai.orchestrator.context_policy import resolve_turn_budget
 from ai.orchestrator.direct_tools import (
@@ -25,6 +24,7 @@ from ai.orchestrator.prompts import (
     build_fast_direct_system_prompt,
 )
 from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
@@ -107,7 +107,7 @@ class DirectNodeRunner:
         invoker: OverflowResilientInvoker,
         fast_invoker: OverflowResilientInvoker,
         has_blocking_guards: bool,
-        store: BaseStore | None,
+        space_memory: SpaceMemory | None,
         skill_registry: SkillRegistry,
         preset_registry: PresetRegistry,
         mcp_registry: McpWorkspaceRegistry,
@@ -116,7 +116,7 @@ class DirectNodeRunner:
         self._invoker = invoker
         self._fast_invoker = fast_invoker
         self._has_blocking_guards = has_blocking_guards
-        self._store = store
+        self._space_memory = space_memory
         self._skill_registry = skill_registry
         self._preset_registry = preset_registry
         self._mcp_registry = mcp_registry
@@ -141,7 +141,7 @@ class DirectNodeRunner:
         tools = build_direct_tools(
             state=state,
             config=config,
-            store=self._store,
+            space_memory=self._space_memory,
             skill_registry=self._skill_registry,
             mcp_registry=self._mcp_registry,
             http_client=self._http_client,

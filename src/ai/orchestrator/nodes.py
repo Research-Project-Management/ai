@@ -22,15 +22,6 @@ from ai.harness.scope_airgap import (
 )
 from ai.orchestrator.compaction import NullCompactor
 from ai.orchestrator.context_policy import resolve_turn_budget
-from ai.orchestrator.contracts import (
-    AgentRegistry,
-    ContextCompactor,
-    ContextWindowPolicy,
-    DraftOutput,
-    OutputGuard,
-    RoutePlanner,
-    SessionSummary,
-)
 from ai.orchestrator.direct_node import (
     DirectNodeRunner,
     route_after_direct,
@@ -41,8 +32,7 @@ from ai.orchestrator.guards import CitationIntegrityGuard
 from ai.orchestrator.invoker import OverflowResilientInvoker
 from ai.orchestrator.planner import latest_user_query
 from ai.orchestrator.specialist_node import SpecialistNodeRunner
-from ai.orchestrator.synthesis import prepare_synthesis_bundle
-from ai.shared.citations import select_indexed_citations
+from ai.orchestrator.synthesis import merge_specialist_artifacts, prepare_synthesis_bundle
 from ai.shared.contracts.agent_spec import (
     RESET_AGENT_OUTPUTS,
     RESET_BLACKBOARD,
@@ -51,10 +41,19 @@ from ai.shared.contracts.agent_spec import (
     RootState,
 )
 from ai.shared.contracts.auth import get_delegation_token
+from ai.shared.contracts.citations import select_indexed_citations
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
 from ai.shared.contracts.interaction import PlanState
-from ai.shared.contracts.memory import StoreSpaceMemory, memory_to_prompt_dict
+from ai.shared.contracts.memory import SpaceMemory, memory_to_prompt_dict
+from ai.shared.contracts.orchestration import (
+    AgentRegistry,
+    ContextWindowPolicy,
+    DraftOutput,
+    OutputGuard,
+    RoutePlanner,
+)
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.session import ContextCompactor, SessionSummary
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
@@ -69,6 +68,7 @@ class OrchestratorExtensions:
     """Optional runtime extensions shared across root orchestrator nodes."""
 
     store: BaseStore | None = None
+    space_memory: SpaceMemory | None = None
     skill_registry: SkillRegistry = field(default_factory=SkillRegistry)
     preset_registry: PresetRegistry = field(default_factory=PresetRegistry)
     mcp_registry: McpWorkspaceRegistry = field(default_factory=McpWorkspaceRegistry)
@@ -101,6 +101,7 @@ class RootGraphNodes:
         harness: MultiAgentHarness | None = None,
         extensions: OrchestratorExtensions | None = None,
         store: BaseStore | None = None,
+        space_memory: SpaceMemory | None = None,
         skill_registry: SkillRegistry | None = None,
         preset_registry: PresetRegistry | None = None,
         mcp_registry: McpWorkspaceRegistry | None = None,
@@ -136,6 +137,7 @@ class RootGraphNodes:
         )
         ext = extensions or OrchestratorExtensions()
         self._store = store if store is not None else ext.store
+        self._space_memory = space_memory if space_memory is not None else ext.space_memory
         self._skill_registry = skill_registry if skill_registry is not None else ext.skill_registry
         self._preset_registry = (
             preset_registry if preset_registry is not None else ext.preset_registry
@@ -146,7 +148,7 @@ class RootGraphNodes:
             invoker=self._invoker,
             fast_invoker=self._fast_invoker,
             has_blocking_guards=self._has_blocking_guards,
-            store=self._store,
+            space_memory=self._space_memory,
             skill_registry=self._skill_registry,
             preset_registry=self._preset_registry,
             mcp_registry=self._mcp_registry,
@@ -196,22 +198,22 @@ class RootGraphNodes:
         if isinstance(raw_req_ctx, dict) and isinstance(raw_req_ctx.get("plan_mode"), bool):
             prev_plan = state.get("plan_state") or PlanState()
             updates["plan_state"] = prev_plan.with_active(bool(raw_req_ctx["plan_mode"]))
-        if self._store is not None:
+        space_id = resolve_space_id(state, config)
+        if space_id and self._store is not None:
+            try:
+                await self._mcp_registry.ahydrate_space(space_id)
+            except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                logger.warning("Workspace MCP hydration skipped for %s: %s", space_id, exc)
+        if space_id and self._space_memory is not None:
             raw_ctx = dict(state.get("context") or {})
-            space_id = resolve_space_id(state, config)
-            if space_id:
+            if "workspace_memory" not in raw_ctx:
                 try:
-                    await self._mcp_registry.ahydrate_space(space_id)
+                    entries = await self._space_memory.list(space_id, limit=12)
+                    if entries:
+                        raw_ctx["workspace_memory"] = memory_to_prompt_dict(entries)
+                        updates["context"] = raw_ctx
                 except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
-                    logger.warning("Workspace MCP hydration skipped for %s: %s", space_id, exc)
-                if "workspace_memory" not in raw_ctx:
-                    try:
-                        entries = await StoreSpaceMemory(self._store).list(space_id, limit=12)
-                        if entries:
-                            raw_ctx["workspace_memory"] = memory_to_prompt_dict(entries)
-                            updates["context"] = raw_ctx
-                    except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
-                        logger.debug("Long-term store preference lookup skipped: %s", exc)
+                    logger.debug("Long-term store preference lookup skipped: %s", exc)
 
         messages = state.get("messages") or ()
         if messages:
@@ -297,8 +299,7 @@ class RootGraphNodes:
         if decision.mode == "delegate" and decision.targets:
             prev_rounds.append(
                 ",".join(
-                    f"{t.agent}[{t.task_id}]" if t.task_id else t.agent
-                    for t in decision.targets
+                    f"{t.agent}[{t.task_id}]" if t.task_id else t.agent for t in decision.targets
                 )
             )
         route = "->".join(prev_rounds) if prev_rounds else "direct"
@@ -368,9 +369,7 @@ class RootGraphNodes:
     async def synthesizer(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
         """Aggregate specialist outputs and synthesize the final cited response."""
         outputs = state.get("agent_outputs", [])
-        merged_artifacts: dict[str, Any] = {
-            key: value for out in outputs for key, value in out.artifacts.items()
-        }
+        merged_artifacts = merge_specialist_artifacts(outputs)
 
         # Pre-check closed-loop completion verifier before invoking LLM synthesis to avoid streaming
         # an incomplete partial answer when a corrective round will be scheduled.
@@ -464,6 +463,13 @@ class RootGraphNodes:
                 ),
             }
 
+        profile = self._active_profile(state, config)
+        consolidated_ledger = self._harness.consolidate_turn_ledger(
+            state.get("entity_ledger") or (),
+            state.get("blackboard") or (),
+            draft.artifacts,
+            blackboard_enabled=profile.handoff_blackboard,
+        )
         out_updates: dict[str, Any] = {
             "messages": [AIMessage(content=draft.content)],
             "final_response": draft.content,
@@ -471,6 +477,8 @@ class RootGraphNodes:
             "artifacts": dict(draft.artifacts),
             "verification_feedback": "",
         }
+        if consolidated_ledger:
+            out_updates["entity_ledger"] = consolidated_ledger
         if stripped_citations > 0:
             out_updates["harness_telemetry"] = HarnessTelemetry(
                 phantom_citations_stripped=stripped_citations

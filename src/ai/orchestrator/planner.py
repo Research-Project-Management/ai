@@ -10,15 +10,10 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.compaction import is_context_overflow_error
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy, resolve_turn_budget
-from ai.orchestrator.contracts import (
-    AgentRegistry,
-    AgentTaskAssignment,
-    ContextWindowPolicy,
-    RoutingDecision,
-)
 from ai.orchestrator.prompts import build_supervisor_prompt
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentTaskAssignment, RootState, RoutingDecision
 from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.orchestration import AgentRegistry, ContextWindowPolicy
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
@@ -121,9 +116,7 @@ def parse_routing_decision(
     for agent_name, instruction, explicit_tid, source_ids, target_urls in raw_valid:
         seq = seq_by_agent.get(agent_name, 0) + 1
         seq_by_agent[agent_name] = seq
-        task_id = explicit_tid or (
-            f"{agent_name}#{seq}" if counts_by_agent[agent_name] > 1 else ""
-        )
+        task_id = explicit_tid or (f"{agent_name}#{seq}" if counts_by_agent[agent_name] > 1 else "")
         valid_targets.append(
             AgentTaskAssignment(
                 agent=agent_name,
@@ -199,6 +192,7 @@ class LLMSupervisorPlanner:
             skill_catalog=skill_catalog,
             plan_state=state.get("plan_state"),
             blackboard=state.get("blackboard") or (),
+            entity_ledger=state.get("entity_ledger") or (),
             verification_feedback=str(state.get("verification_feedback") or ""),
             blackboard_enabled=profile.handoff_blackboard,
         )

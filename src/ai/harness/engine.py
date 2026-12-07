@@ -8,7 +8,12 @@ from typing import Any
 from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.harness.blackboard import extract_blackboard_entries, render_blackboard_handoff
+from ai.harness.blackboard import (
+    extract_blackboard_entries,
+    render_blackboard_handoff,
+    render_entity_ledger_handoff,
+    update_entity_ledger,
+)
 from ai.harness.contract_verifier import verify_turn_completion
 from ai.harness.execution_governor import should_reactively_replan
 from ai.harness.provenance_gate import apply_citation_provenance_gate
@@ -150,6 +155,35 @@ class MultiAgentHarness:
             include_prose=include_prose,
         )
         return text, (projected_ids if text else 0)
+
+    def consolidate_turn_ledger(
+        self,
+        existing_ledger: Sequence[Mapping[str, Any]],
+        entries: Sequence[BlackboardEntry],
+        artifacts: Mapping[str, Any] | None = None,
+        *,
+        blackboard_enabled: bool,
+    ) -> list[dict[str, Any]]:
+        """Persist verified turn entities into the bounded cross-turn ledger when enabled."""
+        if not blackboard_enabled:
+            return [dict(item) for item in existing_ledger if isinstance(item, Mapping)]
+        return update_entity_ledger(existing_ledger, entries, artifacts)
+
+    def build_cross_turn_handoff(
+        self,
+        ledger: Sequence[Mapping[str, Any]],
+        *,
+        target_is_air_gapped: bool,
+        blackboard_enabled: bool,
+        airgap_enabled: bool,
+    ) -> str:
+        """Project prior-turn verified entities for Turn T+1 follow-up instructions."""
+        if not blackboard_enabled or not ledger:
+            return ""
+        return render_entity_ledger_handoff(
+            ledger,
+            target_is_air_gapped=(target_is_air_gapped and airgap_enabled),
+        )
 
     def project_worker_context(
         self,

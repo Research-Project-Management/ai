@@ -2,22 +2,113 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
-from ai.orchestrator.contracts import AgentOutput, CitationItem
-from ai.shared.citations import (
+from ai.shared.contracts.agent_spec import AgentOutput, CitationItem
+from ai.shared.contracts.citations import (
     CITATION_INSTRUCTIONS,
     format_evidence_tag,
     remap_citation_markers,
 )
-from ai.shared.prompts import (
+from ai.shared.contracts.orchestration import AgentName
+from ai.shared.contracts.prompts import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     build_synthesis_system_prompt,
 )
-from ai.shared.workflow.spill import prune_head_tail
+from ai.shared.contracts.text import prune_head_tail
 
 _SYNTHESIS_MAX_CHARS_PER_SPECIALIST = 12_000
+_ADDITIVE_COUNTER_KEYS = frozenset({"steps", "tool_calls_executed"})
+_LIST_CONCAT_KEYS = frozenset(
+    {
+        "widgets",
+        "editor_patches",
+        "exported_assets",
+        "provenance",
+        "blocked_sources",
+        "unresolved_questions",
+    }
+)
+
+
+def merge_specialist_artifacts(outputs: Sequence[AgentOutput]) -> dict[str, Any]:
+    """Merge multi-agent `AgentOutput.artifacts` without list overwrites or stale `low_evidence`."""
+    if not outputs:
+        return {}
+    merged: dict[str, Any] = {}
+    counters: dict[str, int] = {}
+    concat_lists: dict[str, list[Any]] = {}
+    verified_entities: dict[str, list[str]] = {}
+
+    for out in outputs:
+        for key, value in out.artifacts.items():
+            if key in {"low_evidence", "abstained"}:
+                continue
+            if key in _ADDITIVE_COUNTER_KEYS and isinstance(value, int):
+                counters[key] = counters.get(key, 0) + value
+            elif key in _LIST_CONCAT_KEYS and isinstance(value, list | tuple):
+                bucket = concat_lists.setdefault(key, [])
+                for item in value:
+                    if item not in bucket:
+                        bucket.append(item)
+            elif key == "verified_entities" and isinstance(value, Mapping):
+                for id_key, raw_ids in value.items():
+                    if isinstance(raw_ids, list | tuple):
+                        target = verified_entities.setdefault(str(id_key), [])
+                        for rid in raw_ids:
+                            s_rid = str(rid).strip()
+                            if s_rid and s_rid not in target:
+                                target.append(s_rid)
+            else:
+                merged[key] = value
+
+    for k, v in counters.items():
+        merged[k] = v
+    for k, items in concat_lists.items():
+        if items:
+            merged[k] = items
+    if verified_entities:
+        merged["verified_entities"] = verified_entities
+
+    ok_outputs = [
+        o for o in outputs if o.status == "ok" and not bool(o.artifacts.get("all_tools_failed"))
+    ]
+    failed_outputs = [
+        o for o in outputs if o.status == "error" or bool(o.artifacts.get("all_tools_failed"))
+    ]
+
+    has_abstain_signal = any("abstained" in o.artifacts for o in outputs)
+    has_evidence_signal = any(
+        "low_evidence" in o.artifacts or "abstained" in o.artifacts for o in outputs
+    )
+    has_grounded_answer = any(
+        bool(o.citations) and not bool(o.artifacts.get("abstained")) for o in ok_outputs
+    )
+    if has_abstain_signal:
+        merged["abstained"] = bool(ok_outputs) and all(
+            bool(o.artifacts.get("abstained")) for o in ok_outputs
+        )
+    if has_evidence_signal:
+        if has_grounded_answer:
+            merged["low_evidence"] = False
+        else:
+            ev_candidates = [
+                o for o in outputs if "low_evidence" in o.artifacts or "abstained" in o.artifacts
+            ]
+            merged["low_evidence"] = bool(ev_candidates) and all(
+                bool(o.artifacts.get("low_evidence") or o.artifacts.get("abstained"))
+                for o in ev_candidates
+            )
+
+    if failed_outputs and ok_outputs:
+        merged["transaction_status"] = {
+            "partial_failure": True,
+            "succeeded_agents": [o.agent for o in ok_outputs],
+            "failed_agents": [o.agent for o in failed_outputs],
+        }
+    return merged
 
 
 def prepare_synthesis_bundle(
@@ -96,6 +187,7 @@ def prepare_synthesis_bundle(
             "or `[cite:...]` markers anywhere in your response."
         )
     )
+    internal_names = ", ".join(f"`{agent.value}`" for agent in AgentName)
     prompt = build_synthesis_system_prompt(
         role=(
             "You are the final response synthesizer. Combine the specialist findings below into "
@@ -108,9 +200,8 @@ def prepare_synthesis_bundle(
                 "that unavailable part while presenting all successful findings accurately."
             ),
             (
-                "Never expose internal agent, tool, or system identifiers (such as "
-                "`library_agent`, `rag_agent`, `project_agent`, `editor_agent`, "
-                "`web_search_agent`, `specialist_agent`, or `[ERROR]`) in user-facing prose—"
+                f"Never expose internal agent, tool, or system identifiers (such as "
+                f"{internal_names}, `specialist_agent`, or `[ERROR]`) in user-facing prose—"
                 "refer to capabilities naturally in the user's language."
             ),
             citation_rule,
@@ -121,4 +212,4 @@ def prepare_synthesis_bundle(
     return prompt, global_citations
 
 
-__all__ = ["prepare_synthesis_bundle"]
+__all__ = ["merge_specialist_artifacts", "prepare_synthesis_bundle"]
