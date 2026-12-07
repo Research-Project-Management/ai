@@ -9,6 +9,7 @@ from typing import Any
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
+from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hitl import (
     is_blocked_by_policy,
     parse_hitl_approval,
@@ -132,6 +133,13 @@ def _denied(
     )
 
 
+def _resolve_call_risk_tier(spec: Any, validated_args: Mapping[str, Any]) -> str:
+    resolver = getattr(spec, "effective_risk_tier", None)
+    if callable(resolver):
+        return str(resolver(validated_args))
+    return str(spec.risk_tier)
+
+
 def _evaluate_planned_call(
     call: Mapping[str, Any],
     *,
@@ -164,15 +172,16 @@ def _evaluate_planned_call(
             error=f"Invalid arguments: {exc.errors()[0].get('msg', str(exc))}",
         )
 
-    if is_blocked_by_policy(spec.risk_tier, effective_policy):
+    validated_dict = validated.model_dump()
+    effective_tier = _resolve_call_risk_tier(spec, validated_dict)
+    if is_blocked_by_policy(effective_tier, effective_policy):
         return _denied(
             spec.name,
             raw_args,
             error=f"Tool '{spec.name}' is blocked under active readonly policy.",
         )
 
-    validated_dict = validated.model_dump()
-    if known_entity_ids is not None and spec.risk_tier != "read":
+    if known_entity_ids is not None and effective_tier != "read":
         bad_id = _find_hallucinated_id(validated_dict, known_entity_ids)
         if bad_id is not None:
             field_name, bad_val = bad_id
@@ -185,7 +194,7 @@ def _evaluate_planned_call(
                 ),
             )
 
-    if requires_confirmation(spec.risk_tier, effective_policy):
+    if requires_confirmation(effective_tier, effective_policy):
         interrupt_id = f"{id_prefix}-{step}-{idx}-{spec.name}"
         decision = interrupt(build_confirmation(spec, interrupt_id, validated_dict))
         if not parse_hitl_approval(decision, interrupt_id=interrupt_id):
@@ -212,12 +221,15 @@ def run_policy_gate(
     build_confirmation: ConfirmationBuilder,
     known_entity_ids: frozenset[str] | None = None,
     autonomy_level: str | None = None,
+    config: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the `policy_gate` state delta for one batch of planned calls.
 
     `build_confirmation(spec, interrupt_id, validated_args)` renders the HITL payload, so each
     agent keeps its own confirmation wording while sharing validation and approval flow.
     """
+    profile = HarnessProfile.from_config(config)
+    effective_known_ids = known_entity_ids if profile.provenance_gate else None
     effective_policy = resolve_hitl_policy(policy, autonomy_level)
     approved: list[dict[str, Any]] = []
     new_observations: list[dict[str, Any]] = []
@@ -232,7 +244,7 @@ def run_policy_gate(
             step=step,
             id_prefix=id_prefix,
             build_confirmation=build_confirmation,
-            known_entity_ids=known_entity_ids,
+            known_entity_ids=effective_known_ids,
         )
         if outcome.approved_call is not None:
             approved.append(outcome.approved_call)
@@ -243,10 +255,14 @@ def run_policy_gate(
             entry = dict(outcome.denied_entry)
             prior = [*observations, *new_observations]
             entry[CALL_SIG_KEY] = call_signature(outcome.denied_tool, outcome.denied_args)
-            advisory = check_repeat(
-                tool=outcome.denied_tool,
-                args=outcome.denied_args,
-                prior_observations=prior,
+            advisory = (
+                check_repeat(
+                    tool=outcome.denied_tool,
+                    args=outcome.denied_args,
+                    prior_observations=prior,
+                )
+                if profile.execution_governor
+                else None
             )
             if advisory is not None:
                 entry["advisory"] = advisory

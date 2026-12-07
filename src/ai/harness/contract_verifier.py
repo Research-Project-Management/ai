@@ -1,0 +1,107 @@
+"""Closed-loop contract verifier checking plan-execution alignment, todos, and groundedness."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from typing import Any
+
+from ai.shared.contracts.harness import VerificationVerdict
+from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
+
+
+def _find_unexecuted_planned_agents(
+    plan_summary: str,
+    ran_agents: frozenset[str],
+    registry: AgentRegistry,
+) -> tuple[str, ...]:
+    """Identify registered specialists explicitly listed in `plan_summary` that have not executed yet."""
+    clean_plan = plan_summary.strip()
+    if not clean_plan or not ran_agents or registry.is_empty:
+        return ()
+
+    missing: list[str] = []
+    for spec in registry.specs:
+        if spec.name in ran_agents:
+            continue
+        pattern = re.compile(rf"(?<![a-z0-9_]){re.escape(spec.name)}(?![a-z0-9_])", re.IGNORECASE)
+        if pattern.search(clean_plan):
+            missing.append(spec.name)
+    return tuple(missing)
+
+
+def verify_turn_completion(
+    draft: DraftOutput,
+    state: Mapping[str, Any],
+    *,
+    registry: AgentRegistry,
+    max_rounds: int,
+    enabled: bool = True,
+) -> VerificationVerdict:
+    """Evaluate output groundedness & plan completion; emit bounded replan verdict when incomplete."""
+    outputs = draft.agent_outputs
+    low_evidence = bool(draft.artifacts.get("low_evidence")) or (
+        bool(outputs) and all(bool(out.artifacts.get("low_evidence")) for out in outputs)
+    )
+    todos = state.get("todos") or ()
+    incomplete_todos = sum(
+        1 for item in todos if getattr(item, "status", "") != "completed"
+    )
+    ran_agents = frozenset(out.agent for out in outputs if out.status == "ok")
+    plan_summary = str(state.get("plan_summary") or "")
+    decision = state.get("routing_decision")
+    if not plan_summary and decision is not None:
+        plan_summary = str(getattr(decision, "plan_summary", "") or "")
+
+    unexecuted_agents = _find_unexecuted_planned_agents(plan_summary, ran_agents, registry)
+
+    failure_codes: list[str] = []
+    reasons: list[str] = []
+    if incomplete_todos > 0:
+        failure_codes.append("incomplete_todos")
+        reasons.append(f"{incomplete_todos} todo item(s) remain incomplete.")
+    if unexecuted_agents:
+        failure_codes.append("unexecuted_planned_agent")
+        formatted = ", ".join(f"`{name}`" for name in unexecuted_agents)
+        reasons.append(
+            f"Active plan summary references {formatted}, which has not been executed yet."
+        )
+    if low_evidence:
+        failure_codes.append("low_evidence")
+
+    verification_meta: dict[str, Any] = {
+        "grounded": (not low_evidence) and (bool(draft.citations) or not outputs),
+        "low_evidence": low_evidence,
+        "incomplete_todos": incomplete_todos,
+        "unexecuted_planned_agents": list(unexecuted_agents),
+        "failure_codes": list(failure_codes),
+    }
+
+    current_round = int(state.get("round_count", 1))
+    prior_retries = int(state.get("verification_retries", 0))
+    can_replan = (
+        enabled
+        and prior_retries < 1
+        and current_round < max_rounds
+        and (bool(unexecuted_agents) or (incomplete_todos > 0 and bool(outputs)))
+    )
+    if can_replan:
+        feedback = " ".join(reasons) + " Dispatch the remaining planned specialist step before synthesizing."
+        return VerificationVerdict(
+            approved=False,
+            should_replan=True,
+            feedback=feedback,
+            failure_codes=tuple(failure_codes),
+            metadata=verification_meta,
+        )
+
+    return VerificationVerdict(
+        approved=not bool(failure_codes),
+        should_replan=False,
+        feedback=" ".join(reasons),
+        failure_codes=tuple(failure_codes),
+        metadata=verification_meta,
+    )
+
+
+__all__ = ["verify_turn_completion"]

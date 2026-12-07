@@ -14,7 +14,7 @@ from typing import Any, Literal, Protocol
 
 from redis.exceptions import RedisError
 
-from ai.shared.persistence.redis import await_redis
+from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
 

@@ -53,13 +53,13 @@ def test_tool_execution_metrics_counters_and_avg_latency() -> None:
     metrics = ToolExecutionMetrics()
     assert metrics.snapshot() == {}
 
-    metrics.record_call("insert_experiment_table", latency_ms=120.0, ok=True, cache_hit=False)
-    metrics.record_call("insert_experiment_table", latency_ms=6.0, ok=True, cache_hit=True)
-    metrics.record_call("insert_experiment_table", latency_ms=54.0, ok=False, cache_hit=False)
+    metrics.record_call("insert_results_table", latency_ms=120.0, ok=True, cache_hit=False)
+    metrics.record_call("insert_results_table", latency_ms=6.0, ok=True, cache_hit=True)
+    metrics.record_call("insert_results_table", latency_ms=54.0, ok=False, cache_hit=False)
     metrics.record_call("search_items", latency_ms=30.0, ok=True, cache_hit=False)
 
     snap = metrics.snapshot()
-    assert snap["insert_experiment_table"] == {
+    assert snap["insert_results_table"] == {
         "calls": 3,
         "errors": 1,
         "cache_hits": 1,

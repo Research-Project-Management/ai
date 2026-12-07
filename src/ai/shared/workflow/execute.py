@@ -13,6 +13,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphBubbleUp
 from pydantic import BaseModel
 
+from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext, ToolHook
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.workflow.batch import (
@@ -58,6 +59,13 @@ class ToolExecutionRuntime[R: ToolResult]:
 _PreparedCall = tuple[ToolSpec, Mapping[str, Any], str]
 
 
+def _resolve_call_risk_tier(spec: Any, args_mapping: Mapping[str, Any]) -> str:
+    resolver = getattr(spec, "effective_risk_tier", None)
+    if callable(resolver):
+        return str(resolver(args_mapping))
+    return str(spec.risk_tier)
+
+
 def _group_approved_calls(
     approved: Sequence[Mapping[str, Any]],
     get_spec: Callable[[str], Any],
@@ -80,7 +88,7 @@ def _group_approved_calls(
         raw_args = call.get("args")
         args_mapping: Mapping[str, Any] = raw_args if isinstance(raw_args, Mapping) else {}
         prepared: _PreparedCall = (spec, args_mapping, f"call_{secrets.token_hex(6)}")
-        if spec.risk_tier == "read":
+        if _resolve_call_risk_tier(spec, args_mapping) == "read":
             pending_reads.append(prepared)
         else:
             _flush_reads()
@@ -158,7 +166,10 @@ async def _record_call_outcome[C: HasProvenance](
     events: ToolEventPublisher,
     config: RunnableConfig,
 ) -> list[C]:
-    batch.observe(risk_tier=spec.risk_tier, status=result.status)
+    batch.observe(
+        risk_tier=_resolve_call_risk_tier(spec, args_mapping),
+        status=result.status,
+    )
     current_obs = observation_of(result)
     current_obs[CALL_SIG_KEY] = call_signature(spec.name, args_mapping)
     advisory: str | None = None
@@ -227,7 +238,10 @@ async def run_tool_batch[R: ToolResult, C: HasProvenance](
     obs = list(observations)
     cites = list(citations)
     batch = BatchTracker(expected_calls=len(approved))
-    active_hooks: tuple[ToolHook, ...] = (repeat_guard_hook(), *hooks)
+    profile = HarnessProfile.from_config(config)
+    active_hooks: tuple[ToolHook, ...] = (
+        (repeat_guard_hook(), *hooks) if profile.execution_governor else tuple(hooks)
+    )
 
     for group in _group_approved_calls(approved, runtime.get_spec):
         if group is None:

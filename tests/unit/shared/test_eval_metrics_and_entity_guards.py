@@ -1,4 +1,4 @@
-"""Unit tests for the 5 paper-grounded scientific upgrades (Steps 1-5)."""
+"""Unit tests for multi-trial evaluation metrics, structured handoffs, and entity provenance guards."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
+from ai.harness.blackboard import build_structured_handoff
 from ai.orchestrator.contracts import AgentOutput, CitationItem, DraftOutput
 from ai.orchestrator.guards import GroundednessIntegrityGuard
-from ai.orchestrator.handoff import build_structured_handoff
 from ai.shared.contracts.hitl import resolve_hitl_policy
 from ai.shared.contracts.interaction import TodoItem
 from ai.shared.retrieval.ordering import edge_priority_reorder, filter_distractors, pack_evidence
@@ -29,12 +29,12 @@ def test_pass_hat_k_and_convex_pareto_frontier() -> None:
         summarize_eval_run,
     )
 
-    # tau-bench exact combinatorial pass^k
+    # Exact combinatorial pass^k consistency
     assert pass_hat_k(3, 3, 3) == 1.0
     assert pass_hat_k(2, 3, 3) == 0.0
     assert pass_hat_k(2, 4, 2) == pytest.approx(1 / 6)
 
-    # Kapoor et al. convex Pareto hull (drops dominated & concave points)
+    # Upper-left convex cost-accuracy hull (drops dominated & concave points)
     points = [
         ParetoPoint("cheap", cost=0.27, accuracy=0.85),
         ParetoPoint("dominated", cost=0.63, accuracy=0.80),

@@ -91,10 +91,16 @@ def extract_peer_findings(
     max_chars: int = 2500,
 ) -> list[dict[str, Any]]:
     """Collect successful peer agent outputs from `RootState` for cross-agent grounding."""
+    if state.get("peer_findings_enabled") is False:
+        return []
+    active_task_id = str(state.get("active_task_id") or "").strip()
     outputs = state.get("agent_outputs") or ()
     findings: list[dict[str, Any]] = []
     for out in outputs:
-        if out.agent == exclude_agent or out.status != "ok":
+        same_slice = bool(active_task_id and getattr(out, "task_id", "") == active_task_id)
+        if out.status != "ok" or same_slice:
+            continue
+        if out.agent == exclude_agent and not getattr(out, "task_id", ""):
             continue
         snippet = out.content.strip()
         if len(snippet) > max_chars:

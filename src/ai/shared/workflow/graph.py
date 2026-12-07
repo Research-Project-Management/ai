@@ -145,6 +145,7 @@ def build_tool_agent_spec(
 
         return AgentOutput(
             agent=name,
+            task_id=str(state.get("active_task_id") or ""),
             content=str(result.get("final_answer") or ""),
             status="ok",
             citations=tuple(result.get("citations") or ()),

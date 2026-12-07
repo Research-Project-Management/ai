@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from ai.shared.persistence.redis import await_redis
+from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,19 @@ _LIBRARY_TOOLS = frozenset(
         "merge_duplicates",
     }
 )
+_EXPERIMENT_TOOLS = frozenset(
+    {
+        "manage_experiment",
+        "manage_experiment_links",
+        "log_or_update_run",
+        "govern_run_lifecycle",
+        "sync_assets_to_page",
+        "manage_artifacts_and_lineage",
+        "manage_protocols",
+        "manage_sweeps",
+        "manage_reproducibility_capsules",
+    }
+)
 
 
 def _infer_mutation_agent(
@@ -46,7 +59,7 @@ def _infer_mutation_agent(
     undo_path: str,
 ) -> str:
     cleaned = raw_agent.strip().lower().removesuffix("_agent")
-    if cleaned in {"editor", "library", "project"}:
+    if cleaned in {"editor", "library", "project", "experiment"}:
         return cleaned
     if undo_path.startswith("/api/v1/pages") or tool in _EDITOR_TOOLS or entity_type == "page":
         return "editor"
@@ -56,6 +69,14 @@ def _infer_mutation_agent(
         or entity_type in {"collection", "collection_items", "note", "library_item"}
     ):
         return "library"
+    if (
+        "/experiments" in undo_path
+        or "/experiment-" in undo_path
+        or tool in _EXPERIMENT_TOOLS
+        or entity_type.startswith("experiment")
+        or entity_type in {"artifact_lineage", "reproducibility_capsule"}
+    ):
+        return "experiment"
     return cleaned or "project"
 
 

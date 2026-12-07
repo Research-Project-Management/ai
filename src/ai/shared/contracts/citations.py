@@ -1,0 +1,267 @@
+"""Canonical inline citation formatting, prompt rules, and provenance mapping."""
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+from typing import Final
+
+from ai.shared.contracts.agent_spec import CitationItem
+
+CITATION_INSTRUCTIONS: Final[str] = (
+    "Cite supporting evidence inline right after claims using exact [[cite:N]] markers matching "
+    "[cite:N] labels below (e.g., [[cite:1]] or [[cite:1]][[cite:2]]; never group like [[cite:1, 2]] "
+    "and never use plain [N] brackets). Cite sparingly—place one [[cite:N]] per paragraph or bullet "
+    "group sharing the same source/page, repeating only when changing source/page or citing a "
+    "distinct metric. Place [[cite:N]] markers only in prose outside fenced code blocks (inside "
+    "LaTeX code blocks, use standard \\cite{...} commands instead). Never append a 'References'/"
+    "'Sources'/'Bibliography' section or paste raw URLs next to [[cite:N]] unless explicitly "
+    "requested ([[cite:N]] renders inline source cards). Never mention internal passage, chunk, or "
+    "reference numbers in prose; ignore irrelevant excerpts and state missing details naturally "
+    "without citing passage indices."
+)
+
+_CANONICAL_CITE_RE: Final[re.Pattern[str]] = re.compile(
+    r"\[{1,2}cite:\s*(\d+(?:\s*,\s*\d+)*)\s*\]{1,2}",
+    re.IGNORECASE,
+)
+_MALFORMED_CITE_RE: Final[re.Pattern[str]] = re.compile(
+    r"[ \t]*\[{1,2}cite:\s*(?!\d+\s*\]{1,2})[^\]]*\]{1,2}",
+    re.IGNORECASE,
+)
+_LEGACY_CITE_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?<![\w\[`\\])\[(\d+)\](?![\(\w\]`])"
+)
+_CODE_SPAN_RE: Final[re.Pattern[str]] = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
+_BIB_LINE_RE: Final[re.Pattern[str]] = re.compile(r"^\s*\[\d+\]\s+\S+", re.MULTILINE)
+_TRAILING_OPEN_TAG_RE: Final[re.Pattern[str]] = re.compile(r"<[a-zA-Z/][^>]*$")
+_BR_TAG_RE: Final[re.Pattern[str]] = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_INLINE_HTML_RE: Final[re.Pattern[str]] = re.compile(
+    r"</?(?:b|i|em|strong|sup|sub|span|p|div|code)\b[^>]*>",
+    re.IGNORECASE,
+)
+_TABLE_SEP_RE: Final[re.Pattern[str]] = re.compile(
+    r"^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*(?::?-{2,}:?\s*\|?)?\s*$"
+)
+_COL_PLACEHOLDER_RE: Final[re.Pattern[str]] = re.compile(r"^col\d+$", re.IGNORECASE)
+_HEADING_PREFIX_RE: Final[re.Pattern[str]] = re.compile(r"^#{1,6}\s+")
+_GLUED_SECTION_PREFIX_RE: Final[re.Pattern[str]] = re.compile(
+    r"^(?:Abstract|Introduction|Background|Objectives?|Methods?|Methodology|Results?|Discussion|Conclusions?)"
+    r"(?::\s*|\s+(?=[A-Z]))"
+)
+_SENTENCE_END_RE: Final[re.Pattern[str]] = re.compile(r"[.!?](?=\s+[A-Z\u00c0-\u1ef90-9])")
+_MULTI_SPACE_RE: Final[re.Pattern[str]] = re.compile(r"[ \t]{2,}")
+
+
+def format_evidence_tag(index: int) -> str:
+    """Format the numbered evidence block prefix injected into synthesis prompts."""
+    return f"[cite:{index}]"
+
+
+def format_citation_snippet(raw_text: str, *, max_chars: int = 280) -> str:
+    """Normalize HTML/table/heading artifacts and truncate cleanly at sentence or word boundaries."""
+    text = raw_text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not text:
+        return ""
+
+    text = _TRAILING_OPEN_TAG_RE.sub("", text)
+    text = _BR_TAG_RE.sub("; ", text)
+    text = _INLINE_HTML_RE.sub("", text)
+
+    cleaned_lines: list[str] = []
+    for raw_line in text.split("\n"):
+        stripped = raw_line.strip()
+        if not stripped or _TABLE_SEP_RE.match(stripped):
+            continue
+
+        if "|" in stripped and (stripped.startswith("|") or stripped.endswith("|")):
+            cells: list[str] = []
+            for cell in stripped.split("|"):
+                normalized_cell = _MULTI_SPACE_RE.sub(" ", cell.strip())
+                if not normalized_cell or _COL_PLACEHOLDER_RE.match(normalized_cell):
+                    continue
+                if cells and cells[-1] == normalized_cell:
+                    continue
+                cells.append(normalized_cell)
+            if cells:
+                cleaned_lines.append(" · ".join(cells))
+            continue
+
+        no_heading = _HEADING_PREFIX_RE.sub("", stripped)
+        normalized_line = _MULTI_SPACE_RE.sub(" ", no_heading).strip()
+        if normalized_line:
+            cleaned_lines.append(normalized_line)
+
+    cleaned = "\n".join(cleaned_lines).strip()
+    cleaned = _GLUED_SECTION_PREFIX_RE.sub("", cleaned).strip()
+    if not cleaned or max_chars <= 0 or len(cleaned) <= max_chars:
+        return cleaned
+
+    budget = max(1, max_chars - 1)
+    window = cleaned[:budget]
+
+    sentence_ends = [m.end() for m in _SENTENCE_END_RE.finditer(window)]
+    if sentence_ends and sentence_ends[-1] >= int(max_chars * 0.55):
+        return window[: sentence_ends[-1]].strip()
+
+    cut = max(window.rfind(" "), window.rfind("\n"))
+    if cut >= len(window) // 2:
+        window = window[:cut]
+
+    last_open = window.rfind("(")
+    if last_open > window.rfind(")") and len(window) - last_open <= 40:
+        before_paren = window[:last_open].rstrip(".,;:|· \n\t")
+        if before_paren:
+            window = before_paren
+
+    return window.rstrip(".,;:|·( \n\t") + "…"
+
+
+_DEFAULT_SENTINEL: Final[str] = "\ufffe"
+_SENTINEL_COLLAPSE_RE: Final[re.Pattern[str]] = re.compile(
+    rf"{_DEFAULT_SENTINEL}(?:[ \t]*{_DEFAULT_SENTINEL})+"
+)
+_SENTINEL_BEFORE_PUNCT_RE: Final[re.Pattern[str]] = re.compile(
+    rf"[ \t]+{_DEFAULT_SENTINEL}(?=[,.;:!?)])"
+)
+_SENTINEL_BETWEEN_SPACES_RE: Final[re.Pattern[str]] = re.compile(
+    rf"[ \t]+{_DEFAULT_SENTINEL}[ \t]+"
+)
+_SENTINEL_LINE_START_RE: Final[re.Pattern[str]] = re.compile(
+    rf"(?:(?<=^)|(?<=\n)){_DEFAULT_SENTINEL}[ \t]+"
+)
+
+
+def _collapse_sentinel_spaces(text: str, sentinel: str) -> str:
+    if sentinel == _DEFAULT_SENTINEL:
+        collapsed = _SENTINEL_COLLAPSE_RE.sub(sentinel, text)
+        collapsed = _SENTINEL_BEFORE_PUNCT_RE.sub("", collapsed)
+        collapsed = _SENTINEL_BETWEEN_SPACES_RE.sub(" ", collapsed)
+        collapsed = _SENTINEL_LINE_START_RE.sub("", collapsed)
+        return collapsed.replace(sentinel, "")
+    escaped = re.escape(sentinel)
+    collapsed = re.sub(rf"{escaped}(?:[ \t]*{escaped})+", sentinel, text)
+    collapsed = re.sub(rf"[ \t]+{escaped}(?=[,.;:!?)])", "", collapsed)
+    collapsed = re.sub(rf"[ \t]+{escaped}[ \t]+", " ", collapsed)
+    collapsed = re.sub(rf"(?:(?<=^)|(?<=\n)){escaped}[ \t]+", "", collapsed)
+    return collapsed.replace(sentinel, "")
+
+
+def _rewrite_citation_markers(
+    answer_text: str,
+    resolver: Callable[[int], int | None],
+) -> str:
+    sentinel = "\ufffe"
+    while sentinel in answer_text:
+        sentinel += "_"
+    removed_any = False
+
+    def _replace_match(match: re.Match[str]) -> str:
+        nonlocal removed_any
+        tags: list[str] = []
+        for raw_num in match.group(1).split(","):
+            num_str = raw_num.strip()
+            if not num_str.isdigit():
+                continue
+            resolved = resolver(int(num_str))
+            if resolved is not None:
+                tags.append(f"[[cite:{resolved}]]")
+        if tags:
+            return "".join(tags)
+        removed_any = True
+        return sentinel
+
+    rewritten = _CANONICAL_CITE_RE.sub(_replace_match, answer_text)
+    return _collapse_sentinel_spaces(rewritten, sentinel) if removed_any else rewritten
+
+
+def remap_citation_markers(answer_text: str, index_map: Mapping[int, int]) -> str:
+    """Rewrite local `[[cite:K]]` markers in `answer_text` to global indices via `index_map`."""
+    if not answer_text or not _CANONICAL_CITE_RE.search(answer_text):
+        return answer_text
+    return _rewrite_citation_markers(answer_text, index_map.get)
+
+
+def sanitize_citation_markers(
+    answer_text: str,
+    *,
+    valid_indices: frozenset[int],
+) -> tuple[str, int, int]:
+    """Normalize grouped `[[cite:1, 2]]` tags and strip phantom/out-of-bounds `[[cite:N]]` markers."""
+    if not answer_text:
+        return answer_text, 0, 0
+
+    valid_count = 0
+    phantom_count = 0
+
+    def _resolve(idx: int) -> int | None:
+        nonlocal valid_count, phantom_count
+        if idx in valid_indices:
+            valid_count += 1
+            return idx
+        phantom_count += 1
+        return None
+
+    cleaned = _rewrite_citation_markers(answer_text, _resolve)
+    if _MALFORMED_CITE_RE.search(cleaned):
+        def _strip_malformed(_match: re.Match[str]) -> str:
+            nonlocal phantom_count
+            phantom_count += 1
+            return ""
+
+        cleaned = _MALFORMED_CITE_RE.sub(_strip_malformed, cleaned)
+    return cleaned, valid_count, phantom_count
+
+
+def extract_cited_indices(
+    answer_text: str,
+    *,
+    max_index: int,
+    allow_legacy_fallback: bool = True,
+) -> list[int]:
+    """Extract unique 1-based cited indices in first-appearance order."""
+    if max_index <= 0 or not answer_text:
+        return []
+
+    cited: list[int] = []
+    seen: set[int] = set()
+
+    canonical_matches = list(_CANONICAL_CITE_RE.finditer(answer_text))
+    if canonical_matches:
+        for match in canonical_matches:
+            for raw_num in match.group(1).split(","):
+                idx = int(raw_num.strip())
+                if 1 <= idx <= max_index and idx not in seen:
+                    seen.add(idx)
+                    cited.append(idx)
+        return cited
+
+    if not allow_legacy_fallback:
+        return []
+
+    prose_only = _BIB_LINE_RE.sub("", _CODE_SPAN_RE.sub(" ", answer_text))
+    for match in _LEGACY_CITE_RE.finditer(prose_only):
+        idx = int(match.group(1))
+        if 1 <= idx <= max_index and idx not in seen:
+            seen.add(idx)
+            cited.append(idx)
+    return cited
+
+
+def select_indexed_citations(
+    answer_text: str,
+    candidates: Sequence[CitationItem],
+    *,
+    allow_legacy_fallback: bool = True,
+) -> list[CitationItem]:
+    """Map inline citations to canonical indexed ``CitationItem`` entries."""
+    if not candidates:
+        return []
+
+    cited_indices = extract_cited_indices(
+        answer_text,
+        max_index=len(candidates),
+        allow_legacy_fallback=allow_legacy_fallback,
+    )
+    if not cited_indices:
+        return []
+
+    return [candidates[idx - 1].model_copy(update={"index": idx}) for idx in cited_indices]

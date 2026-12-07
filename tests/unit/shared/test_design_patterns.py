@@ -18,6 +18,11 @@ from ai.agents.editor.context.audit_models import (
 from ai.agents.editor.context.audit_rules import DEFAULT_AUDIT_RULES
 from ai.agents.editor.context.structure_audit import StructureAuditor
 from ai.api.sse_translator import SseTranslator
+from ai.harness.scope_airgap import (
+    AttachedSourcePolicy,
+    PolicyChain,
+    PolicyContext,
+)
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
 from ai.orchestrator.context_sections import (
     DEFAULT_CONTEXT_SECTIONS,
@@ -31,11 +36,6 @@ from ai.orchestrator.contracts import (
     RoutingDecision,
 )
 from ai.orchestrator.nodes import RootGraphNodes
-from ai.orchestrator.policies.registry import (
-    AttachedSourcePolicy,
-    PolicyChain,
-    PolicyContext,
-)
 from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.workflow.events import PATCH_PREVIEW, TOOL_COMPLETED, TOOL_STARTED

@@ -6,7 +6,12 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ai.shared.config.agents import EditorConfig, LibraryConfig, ProjectConfig
+from ai.shared.config.agents import (
+    EditorConfig,
+    ExperimentConfig,
+    LibraryConfig,
+    ProjectConfig,
+)
 from ai.shared.config.database import DatabaseConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
@@ -47,6 +52,7 @@ class Settings(BaseModel):
     library: LibraryConfig = Field(default_factory=LibraryConfig)
     editor: EditorConfig = Field(default_factory=EditorConfig)
     project: ProjectConfig = Field(default_factory=ProjectConfig)
+    experiment: ExperimentConfig = Field(default_factory=ExperimentConfig)
 
     @model_validator(mode="after")
     def _validate_production_readiness(self) -> Self:

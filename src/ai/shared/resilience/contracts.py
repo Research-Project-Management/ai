@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import inspect
+from collections.abc import Awaitable
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+async def await_redis[T](value: T | Awaitable[T]) -> T:
+    """Resolve `redis.asyncio` methods typed as `T | Awaitable[T]`."""
+    if inspect.isawaitable(value):
+        return await cast(Awaitable[T], value)
+    return value
 
 
 class CircuitState(StrEnum):
@@ -45,3 +54,15 @@ class ToolCache(Protocol):
     async def set(self, key: str, value: Any, *, ttl_seconds: int = 300) -> None: ...
 
     async def delete(self, key: str) -> None: ...
+
+
+class CompensatingTransport(Protocol):
+    """Port for executing compensating HTTP undo requests during turn revert."""
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: Any | None = None,
+    ) -> Any: ...

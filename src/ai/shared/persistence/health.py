@@ -2,7 +2,6 @@
 
 import asyncio
 import time
-from collections.abc import Sequence
 from typing import Any, Literal
 
 import httpx
@@ -15,7 +14,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ai.shared.config.database import DatabaseConfig
-from ai.shared.contracts.health import ComponentStatus, HealthProbe
+from ai.shared.contracts.health import ComponentStatus, HealthProbe, evaluate_health
 from ai.shared.persistence.redis import await_redis
 
 _PROBE_ERRORS = (
@@ -155,7 +154,17 @@ class RedisProbe:
                 detail="configured redis client unavailable",
             )
 
-        pong = await await_redis(self._redis.ping())
+        try:
+            pong = await await_redis(self._redis.ping())
+        except _PROBE_ERRORS as exc:
+            # Surface Redis transport or driver error as degraded probe status.
+            return ComponentStatus(
+                name=self.name,
+                status="degraded",
+                required=True,
+                latency_ms=_elapsed_ms(start),
+                detail=str(exc) or type(exc).__name__,
+            )
         status: Literal["ok", "degraded"] = "ok" if pong else "degraded"
         return ComponentStatus(
             name=self.name,
@@ -204,36 +213,22 @@ class QdrantProbe:
                 detail="configured qdrant client unavailable",
             )
 
-        await self._qdrant.get_collections()
+        try:
+            await self._qdrant.get_collections()
+        except _PROBE_ERRORS as exc:
+            # Surface Qdrant transport or driver error as degraded probe status.
+            return ComponentStatus(
+                name=self.name,
+                status="degraded",
+                required=True,
+                latency_ms=_elapsed_ms(start),
+                detail=str(exc) or type(exc).__name__,
+            )
         return ComponentStatus(
             name=self.name,
             status="ok",
             required=True,
             latency_ms=_elapsed_ms(start),
-        )
-
-
-async def _run_probe(probe: HealthProbe, timeout_seconds: float) -> ComponentStatus:
-    start = time.perf_counter()
-    try:
-        return await asyncio.wait_for(probe.check(), timeout=timeout_seconds)
-    except TimeoutError:
-        # Probe timed out; report degraded component status without raising.
-        return ComponentStatus(
-            name=probe.name,
-            status="degraded",
-            required=probe.required,
-            latency_ms=_elapsed_ms(start),
-            detail=f"probe timed out after {timeout_seconds}s",
-        )
-    except _PROBE_ERRORS as exc:
-        # Report driver or transport errors as degraded component status.
-        return ComponentStatus(
-            name=probe.name,
-            status="degraded",
-            required=probe.required,
-            latency_ms=_elapsed_ms(start),
-            detail=str(exc) or type(exc).__name__,
         )
 
 
@@ -260,17 +255,10 @@ def build_infrastructure_probes(
     )
 
 
-async def evaluate_health(
-    probes: Sequence[HealthProbe],
-    *,
-    timeout_seconds: float = 2.0,
-) -> tuple[Literal["ok", "degraded"], list[ComponentStatus]]:
-    """Run all probes concurrently and derive overall readiness status."""
-    if not probes:
-        return "ok", []
-
-    results = list(await asyncio.gather(*(_run_probe(probe, timeout_seconds) for probe in probes)))
-    overall: Literal["ok", "degraded"] = (
-        "degraded" if any(item.required and item.status == "degraded" for item in results) else "ok"
-    )
-    return overall, results
+__all__ = [
+    "PostgresCheckpointerProbe",
+    "QdrantProbe",
+    "RedisProbe",
+    "build_infrastructure_probes",
+    "evaluate_health",
+]

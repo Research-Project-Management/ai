@@ -13,8 +13,7 @@ from typing import Any
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from ai.shared.persistence.redis import await_redis
-from ai.shared.resilience.contracts import ToolCache
+from ai.shared.resilience.contracts import ToolCache, await_redis
 
 logger = logging.getLogger(__name__)
 
