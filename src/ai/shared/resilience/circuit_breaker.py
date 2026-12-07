@@ -64,7 +64,9 @@ class CircuitBreaker:
                         # (e.g. task cancellation or unhandled BaseException).
                         self._half_open_in_flight = 0
                     else:
-                        retry_after = max(0.0, self._config.recovery_timeout_seconds - probe_elapsed)
+                        retry_after = max(
+                            0.0, self._config.recovery_timeout_seconds - probe_elapsed
+                        )
                         raise CircuitOpenError(self.name, retry_after)
                 if self._half_open_in_flight == 0:
                     self._half_open_started_at = now

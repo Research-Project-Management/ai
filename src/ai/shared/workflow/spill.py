@@ -11,10 +11,9 @@ from redis.exceptions import RedisError
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext, HookPatch, SpillMeta, SpillStore, ToolHook
 from ai.shared.contracts.session import ContextBudget
+from ai.shared.contracts.text import prune_head_tail
 
 logger = logging.getLogger(__name__)
-
-PRUNE_MARKER = "\n\n[... middle pruned ({omitted} chars omitted) ...]\n\n"
 
 
 class SpillConfig(BaseModel):
@@ -45,32 +44,6 @@ class SpillConfig(BaseModel):
         )
 
 
-def prune_head_tail(
-    text: str,
-    *,
-    threshold_chars: int = 8_192,
-    head_chars: int = 4_096,
-    tail_chars: int = 1_024,
-    spill_id: str | None = None,
-) -> tuple[str, int]:
-    """Return `(retained_text, omitted_chars)` keeping head and tail slices."""
-    total = len(text)
-    if total <= threshold_chars:
-        return text, 0
-    omitted = max(1, total - head_chars - tail_chars)
-    if spill_id:
-        marker = (
-            f"\n\n[... omitted {omitted} of {total} chars; full result stored as "
-            f"spill_id={spill_id} ...]\n\n"
-        )
-    else:
-        marker = PRUNE_MARKER.format(omitted=omitted)
-    retained = text[:head_chars] + marker + text[-tail_chars:]
-    if len(retained) >= total:
-        return text, 0
-    return retained, omitted
-
-
 def spill_hook(
     store: SpillStore,
     *,
@@ -93,9 +66,7 @@ def spill_hook(
         if total_chars <= cfg.threshold_chars:
             return None
 
-        resolved_space = str(
-            (ctx.config.get("configurable") or {}).get("space_id") or space_id
-        )
+        resolved_space = str((ctx.config.get("configurable") or {}).get("space_id") or space_id)
         try:
             spill_id = await store.save_text(
                 space_id=resolved_space,

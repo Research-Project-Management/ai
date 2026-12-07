@@ -14,10 +14,6 @@ from ai.shared.config.database import PostgresConfig
 
 _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.agents.rag.retrieval.contracts", "RankedPassage"),
-    ("ai.orchestrator.contracts", "AgentOutput"),
-    ("ai.orchestrator.contracts", "AgentTaskAssignment"),
-    ("ai.orchestrator.contracts", "CitationItem"),
-    ("ai.orchestrator.contracts", "RoutingDecision"),
     ("ai.shared.contracts.agent_spec", "AgentOutput"),
     ("ai.shared.contracts.agent_spec", "AgentTaskAssignment"),
     ("ai.shared.contracts.agent_spec", "CitationItem"),

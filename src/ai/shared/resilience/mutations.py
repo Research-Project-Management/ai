@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Literal
@@ -39,7 +39,7 @@ class RevertStepResult(BaseModel):
     tool: str
     entity_id: str
     label: str = ""
-    status: Literal["reverted", "already_gone", "failed"]
+    status: Literal["reverted", "already_gone", "irreversible", "failed"]
     error: str = ""
 
 
@@ -106,22 +106,61 @@ def record_patch_undo(
     )
 
 
+def record_irreversible_mutation(
+    *,
+    tool: str,
+    entity_type: str,
+    entity_id: str,
+    label: str,
+    agent: str = "",
+) -> None:
+    """Record a one-way HITL-confirmed mutation in the turn journal for audit & transparency."""
+    if not entity_id.strip():
+        return
+    record_turn_mutation(
+        MutationRecord(
+            tool=tool,
+            entity_type=entity_type,
+            entity_id=entity_id.strip(),
+            label=label,
+            agent=agent,
+            undo_method="NONE",
+            undo_path="",
+            reversible=False,
+        )
+    )
+
+
 def build_revert_artifact(
     journal: JournalStore | None,
     *,
     space_id: str,
     trace_id: str,
+    turn_artifacts: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Serialize any mutations recorded for `(space_id, trace_id)` as a `revertible_turn` artifact."""
+    """Serialize mutations recorded for `(space_id, trace_id)` with reversibility & partial-commit flags."""
     if journal is None or not space_id.strip() or not trace_id.strip():
         return None
     mutations = journal.list_mutations(space_id, trace_id)
     if not mutations:
         return None
-    return {
+    reversible_count = sum(1 for m in mutations if m.reversible)
+    irreversible_count = len(mutations) - reversible_count
+    tx = (turn_artifacts or {}).get("transaction_status")
+    partial_commit = bool(isinstance(tx, Mapping) and tx.get("partial_failure"))
+    failed_agents = (
+        [str(a) for a in (tx.get("failed_agents") or ()) if str(a).strip()]
+        if isinstance(tx, Mapping)
+        else []
+    )
+    payload: dict[str, Any] = {
         "space_id": space_id,
         "trace_id": trace_id,
         "count": len(mutations),
+        "reversible_count": reversible_count,
+        "irreversible_count": irreversible_count,
+        "fully_reversible": reversible_count > 0 and irreversible_count == 0,
+        "partial_commit": partial_commit,
         "items": [
             {
                 "mutation_id": m.mutation_id,
@@ -131,10 +170,14 @@ def build_revert_artifact(
                 "label": m.label or m.summary,
                 "summary": m.summary or m.label,
                 "agent": m.agent,
+                "reversible": m.reversible,
             }
             for m in mutations
         ],
     }
+    if failed_agents:
+        payload["failed_agents"] = failed_agents
+    return payload
 
 
 async def revert_turn_mutations(
@@ -167,10 +210,21 @@ async def revert_turn_mutations(
     results: list[RevertStepResult] = []
     done_mutation_ids: list[str] = []
     reverted_mutation_ids: list[str] = []
+    has_irreversible = False
     for mut in reversed(targets):
-        active_transport = (
-            transport_resolver(mut) if transport_resolver is not None else transport
-        )
+        if not mut.reversible or mut.undo_method == "NONE":
+            has_irreversible = True
+            results.append(
+                RevertStepResult(
+                    mutation_id=mut.mutation_id,
+                    tool=mut.tool,
+                    entity_id=mut.entity_id,
+                    label=mut.label,
+                    status="irreversible",
+                )
+            )
+            continue
+        active_transport = transport_resolver(mut) if transport_resolver is not None else transport
         if active_transport is None:
             raise ValueError("Either `transport` or `transport_resolver` must be provided")
         try:
@@ -211,7 +265,7 @@ async def revert_turn_mutations(
                 )
 
     if selected is None:
-        if not any(item.status == "failed" for item in results):
+        if not any(item.status == "failed" for item in results) and not has_irreversible:
             await journal.aclear(space_id, trace_id)
         elif reverted_mutation_ids:
             await journal.aremove(space_id, trace_id, reverted_mutation_ids)
@@ -232,6 +286,7 @@ __all__ = [
     "build_journal",
     "build_revert_artifact",
     "is_turn_journal_bound",
+    "record_irreversible_mutation",
     "record_patch_undo",
     "record_turn_mutation",
     "revert_turn_mutations",

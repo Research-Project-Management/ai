@@ -48,7 +48,11 @@ class _LeaseHandle:
         self._release_fn = release_fn
         self._released = False
         self._heartbeat: asyncio.Task[None] | None = None
-        if renew_fn is not None and renew_interval_seconds is not None and renew_interval_seconds > 0:
+        if (
+            renew_fn is not None
+            and renew_interval_seconds is not None
+            and renew_interval_seconds > 0
+        ):
             self._heartbeat = asyncio.create_task(
                 self._run_heartbeat(renew_fn, renew_interval_seconds)
             )
@@ -173,9 +177,7 @@ class RedisLeaseStore:
         token = secrets.token_hex(12)
 
         try:
-            acquired = await await_redis(
-                self._redis.set(key, token, nx=True, ex=self._ttl_seconds)
-            )
+            acquired = await await_redis(self._redis.set(key, token, nx=True, ex=self._ttl_seconds))
         except (RedisError, OSError, TimeoutError) as exc:
             if not self._fail_open:
                 logger.error("Redis lease acquire failed (fail-closed): %s", type(exc).__name__)

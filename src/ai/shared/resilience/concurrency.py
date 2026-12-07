@@ -60,6 +60,7 @@ class ConcurrencyGate(Protocol):
 
     async def acquire(self, space_id: str) -> ConcurrencyPermit: ...
 
+
 _BYTES_PER_GIB = 1024.0**3
 _SLOTS_PER_CPU = 32
 _SLOTS_PER_GIB = 32
@@ -124,9 +125,13 @@ def detect_ram_gb(
     use_win = (
         allow_windows_fallback
         if allow_windows_fallback is not None
-        else (mem_max_path == _DEFAULT_MEM_MAX_PATH and proc_meminfo_path == _DEFAULT_PROC_MEMINFO_PATH)
+        else (
+            mem_max_path == _DEFAULT_MEM_MAX_PATH
+            and proc_meminfo_path == _DEFAULT_PROC_MEMINFO_PATH
+        )
     )
     if use_win and sys.platform == "win32":
+
         class _MemoryStatusEx(ctypes.Structure):
             _fields_ = [
                 ("dwLength", ctypes.c_ulong),

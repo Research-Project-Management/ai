@@ -128,7 +128,11 @@ def create_ask_user_tool(*, is_subagent: bool = False) -> BaseTool:
                 lines.append(f"- {ans.id}: skipped (do not assume permission)")
             else:
                 chosen = ", ".join(ans.selected)
-                detail = f"{chosen} | custom: {ans.custom}" if (chosen and ans.custom) else (chosen or ans.custom or "")
+                detail = (
+                    f"{chosen} | custom: {ans.custom}"
+                    if (chosen and ans.custom)
+                    else (chosen or ans.custom or "")
+                )
                 lines.append(f"- {ans.id}: {detail}")
         return "User clarification responses:\n" + "\n".join(lines)
 
@@ -158,9 +162,13 @@ def create_exit_plan_mode_tool() -> BaseTool:
         raw_reply = interrupt({"kind": "plan_review", "plan": cleaned})
         reply = _unwrap_resume_payload(raw_reply)
         if not reply or reply.get("dismissed") is True:
-            return "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating workspace."
+            return (
+                "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating workspace."
+            )
         if reply.get("approved") is True:
-            return "PLAN_APPROVED: Plan approved by user. Exit Plan Mode and proceed with execution."
+            return (
+                "PLAN_APPROVED: Plan approved by user. Exit Plan Mode and proceed with execution."
+            )
         feedback = str(reply.get("feedback") or "Revise the plan based on user feedback.").strip()
         return f"PLAN_REVISION_REQUESTED: {feedback}"
 

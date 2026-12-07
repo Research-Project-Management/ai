@@ -27,9 +27,7 @@ _MALFORMED_CITE_RE: Final[re.Pattern[str]] = re.compile(
     r"[ \t]*\[{1,2}cite:\s*(?!\d+\s*\]{1,2})[^\]]*\]{1,2}",
     re.IGNORECASE,
 )
-_LEGACY_CITE_RE: Final[re.Pattern[str]] = re.compile(
-    r"(?<![\w\[`\\])\[(\d+)\](?![\(\w\]`])"
-)
+_LEGACY_CITE_RE: Final[re.Pattern[str]] = re.compile(r"(?<![\w\[`\\])\[(\d+)\](?![\(\w\]`])")
 _CODE_SPAN_RE: Final[re.Pattern[str]] = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
 _BIB_LINE_RE: Final[re.Pattern[str]] = re.compile(r"^\s*\[\d+\]\s+\S+", re.MULTILINE)
 _TRAILING_OPEN_TAG_RE: Final[re.Pattern[str]] = re.compile(r"<[a-zA-Z/][^>]*$")
@@ -202,6 +200,7 @@ def sanitize_citation_markers(
 
     cleaned = _rewrite_citation_markers(answer_text, _resolve)
     if _MALFORMED_CITE_RE.search(cleaned):
+
         def _strip_malformed(_match: re.Match[str]) -> str:
             nonlocal phantom_count
             phantom_count += 1

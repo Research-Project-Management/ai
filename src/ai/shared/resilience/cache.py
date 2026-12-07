@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import logging
 import time
 from collections import OrderedDict
-from typing import Any
+from collections.abc import Awaitable
+from typing import Any, cast
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -16,6 +18,27 @@ from redis.exceptions import RedisError
 from ai.shared.resilience.contracts import ToolCache, await_redis
 
 logger = logging.getLogger(__name__)
+CORPUS_VERSION_KEY_PREFIX = "ai:rag:corpus_ver"
+
+
+async def bump_space_corpus_version(
+    redis_client: Any | None,
+    space_id: str,
+    *,
+    key_prefix: str = CORPUS_VERSION_KEY_PREFIX,
+) -> bool:
+    """Atomically increment the space RAG corpus epoch so stale L2 answers miss immediately."""
+    if redis_client is None or not space_id.strip():
+        return False
+    key = f"{key_prefix.rstrip(':')}:{space_id.strip()}"
+    try:
+        res = redis_client.incr(key)
+        if inspect.isawaitable(res):
+            await cast(Awaitable[Any], res)
+        return True
+    except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
+        logger.warning("RAG corpus version bump skipped (%s)", type(exc).__name__)
+        return False
 
 
 def build_cache_key(namespace: str, payload: dict[str, Any]) -> str:

@@ -120,7 +120,7 @@ def create_load_skill_tool(registry: SkillRegistry) -> BaseTool:
         skill = registry.get(name)
         if skill is None or not skill.model_invocable:
             return f"Skill '{name}' is not available."
-        return f"<skill_content name=\"{skill.name}\">\n{skill.instructions}\n</skill_content>"
+        return f'<skill_content name="{skill.name}">\n{skill.instructions}\n</skill_content>'
 
     return StructuredTool.from_function(
         func=_run,

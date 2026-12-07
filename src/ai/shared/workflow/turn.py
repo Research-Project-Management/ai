@@ -118,10 +118,18 @@ def extract_peer_findings(
             if include_citations
             else []
         )
-        if snippet or cite_summaries:
+        raw_exported = out.artifacts.get("exported_assets")
+        exported_assets = (
+            [dict(item) for item in raw_exported[:4] if isinstance(item, Mapping)]
+            if isinstance(raw_exported, list | tuple)
+            else []
+        )
+        if snippet or cite_summaries or exported_assets:
             entry: dict[str, Any] = {"agent": out.agent, "content": snippet}
             if cite_summaries:
                 entry["citations"] = cite_summaries
+            if exported_assets:
+                entry["exported_assets"] = exported_assets
             findings.append(entry)
     return findings
 
