@@ -772,6 +772,21 @@ class InMemoryFakeProjectGateway:
         self._record("analyze_sweep", project_id=project_id, sweep_id=sweep_id)
         return {"sweep": {"id": sweep_id, "runs": []}, "bestRunId": None, "trialCount": 0}
 
+    async def list_experiment_artifacts(
+        self,
+        project_id: str,
+        *,
+        kind: str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        self._record(
+            "list_experiment_artifacts",
+            project_id=project_id,
+            kind=kind,
+            run_id=run_id,
+        )
+        return {"artifacts": [], "capsules": [], "protocols": []}
+
 
 def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, Any]]]:
     events: list[tuple[str, dict[str, Any]]] = []

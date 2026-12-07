@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -86,7 +86,11 @@ class ProjectWorkflowNodes:
                 projects = []
             runtime.projects = projects
 
-        if not project_id and len(projects) == 1:
+        scope_type = str(raw_ctx.get("scope_type") or "").strip().lower()
+        active_module = str(raw_ctx.get("active_module") or "").strip().lower()
+        personal_experiments = scope_type == "personal" and active_module == "experiments"
+
+        if not project_id and len(projects) == 1 and not personal_experiments:
             project_id = projects[0].id
 
         active_project: ProjectSummary | None = None
@@ -121,6 +125,22 @@ class ProjectWorkflowNodes:
             space_id=space_id,
         )
         snapshot_text = format_project_context(snapshot)
+        exp_ctx = raw_ctx.get("experiments")
+        if isinstance(exp_ctx, Mapping) and exp_ctx:
+            exp_parts: list[str] = []
+            for key in ("scope", "active_view", "selected_group_id", "active_run_id"):
+                val = str(exp_ctx.get(key) or "").strip()
+                if val:
+                    exp_parts.append(f"{key}={val}")
+            sel_runs = exp_ctx.get("selected_run_ids")
+            if isinstance(sel_runs, Sequence) and not isinstance(sel_runs, str | bytes) and sel_runs:
+                clean_sel = [str(r).strip() for r in sel_runs if str(r).strip()][:20]
+                if clean_sel:
+                    exp_parts.append(f"selected_run_ids={clean_sel}")
+            if exp_parts:
+                snapshot_text = (
+                    f"{snapshot_text}\nActive Experiments Selection: {', '.join(exp_parts)}"
+                )
 
         if project_id:
             if states:

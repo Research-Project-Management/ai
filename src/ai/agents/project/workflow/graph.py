@@ -80,13 +80,16 @@ def build_project_agent_spec(
         name="project_agent",
         description=(
             "Manages Flux research projects, Kanban work items, assignments, labels, comments, "
-            "team members, workload KPIs, overdue tracking, project health audits, and activity feeds."
+            "team members, workload KPIs, overdue tracking, project health audits, activity feeds, "
+            "and research experiments (groups, runs, multi-seed/ablation/Pareto comparisons, "
+            "hyperparameter sweeps, versioned artifacts, and reproducibility capsules)."
         ),
         capabilities=(
             "project_overview",
             "work_item_crud",
             "team_management",
             "workload_analytics",
+            "experiments_analysis",
             "health_audit",
             "hitl_actions",
         ),

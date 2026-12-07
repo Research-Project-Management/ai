@@ -39,10 +39,12 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
     (
         "Use analytics & experiment tools (`get_workload_distribution`, `get_overdue_report`, "
         "`audit_project_health`, `summarize_member_work_items`, `get_weekly_report`, "
-        "`list_experiments`, `compare_experiment_runs`) or `list_work_items` / `get_my_work_items` "
-        "for progress, CPM dependency risks, lab meeting summaries, or multi-seed/ablation/Pareto "
-        "experiment run comparisons. Call `get_work_item` when full description, comments, or "
-        "`include_history=True` audit changelog of a specific item is needed."
+        "`list_experiments`, `compare_experiment_runs`, `list_experiment_artifacts`) or "
+        "`list_work_items` / `get_my_work_items` for progress, CPM dependency risks, lab meeting "
+        "summaries, multi-seed/ablation/Pareto experiment run comparisons, or artifact/capsule "
+        "lineage (works in both Project and Personal spaces). Call `get_work_item` when full "
+        "description, comments, or `include_history=True` audit changelog of a specific item is "
+        "needed."
     ),
     (
         "Route historical/activity questions by horizon: (a) recent standup (1-14 days) -> "
