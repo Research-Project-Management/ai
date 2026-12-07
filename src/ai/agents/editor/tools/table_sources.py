@@ -1,4 +1,4 @@
-"""Data source resolvers for `insert_experiment_table` (Flux Runs, Page VFS, and GitHub)."""
+"""Data source resolvers for `insert_experiment_table` (Page VFS and GitHub)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ai.agents.editor.gateway.contracts import (
-    EditorExperimentRunsGateway,
     EditorGatewayError,
     EditorGitHubGateway,
 )
@@ -37,61 +36,6 @@ class ResolvedTablePayload:
     artifact: dict[str, str] | None = None
     artifacts: list[dict[str, str]] = field(default_factory=list)
     extra_data: dict[str, Any] = field(default_factory=dict)
-
-
-def _count_header_metrics(latex: str, explicit_keys: Sequence[str]) -> int:
-    clean = [k.strip() for k in explicit_keys if k.strip()]
-    if clean:
-        return len(clean)
-    for line in latex.splitlines():
-        if " & " in line and line.rstrip().endswith("\\\\"):
-            return max(0, line.count("&"))
-    return 0
-
-
-async def resolve_runs_table_payload(
-    runtime: EditorToolRuntime,
-    *,
-    run_ids: Sequence[str],
-    metric_keys: Sequence[str],
-    caption: str,
-    label: str,
-) -> tuple[ResolvedTablePayload | None, str | None]:
-    """Export Flux Experiment Runs directly via Backend `/experiment-runs/export-latex`."""
-    if not isinstance(runtime.gateway, EditorExperimentRunsGateway):
-        return None, "Experiment Run LaTeX export is unavailable on the active Editor gateway."
-    try:
-        raw = await runtime.gateway.export_experiment_runs_latex(
-            runtime.scope,
-            run_ids=run_ids,
-            metric_keys=metric_keys,
-            style="booktabs",
-            caption=caption,
-            label=label,
-            highlight_best=True,
-        )
-    except EditorGatewayError as exc:
-        # Surface Backend Experiment Runs export failure cleanly to the planner.
-        return None, f"Failed to export Experiment Runs LaTeX table: {exc.detail}"
-
-    latex = str(raw.get("latex") or "").strip() if isinstance(raw, dict) else ""
-    if not latex:
-        return None, "Experiment Runs export returned empty LaTeX table output."
-    run_count_raw = raw.get("runCount") if isinstance(raw, dict) else None
-    rows_count = int(run_count_raw) if isinstance(run_count_raw, int) else len(run_ids)
-    joined = ",".join(run_ids)
-    return (
-        ResolvedTablePayload(
-            table_latex=latex,
-            title=f"Insert experiment table from {len(run_ids)} Flux run(s) ({label})",
-            rationale=f"Exported booktabs table from Flux Experiment Runs ({', '.join(run_ids[:4])})",
-            provenance_dst=f"experiment-runs:{runtime.scope.space_id}:{joined}",
-            rows_count=rows_count,
-            metrics_count=_count_header_metrics(latex, metric_keys),
-            extra_data={"run_ids": list(run_ids)},
-        ),
-        None,
-    )
 
 
 async def _get_linked_repo(runtime: EditorToolRuntime) -> tuple[str, str] | None:
@@ -300,7 +244,7 @@ async def resolve_file_table_payload(
             None,
             "This page is not linked to a GitHub repository and the data file was not found in "
             "Page files. Link a repository in Editor Settings -> GitHub, upload the CSV/TSV/JSON "
-            "into Page files, pass `run_ids`, or specify `repo` ('owner/repo').",
+            "into Page files, or specify `repo` ('owner/repo').",
         )
 
     resolved_repo = requested_repo or (linked[0] if linked else "")

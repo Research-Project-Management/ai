@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
-from typing import Any, cast
+from typing import cast
 
 import httpx
 import pytest
@@ -258,32 +257,13 @@ def test_project_lint_separates_cite_and_ref_keys_matches_tokens_and_parses_dup_
 
 
 @pytest.mark.asyncio
-async def test_insert_experiment_table_runs_export_page_vfs_and_multi_seed_pooling() -> None:
+async def test_insert_experiment_table_page_vfs_and_multi_seed_pooling() -> None:
     specs = build_table_tools()
     assert specs[0].idempotent is False
 
     tex_doc = "\\documentclass{article}\n\\begin{document}\n\\section{Results}\nText.\n\\end{document}\n"
-    seen_routes: list[tuple[str, str, Any]] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        body = json.loads(req.content.decode("utf-8")) if req.content else None
-        seen_routes.append((req.method, req.url.path, body))
-        if req.url.path == "/api/v1/spaces/sp-1/experiment-runs/compare":
-            return httpx.Response(200, json={"metricKeys": ["acc", "loss"]})
-        if req.url.path == "/api/v1/spaces/sp-1/experiment-runs/export-latex":
-            return httpx.Response(
-                200,
-                json={
-                    "latex": (
-                        "\\begin{table}[t]\n\\centering\n\\caption{Run Results}\n"
-                        "\\label{tab:runs}\n\\begin{tabular}{lrr}\n\\toprule\n"
-                        "Run & acc & loss \\\\\n\\midrule\n"
-                        "Flux-v2 & \\textbf{0.9620} & \\textbf{0.1100} \\\\\n"
-                        "\\bottomrule\n\\end{tabular}\n\\end{table}"
-                    ),
-                    "runCount": 2,
-                },
-            )
         if req.url.path == "/api/v1/integrations/github/pages/p-1":
             return httpx.Response(200, json={"isConnected": False, "link": None})
         if req.url.path == "/api/v1/pages/docs/p-1/files":
@@ -313,29 +293,7 @@ async def test_insert_experiment_table_runs_export_page_vfs_and_multi_seed_pooli
             http_client=client,
             token_provider=lambda: "jwt",
         )
-        # 1. Backend `experiment-runs/export-latex` via `run_ids`
-        rt_runs = EditorToolRuntime(
-            gateway=gw,
-            scope=EditorScope(page_id="p-1", space_id="sp-1", active_file_path="main.tex"),
-        )
-        rt_runs.put_cached_file(file_id="d-main", file_path="main.tex", content=tex_doc)
-        res_runs = await handle_insert_experiment_table(
-            rt_runs,
-            InsertExperimentTableArgs(
-                run_ids=["run-uuid-1", "run-uuid-2"],
-                label="tab:runs",
-                target_section="Results",
-            ),
-        )
-        assert res_runs.status == "ok"
-        assert res_runs.patch is not None
-        assert "0.9620" in res_runs.patch.replace_text
-        assert res_runs.data["run_ids"] == ["run-uuid-1", "run-uuid-2"]
-        assert ("POST", "/api/v1/spaces/sp-1/experiment-runs/export-latex") in [
-            (m, p) for m, p, _ in seen_routes
-        ]
-
-        # 2. Pages VFS CSV fallback when no GitHub repo is linked
+        # 1. Pages VFS CSV fallback when no GitHub repo is linked
         rt_vfs = EditorToolRuntime(
             gateway=gw,
             scope=EditorScope(page_id="p-1", space_id="sp-1", active_file_path="main.tex"),
@@ -353,7 +311,7 @@ async def test_insert_experiment_table_runs_export_page_vfs_and_multi_seed_pooli
         assert "\\textbf{91.50}" in res_vfs.data["table_latex"]
         assert res_vfs.data["source"]["type"] == "page_vfs"
 
-    # 3. Multi-seed GitHub CSV pooling via `file_paths`
+    # 2. Multi-seed GitHub CSV pooling via `file_paths`
     class _MultiSeedGh:
         async def fetch_artifact(
             self,
