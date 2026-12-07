@@ -13,7 +13,7 @@ import httpx
 import openai
 from fastapi import HTTPException, status
 
-from ai.shared.errors import CONTEXT_OVERFLOW_MARKERS, sanitize_error_message
+from ai.shared.contracts.errors import CONTEXT_OVERFLOW_MARKERS, sanitize_error_message
 from ai.shared.resilience.contracts import CircuitOpenError
 
 logger = logging.getLogger(__name__)
@@ -86,6 +86,7 @@ def _extract_retry_after(exc: Exception) -> str | None:
 def _lower_error_text(exc: Exception) -> str:
     body = getattr(exc, "body", None)
     return f"{exc} {body or ''}".lower()
+
 
 _STATUS_ERROR_MAP: Final[dict[int, tuple[str, str, str | None]]] = {
     status.HTTP_429_TOO_MANY_REQUESTS: (
@@ -249,11 +250,7 @@ def classify_upstream_error(
                 retryable=False,
             )
         if code_num == 529 or (isinstance(code_num, int) and code_num in _STATUS_ERROR_MAP):
-            mapped = (
-                status.HTTP_503_SERVICE_UNAVAILABLE
-                if code_num == 529
-                else int(code_num)
-            )
+            mapped = status.HTTP_503_SERVICE_UNAVAILABLE if code_num == 529 else int(code_num)
             err_code, err_msg, default_retry = _STATUS_ERROR_MAP[mapped]
             return ClassifiedUpstreamError(
                 status_code=mapped,

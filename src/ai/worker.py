@@ -64,7 +64,11 @@ async def _resolve_delivery_attempts(
             try:
                 rows = await await_redis(
                     xpending_fn(
-                        name=stream_key, groupname=group_name, min=message_id, max=message_id, count=1
+                        name=stream_key,
+                        groupname=group_name,
+                        min=message_id,
+                        max=message_id,
+                        count=1,
                     )
                 )
             except (RedisError, OSError, TimeoutError, ValueError, TypeError):

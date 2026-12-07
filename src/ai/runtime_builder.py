@@ -28,10 +28,11 @@ from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.web_search.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.module import build_web_search_module
 from ai.agents.web_search.search.registry import SearchProviderRegistry
-from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
+from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.session import ContextBudget
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
@@ -228,7 +229,7 @@ def build_agents(
     project_gateway: ProjectGateway | None = None,
     experiment_gateway: ExperimentGateway | None = None,
     skill_registry: SkillRegistry | None = None,
-    space_memory: StoreSpaceMemory | None = None,
+    space_memory: SpaceMemory | None = None,
     context_budget: ContextBudget | None = None,
 ) -> AgentBundle:
     """Assemble all enabled specialist agent modules and shared services."""

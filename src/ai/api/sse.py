@@ -16,6 +16,7 @@ from langgraph.graph.state import CompiledStateGraph
 from ai.api.dependencies import bind_run_context
 from ai.api.errors import classify_upstream_error
 from ai.api.errors import sanitize_error_message as _sanitize_sse_error
+from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
 from ai.api.sse_translator import (
     SseTranslator,
     format_sse,
@@ -24,11 +25,18 @@ from ai.api.sse_translator import (
 )
 from ai.shared.contracts.agent_spec import reduce_harness_telemetry
 from ai.shared.contracts.audit import RunAuditStore
-from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage, ThreadLease
+from ai.shared.contracts.run_control import (
+    RunCancellationRegistry,
+    RunUsage,
+    ThreadLease,
+    ThreadLeaseStore,
+)
+from ai.shared.contracts.session import ContextCompactor
 from ai.shared.llm.override import LLMOverride
 from ai.shared.resilience.concurrency import ConcurrencyPermit
 from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
+from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.resilience.token_budget import TokenBudget
 
 logger = logging.getLogger(__name__)
@@ -55,6 +63,12 @@ class RunSpec:
     audit_store: RunAuditStore | None = None
     lease: ThreadLease | None = None
     concurrency_permit: ConcurrencyPermit | None = None
+    redis_client: Any | None = None
+    compactor: ContextCompactor | None = None
+    background_tasks: BackgroundTaskTracker | None = None
+    thread_leases: ThreadLeaseStore | None = None
+    model_name: str = ""
+    stateless: bool = False
 
 
 async def _commit_interrupted_prefix(spec: RunSpec, partial: str) -> None:
@@ -135,8 +149,17 @@ async def _emit_completion_or_interrupt(
     final_usage = await finalize_once()
     if spec.mutation_journal is not None:
         await spec.mutation_journal.aflush()
+    await invalidate_corpus_on_mutations(
+        spec.redis_client,
+        spec.mutation_journal,
+        space_id=spec.space_id,
+        trace_id=spec.trace_id,
+    )
     revert_art = build_revert_artifact(
-        spec.mutation_journal, space_id=spec.space_id, trace_id=spec.trace_id
+        spec.mutation_journal,
+        space_id=spec.space_id,
+        trace_id=spec.trace_id,
+        turn_artifacts=artifacts,
     )
     if revert_art is not None:
         artifacts = {**artifacts, "revertible_turn": revert_art}
@@ -160,6 +183,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
     last_cancel_check = 0.0
     translator = SseTranslator(specialist_names=spec.specialist_names)
     usage_finalized = False
+    completed_turn = False
 
     async def _finalize_once() -> RunUsage:
         nonlocal usage_finalized
@@ -207,7 +231,9 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             for pair in translator.close_open_block():
                 yield pair
 
-            yield await _emit_completion_or_interrupt(spec, translator, _finalize_once)
+            terminal_event = await _emit_completion_or_interrupt(spec, translator, _finalize_once)
+            completed_turn = terminal_event[0] == "run.finished"
+            yield terminal_event
         except asyncio.CancelledError:
             await _finalize_once()
             raise
@@ -219,13 +245,16 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             if classified is not None:
                 yield "run.error", classified.to_sse_payload()
             else:
-                yield "run.error", {
-                    "trace_id": spec.trace_id,
-                    "code": "internal_error",
-                    "message": _sanitize_sse_error(exc),
-                    "is_byok": is_byok,
-                    "retryable": True,
-                }
+                yield (
+                    "run.error",
+                    {
+                        "trace_id": spec.trace_id,
+                        "code": "internal_error",
+                        "message": _sanitize_sse_error(exc),
+                        "is_byok": is_byok,
+                        "retryable": True,
+                    },
+                )
         finally:
             try:
                 if spec.concurrency_permit is not None:
@@ -233,6 +262,18 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             finally:
                 if spec.lease is not None:
                     await spec.lease.release()
+            if completed_turn:
+                schedule_post_turn_compaction(
+                    tasks=spec.background_tasks,
+                    compactor=spec.compactor,
+                    graph=spec.graph,
+                    run_config=spec.run_config,
+                    model_name=spec.model_name,
+                    stateless=spec.stateless,
+                    thread_leases=spec.thread_leases,
+                    space_id=spec.space_id,
+                    chat_id=spec.chat_id,
+                )
             if not usage_finalized:
                 try:
                     await _finalize_once()

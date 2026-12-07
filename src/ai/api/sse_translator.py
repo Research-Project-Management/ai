@@ -9,10 +9,10 @@ from typing import Any
 from langgraph.constants import TAG_NOSTREAM
 
 from ai.shared.contracts.agent_spec import RoutingDecision, reduce_harness_telemetry
+from ai.shared.contracts.errors import sanitize_error_message
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.orchestration import AgentName
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.errors import sanitize_error_message
 from ai.shared.llm.output import StreamChannelSplitter, strip_reasoning
 from ai.shared.workflow.events import PATCH_PREVIEW, TODO_UPDATED, TOOL_COMPLETED, TOOL_STARTED
 
@@ -88,7 +88,9 @@ class SseTranslator:
         self._block_index = -1
         self._open_block_type: str | None = None
         self._open_block_chunks: list[str] = []
-        self._handlers: dict[str, Callable[[Mapping[str, Any]], list[tuple[str, dict[str, Any]]]]] = {
+        self._handlers: dict[
+            str, Callable[[Mapping[str, Any]], list[tuple[str, dict[str, Any]]]]
+        ] = {
             "on_chain_start": self._on_chain_start,
             "on_chain_end": self._on_chain_end,
             "on_tool_start": self._on_tool_start,

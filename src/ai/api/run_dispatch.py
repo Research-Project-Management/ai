@@ -159,14 +159,18 @@ async def prepare_run_request(
     )
     del cancel_registry
     run_cfg = build_run_config(space)
-    raw_autonomy = payload.context.get("autonomy_level") if isinstance(payload.context, dict) else None
+    raw_autonomy = (
+        payload.context.get("autonomy_level") if isinstance(payload.context, dict) else None
+    )
     if isinstance(raw_autonomy, str) and raw_autonomy.strip().lower() in {
         "supervised",
         "balanced",
         "autonomous",
     }:
         run_cfg.setdefault("configurable", {})["autonomy_level"] = raw_autonomy.strip().lower()
-    raw_profile = payload.context.get("harness_profile") if isinstance(payload.context, dict) else None
+    raw_profile = (
+        payload.context.get("harness_profile") if isinstance(payload.context, dict) else None
+    )
     if raw_profile is not None:
         presets = HarnessProfile.named_presets()
         if isinstance(raw_profile, str) and raw_profile.strip().lower() in presets:
@@ -405,6 +409,12 @@ def build_run_spec(
         tool_metrics=container.tool_metrics,
         mutation_journal=mutation_journal,
         audit_store=container.audit_store,
+        redis_client=container.redis_client,
+        compactor=container.compactor,
+        background_tasks=container.background_tasks,
+        thread_leases=container.thread_leases,
+        model_name=container.settings.llm.model,
+        stateless=prepared.stateless,
     )
 
 
@@ -417,9 +427,7 @@ async def start_background_run(
     mutation_journal: JournalStore,
 ) -> tuple[str, RunSpec]:
     """Acquire bulkhead permit + lease, build `RunSpec`, and launch a detached background run."""
-    lease, permit = await acquire_run_slots(
-        container, prepared.space, stateless=prepared.stateless
-    )
+    lease, permit = await acquire_run_slots(container, prepared.space, stateless=prepared.stateless)
     try:
         await cancel_registry.clear(prepared.space.space_id, prepared.space.chat_id)
         spec = build_run_spec(
