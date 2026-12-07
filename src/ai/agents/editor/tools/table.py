@@ -1,4 +1,4 @@
-"""Tool synthesizing publication-grade LaTeX booktabs tables from Runs, Page VFS, or GitHub."""
+"""Tool synthesizing publication-grade LaTeX booktabs tables from Page VFS or GitHub."""
 
 from __future__ import annotations
 
@@ -18,32 +18,15 @@ from ai.agents.editor.tools.contracts import (
     EditorToolSpec,
 )
 from ai.agents.editor.tools.file_ops import resolve_and_cache_file
-from ai.agents.editor.tools.table_sources import (
-    ResolvedTablePayload,
-    resolve_file_table_payload,
-    resolve_runs_table_payload,
-)
+from ai.agents.editor.tools.table_sources import resolve_file_table_payload
 
 _LATEX_SOURCE_EXTS = (".tex", ".bib", ".sty", ".cls")
 _SECTION_ANCHOR_RE = re.compile(r"\\(?:sub)*section\*?\{([^}]+)\}", re.IGNORECASE)
 
 
 class InsertExperimentTableArgs(BaseModel):
-    """Arguments for exporting Flux Runs or CSV/TSV/JSON files into a verified LaTeX table patch."""
+    """Arguments for exporting CSV/TSV/JSON files into a verified LaTeX table patch."""
 
-    run_ids: list[str] | None = Field(
-        default=None,
-        description=(
-            "Flux Experiment Run UUIDs in the active space to export directly into a LaTeX "
-            "booktabs table."
-        ),
-    )
-    metric_keys: list[str] | None = Field(
-        default=None,
-        description=(
-            "Optional metric keys to include when exporting `run_ids` (auto-discovered when omitted)."
-        ),
-    )
     repo: str | None = Field(
         default=None,
         description=(
@@ -101,12 +84,11 @@ class InsertExperimentTableArgs(BaseModel):
 
     @model_validator(mode="after")
     def _require_source(self) -> Self:
-        has_runs = bool([r for r in (self.run_ids or ()) if str(r).strip()])
         has_single = bool((self.file_path or "").strip())
         has_multi = bool([p for p in (self.file_paths or ()) if str(p).strip()])
-        if not (has_runs or has_single or has_multi):
+        if not (has_single or has_multi):
             raise ValueError(
-                "Provide `run_ids`, `file_path`, or `file_paths` to synthesize an experiment table."
+                "Provide `file_path` or `file_paths` to synthesize a LaTeX results table."
             )
         return self
 
@@ -159,13 +141,10 @@ async def handle_insert_experiment_table(
     *,
     artifact_client: GitHubArtifactGateway | None = None,
 ) -> EditorToolResult:
-    """Synthesize a LaTeX booktabs table from Flux Runs, Page VFS, or GitHub and propose patch."""
+    """Synthesize a LaTeX booktabs table from Page VFS or GitHub and propose patch."""
     if len(runtime.patches) >= runtime.max_patches:
         return _failure(f"Reached maximum patch proposals ({runtime.max_patches}) for one turn.")
 
-    clean_run_ids = list(
-        dict.fromkeys(r.strip() for r in (args.run_ids or ()) if isinstance(r, str) and r.strip())
-    )
     paths = _collect_requested_paths(args)
 
     for path in paths:
@@ -176,30 +155,18 @@ async def handle_insert_experiment_table(
                 "`file_paths`, and pass the LaTeX document path in `target_file`."
             )
 
-    resolved: ResolvedTablePayload | None = None
-    if clean_run_ids:
-        resolved, err_msg = await resolve_runs_table_payload(
-            runtime,
-            run_ids=clean_run_ids,
-            metric_keys=args.metric_keys or (),
-            caption=args.caption,
-            label=args.label,
-        )
-        if err_msg or resolved is None:
-            return _failure(err_msg or "Failed to export Flux Experiment Runs table.")
-    else:
-        resolved, err_msg = await resolve_file_table_payload(
-            runtime,
-            paths=paths,
-            repo=args.repo,
-            ref=args.ref,
-            caption=args.caption,
-            label=args.label,
-            precision=args.precision,
-            artifact_client=artifact_client,
-        )
-        if err_msg or resolved is None:
-            return _failure(err_msg or "Failed to resolve tabular experiment data.")
+    resolved, err_msg = await resolve_file_table_payload(
+        runtime,
+        paths=paths,
+        repo=args.repo,
+        ref=args.ref,
+        caption=args.caption,
+        label=args.label,
+        precision=args.precision,
+        artifact_client=artifact_client,
+    )
+    if err_msg or resolved is None:
+        return _failure(err_msg or "Failed to resolve tabular result data.")
 
     target_path = (args.target_file or runtime.scope.active_file_path or "main.tex").lstrip("/")
     cached, err = await resolve_and_cache_file(runtime, file_path=target_path)
@@ -265,10 +232,10 @@ def build_table_tools(
         EditorToolSpec(
             name="insert_experiment_table",
             description=(
-                "Export Flux Experiment Runs (`run_ids`) or fetch single/multi-seed CSV/TSV/JSON "
-                "results from a GitHub repository or Page VFS (`file_path` / `file_paths`), "
-                "synthesize a publication-grade LaTeX booktabs table (auto-bolding best values, "
-                "calculating Mean ± Std), and propose a patch to insert it into the page."
+                "Fetch single or multi-seed CSV/TSV/JSON benchmark results from a GitHub "
+                "repository or Page VFS (`file_path` / `file_paths`), synthesize a publication-"
+                "grade LaTeX booktabs table (auto-bolding best values, calculating Mean ± Std), "
+                "and propose a patch to insert it into the page."
             ),
             args_schema=InsertExperimentTableArgs,
             risk_tier="propose",

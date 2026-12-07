@@ -1,4 +1,4 @@
-"""Composed HTTP adapter implementing EditorGateway against NestJS Flux Pages & Experiments APIs."""
+"""Composed HTTP adapter implementing EditorGateway against NestJS Flux Pages APIs."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from ai.shared.resilience.circuit_breaker import CircuitBreaker
 
 
 class HttpEditorGateway:
-    """Async REST adapter composing focused docs, authoring/CLSI/runs, and GitHub sync clients."""
+    """Async REST adapter composing focused docs, authoring/CLSI, and GitHub sync clients."""
 
     def __init__(
         self,
@@ -232,27 +232,6 @@ class HttpEditorGateway:
         main_file: str | None = None,
     ) -> EditorWordCount:
         return await self._authoring.get_word_count(scope, main_file=main_file)
-
-    async def export_experiment_runs_latex(
-        self,
-        scope: EditorScope,
-        *,
-        run_ids: Sequence[str],
-        metric_keys: Sequence[str] = (),
-        style: Literal["booktabs", "ieee", "plain"] = "booktabs",
-        caption: str = "Experimental Results",
-        label: str = "tab:results",
-        highlight_best: bool = True,
-    ) -> dict[str, Any]:
-        return await self._authoring.export_experiment_runs_latex(
-            scope,
-            run_ids=run_ids,
-            metric_keys=metric_keys,
-            style=style,
-            caption=caption,
-            label=label,
-            highlight_best=highlight_best,
-        )
 
     async def get_github_link(self, scope: EditorScope) -> dict[str, Any]:
         return await self._github.get_github_link(scope)

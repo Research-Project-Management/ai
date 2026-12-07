@@ -1,4 +1,4 @@
-"""Citations, collaborator review threads, CLSI compile/word-count, and Experiment Runs client."""
+"""Citations, collaborator review threads, and CLSI compile/word-count client."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from ai.agents.editor.gateway.authoring_mapping import (
 from ai.agents.editor.gateway.contracts import (
     EditorCitationEntry,
     EditorCompileResult,
-    EditorGatewayError,
     EditorReviewComment,
     EditorReviewSuggestion,
     EditorScope,
@@ -26,7 +25,7 @@ from ai.shared.gateway.transport import BackendTransport
 
 
 class EditorAuthoringClient:
-    """Client handling citations, review comments/suggestions, CLSI, and experiment-run export."""
+    """Client handling citations, review comments/suggestions, and CLSI compilation."""
 
     def __init__(self, transport: BackendTransport) -> None:
         self._transport = transport
@@ -229,52 +228,6 @@ class EditorAuthoringClient:
             body["mainFile"] = main_file.strip().lstrip("/")
         raw = await self._transport.request("POST", "/api/v1/pages/clsi/word-count", json_body=body)
         return project_word_count(raw)
-
-    async def export_experiment_runs_latex(
-        self,
-        scope: EditorScope,
-        *,
-        run_ids: Sequence[str],
-        metric_keys: Sequence[str] = (),
-        style: Literal["booktabs", "ieee", "plain"] = "booktabs",
-        caption: str = "Experimental Results",
-        label: str = "tab:results",
-        highlight_best: bool = True,
-    ) -> dict[str, Any]:
-        encoded_space = encoded_space_id(scope)
-        clean_run_ids = [r.strip() for r in run_ids if r.strip()]
-        if not clean_run_ids:
-            raise EditorGatewayError(
-                400, "export_experiment_runs_latex requires at least one run_id"
-            )
-        clean_keys = [k.strip() for k in metric_keys if k.strip()]
-        if not clean_keys:
-            try:
-                cmp_raw = await self._transport.request(
-                    "POST",
-                    f"/api/v1/spaces/{encoded_space}/experiment-runs/compare",
-                    json_body={"runIds": clean_run_ids},
-                )
-                if isinstance(cmp_raw, dict) and isinstance(cmp_raw.get("metricKeys"), list):
-                    clean_keys = [str(k).strip() for k in cmp_raw["metricKeys"] if str(k).strip()]
-            except EditorGatewayError:
-                # Optional metric-key discovery probe; proceed with export-latex directly if absent.
-                clean_keys = []
-
-        body: dict[str, Any] = {
-            "runIds": clean_run_ids,
-            "metricKeys": clean_keys,
-            "style": style,
-            "caption": caption,
-            "label": label,
-            "highlightBest": highlight_best,
-        }
-        raw = await self._transport.request(
-            "POST",
-            f"/api/v1/spaces/{encoded_space}/experiment-runs/export-latex",
-            json_body=body,
-        )
-        return raw if isinstance(raw, dict) else {"latex": str(raw)}
 
 
 __all__ = ["EditorAuthoringClient"]
