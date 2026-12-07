@@ -40,7 +40,11 @@ from ai.agents.editor.workflow.prompts import format_observations_block
 def test_synthesizer_preserves_diagnostics_and_patch_warnings_while_stripping_bulky_reads() -> None:
     observations = [
         {"tool": "read_file", "status": "ok", "data": {"content": "L001: bulky raw tex dump"}},
-        {"tool": "propose_edit", "status": "ok", "data": {"patch_id": "clean-patch-1", "warnings": []}},
+        {
+            "tool": "propose_edit",
+            "status": "ok",
+            "data": {"patch_id": "clean-patch-1", "warnings": []},
+        },
         {
             "tool": "propose_edit",
             "status": "ok",
@@ -51,7 +55,11 @@ def test_synthesizer_preserves_diagnostics_and_patch_warnings_while_stripping_bu
                 "live_conflicts": ["live_coauthor_conflict: Minh editing L12"],
             },
         },
-        {"tool": "insert_results_table", "status": "ok", "data": {"table_latex": "\\toprule", "warnings": []}},
+        {
+            "tool": "insert_results_table",
+            "status": "ok",
+            "data": {"table_latex": "\\toprule", "warnings": []},
+        },
         {"tool": "get_word_count", "status": "ok", "data": {"total_words": 4321}},
         {"tool": "compile_page", "status": "ok", "data": {"success": True, "warning_count": 2}},
         {"tool": "lint_pages", "status": "ok", "data": {"errors": [], "warnings": []}},
@@ -233,8 +241,7 @@ def test_project_lint_separates_cite_and_ref_keys_matches_tokens_and_parses_dup_
             "\\end{document}\n"
         ),
         "sections/sub.tex": (
-            "\\section{Sub}\\label{sec:dup}\n"
-            "\\subsection{Again}\\label{sec:dup}\n"
+            "\\section{Sub}\\label{sec:dup}\n\\subsection{Again}\\label{sec:dup}\n"
         ),
     }
     _, warnings = lint_tex_files(
@@ -261,7 +268,9 @@ async def test_insert_results_table_page_vfs_and_multi_seed_pooling() -> None:
     specs = build_table_tools()
     assert specs[0].idempotent is False
 
-    tex_doc = "\\documentclass{article}\n\\begin{document}\n\\section{Results}\nText.\n\\end{document}\n"
+    tex_doc = (
+        "\\documentclass{article}\n\\begin{document}\n\\section{Results}\nText.\n\\end{document}\n"
+    )
 
     def handler(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/api/v1/integrations/github/pages/p-1":

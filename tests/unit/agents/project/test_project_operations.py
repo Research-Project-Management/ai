@@ -31,7 +31,9 @@ async def test_update_work_item_empty_labels_sends_empty_label_ids() -> None:
             return httpx.Response(200, json={"labels": [{"id": "l1", "name": "Bug"}]})
         if req.url.path == "/api/v1/work-items/wi-1" and req.method == "PUT":
             captured_body.update(json.loads(req.content.decode("utf-8")))
-            return httpx.Response(200, json={"workItem": {"id": "wi-1", "title": "Task", "labels": []}})
+            return httpx.Response(
+                200, json={"workItem": {"id": "wi-1", "title": "Task", "labels": []}}
+            )
         return httpx.Response(404)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http:
@@ -103,13 +105,23 @@ async def test_update_project_validator_archive_routes_and_date_only_due_date() 
         body = json.loads(req.content.decode("utf-8")) if req.content else None
         seen.append((req.method, req.url.path, body))
         if req.url.path == "/api/v1/projects/p1/archive" and req.method == "PATCH":
-            return httpx.Response(200, json={"project": {"id": "p1", "name": "P1", "isArchived": True}})
+            return httpx.Response(
+                200, json={"project": {"id": "p1", "name": "P1", "isArchived": True}}
+            )
         if req.url.path == "/api/v1/projects/p1/unarchive" and req.method == "PATCH":
-            return httpx.Response(200, json={"project": {"id": "p1", "name": "P1", "isArchived": False}})
+            return httpx.Response(
+                200, json={"project": {"id": "p1", "name": "P1", "isArchived": False}}
+            )
         if req.url.path == "/api/v1/projects/p1" and req.method == "PUT":
             return httpx.Response(
                 200,
-                json={"project": {"id": "p1", "name": (body or {}).get("name", "P1"), "isArchived": False}},
+                json={
+                    "project": {
+                        "id": "p1",
+                        "name": (body or {}).get("name", "P1"),
+                        "isArchived": False,
+                    }
+                },
             )
         return httpx.Response(404)
 

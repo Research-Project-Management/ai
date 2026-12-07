@@ -96,7 +96,9 @@ class _FakeRedisStream:
         del key, seconds
         return True
 
-    async def xrange(self, key: str, min_id: str = "-", max_id: str = "+") -> list[tuple[str, dict[str, str]]]:
+    async def xrange(
+        self, key: str, min_id: str = "-", max_id: str = "+"
+    ) -> list[tuple[str, dict[str, str]]]:
         del min_id, max_id
         return list(self.streams.get(key, []))
 

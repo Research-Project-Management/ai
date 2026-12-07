@@ -125,12 +125,20 @@ class _FakeStreamTarget:
     def __init__(self, *, fail: bool = False) -> None:
         self._fail = fail
 
-    async def astream(self, input_val: Any, config: Any = None, **kwargs: Any) -> AsyncIterator[Any]:
+    async def astream(
+        self, input_val: Any, config: Any = None, **kwargs: Any
+    ) -> AsyncIterator[Any]:
         del input_val, config, kwargs
-        yield AIMessage(content="Hello ", usage_metadata={"input_tokens": 12, "output_tokens": 2, "total_tokens": 14})
+        yield AIMessage(
+            content="Hello ",
+            usage_metadata={"input_tokens": 12, "output_tokens": 2, "total_tokens": 14},
+        )
         if self._fail:
             raise RuntimeError("stream interrupted")
-        yield AIMessage(content="world!", usage_metadata={"input_tokens": 0, "output_tokens": 3, "total_tokens": 3})
+        yield AIMessage(
+            content="world!",
+            usage_metadata={"input_tokens": 0, "output_tokens": 3, "total_tokens": 3},
+        )
 
 
 class _DummyMeteredProxy(_MeteredProxyRunnable):

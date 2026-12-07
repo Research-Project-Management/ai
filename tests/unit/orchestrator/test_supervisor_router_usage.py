@@ -9,14 +9,9 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.contracts import (
-    AgentOutput,
-    AgentRegistry,
-    AgentSpec,
-    RoutingDecision,
-)
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState, RoutingDecision
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
 
 

@@ -108,7 +108,9 @@ async def test_openalex_cited_by_count_projected_and_bounded_impact_bonus_applie
 
 
 def test_bilingual_vietnamese_standalone_and_english_sub_queries_retain_scholar_papers() -> None:
-    standalone_vi = "So sánh cơ chế chú ý thưa và lượng tử hóa bộ nhớ đệm trong mô hình ngôn ngữ lớn"
+    standalone_vi = (
+        "So sánh cơ chế chú ý thưa và lượng tử hóa bộ nhớ đệm trong mô hình ngôn ngữ lớn"
+    )
     sub_queries_en = (
         "sparse attention transformer inference latency",
         "KV cache quantization memory compression LLM",
@@ -259,7 +261,8 @@ async def test_web_search_nodes_execute_passes_bilingual_queries_and_enforces_di
                     title=f"Blog AI tổng hợp {idx}",
                     url=f"https://aggregator-blog.org/p-{idx}",
                     snippet="Tổng hợp kiến thức chú ý nhanh trong mô hình ngôn ngữ.",
-                    content="Nội dung blog tổng hợp kiến thức chú ý nhanh trong mô hình ngôn ngữ." * 6,
+                    content="Nội dung blog tổng hợp kiến thức chú ý nhanh trong mô hình ngôn ngữ."
+                    * 6,
                     score=0.90 - idx * 0.02,
                 )
                 for idx in range(4)

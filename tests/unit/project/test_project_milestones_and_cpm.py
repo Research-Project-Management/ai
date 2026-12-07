@@ -96,7 +96,9 @@ async def test_planning_and_analytics_clients_fetch_canonical_milestones_and_cpm
         assert cpm["project_duration_days"] == 14
 
 
-def test_health_audit_evaluates_cpm_cycles_violations_overdue_milestones_and_analytics_max() -> None:
+def test_health_audit_evaluates_cpm_cycles_violations_overdue_milestones_and_analytics_max() -> (
+    None
+):
     report = audit_project_health(
         items=[WorkItemSummary(id="wi-1", title="Active task", completed=False, is_overdue=False)],
         analytics=ProjectAnalytics(project_id="proj-1", total_items=12, overdue_items=4),
@@ -107,8 +109,18 @@ def test_health_audit_evaluates_cpm_cycles_violations_overdue_milestones_and_ana
             "violations": [{"workItemId": "wi-3", "reason": "starts_before_blocker"}],
         },
         milestones=[
-            {"id": "ms-late", "name": "ICML Deadline", "status": "active", "due_date": "2020-01-01"},
-            {"id": "ms-done", "name": "Done Milestone", "status": "completed", "due_date": "2020-01-01"},
+            {
+                "id": "ms-late",
+                "name": "ICML Deadline",
+                "status": "active",
+                "due_date": "2020-01-01",
+            },
+            {
+                "id": "ms-done",
+                "name": "Done Milestone",
+                "status": "completed",
+                "due_date": "2020-01-01",
+            },
         ],
     )
     categories = {f.category: f for f in report.findings}
@@ -172,7 +184,12 @@ async def test_work_item_lists_stay_under_7000_chars_at_limit_100_and_attach_wid
         if req.url.path == "/api/v1/spaces/p-100/work-items/analytics":
             return httpx.Response(
                 200,
-                json={"totalItems": 125, "completedItems": 25, "overdueItems": 100, "completionRate": 0.2},
+                json={
+                    "totalItems": 125,
+                    "completedItems": 25,
+                    "overdueItems": 100,
+                    "completionRate": 0.2,
+                },
             )
         if req.url.path == "/api/v1/spaces/p-100/milestones":
             return httpx.Response(200, json={"milestones": []})

@@ -14,13 +14,13 @@ from langgraph.types import Command
 from pydantic import SecretStr
 
 from ai.main import create_app
-from ai.orchestrator.contracts import AgentRegistry
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.interaction import ClarificationQuestion, QuestionOption
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.workflow.interaction import (
     _parse_clarification_answers,
     create_exit_plan_mode_tool,
@@ -112,7 +112,9 @@ def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
         assert r2.status_code == 200
         assert any("citation_style=IEEE" in p for p in llm.system_prompts)
         assert any("<available_skills>" in p for p in llm.system_prompts)
-        assert any("todo_write" in names and "load_skill" in names for names in llm.bound_tool_names)
+        assert any(
+            "todo_write" in names and "load_skill" in names for names in llm.bound_tool_names
+        )
 
 
 def test_slash_plan_toggles_plan_mode_and_binds_exit_plan_tool() -> None:

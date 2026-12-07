@@ -41,13 +41,13 @@ from ai.agents.editor.module import build_editor_module
 from ai.agents.editor.patching.matcher import check_patch_overlap, resolve_patch
 from ai.agents.editor.patching.validator import validate_patched_latex
 from ai.main import create_app
-from ai.orchestrator.contracts import AgentSpec
 from ai.shared.config.agents import EditorConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.auth import bind_delegation_token, get_delegation_token
 from ai.shared.llm.factory import ChatRunnable
 
@@ -899,7 +899,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
         ),
         gateway=fake_gw,
     )
-    from ai.orchestrator.contracts import AgentRegistry
+    from ai.shared.contracts.orchestration import AgentRegistry
 
     registry = AgentRegistry(
         [
@@ -1132,7 +1132,7 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
 
 
 def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> None:
-    from ai.orchestrator.contracts import AgentRegistry
+    from ai.shared.contracts.orchestration import AgentRegistry
 
     headers = {"X-Internal-Key": "test-key", "Authorization": "Bearer jwt-ed-hitl"}
 
@@ -1270,7 +1270,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
 
 
 def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinates() -> None:
-    from ai.orchestrator.contracts import AgentRegistry
+    from ai.shared.contracts.orchestration import AgentRegistry
 
     gw = InMemoryFakeEditorGateway()
     llm = _scripted_llm(
@@ -1555,6 +1555,7 @@ async def test_editor_design_patterns_extensibility() -> None:
     from ai.agents.editor.patching.contracts import MatchStrategy
     from ai.agents.editor.patching.matcher import DEFAULT_ANCHOR_STRATEGIES, find_unique_anchor
     from ai.agents.editor.patching.validator import DEFAULT_VALIDATION_RULES, ValidationContext
+    from ai.agents.editor.tools.application import EditorApplication
     from ai.agents.editor.tools.registry import build_default_editor_tool_registry
     from ai.agents.editor.workflow.contracts import EditorAgentConfig
     from ai.agents.editor.workflow.events import NullEditorEvents
@@ -1604,8 +1605,7 @@ async def test_editor_design_patterns_extensibility() -> None:
     gw = InMemoryFakeEditorGateway()
     nodes = build_editor_nodes(
         llm=_scripted_llm(["ok"]),
-        gateway=gw,
-        tool_registry=registry,
+        app=EditorApplication(gateway=gw, tool_registry=registry),
         agent_config=EditorAgentConfig(),
         event_publisher=pub,
     )

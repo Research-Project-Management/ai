@@ -48,9 +48,7 @@ def test_registry_exposes_exact_16_deep_tools_and_excludes_unsafe_endpoints() ->
     capsules = reg.get("manage_reproducibility_capsules")
     assert capsules is not None
     assert capsules.effective_risk_tier({"action": "list"}) == "read"
-    assert (
-        capsules.effective_risk_tier({"action": "create", "freeze_source_run": False}) == "write"
-    )
+    assert capsules.effective_risk_tier({"action": "create", "freeze_source_run": False}) == "write"
     assert (
         capsules.effective_risk_tier({"action": "create", "freeze_source_run": True})
         == "destructive"

@@ -12,11 +12,17 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import RootState, reduce_harness_telemetry
+from ai.shared.contracts.agent_spec import (
+    AgentOutput,
+    AgentSpec,
+    CitationItem,
+    RootState,
+    reduce_harness_telemetry,
+)
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
 
 

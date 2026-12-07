@@ -13,22 +13,20 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.constants import TAG_NOSTREAM
 
 from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
-from ai.orchestrator.contracts import (
-    AgentName,
-    AgentOutput,
-    AgentRegistry,
-    AgentSpec,
-    CitationItem,
-    InputGuardViolation,
-    RoutingDecision,
-)
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.guards import DefaultInputGuard
 from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
-from ai.orchestrator.rewind import list_thread_checkpoints
 from ai.orchestrator.synthesis import prepare_synthesis_bundle
-from ai.shared.citations import sanitize_citation_markers
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import (
+    AgentOutput,
+    AgentSpec,
+    CitationItem,
+    RootState,
+    RoutingDecision,
+)
+from ai.shared.contracts.citations import sanitize_citation_markers
+from ai.shared.contracts.orchestration import AgentName, AgentRegistry, InputGuardViolation
+from ai.shared.workflow.rewind import list_thread_checkpoints
 
 
 @pytest.mark.asyncio
@@ -244,7 +242,9 @@ async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
     await graph.ainvoke({"messages": [HumanMessage(content="first")]}, config=cfg)
     await graph.ainvoke({"messages": [HumanMessage(content="second")]}, config=cfg)
 
-    raw_history = [s async for s in graph.aget_state_history({"configurable": {"thread_id": "th-boundary"}})]
+    raw_history = [
+        s async for s in graph.aget_state_history({"configurable": {"thread_id": "th-boundary"}})
+    ]
     assert len(raw_history) > 2
 
     completed: list[Any] = await list_thread_checkpoints(graph, chat_id="th-boundary", limit=20)
@@ -270,7 +270,7 @@ def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
         PolicyContext,
         should_fallback_rag_to_web,
     )
-    from ai.orchestrator.contracts import AgentOutput, RoutingDecision
+    from ai.shared.contracts.agent_spec import AgentOutput, RoutingDecision
 
     registry = _make_rag_web_registry()
     rag_abstain = AgentOutput(
@@ -307,7 +307,7 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
         PolicyContext,
         should_fallback_rag_to_web,
     )
-    from ai.orchestrator.contracts import AgentOutput, RoutingDecision
+    from ai.shared.contracts.agent_spec import AgentOutput, RoutingDecision
 
     registry = _make_rag_web_registry()
     rag_abstain = AgentOutput(
@@ -332,7 +332,7 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
 
 def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
     from ai.harness.scope_airgap import should_fallback_rag_to_web
-    from ai.orchestrator.contracts import AgentOutput
+    from ai.shared.contracts.agent_spec import AgentOutput
 
     registry = _make_rag_web_registry()
     rag_ok = AgentOutput(
@@ -345,7 +345,7 @@ def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
 
 def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> None:
     from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
-    from ai.orchestrator.contracts import AgentTaskAssignment, RoutingDecision
+    from ai.shared.contracts.agent_spec import AgentTaskAssignment, RoutingDecision
 
     registry = _make_rag_web_registry()
     direct_decision = RoutingDecision(mode="direct", response_tier="fast", reasoning="quick")

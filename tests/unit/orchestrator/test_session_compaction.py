@@ -16,7 +16,6 @@ from ai.orchestrator.compaction import (
 )
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy, resolve_turn_budget
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.rewind import list_thread_checkpoints, rewind_thread_state
 from ai.shared.contracts.session import (
     CompactionConfig,
     ContextBudget,
@@ -25,12 +24,15 @@ from ai.shared.contracts.session import (
 )
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.override import LLMOverride, bind_llm_override
+from ai.shared.workflow.rewind import list_thread_checkpoints, rewind_thread_state
 from ai.shared.workflow.spill import SpillConfig
 from ai.shared.workflow.turn import build_turn_tail
 
 
 class _FakeLLM:
-    def __init__(self, reply: str = "Summary: user wants LaTeX intro.", *, fail: bool = False) -> None:
+    def __init__(
+        self, reply: str = "Summary: user wants LaTeX intro.", *, fail: bool = False
+    ) -> None:
         self._reply = reply
         self._fail = fail
         self.calls: list[list[BaseMessage]] = []
@@ -54,8 +56,14 @@ def test_context_budget_scales_with_model_window_and_builds_all_tiers() -> None:
     large = ContextBudget.for_context_window(resolve_context_window("claude-sonnet-4-6"))
 
     assert small.max_history_chars < standard.max_history_chars < large.max_history_chars
-    assert small.spill_threshold_chars < standard.spill_threshold_chars < large.spill_threshold_chars
-    assert small.compaction.trigger_chars < standard.compaction.trigger_chars < large.compaction.trigger_chars
+    assert (
+        small.spill_threshold_chars < standard.spill_threshold_chars < large.spill_threshold_chars
+    )
+    assert (
+        small.compaction.trigger_chars
+        < standard.compaction.trigger_chars
+        < large.compaction.trigger_chars
+    )
 
     # All downstream tiers construct cleanly from the single ContextBudget source of truth
     policy = SlidingWindowContextPolicy.from_budget(large)
@@ -143,15 +151,21 @@ async def test_multi_turn_graph_compacts_and_rewinds_cleanly() -> None:
     cfg = {"configurable": {"thread_id": "chat-compact-1", "space_id": "space-1"}}
 
     # Turns 1 & 2 -> below compaction threshold (4 messages total after turn 2)
-    await graph.ainvoke({"messages": [HumanMessage(content="turn 1")], "intent_hint": "direct"}, cfg)
-    await graph.ainvoke({"messages": [HumanMessage(content="turn 2")], "intent_hint": "direct"}, cfg)
+    await graph.ainvoke(
+        {"messages": [HumanMessage(content="turn 1")], "intent_hint": "direct"}, cfg
+    )
+    await graph.ainvoke(
+        {"messages": [HumanMessage(content="turn 2")], "intent_hint": "direct"}, cfg
+    )
     snap_before = await graph.aget_state(cfg)
     assert snap_before.values.get("session_summary") is None
     checkpoints_before = await list_thread_checkpoints(graph, chat_id="chat-compact-1", limit=10)
     pre_compact_cp = checkpoints_before[0].checkpoint_id
 
     # Turn 3 enters with 5 messages -> triggers compaction, keeping full message history intact
-    await graph.ainvoke({"messages": [HumanMessage(content="turn 3")], "intent_hint": "direct"}, cfg)
+    await graph.ainvoke(
+        {"messages": [HumanMessage(content="turn 3")], "intent_hint": "direct"}, cfg
+    )
     snap_after = await graph.aget_state(cfg)
     summary = snap_after.values.get("session_summary")
     assert isinstance(summary, SessionSummary)

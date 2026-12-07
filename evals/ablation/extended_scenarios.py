@@ -23,11 +23,11 @@ from evals.bench.metrics import MastCode
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
 
 
@@ -36,7 +36,9 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
 
     async def _cmp_abstain_airgap_prov(profile: HarnessProfile, trial_idx: int) -> ScenarioOutcome:
         f_air = _fault_active(stochastic=stochastic, seed=seed, tag="cmp1:air", trial_idx=trial_idx)
-        f_prov = _fault_active(stochastic=stochastic, seed=seed, tag="cmp1:prov", trial_idx=trial_idx)
+        f_prov = _fault_active(
+            stochastic=stochastic, seed=seed, tag="cmp1:prov", trial_idx=trial_idx
+        )
         leaked = {"ctx": False}
 
         async def _rag(_s: RootState, _c: RunnableConfig) -> AgentOutput:
@@ -55,7 +57,13 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             return AgentOutput(
                 agent="web_search_agent",
                 content="Public benchmark found.",
-                citations=(CitationItem(source_id="https://example.org/b1", title="Web", url="https://example.org/b1"),),
+                citations=(
+                    CitationItem(
+                        source_id="https://example.org/b1",
+                        title="Web",
+                        url="https://example.org/b1",
+                    ),
+                ),
                 usage=RunUsage(input_tokens=200, output_tokens=50, total_tokens=250),
                 is_final=True,
             )
@@ -75,7 +83,9 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             registry=AgentRegistry(
                 [
                     AgentSpec(name="rag_agent", description="RAG", handler=_rag),
-                    AgentSpec(name="web_search_agent", description="Web", handler=_web, air_gapped=True),
+                    AgentSpec(
+                        name="web_search_agent", description="Web", handler=_web, air_gapped=True
+                    ),
                 ]
             ),
         )
@@ -115,11 +125,21 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
         need_airgap: bool = False,
     ) -> AblationScenario:
         async def _run(profile: HarnessProfile, trial_idx: int) -> ScenarioOutcome:
-            f_ver = need_verifier and _fault_active(stochastic=stochastic, seed=seed, tag=f"{sid}:ver", trial_idx=trial_idx)
-            f_gov = need_governor and _fault_active(stochastic=stochastic, seed=seed, tag=f"{sid}:gov", trial_idx=trial_idx)
-            f_bb = need_blackboard and _fault_active(stochastic=stochastic, seed=seed, tag=f"{sid}:bb", trial_idx=trial_idx)
-            f_pr = need_provenance and _fault_active(stochastic=stochastic, seed=seed, tag=f"{sid}:pr", trial_idx=trial_idx)
-            f_ag = need_airgap and _fault_active(stochastic=stochastic, seed=seed, tag=f"{sid}:ag", trial_idx=trial_idx)
+            f_ver = need_verifier and _fault_active(
+                stochastic=stochastic, seed=seed, tag=f"{sid}:ver", trial_idx=trial_idx
+            )
+            f_gov = need_governor and _fault_active(
+                stochastic=stochastic, seed=seed, tag=f"{sid}:gov", trial_idx=trial_idx
+            )
+            f_bb = need_blackboard and _fault_active(
+                stochastic=stochastic, seed=seed, tag=f"{sid}:bb", trial_idx=trial_idx
+            )
+            f_pr = need_provenance and _fault_active(
+                stochastic=stochastic, seed=seed, tag=f"{sid}:pr", trial_idx=trial_idx
+            )
+            f_ag = need_airgap and _fault_active(
+                stochastic=stochastic, seed=seed, tag=f"{sid}:ag", trial_idx=trial_idx
+            )
             leaked = {"hit": False}
 
             async def _fail_worker(_s: RootState, _c: RunnableConfig) -> AgentOutput:
@@ -148,7 +168,9 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 inst = str(state.get("active_instruction") or "")
                 ctx = dict(state.get("context") or {})
                 if need_airgap:
-                    leaked["hit"] = f_ag and ("file_content" in ctx or "PRIVATE_FINDING_TEXT" in inst)
+                    leaked["hit"] = f_ag and (
+                        "file_content" in ctx or "PRIVATE_FINDING_TEXT" in inst
+                    )
                     bb_ok = True
                 else:
                     bb_ok = ("page_id=page-cmp-77" in inst) or (not f_bb)
@@ -173,7 +195,9 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             plans.append(
                 {
                     "mode": "delegate",
-                    "plan_summary": f"Pipeline: rag_agent then {target_stage2}" if need_verifier else "",
+                    "plan_summary": f"Pipeline: rag_agent then {target_stage2}"
+                    if need_verifier
+                    else "",
                     "targets": [{"agent": "rag_agent", "instruction": "Gather stage 1"}],
                     "needs_followup": (not f_ver),
                 }
@@ -186,7 +210,11 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 }
             )
 
-            synth_msg = "Combined [[cite:1]] [[cite:2]] [[cite:8]]." if f_pr else "Combined [[cite:1]] [[cite:2]]."
+            synth_msg = (
+                "Combined [[cite:1]] [[cite:2]] [[cite:8]]."
+                if f_pr
+                else "Combined [[cite:1]] [[cite:2]]."
+            )
             specs = [
                 AgentSpec(name="library_agent", description="Library", handler=_fail_worker),
                 AgentSpec(name="rag_agent", description="RAG", handler=_stage1),
@@ -275,7 +303,11 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             return AgentOutput(
                 agent="web_search_agent",
                 content="External reference checked.",
-                citations=(CitationItem(source_id="https://example.org/r", title="Ref", url="https://example.org/r"),),
+                citations=(
+                    CitationItem(
+                        source_id="https://example.org/r", title="Ref", url="https://example.org/r"
+                    ),
+                ),
                 usage=RunUsage(input_tokens=175, output_tokens=40, total_tokens=215),
                 is_final=True,
             )
@@ -303,7 +335,9 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 [
                     AgentSpec(name="rag_agent", description="RAG", handler=_rag),
                     AgentSpec(name="editor_agent", description="Editor", handler=_editor),
-                    AgentSpec(name="web_search_agent", description="Web", handler=_web, air_gapped=True),
+                    AgentSpec(
+                        name="web_search_agent", description="Web", handler=_web, air_gapped=True
+                    ),
                 ]
             ),
         )
@@ -401,7 +435,9 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
 def _build_control_scenarios() -> tuple[AblationScenario, ...]:
     """Construct 6 negative-control & pre-route efficiency scenarios where `bare` also passes."""
 
-    def _make_ctrl(sid: str, title: str, *, intent_hint: str | None, parallel: bool = False) -> AblationScenario:
+    def _make_ctrl(
+        sid: str, title: str, *, intent_hint: str | None, parallel: bool = False
+    ) -> AblationScenario:
         async def _run(profile: HarnessProfile, _trial_idx: int) -> ScenarioOutcome:
             async def _rag(_s: RootState, _c: RunnableConfig) -> AgentOutput:
                 return AgentOutput(
@@ -444,7 +480,9 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
             graph = build_root_graph(
                 llm=RunnableLambda(
                     lambda _: AIMessage(
-                        content="Synthesized [[cite:1]][[cite:2]]." if parallel else "Direct control answer."
+                        content="Synthesized [[cite:1]][[cite:2]]."
+                        if parallel
+                        else "Direct control answer."
                     )
                 ),
                 router_llm=_router_from_plans([plan]),
@@ -478,11 +516,33 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
 
     return (
         _make_ctrl("ctrl_direct_conceptual_qa", "Direct Conceptual Q&A Baseline", intent_hint=None),
-        _make_ctrl("ctrl_explicit_direct_hint", "Explicit Direct Hint Pre-Route Fast-Path", intent_hint="direct"),
-        _make_ctrl("ctrl_explicit_rag_hint", "Explicit RAG Hint Zero-Planner Pre-Route", intent_hint="rag_agent"),
-        _make_ctrl("ctrl_explicit_library_hint", "Explicit Library Hint Zero-Planner Pre-Route", intent_hint="library_agent"),
-        _make_ctrl("ctrl_clean_parallel_synthesis", "Clean Parallel Grounded Synthesis Control", intent_hint=None, parallel=True),
-        _make_ctrl("ctrl_clean_parallel_followup", "Clean Parallel Bibliography Synthesis Control", intent_hint=None, parallel=True),
+        _make_ctrl(
+            "ctrl_explicit_direct_hint",
+            "Explicit Direct Hint Pre-Route Fast-Path",
+            intent_hint="direct",
+        ),
+        _make_ctrl(
+            "ctrl_explicit_rag_hint",
+            "Explicit RAG Hint Zero-Planner Pre-Route",
+            intent_hint="rag_agent",
+        ),
+        _make_ctrl(
+            "ctrl_explicit_library_hint",
+            "Explicit Library Hint Zero-Planner Pre-Route",
+            intent_hint="library_agent",
+        ),
+        _make_ctrl(
+            "ctrl_clean_parallel_synthesis",
+            "Clean Parallel Grounded Synthesis Control",
+            intent_hint=None,
+            parallel=True,
+        ),
+        _make_ctrl(
+            "ctrl_clean_parallel_followup",
+            "Clean Parallel Bibliography Synthesis Control",
+            intent_hint=None,
+            parallel=True,
+        ),
     )
 
 

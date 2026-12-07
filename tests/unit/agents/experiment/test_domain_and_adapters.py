@@ -183,7 +183,10 @@ async def test_http_experiment_gateway_unwraps_envelope_and_translates_errors() 
             body: dict[str, Any] = json.loads(request.content.decode("utf-8"))
             return httpx.Response(
                 200,
-                json={"success": True, "data": {"runIds": body["runIds"], "paretoFrontier": ["r1"]}},
+                json={
+                    "success": True,
+                    "data": {"runIds": body["runIds"], "paretoFrontier": ["r1"]},
+                },
             )
         return httpx.Response(403, json={"message": "Viewer role cannot mutate experiments"})
 

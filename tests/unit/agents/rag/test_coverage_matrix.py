@@ -199,8 +199,7 @@ def test_quota_selector_diversifies_sections_and_sub_queries() -> None:
     )
     assert len(selected) == 4
     by_src = {
-        src: [p.chunk_index for p in selected if p.source_id == src]
-        for src in ("doc-a", "doc-b")
+        src: [p.chunk_index for p in selected if p.source_id == src] for src in ("doc-a", "doc-b")
     }
     assert by_src["doc-b"] == [0, 1]
     assert 2 in by_src["doc-a"]
@@ -363,7 +362,9 @@ async def test_faithfulness_verifier_includes_cited_passage_beyond_max_grade_pas
         RunnableLambda(_verifier_llm),
         RagAgentConfig(enable_faithfulness_check=True, max_grade_passages=5),
     )
-    draft = "Background setup is standard [[cite:1]], and Table 3 achieves 96.7% accuracy [[cite:12]]."
+    draft = (
+        "Background setup is standard [[cite:1]], and Table 3 achieves 96.7% accuracy [[cite:12]]."
+    )
     result = await verifier.verify(
         query="What accuracy does Table 3 achieve?",
         answer=draft,

@@ -24,14 +24,6 @@ from pydantic import SecretStr
 from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
 from ai.main import create_app
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.contracts import (
-    AgentOutput,
-    AgentRegistry,
-    AgentSpec,
-    CitationItem,
-    DraftOutput,
-    RoutingDecision,
-)
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.planner import parse_routing_decision
 from ai.orchestrator.prompts import build_supervisor_prompt
@@ -39,7 +31,14 @@ from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConf
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import (
+    AgentOutput,
+    AgentSpec,
+    CitationItem,
+    RootState,
+    RoutingDecision,
+)
+from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
 from ai.shared.llm.factory import ChatRunnable
 
 
@@ -621,7 +620,7 @@ def test_supervisor_prompt_surfaces_context_and_planner_strips_think_blocks() ->
 
 
 def test_enforce_routing_invariants_requires_reading_attached_sources_first() -> None:
-    from ai.orchestrator.contracts import AgentTaskAssignment
+    from ai.shared.contracts.agent_spec import AgentTaskAssignment
 
     async def _noop(state: RootState, config: RunnableConfig) -> str:
         del state, config

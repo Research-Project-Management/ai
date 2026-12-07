@@ -28,15 +28,14 @@ from ai.orchestrator.context_sections import (
     DEFAULT_CONTEXT_SECTIONS,
     render_request_context,
 )
-from ai.orchestrator.contracts import (
-    AgentRegistry,
+from ai.orchestrator.nodes import RootGraphNodes
+from ai.shared.contracts.agent_spec import (
     AgentSpec,
     AgentTaskAssignment,
-    RoutePlanner,
+    RootState,
     RoutingDecision,
 )
-from ai.orchestrator.nodes import RootGraphNodes
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.orchestration import AgentRegistry, RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.workflow.events import PATCH_PREVIEW, TOOL_COMPLETED, TOOL_STARTED
 

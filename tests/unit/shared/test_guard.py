@@ -63,18 +63,28 @@ def test_repeat_guard_thresholds_and_excluded_tools() -> None:
     cfg = GuardConfig(thresholds=(2, 4), exclude=frozenset({"todo_write"}))
     sig = call_signature("search", {"query": "rag"})
 
-    assert check_repeat(tool="search", args={"query": "rag"}, prior_observations=[], config=cfg) is None
+    assert (
+        check_repeat(tool="search", args={"query": "rag"}, prior_observations=[], config=cfg)
+        is None
+    )
 
     prior = [
         {"tool": "search", "status": "ok", CALL_SIG_KEY: sig},
-        {"tool": "todo_write", "status": "ok", CALL_SIG_KEY: call_signature("todo_write", {"x": 1})},
+        {
+            "tool": "todo_write",
+            "status": "ok",
+            CALL_SIG_KEY: call_signature("todo_write", {"x": 1}),
+        },
     ]
     msg2 = check_repeat(tool="search", args={"query": "rag"}, prior_observations=prior, config=cfg)
     assert msg2 is not None
     assert "2 times consecutively" in msg2
 
     broken = [*prior, {"tool": "other", "status": "ok", CALL_SIG_KEY: call_signature("other", {})}]
-    assert check_repeat(tool="search", args={"query": "rag"}, prior_observations=broken, config=cfg) is None
+    assert (
+        check_repeat(tool="search", args={"query": "rag"}, prior_observations=broken, config=cfg)
+        is None
+    )
 
 
 def test_policy_gate_counts_repeated_denied_calls() -> None:

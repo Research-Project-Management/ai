@@ -13,7 +13,7 @@ from ai.agents.web_search.workflow.grader import (
     LlmCoverageGrader,
     build_coverage_grader,
 )
-from ai.shared.citations import sanitize_citation_markers
+from ai.shared.contracts.citations import sanitize_citation_markers
 
 
 def _evidence(url: str, title: str, content: str) -> RankedWebEvidence:
@@ -68,7 +68,9 @@ async def test_coverage_grader_factory_and_fallback() -> None:
 
     grader = LlmCoverageGrader(llm=RunnableLambda(_gap_llm), max_queries=2)
     ev = [_evidence("https://arxiv.org/abs/2401.15884", "CRAG", "Only abstract shown.")]
-    verdict = await grader.grade(query="CRAG Table 1 accuracy", evidence=ev, round_index=1, config={})
+    verdict = await grader.grade(
+        query="CRAG Table 1 accuracy", evidence=ev, round_index=1, config={}
+    )
     assert verdict.sufficient is False
     assert "table" in verdict.missing.lower()
     assert verdict.follow_up_queries == ("arXiv 2401.15884 table 1 results",)
@@ -101,7 +103,9 @@ async def test_coverage_grader_factory_and_fallback() -> None:
     assert strict_r1.sufficient is False
 
 
-async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instead_of_abstaining() -> None:
+async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instead_of_abstaining() -> (
+    None
+):
     from langchain_core.messages import BaseMessage
 
     from ai.agents.web_search.fetch.ladder import UrlFetchLadder
@@ -238,5 +242,3 @@ def test_extract_urls_promotes_bare_arxiv_and_doi_to_canonical_seed_urls() -> No
     )
     assert "https://arxiv.org/abs/1706.03762" in urls
     assert "https://doi.org/10.1145/1571941.1572114" in urls
-
-

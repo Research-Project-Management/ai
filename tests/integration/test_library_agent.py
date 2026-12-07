@@ -560,7 +560,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
             ),
         ]
     )
-    from ai.orchestrator.contracts import AgentRegistry
+    from ai.shared.contracts.orchestration import AgentRegistry
 
     mod = build_library_module(
         llm=llm,
@@ -608,7 +608,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             "Đã chuyển bài Attention Is All You Need vào thùng rác.",
         ]
     )
-    from ai.orchestrator.contracts import AgentRegistry
+    from ai.shared.contracts.orchestration import AgentRegistry
 
     mod = build_library_module(llm=approve_llm, gateway=fake_gw)
     app = create_app(
@@ -721,7 +721,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
             "Không thể thêm bài vì thư viện đang ở chế độ chỉ đọc.",
         ]
     )
-    from ai.orchestrator.contracts import AgentRegistry
+    from ai.shared.contracts.orchestration import AgentRegistry
 
     mod = build_library_module(
         llm=llm,
@@ -768,7 +768,7 @@ def test_library_agent_sse_stream_preserves_token_and_emits_hitl_interrupted() -
             json.dumps({"action": "respond", "answer": "Done"}),
         ]
     )
-    from ai.orchestrator.contracts import AgentRegistry
+    from ai.shared.contracts.orchestration import AgentRegistry
 
     mod = build_library_module(llm=llm, gateway=fake_gw)
     app = create_app(

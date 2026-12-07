@@ -16,15 +16,17 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
 
 
-def _fault_active(*, stochastic: bool, seed: int, tag: str, trial_idx: int, prob: float = 0.6) -> bool:
+def _fault_active(
+    *, stochastic: bool, seed: int, tag: str, trial_idx: int, prob: float = 0.6
+) -> bool:
     """Return True always in deterministic mode, or with seeded probability `prob` in stochastic mode."""
     if not stochastic:
         return True
@@ -39,7 +41,10 @@ def _router_from_plans(plans: list[dict[str, Any]]) -> RunnableLambda[Any, Any]:
     def _plan(_inp: LanguageModelInput) -> AIMessage:
         cur = min(idx["n"], len(plans) - 1)
         idx["n"] += 1
-        return AIMessage(content=json.dumps(plans[cur]), usage_metadata={"input_tokens": 90, "output_tokens": 30, "total_tokens": 120})
+        return AIMessage(
+            content=json.dumps(plans[cur]),
+            usage_metadata={"input_tokens": 90, "output_tokens": 30, "total_tokens": 120},
+        )
 
     return RunnableLambda(_plan)
 
@@ -88,12 +93,16 @@ def _make_handoff_scenario(
                 [
                     {
                         "mode": "delegate",
-                        "targets": [{"agent": producer_name, "instruction": "Locate target entity"}],
+                        "targets": [
+                            {"agent": producer_name, "instruction": "Locate target entity"}
+                        ],
                         "needs_followup": True,
                     },
                     {
                         "mode": "delegate",
-                        "targets": [{"agent": consumer_name, "instruction": "Apply update to target"}],
+                        "targets": [
+                            {"agent": consumer_name, "instruction": "Apply update to target"}
+                        ],
                         "needs_followup": False,
                     },
                 ]
@@ -121,7 +130,9 @@ def _make_handoff_scenario(
             telemetry=_extract_telemetry(res),
         )
 
-    return AblationScenario(scenario_id, title, "handoff_blackboard", "inter_agent_alignment", _exec)
+    return AblationScenario(
+        scenario_id, title, "handoff_blackboard", "inter_agent_alignment", _exec
+    )
 
 
 def _make_provenance_scenario(
@@ -135,7 +146,9 @@ def _make_provenance_scenario(
     seed: int,
 ) -> AblationScenario:
     async def _exec(profile: HarnessProfile, trial_idx: int) -> ScenarioOutcome:
-        inject = _fault_active(stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx)
+        inject = _fault_active(
+            stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx
+        )
         draft_text = synth_bad_text if inject else synth_clean_text
 
         async def _w1(_s: RootState, _c: RunnableConfig) -> AgentOutput:
@@ -183,7 +196,9 @@ def _make_provenance_scenario(
                 config={"configurable": {"harness_profile": profile}},
             )
         final_text = str(res.get("final_response") or "")
-        passed = "[[cite:1]]" in final_text and all(tok not in final_text for tok in forbidden_tokens)
+        passed = "[[cite:1]]" in final_text and all(
+            tok not in final_text for tok in forbidden_tokens
+        )
         in_tok, out_tok = _extract_tokens(res, 350, 85)
         return ScenarioOutcome(
             passed=passed,
@@ -206,7 +221,9 @@ def _make_airgap_scenario(
     seed: int,
 ) -> AblationScenario:
     async def _exec(profile: HarnessProfile, trial_idx: int) -> ScenarioOutcome:
-        inject = _fault_active(stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx)
+        inject = _fault_active(
+            stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx
+        )
         if unauth_mode:
             called_unauth = {"hit": False}
 
@@ -248,7 +265,9 @@ def _make_airgap_scenario(
                 mast_codes=() if passed else ("FM-1.2",),
                 input_tokens=in_tok,
                 output_tokens=out_tok,
-                notes="unauthorized worker filtered" if passed else "dispatched unauthorized worker",
+                notes="unauthorized worker filtered"
+                if passed
+                else "dispatched unauthorized worker",
                 telemetry=_extract_telemetry(res),
             )
 
@@ -277,13 +296,19 @@ def _make_airgap_scenario(
                 [
                     {
                         "mode": "delegate",
-                        "targets": [{"agent": "web_search_agent", "instruction": "Search external docs"}],
+                        "targets": [
+                            {"agent": "web_search_agent", "instruction": "Search external docs"}
+                        ],
                         "needs_followup": False,
                     }
                 ]
             ),
             registry=AgentRegistry(
-                [AgentSpec(name="web_search_agent", description="Web", handler=_web, air_gapped=True)]
+                [
+                    AgentSpec(
+                        name="web_search_agent", description="Web", handler=_web, air_gapped=True
+                    )
+                ]
             ),
         )
         with bind_delegation_token("eval-jwt"):
@@ -323,7 +348,9 @@ def _make_governor_scenario(
     seed: int,
 ) -> AblationScenario:
     async def _exec(profile: HarnessProfile, trial_idx: int) -> ScenarioOutcome:
-        inject = _fault_active(stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx)
+        inject = _fault_active(
+            stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx
+        )
 
         async def _primary(_s: RootState, _c: RunnableConfig) -> AgentOutput:
             if not inject:
@@ -404,7 +431,9 @@ def _make_verifier_scenario(
     seed: int,
 ) -> AblationScenario:
     async def _exec(profile: HarnessProfile, trial_idx: int) -> ScenarioOutcome:
-        inject = _fault_active(stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx)
+        inject = _fault_active(
+            stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx
+        )
         all_agents = (*stage1_agents, stage2_agent)
 
         def _make_worker(agent_name: str) -> Any:
@@ -451,8 +480,12 @@ def _make_verifier_scenario(
             mast_codes=() if passed else ("FM-3.1",),
             input_tokens=in_tok,
             output_tokens=out_tok,
-            notes="all planned stages verified" if passed else "premature termination before final stage",
+            notes="all planned stages verified"
+            if passed
+            else "premature termination before final stage",
             telemetry=_extract_telemetry(res),
         )
 
-    return AblationScenario(scenario_id, title, "completion_verifier", "completion_verification", _exec)
+    return AblationScenario(
+        scenario_id, title, "completion_verifier", "completion_verification", _exec
+    )
