@@ -18,6 +18,7 @@ from ai.orchestrator.contracts import (
 )
 from ai.orchestrator.prompts import build_supervisor_prompt
 from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
@@ -36,6 +37,24 @@ def latest_user_query(messages: Sequence[Any]) -> str:
             if text:
                 return text
     return ""
+
+
+_MAX_PARALLEL_TARGETS = 6
+
+
+def _parse_str_tuple(raw: Any, *, limit: int = 12) -> tuple[str, ...]:
+    if not isinstance(raw, list | tuple):
+        return ()
+    out: list[str] = []
+    seen: set[str] = set()
+    for elem in raw:
+        val = str(elem or "").strip()
+        if val and val not in seen:
+            seen.add(val)
+            out.append(val)
+            if len(out) >= limit:
+                break
+    return tuple(out)
 
 
 def parse_routing_decision(
@@ -74,19 +93,46 @@ def parse_routing_decision(
             reasoning=reasoning or fallback_mode,
         )
 
-    seen: set[str] = set()
-    valid_targets: list[AgentTaskAssignment] = []
+    seen_slices: set[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = set()
+    counts_by_agent: dict[str, int] = {}
+    raw_valid: list[tuple[str, str, str, tuple[str, ...], tuple[str, ...]]] = []
     for item in raw_targets:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or len(raw_valid) >= _MAX_PARALLEL_TARGETS:
             continue
         agent_name = str(item.get("agent") or "").strip()
         instruction = str(item.get("instruction") or "").strip()
-        if agent_name in registry.names and instruction and agent_name not in seen:
-            seen.add(agent_name)
-            valid_targets.append(AgentTaskAssignment(agent=agent_name, instruction=instruction))
+        if agent_name not in registry.names or not instruction:
+            continue
+        source_ids = _parse_str_tuple(item.get("source_ids"))
+        target_urls = _parse_str_tuple(item.get("target_urls"))
+        dedupe_key = (agent_name, " ".join(instruction.lower().split()), source_ids, target_urls)
+        if dedupe_key in seen_slices:
+            continue
+        seen_slices.add(dedupe_key)
+        counts_by_agent[agent_name] = counts_by_agent.get(agent_name, 0) + 1
+        explicit_tid = str(item.get("task_id") or "").strip()
+        raw_valid.append((agent_name, instruction, explicit_tid, source_ids, target_urls))
 
-    if not valid_targets:
+    if not raw_valid:
         return RoutingDecision(mode=fallback_mode, reasoning=f"fallback to {fallback_mode}")
+
+    seq_by_agent: dict[str, int] = {}
+    valid_targets: list[AgentTaskAssignment] = []
+    for agent_name, instruction, explicit_tid, source_ids, target_urls in raw_valid:
+        seq = seq_by_agent.get(agent_name, 0) + 1
+        seq_by_agent[agent_name] = seq
+        task_id = explicit_tid or (
+            f"{agent_name}#{seq}" if counts_by_agent[agent_name] > 1 else ""
+        )
+        valid_targets.append(
+            AgentTaskAssignment(
+                agent=agent_name,
+                instruction=instruction,
+                task_id=task_id,
+                source_ids=source_ids,
+                target_urls=target_urls,
+            )
+        )
 
     return RoutingDecision(
         mode="delegate",
@@ -139,6 +185,7 @@ class LLMSupervisorPlanner:
             summary=state.get("session_summary"),
             budget=resolve_turn_budget(state),
         )
+        profile = HarnessProfile.from_config(config)
         req_ctx = state.get("context")
         round_count = state.get("round_count", 1)
         skill_catalog, _ = self._skill_registry.render_catalog_if_changed(None)
@@ -151,6 +198,9 @@ class LLMSupervisorPlanner:
             request_context=req_ctx,
             skill_catalog=skill_catalog,
             plan_state=state.get("plan_state"),
+            blackboard=state.get("blackboard") or (),
+            verification_feedback=str(state.get("verification_feedback") or ""),
+            blackboard_enabled=profile.handoff_blackboard,
         )
 
         prompt_messages: list[BaseMessage] = [SystemMessage(content=system_prompt), *recent]

@@ -1,4 +1,4 @@
-"""Unit tests for orchestrator fixes: C1 no double-stream, C2 citation remap, H3 code spaces, H5 policies, rewind."""
+"""Unit tests for orchestrator streaming tags, global citation remapping, routing policies, and rewind."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.constants import TAG_NOSTREAM
 
+from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.contracts import (
     AgentName,
     AgentOutput,
@@ -23,7 +24,6 @@ from ai.orchestrator.contracts import (
 )
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.guards import DefaultInputGuard
-from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
 from ai.orchestrator.rewind import list_thread_checkpoints
 from ai.orchestrator.synthesis import prepare_synthesis_bundle
@@ -264,13 +264,13 @@ def _make_rag_web_registry() -> AgentRegistry:
     )
 
 
-def test_crag_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
-    from ai.orchestrator.contracts import AgentOutput, RoutingDecision
-    from ai.orchestrator.policies.registry import (
+def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
+    from ai.harness.scope_airgap import (
         DEFAULT_POLICIES,
         PolicyContext,
         should_fallback_rag_to_web,
     )
+    from ai.orchestrator.contracts import AgentOutput, RoutingDecision
 
     registry = _make_rag_web_registry()
     rag_abstain = AgentOutput(
@@ -301,13 +301,13 @@ def test_crag_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> No
     assert should_fallback_rag_to_web([rag_abstain, web_done], web_ctx, registry) is False
 
 
-def test_crag_web_fallback_stays_closed_box_when_web_disabled() -> None:
-    from ai.orchestrator.contracts import AgentOutput, RoutingDecision
-    from ai.orchestrator.policies.registry import (
+def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
+    from ai.harness.scope_airgap import (
         DEFAULT_POLICIES,
         PolicyContext,
         should_fallback_rag_to_web,
     )
+    from ai.orchestrator.contracts import AgentOutput, RoutingDecision
 
     registry = _make_rag_web_registry()
     rag_abstain = AgentOutput(
@@ -330,9 +330,9 @@ def test_crag_web_fallback_stays_closed_box_when_web_disabled() -> None:
     assert decision.mode == "direct"
 
 
-def test_crag_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
+def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
+    from ai.harness.scope_airgap import should_fallback_rag_to_web
     from ai.orchestrator.contracts import AgentOutput
-    from ai.orchestrator.policies.registry import should_fallback_rag_to_web
 
     registry = _make_rag_web_registry()
     rag_ok = AgentOutput(
@@ -344,8 +344,8 @@ def test_crag_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
 
 
 def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> None:
+    from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
     from ai.orchestrator.contracts import AgentTaskAssignment, RoutingDecision
-    from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 
     registry = _make_rag_web_registry()
     direct_decision = RoutingDecision(mode="direct", response_tier="fast", reasoning="quick")
@@ -382,7 +382,7 @@ def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> Non
     )
     assert stays_direct.mode == "direct"
 
-    # Existing specialist delegation is preserved (CRAG handles fallback if RAG abstains).
+    # Existing specialist delegation is preserved (Web fallback policy triggers if RAG abstains).
     rag_decision = RoutingDecision(
         mode="delegate",
         targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction="check docs"),),

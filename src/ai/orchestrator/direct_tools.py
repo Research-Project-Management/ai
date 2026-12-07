@@ -23,6 +23,7 @@ from ai.shared.contracts.interaction import (
     coerce_todo_items,
     validate_todo_list,
 )
+from ai.shared.contracts.memory import StoreSpaceMemory
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.mcp import (
     McpWorkspaceRegistry,
@@ -31,7 +32,6 @@ from ai.shared.extensions.mcp import (
 )
 from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.persistence.memory import StoreSpaceMemory
 from ai.shared.workflow.interaction import (
     create_ask_user_tool,
     create_exit_plan_mode_tool,

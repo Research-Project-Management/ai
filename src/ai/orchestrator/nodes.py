@@ -14,18 +14,21 @@ from langchain_core.tools import BaseTool
 from langgraph.store.base import BaseStore
 from langgraph.types import Send
 
+from ai.harness.engine import MultiAgentHarness
+from ai.harness.scope_airgap import (
+    DEFAULT_POLICIES,
+    PolicyChain,
+    PolicyContext,
+)
 from ai.orchestrator.compaction import NullCompactor
 from ai.orchestrator.context_policy import resolve_turn_budget
 from ai.orchestrator.contracts import (
-    AgentName,
     AgentRegistry,
-    AgentTaskAssignment,
     ContextCompactor,
     ContextWindowPolicy,
     DraftOutput,
     OutputGuard,
     RoutePlanner,
-    RoutingDecision,
     SessionSummary,
 )
 from ai.orchestrator.direct_node import (
@@ -34,33 +37,31 @@ from ai.orchestrator.direct_node import (
     should_use_fast_direct,
 )
 from ai.orchestrator.direct_tools import resolve_space_id
-from ai.orchestrator.handoff import build_structured_handoff
+from ai.orchestrator.guards import CitationIntegrityGuard
 from ai.orchestrator.invoker import OverflowResilientInvoker
 from ai.orchestrator.planner import latest_user_query
-from ai.orchestrator.policies.registry import (
-    DEFAULT_POLICIES,
-    PolicyChain,
-    PolicyContext,
-    should_fallback_rag_to_web,
-)
+from ai.orchestrator.specialist_node import SpecialistNodeRunner
 from ai.orchestrator.synthesis import prepare_synthesis_bundle
 from ai.shared.citations import select_indexed_citations
-from ai.shared.contracts.agent_spec import RESET_AGENT_OUTPUTS, RESET_RUN_USAGE, RootState
+from ai.shared.contracts.agent_spec import (
+    RESET_AGENT_OUTPUTS,
+    RESET_BLACKBOARD,
+    RESET_HARNESS_TELEMETRY,
+    RESET_RUN_USAGE,
+    RootState,
+)
 from ai.shared.contracts.auth import get_delegation_token
+from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
 from ai.shared.contracts.interaction import PlanState
+from ai.shared.contracts.memory import StoreSpaceMemory, memory_to_prompt_dict
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
-from ai.shared.persistence.memory import StoreSpaceMemory, memory_to_prompt_dict
 
 logger = logging.getLogger(__name__)
-
-_PEER_FINDINGS_AGENTS = frozenset(
-    {AgentName.EDITOR, AgentName.LIBRARY, AgentName.PROJECT}
-)
 
 
 @dataclass(frozen=True)
@@ -97,6 +98,7 @@ class RootGraphNodes:
         has_blocking_guards: bool | None = None,
         policies: PolicyChain = DEFAULT_POLICIES,
         compactor: ContextCompactor | None = None,
+        harness: MultiAgentHarness | None = None,
         extensions: OrchestratorExtensions | None = None,
         store: BaseStore | None = None,
         skill_registry: SkillRegistry | None = None,
@@ -117,6 +119,7 @@ class RootGraphNodes:
         self._max_rounds = max_rounds
         self._policies = policies
         self._compactor: ContextCompactor = compactor or NullCompactor()
+        self._harness: MultiAgentHarness = harness or MultiAgentHarness(policies=policies)
         self._invoker = OverflowResilientInvoker(
             llm=llm,
             context_policy=context_policy,
@@ -150,6 +153,11 @@ class RootGraphNodes:
             http_client=self._http_client,
         )
         self._direct_tools_cache = self._direct.tools_cache
+        self._specialist = SpecialistNodeRunner(
+            registry=self._registry,
+            harness=self._harness,
+            max_rounds=self._max_rounds,
+        )
 
     @property
     def has_blocking_guards(self) -> bool:
@@ -163,8 +171,16 @@ class RootGraphNodes:
         thread_id = str((config.get("configurable") or {}).get("thread_id") or "")
         self._direct.invalidate_thread(thread_id)
 
+        profile = self._harness.resolve_profile(config)
         updates: dict[str, Any] = {
             "agent_outputs": RESET_AGENT_OUTPUTS,
+            "blackboard": RESET_BLACKBOARD,
+            "harness_telemetry": RESET_HARNESS_TELEMETRY,
+            "harness_profile": profile,
+            "peer_findings_enabled": profile.handoff_blackboard,
+            "supervisor_delegated": False,
+            "verification_feedback": "",
+            "verification_retries": 0,
             "citations": [],
             "artifacts": {},
             "usage": RESET_RUN_USAGE,
@@ -199,7 +215,8 @@ class RootGraphNodes:
 
         messages = state.get("messages") or ()
         if messages:
-            next_summary = await self._compactor.compact(
+            next_summary = await self._harness.compact_turn_history(
+                self._compactor,
                 messages,
                 existing=state.get("session_summary"),
                 config=config,
@@ -209,54 +226,81 @@ class RootGraphNodes:
                 updates["session_summary"] = next_summary
         return updates
 
+    def _active_profile(
+        self,
+        state: RootState,
+        config: RunnableConfig | None = None,
+    ) -> HarnessProfile:
+        if config is not None:
+            return self._harness.resolve_profile(config)
+        stored = state.get("harness_profile")
+        if isinstance(stored, HarnessProfile):
+            return stored
+        if isinstance(stored, dict):
+            return HarnessProfile.model_validate(stored)
+        return self._harness.default_profile
+
     async def supervisor(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
-        """Plan round routing via intent hint or Supervisor `RoutePlanner`."""
+        """Plan round routing via zero-LLM pre-router or Supervisor `RoutePlanner`."""
+        profile = self._active_profile(state, config)
         current_round = state.get("round_count", 0) + 1
         hint = (state.get("intent_hint") or "").strip()
         latest_query = latest_user_query(state.get("messages", []))
+        req_ctx = state.get("context")
+        prior_outputs = state.get("agent_outputs", [])
+        has_token = bool(get_delegation_token())
         router_usage = RunUsage()
 
-        if current_round == 1 and hint == "direct":
-            decision = RoutingDecision(
-                mode="direct",
-                reasoning="explicit direct intent_hint",
-            )
-        elif current_round == 1 and hint and hint in self._registry.names:
-            instruction = latest_query or hint
-            decision = RoutingDecision(
-                mode="delegate",
-                targets=(AgentTaskAssignment(agent=hint, instruction=instruction),),
-                needs_followup=False,
-                reasoning=f"explicit intent_hint={hint}",
-            )
-        elif current_round == 1 and self._registry.is_empty:
-            decision = RoutingDecision(
-                mode="direct",
-                reasoning="no specialist agents registered",
-            )
+        authorized_registry = self._harness.prepare_planner_registry(
+            self._registry,
+            req_ctx,
+            has_delegation_token=has_token,
+            config=config,
+        )
+        policy_ctx = PolicyContext(
+            query=latest_query,
+            request_context=req_ctx,
+            prior_outputs=prior_outputs,
+            registry=authorized_registry,
+            intent_hint=hint or None,
+            has_delegation_token=has_token,
+        )
+
+        pre_routed = self._harness.pre_route(policy_ctx, config=config)
+        llm_hops = 0
+        pre_bypasses = 0
+        policy_adjusted = 0
+        used_supervisor_llm = False
+
+        if pre_routed is not None:
+            decision = pre_routed
+            pre_bypasses = 1
         else:
             planner_state = {**state, "round_count": current_round}
             decision, router_usage = await self._planner.plan(
                 planner_state,
-                self._registry,
+                authorized_registry,
                 config,
             )
+            llm_hops = 1
+            used_supervisor_llm = True
 
-        decision = self._policies.apply(
+        decision, was_adjusted = self._harness.intercept_plan(
             decision,
-            PolicyContext(
-                query=latest_query,
-                request_context=state.get("context"),
-                prior_outputs=state.get("agent_outputs", []),
-                registry=self._registry,
-                intent_hint=hint or None,
-                has_delegation_token=bool(get_delegation_token()),
-            ),
+            policy_ctx,
+            config=config,
         )
+        if was_adjusted:
+            policy_adjusted = 1
 
         prev_rounds = list(state.get("executed_rounds") or [])
         if decision.mode == "delegate" and decision.targets:
-            prev_rounds.append(",".join(t.agent for t in decision.targets))
+            prev_rounds.append(
+                ",".join(
+                    f"{t.agent}[{t.task_id}]" if t.task_id else t.agent
+                    for t in decision.targets
+                )
+            )
         route = "->".join(prev_rounds) if prev_rounds else "direct"
         plan_summary = decision.plan_summary or state.get("plan_summary", "")
 
@@ -266,6 +310,15 @@ class RootGraphNodes:
             "plan_summary": plan_summary,
             "executed_rounds": prev_rounds,
             "route": route,
+            "harness_profile": profile,
+            "peer_findings_enabled": profile.handoff_blackboard,
+            "supervisor_delegated": used_supervisor_llm and not was_adjusted,
+            "verification_feedback": "",
+            "harness_telemetry": HarnessTelemetry(
+                llm_hops=llm_hops,
+                pre_route_bypasses=pre_bypasses,
+                policy_adjustments=policy_adjusted,
+            ),
         }
         if (
             router_usage.total_tokens > 0
@@ -276,54 +329,16 @@ class RootGraphNodes:
         return updates
 
     def dispatch_from_supervisor(self, state: RootState) -> str | list[Send]:
-        """Fan out Send commands to selected specialists, or route to direct/synthesizer."""
-        decision = state.get("routing_decision")
-        if decision is None or decision.mode != "delegate" or not decision.targets:
-            return "synthesizer" if state.get("agent_outputs") else "direct_respond"
-        prior_outputs = state.get("agent_outputs") or ()
-        full_handoff: str | None = None
-        compact_handoff: str | None = None
-        dispatched: list[Send] = []
-        for target in decision.targets:
-            if target.agent in _PEER_FINDINGS_AGENTS:
-                if compact_handoff is None:
-                    compact_handoff = build_structured_handoff(prior_outputs, include_prose=False)
-                handoff = compact_handoff
-            else:
-                if full_handoff is None:
-                    full_handoff = build_structured_handoff(prior_outputs, include_prose=True)
-                handoff = full_handoff
-            dispatched.append(
-                Send(
-                    target.agent,
-                    {
-                        **state,
-                        "active_agent": target.agent,
-                        "active_instruction": (
-                            f"{target.instruction}\n\n{handoff}" if handoff else target.instruction
-                        ),
-                    },
-                )
-            )
-        return dispatched
+        """Fan out Send commands to selected specialist slices, or route to direct/synthesizer."""
+        return self._specialist.dispatch(state, self._active_profile(state))
 
-    async def round_gate(self, state: RootState) -> dict[str, Any]:
-        """Synchronization barrier after parallel specialist execution."""
-        del state
-        return {}
+    async def round_gate(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
+        """Synchronization barrier recording structured Blackboard entries and worker telemetry."""
+        return self._specialist.round_gate(state, self._active_profile(state, config))
 
     def route_after_round(self, state: RootState) -> str:
-        """Continue to next supervisor round when follow-up or CRAG web fallback is needed."""
-        decision = state.get("routing_decision")
-        current_round = state.get("round_count", 1)
-        if current_round >= self._max_rounds:
-            return "synthesizer"
-        if decision is not None and decision.needs_followup:
-            return "supervisor"
-        agent_outputs = state.get("agent_outputs") or []
-        if should_fallback_rag_to_web(agent_outputs, state.get("context"), self._registry):
-            return "supervisor"
-        return "synthesizer"
+        """Continue to next supervisor round on planned follow-up or reactive failure/fallback."""
+        return self._specialist.route_after_round(state, self._active_profile(state))
 
     @staticmethod
     def _should_use_fast_direct(
@@ -357,8 +372,32 @@ class RootGraphNodes:
             key: value for out in outputs for key, value in out.artifacts.items()
         }
 
+        # Pre-check closed-loop completion verifier before invoking LLM synthesis to avoid streaming
+        # an incomplete partial answer when a corrective round will be scheduled.
+        pre_draft = DraftOutput(
+            content="",
+            citations=(),
+            artifacts=merged_artifacts,
+            agent_outputs=tuple(outputs),
+        )
+        _, pre_verdict, _ = self._harness.guard_and_verify_output(
+            pre_draft,
+            state,
+            registry=self._registry,
+            max_rounds=self._max_rounds,
+            config=config,
+        )
+        if pre_verdict.should_replan and not self._registry.is_empty:
+            return {
+                "final_response": "",
+                "citations": [],
+                "artifacts": merged_artifacts,
+                "usage": RunUsage(),
+            }
+
         turn_usage = RunUsage()
         forced_summary: SessionSummary | None = None
+        synth_llm_hops = 0
         if len(outputs) == 1 and outputs[0].is_final and outputs[0].status == "ok":
             content = outputs[0].content
             merged_citations = list(outputs[0].citations)
@@ -372,12 +411,15 @@ class RootGraphNodes:
                 call_cfg=call_cfg,
                 budget=resolve_turn_budget(state),
             )
+            synth_llm_hops = 1
             content = extract_text(response.content)
-            merged_citations = select_indexed_citations(
-                content,
-                merged_citations,
-                allow_legacy_fallback=False,
-            )
+            profile = self._active_profile(state, config)
+            if profile.provenance_gate:
+                merged_citations = select_indexed_citations(
+                    content,
+                    merged_citations,
+                    allow_legacy_fallback=False,
+                )
 
         updates: dict[str, Any] = {
             "final_response": content,
@@ -385,27 +427,61 @@ class RootGraphNodes:
             "artifacts": merged_artifacts,
             "usage": turn_usage,
         }
+        if synth_llm_hops > 0:
+            updates["harness_telemetry"] = HarnessTelemetry(llm_hops=synth_llm_hops)
         if forced_summary is not None:
             updates["session_summary"] = forced_summary
         return updates
 
     async def output_guard(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
-        """Run sequential `OutputGuard` validators over draft text, citations, and artifacts."""
+        """Run Harness provenance/completion verification and custom `OutputGuard` validators."""
         draft = DraftOutput(
             content=state.get("final_response", ""),
             citations=tuple(state.get("citations") or ()),
             artifacts=dict(state.get("artifacts") or {}),
             agent_outputs=tuple(state.get("agent_outputs") or ()),
         )
+        draft, verdict, stripped_citations = self._harness.guard_and_verify_output(
+            draft,
+            state,
+            registry=self._registry,
+            max_rounds=self._max_rounds,
+            config=config,
+        )
         for guard in self._output_guards:
+            if isinstance(guard, CitationIntegrityGuard):
+                continue
             draft = await guard.validate(draft, state, config)
 
-        return {
+        if verdict.should_replan and not self._registry.is_empty:
+            return {
+                "verification_feedback": verdict.feedback,
+                "verification_retries": int(state.get("verification_retries", 0)) + 1,
+                "artifacts": dict(draft.artifacts),
+                "harness_telemetry": HarnessTelemetry(
+                    phantom_citations_stripped=stripped_citations,
+                    verifier_replans=1,
+                ),
+            }
+
+        out_updates: dict[str, Any] = {
             "messages": [AIMessage(content=draft.content)],
             "final_response": draft.content,
             "citations": list(draft.citations),
             "artifacts": dict(draft.artifacts),
+            "verification_feedback": "",
         }
+        if stripped_citations > 0:
+            out_updates["harness_telemetry"] = HarnessTelemetry(
+                phantom_citations_stripped=stripped_citations
+            )
+        return out_updates
+
+    def route_after_output_guard(self, state: RootState) -> str:
+        """Route back to `supervisor` when the completion verifier requests self-correction."""
+        if not self._registry.is_empty and str(state.get("verification_feedback") or "").strip():
+            return "supervisor"
+        return "end"
 
 
 __all__ = [

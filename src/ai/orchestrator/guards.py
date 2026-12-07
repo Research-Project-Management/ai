@@ -8,8 +8,9 @@ from typing import Any
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.contracts import CitationItem, DraftOutput, InputGuardViolation
-from ai.shared.citations import sanitize_citation_markers
+from ai.harness.provenance_gate import apply_citation_provenance_gate
+from ai.orchestrator.contracts import DraftOutput, InputGuardViolation
+from ai.shared.contracts.harness import HarnessProfile
 
 
 def _strip_null_bytes(content: Any) -> tuple[Any, int]:
@@ -111,35 +112,14 @@ class CitationIntegrityGuard:
         state: Any,
         config: RunnableConfig,
     ) -> DraftOutput:
-        del state, config
-        seen: set[tuple[int | None, str, int | None, str]] = set()
-        unique: list[CitationItem] = []
-        for cite in draft.citations:
-            if not cite.source_id.strip():
-                continue
-            key = (cite.index, cite.source_id, cite.page, cite.snippet)
-            if key not in seen:
-                seen.add(key)
-                unique.append(cite)
-
-        valid_indices = frozenset(
-            cite.index if cite.index is not None else idx
-            for idx, cite in enumerate(unique, start=1)
-        )
-        cleaned_text, _, _ = sanitize_citation_markers(
-            draft.content,
-            valid_indices=valid_indices,
-        )
-        return draft.model_copy(
-            update={
-                "content": cleaned_text,
-                "citations": tuple(unique),
-            }
-        )
+        del state
+        profile = HarnessProfile.from_config(config)
+        sanitized, _ = apply_citation_provenance_gate(draft, enabled=profile.provenance_gate)
+        return sanitized
 
 
 class GroundednessIntegrityGuard:
-    """Zero-LLM verification guard recording groundedness & premature-termination signals (MAST FM-3.1/3.2)."""
+    """Zero-LLM verification guard recording groundedness and incomplete-todo signals."""
 
     supports_live_streaming: bool = True
 
@@ -149,7 +129,9 @@ class GroundednessIntegrityGuard:
         state: Any,
         config: RunnableConfig,
     ) -> DraftOutput:
-        del config
+        profile = HarnessProfile.from_config(config)
+        if not profile.completion_verifier:
+            return draft
         low_evidence = bool(draft.artifacts.get("low_evidence")) or (
             bool(draft.agent_outputs)
             and all(bool(out.artifacts.get("low_evidence")) for out in draft.agent_outputs)
