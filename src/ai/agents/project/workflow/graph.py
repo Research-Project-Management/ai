@@ -7,9 +7,7 @@ from typing import Any
 
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.agents.project.gateway.contracts import ProjectGateway
-from ai.agents.project.tools.contracts import ProjectToolRegistry
-from ai.agents.project.tools.registry import build_default_project_tool_registry
+from ai.agents.project.tools.application import ProjectApplication
 from ai.agents.project.workflow.nodes import build_project_nodes
 from ai.agents.project.workflow.state import ProjectState
 from ai.shared.contracts.agent_spec import AgentSpec, RootState
@@ -22,19 +20,16 @@ from ai.shared.workflow.turn import extract_peer_findings
 
 def build_project_subgraph(
     llm: ChatRunnable,
-    gateway: ProjectGateway,
+    app: ProjectApplication,
     *,
-    tool_registry: ProjectToolRegistry | None = None,
     config: ToolAgentConfig | None = None,
     hooks: Sequence[ToolHook] = (),
 ) -> CompiledStateGraph:
     """Compile `hydrate_context -> plan_and_act -> policy_gate -> execute_and_verify -> synthesize_response`."""
     cfg = config or ToolAgentConfig()
-    registry = tool_registry or build_default_project_tool_registry()
     nodes = build_project_nodes(
         llm=llm,
-        gateway=gateway,
-        tool_registry=registry,
+        app=app,
         agent_config=cfg,
         hooks=hooks,
     )
@@ -44,9 +39,8 @@ def build_project_subgraph(
 
 def build_project_agent_spec(
     llm: ChatRunnable,
-    gateway: ProjectGateway,
+    app: ProjectApplication,
     *,
-    tool_registry: ProjectToolRegistry | None = None,
     config: ToolAgentConfig | None = None,
     hooks: Sequence[ToolHook] = (),
 ) -> AgentSpec:
@@ -54,8 +48,7 @@ def build_project_agent_spec(
     cfg = config or ToolAgentConfig()
     subgraph = build_project_subgraph(
         llm,
-        gateway,
-        tool_registry=tool_registry,
+        app,
         config=cfg,
         hooks=hooks,
     )
@@ -66,15 +59,23 @@ def build_project_agent_spec(
         raw_pid = context.get("project_id") or configurable.get("project_id")
         project_id = str(raw_pid).strip() if isinstance(raw_pid, str) and raw_pid.strip() else None
         return {
-            "peer_findings": extract_peer_findings(state, exclude_agent="project_agent"),
+            "peer_findings": extract_peer_findings(
+                state, exclude_agent="project_agent", include_citations=True
+            ),
             "project_id": project_id,
             "raw_context": context,
             "widgets": [],
         }
 
     def _extra_artifacts(result: Mapping[str, Any]) -> dict[str, Any]:
+        extra: dict[str, Any] = {}
+        pid = result.get("project_id")
+        if isinstance(pid, str) and pid.strip():
+            extra["project_id"] = pid.strip()
         widgets = list(result.get("widgets") or ())
-        return {"widgets": widgets} if widgets else {}
+        if widgets:
+            extra["widgets"] = widgets
+        return extra
 
     return build_tool_agent_spec(
         name="project_agent",

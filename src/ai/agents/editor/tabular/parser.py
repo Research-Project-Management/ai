@@ -45,7 +45,9 @@ def _calculate_stats(values: list[float]) -> tuple[float, float | None]:
     return mean, None
 
 
-def _extract_csv_records(raw_text: str, *, delimiter: str = ",") -> tuple[list[str], list[dict[str, Any]]]:
+def _extract_csv_records(
+    raw_text: str, *, delimiter: str = ","
+) -> tuple[list[str], list[dict[str, Any]]]:
     reader = csv.reader(io.StringIO(raw_text.strip()), delimiter=delimiter)
     raw_rows = [row for row in reader if row and any(cell.strip() for cell in row)]
     if not raw_rows:
@@ -139,9 +141,7 @@ class TabularDataParser:
             if fmt == "json":
                 hdrs, recs = _extract_json_records(raw_text)
             else:
-                hdrs, recs = _extract_csv_records(
-                    raw_text, delimiter="\t" if fmt == "tsv" else ","
-                )
+                hdrs, recs = _extract_csv_records(raw_text, delimiter="\t" if fmt == "tsv" else ",")
             for h in hdrs:
                 combined_headers.setdefault(h, None)
             combined_records.extend(recs)

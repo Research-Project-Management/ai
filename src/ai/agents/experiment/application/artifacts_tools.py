@@ -48,9 +48,7 @@ class ManageArtifactsArgs(BaseModel):
     )
     sha256: str | None = Field(default=None, description="Optional CAS SHA-256 digest.")
     size_bytes: int | None = Field(default=None, ge=0, description="Optional artifact byte size.")
-    file_node_id: str | None = Field(
-        default=None, description="Optional workspace file node ID."
-    )
+    file_node_id: str | None = Field(default=None, description="Optional workspace file node ID.")
     description: str | None = Field(default=None, description="Artifact description.")
     metadata: dict[str, Any] | None = Field(default=None, description="Optional metadata dict.")
     run_id: str | None = Field(

@@ -12,9 +12,13 @@ from typing import Any, cast
 from redis.exceptions import RedisError
 
 from ai.shared.contracts.agent_spec import AgentOutput, RunUsage
+from ai.shared.resilience.cache import (
+    CORPUS_VERSION_KEY_PREFIX,
+    bump_space_corpus_version,
+)
 
 logger = logging.getLogger(__name__)
-_CORPUS_VER_PREFIX = "ai:rag:corpus_ver"
+_CORPUS_VER_PREFIX = CORPUS_VERSION_KEY_PREFIX
 
 
 async def _await_if_needed[T](value: T | Awaitable[T]) -> T:
@@ -44,22 +48,6 @@ def build_rag_cache_key(
     return f"{prefix.rstrip(':')}:{space_id.strip()}:v{ver}:{digest}"
 
 
-async def bump_space_corpus_version(
-    redis_client: Any | None,
-    space_id: str,
-    *,
-    key_prefix: str = _CORPUS_VER_PREFIX,
-) -> None:
-    """Atomically bump the space corpus version so stale RAG answers miss immediately."""
-    if redis_client is None or not space_id.strip():
-        return
-    key = f"{key_prefix.rstrip(':')}:{space_id.strip()}"
-    try:
-        await _await_if_needed(redis_client.incr(key))
-    except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
-        logger.warning("RAG corpus version bump skipped (%s)", type(exc).__name__)
-
-
 class RagResponseCache:
     """Fail-open Redis L2 cache storing verified, non-abstained standalone RAG answers."""
 
@@ -85,7 +73,9 @@ class RagResponseCache:
             return raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
         except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             # Bypass cache on Redis outage instead of colliding with stale epoch "0".
-            logger.warning("RAG corpus version lookup failed (%s); bypassing cache", type(exc).__name__)
+            logger.warning(
+                "RAG corpus version lookup failed (%s); bypassing cache", type(exc).__name__
+            )
             return None
 
     async def invalidate_space(self, space_id: str) -> None:

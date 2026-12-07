@@ -54,9 +54,9 @@ def build_experiment_module(
         internal_api_key=internal_api_key,
         circuit_breaker=circuit_breaker,
     )
-    active_tools = (
-        tool_registry or build_default_experiment_tool_registry()
-    ).with_tools(shared_tools)
+    active_tools = (tool_registry or build_default_experiment_tool_registry()).with_tools(
+        shared_tools
+    )
     app = ExperimentApplication(
         gateway=active_gateway,
         tool_registry=active_tools,

@@ -37,7 +37,7 @@ from ai.agents.rag.workflow.prompts import (
 from ai.agents.rag.workflow.router import classify_complexity
 from ai.agents.rag.workflow.state import RagState
 from ai.agents.rag.workflow.verifier import AnswerVerifier, build_verifier
-from ai.shared.citations import select_indexed_citations
+from ai.shared.contracts.citations import select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream

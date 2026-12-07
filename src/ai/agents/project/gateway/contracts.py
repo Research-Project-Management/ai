@@ -7,7 +7,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.shared.gateway.transport import BackendGatewayError
+from ai.shared.contracts.errors import BackendGatewayError
 
 
 class ProjectGatewayError(BackendGatewayError):
@@ -227,7 +227,12 @@ class ProjectsPort(Protocol):
     async def list_workflow_states(self, project_id: str) -> list[WorkflowState]: ...
     async def list_labels(self, project_id: str) -> list[ProjectLabel]: ...
     async def create_label(
-        self, project_id: str, *, name: str, color: str | None = None, description: str | None = None
+        self,
+        project_id: str,
+        *,
+        name: str,
+        color: str | None = None,
+        description: str | None = None,
     ) -> ProjectLabel: ...
     async def delete_label(self, project_id: str, label_id: str) -> dict[str, Any]: ...
     async def list_activity(

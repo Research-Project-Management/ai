@@ -19,7 +19,7 @@ from ai.agents.rag.ingestion.file_fetcher import FileContentFetcher
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.sources import AttachedSource
-from ai.shared.persistence.redis import await_redis
+from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +164,10 @@ class LazyPdfIndexer:
                 raw_bytes, filename, mime_type = await asyncio.wait_for(
                     self._file_fetcher.fetch_bytes(file_id), timeout=self._per_file_timeout_seconds
                 )
-                meta = {"file_id": file_id, **({"item_id": source.item_id} if source.item_id else {})}
+                meta = {
+                    "file_id": file_id,
+                    **({"item_id": source.item_id} if source.item_id else {}),
+                }
                 req = IngestDocumentRequest(
                     space_id=space_id,
                     source_type="file",
@@ -252,7 +255,10 @@ class LazyPdfIndexer:
                 )
             elif not src.file_id:
                 outcomes[idx] = _FileIndexOutcome(
-                    status="failed", source_id=sid, title=src.title, error="not indexed and no file_id"
+                    status="failed",
+                    source_id=sid,
+                    title=src.title,
+                    error="not indexed and no file_id",
                 )
             elif sid not in pending_sids:
                 pending_sids.add(sid)
@@ -283,7 +289,10 @@ class LazyPdfIndexer:
 
         for order_idx, sid, _file_id, src in pending[pos:]:
             outcomes[order_idx] = _FileIndexOutcome(
-                status="failed", source_id=sid, title=src.title, error="lazy_index_turn_limit_reached"
+                status="failed",
+                source_id=sid,
+                title=src.title,
+                error="lazy_index_turn_limit_reached",
             )
 
         ordered_items = [outcomes[i] for i in sorted(outcomes)]

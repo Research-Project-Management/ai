@@ -309,7 +309,7 @@ class DependencyCycleRule:
             return ()
         affected: list[str] = []
         for entry in cycles:
-            for node in (entry if isinstance(entry, list) else [entry]):
+            for node in entry if isinstance(entry, list) else [entry]:
                 nid = str(node.get("id") if isinstance(node, dict) else node).strip()
                 if nid and nid not in affected:
                     affected.append(nid)
@@ -361,7 +361,12 @@ class OverdueMilestoneRule:
         for ms in ctx.milestones:
             if str(ms.get("status") or "").strip().lower() in _INACTIVE_MILESTONE_STATUSES:
                 continue
-            due = ms.get("due_date") or ms.get("target_date") or ms.get("dueDate") or ms.get("targetDate")
+            due = (
+                ms.get("due_date")
+                or ms.get("target_date")
+                or ms.get("dueDate")
+                or ms.get("targetDate")
+            )
             if _is_past_utc(due):
                 mid = str(ms.get("id") or "").strip()
                 label = str(ms.get("title") or ms.get("name") or mid or "Milestone").strip()
@@ -401,18 +406,30 @@ def audit_project_health(
     rules: Sequence[ProjectHealthRule] = DEFAULT_HEALTH_RULES,
 ) -> ProjectHealthReport:
     """Evaluate all `ProjectHealthRule` checks and synthesize a normalized health score."""
-    ctx = HealthAuditContext.from_items(project_id, items, analytics, cpm=cpm, milestones=milestones)
+    ctx = HealthAuditContext.from_items(
+        project_id, items, analytics, cpm=cpm, milestones=milestones
+    )
     findings = tuple(f for rule in rules for f in rule.evaluate(ctx))
-    score = max(0, _MAX_HEALTH_SCORE - sum(_SEVERITY_PENALTIES.get(f.severity, _DEFAULT_SEVERITY_PENALTY) for f in findings))
+    score = max(
+        0,
+        _MAX_HEALTH_SCORE
+        - sum(_SEVERITY_PENALTIES.get(f.severity, _DEFAULT_SEVERITY_PENALTY) for f in findings),
+    )
     status: Literal["healthy", "at_risk", "critical"] = (
-        "healthy" if score >= _HEALTHY_SCORE_THRESHOLD else ("at_risk" if score >= _AT_RISK_SCORE_THRESHOLD else "critical")
+        "healthy"
+        if score >= _HEALTHY_SCORE_THRESHOLD
+        else ("at_risk" if score >= _AT_RISK_SCORE_THRESHOLD else "critical")
     )
     return ProjectHealthReport(
         project_id=project_id,
         score=score,
         status=status,
-        total_items=analytics.total_items if analytics and analytics.total_items > 0 else len(items),
-        overdue_count=max(len(ctx.overdue_items or ()), analytics.overdue_items if analytics else 0),
+        total_items=analytics.total_items
+        if analytics and analytics.total_items > 0
+        else len(items),
+        overdue_count=max(
+            len(ctx.overdue_items or ()), analytics.overdue_items if analytics else 0
+        ),
         unassigned_high_priority_count=len(ctx.unassigned_high_items or ()),
         findings=findings,
     )

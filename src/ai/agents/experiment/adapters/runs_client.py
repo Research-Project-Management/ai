@@ -63,9 +63,7 @@ class HttpRunsClient:
         )
         return RunSummaryRecord.model_validate(ensure_dict(raw))
 
-    async def get_runs_impact(
-        self, space_id: str, run_ids: Sequence[str]
-    ) -> dict[str, Any]:
+    async def get_runs_impact(self, space_id: str, run_ids: Sequence[str]) -> dict[str, Any]:
         raw = await self._transport.request(
             "POST",
             runs_path(space_id, "impact"),

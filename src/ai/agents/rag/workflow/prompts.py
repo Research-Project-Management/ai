@@ -4,8 +4,8 @@ from collections.abc import Sequence
 from typing import Final
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
-from ai.shared.citations import CITATION_INSTRUCTIONS, format_evidence_tag
-from ai.shared.prompts import (
+from ai.shared.contracts.citations import CITATION_INSTRUCTIONS, format_evidence_tag
+from ai.shared.contracts.prompts import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
@@ -176,7 +176,11 @@ def format_evidence_block(
         )
 
     joined = "\n\n---\n\n".join(blocks)
-    orig_line = f"\nOriginal user request (match this language strictly): {original_query}" if original_query else ""
+    orig_line = (
+        f"\nOriginal user request (match this language strictly): {original_query}"
+        if original_query
+        else ""
+    )
     return (
         f"Evidence (ordered with strongest match closest to the question):\n\n{joined}"
         f"\n\nQuestion: {query}{orig_line}"

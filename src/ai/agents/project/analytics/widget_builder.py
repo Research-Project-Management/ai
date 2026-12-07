@@ -67,7 +67,11 @@ def build_metric_summary_widget(
     if analytics.total_items > 0:
         rate_pct = round((analytics.completed_items / analytics.total_items) * 100)
     else:
-        rate_pct = round(analytics.completion_rate * 100) if 0.0 <= analytics.completion_rate <= 1.0 else round(analytics.completion_rate)
+        rate_pct = (
+            round(analytics.completion_rate * 100)
+            if 0.0 <= analytics.completion_rate <= 1.0
+            else round(analytics.completion_rate)
+        )
     metrics: list[dict[str, Any]] = [
         {"label": "Total Items", "value": analytics.total_items, "tone": "default"},
         {"label": "Completed", "value": analytics.completed_items, "tone": "good"},

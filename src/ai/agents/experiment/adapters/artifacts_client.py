@@ -34,9 +34,7 @@ class HttpArtifactsClient:
         raw = await self._transport.request("GET", artifacts_path(space_id, artifact_id))
         return ensure_dict(raw)
 
-    async def create_artifact(
-        self, space_id: str, payload: Mapping[str, Any]
-    ) -> ArtifactRecord:
+    async def create_artifact(self, space_id: str, payload: Mapping[str, Any]) -> ArtifactRecord:
         raw = await self._transport.request(
             "POST", artifacts_path(space_id), json_body=dict(payload)
         )
@@ -52,9 +50,7 @@ class HttpArtifactsClient:
         )
         return ArtifactRecord.model_validate(ensure_dict(raw))
 
-    async def soft_delete_artifact(
-        self, space_id: str, artifact_id: str
-    ) -> dict[str, Any]:
+    async def soft_delete_artifact(self, space_id: str, artifact_id: str) -> dict[str, Any]:
         raw = await self._transport.request("DELETE", artifacts_path(space_id, artifact_id))
         return ensure_dict(raw)
 

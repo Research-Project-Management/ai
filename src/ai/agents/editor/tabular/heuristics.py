@@ -91,9 +91,7 @@ def infer_metric_direction(header: str) -> MetricDirection:
 
     clean = _HEADER_SANITIZE_RE.sub(" ", header).lower().strip()
     tokens = {t.strip() for t in clean.split() if t.strip()}
-    sub_tokens = {
-        sub for tok in tokens for sub in _SUBTOKEN_SPLIT_RE.split(tok) if sub
-    }
+    sub_tokens = {sub for tok in tokens for sub in _SUBTOKEN_SPLIT_RE.split(tok) if sub}
     all_tokens = tokens | sub_tokens
 
     has_max = bool(all_tokens & _MAXIMIZE_PATTERNS)

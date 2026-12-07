@@ -27,7 +27,7 @@ from ai.agents.web_search.ranking.scorer import (
     tokenize_query,
 )
 from ai.agents.web_search.search.contracts import SearchHit
-from ai.shared.citations import format_citation_snippet
+from ai.shared.contracts.citations import format_citation_snippet
 from ai.shared.retrieval.ordering import edge_priority_reorder
 
 _DEFAULT_MAX_PER_DOMAIN: Final[int] = 2
@@ -167,9 +167,13 @@ def _project_ranked_evidence(
         source_id = compute_canonical_id(url=hit.url, doi=hit.doi, arxiv_id=hit.arxiv_id)
         body_raw = hit.content or hit.snippet
         sanitized = (
-            sanitize_untrusted_web_text(body_raw, source_url=hit.url, query=query) if body_raw else ""
+            sanitize_untrusted_web_text(body_raw, source_url=hit.url, query=query)
+            if body_raw
+            else ""
         )
-        snip = hit.snippet or format_citation_snippet(body_raw, max_chars=_PREVIEW_SNIPPET_MAX_CHARS)
+        snip = hit.snippet or format_citation_snippet(
+            body_raw, max_chars=_PREVIEW_SNIPPET_MAX_CHARS
+        )
         ranked_list.append(
             RankedWebEvidence(
                 source_id=source_id,
@@ -314,7 +318,9 @@ def curate_evidence_batch(
         )
     )
     eligible = [
-        c for c in candidates if c[1] >= min_score or (c[2] and bool((c[0].content or c[0].snippet).strip()))
+        c
+        for c in candidates
+        if c[1] >= min_score or (c[2] and bool((c[0].content or c[0].snippet).strip()))
     ]
     selected_pairs = _select_quota_diverse_hits(
         eligible,

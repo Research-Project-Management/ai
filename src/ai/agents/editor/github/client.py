@@ -52,9 +52,8 @@ def _validate_and_encode_coordinates(
 ) -> tuple[str, str, str, str, str, str]:
     clean_repo = repo.strip().strip("/")
     repo_parts = clean_repo.split("/")
-    if (
-        len(repo_parts) != 2
-        or any(not seg or seg in {".", ".."} or not _REPO_SEGMENT_RE.match(seg) for seg in repo_parts)
+    if len(repo_parts) != 2 or any(
+        not seg or seg in {".", ".."} or not _REPO_SEGMENT_RE.match(seg) for seg in repo_parts
     ):
         raise GitHubArtifactError(
             f"Invalid GitHub repository identifier '{repo}'. Expected 'owner/repo' format.",
@@ -176,12 +175,8 @@ class HttpGitHubArtifactClient(GitHubArtifactGateway):
                     status_code=404,
                 )
             if res.status_code in (401, 403):
-                is_rate_limited = (
-                    res.status_code == 403
-                    and (
-                        res.headers.get("x-ratelimit-remaining") == "0"
-                        or "retry-after" in res.headers
-                    )
+                is_rate_limited = res.status_code == 403 and (
+                    res.headers.get("x-ratelimit-remaining") == "0" or "retry-after" in res.headers
                 )
                 raise GitHubArtifactError(
                     f"GitHub authorization error or rate limit exceeded ({res.status_code}) for '{clean_repo}'.",

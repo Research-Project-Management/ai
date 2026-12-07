@@ -132,7 +132,9 @@ class HttpFileContentFetcher:
                     continue
 
                 if resp.status_code != 200:
-                    raise RuntimeError(f"Failed to download file {file_id}: HTTP {resp.status_code}")
+                    raise RuntimeError(
+                        f"Failed to download file {file_id}: HTTP {resp.status_code}"
+                    )
 
                 raw_len = resp.headers.get("content-length")
                 if raw_len:
@@ -141,9 +143,7 @@ class HttpFileContentFetcher:
                     except ValueError:
                         declared_len = None
                     if declared_len is not None and declared_len > self._max_bytes:
-                        raise ValueError(
-                            f"File size {raw_len} exceeds max_bytes={self._max_bytes}"
-                        )
+                        raise ValueError(f"File size {raw_len} exceeds max_bytes={self._max_bytes}")
 
                 chunks: list[bytes] = []
                 total_bytes = 0

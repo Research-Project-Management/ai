@@ -280,8 +280,7 @@ def lint_latex_syntax(
         known_labels=known_labels,
     )
     errors: list[dict[str, str | int | None]] = [
-        {"file": file_path, "line": None, "severity": "error", "message": msg}
-        for msg in err_msgs
+        {"file": file_path, "line": None, "severity": "error", "message": msg} for msg in err_msgs
     ]
     warnings: list[dict[str, str | int | None]] = [
         {"file": file_path, "line": None, "severity": "warning", "message": msg}

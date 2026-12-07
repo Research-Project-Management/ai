@@ -181,7 +181,9 @@ def extract_openalex_work(item: dict[str, Any]) -> ParsedScholarWork | None:
     raw_cited_by = item.get("cited_by_count")
     citation_count = (
         int(raw_cited_by)
-        if isinstance(raw_cited_by, int) and not isinstance(raw_cited_by, bool) and raw_cited_by >= 0
+        if isinstance(raw_cited_by, int)
+        and not isinstance(raw_cited_by, bool)
+        and raw_cited_by >= 0
         else None
     )
 

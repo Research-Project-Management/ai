@@ -109,12 +109,14 @@ async def handle_create_work_item(
     if err or not pid:
         return ProjectToolResult(tool="create_work_item", status="error", error=err)
 
-    (column_id, st_err), (assignee_id, mem_err), (label_ids, raw_label_names) = (
-        await asyncio.gather(
-            runtime.resolve_state_id(pid, args.state) if args.state else _noop_id(),
-            runtime.resolve_member_id(pid, args.assignee) if args.assignee else _noop_id(),
-            runtime.resolve_label_ids(pid, args.labels) if args.labels else _noop_labels(),
-        )
+    (
+        (column_id, st_err),
+        (assignee_id, mem_err),
+        (label_ids, raw_label_names),
+    ) = await asyncio.gather(
+        runtime.resolve_state_id(pid, args.state) if args.state else _noop_id(),
+        runtime.resolve_member_id(pid, args.assignee) if args.assignee else _noop_id(),
+        runtime.resolve_label_ids(pid, args.labels) if args.labels else _noop_labels(),
     )
     if st_err:
         return ProjectToolResult(tool="create_work_item", status="error", error=st_err)
@@ -209,14 +211,16 @@ async def handle_update_work_item(
     effective_label_ids: list[str] | None = None
     effective_label_names: list[str] | None = None
     if pid:
-        (column_id, st_err), (assignee_id, mem_err), (label_ids, label_names) = (
-            await asyncio.gather(
-                runtime.resolve_state_id(pid, args.state) if args.state else _noop_id(),
-                runtime.resolve_member_id(pid, args.assignee) if args.assignee else _noop_id(),
-                runtime.resolve_label_ids(pid, args.labels)
-                if args.labels is not None
-                else _noop_labels(),
-            )
+        (
+            (column_id, st_err),
+            (assignee_id, mem_err),
+            (label_ids, label_names),
+        ) = await asyncio.gather(
+            runtime.resolve_state_id(pid, args.state) if args.state else _noop_id(),
+            runtime.resolve_member_id(pid, args.assignee) if args.assignee else _noop_id(),
+            runtime.resolve_label_ids(pid, args.labels)
+            if args.labels is not None
+            else _noop_labels(),
         )
         if st_err:
             return ProjectToolResult(tool="update_work_item", status="error", error=st_err)

@@ -7,9 +7,7 @@ from typing import Any, Literal
 
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.agents.library.gateway.contracts import LibraryGateway
-from ai.agents.library.tools.contracts import LibraryToolRegistry
-from ai.agents.library.tools.registry import build_default_tool_registry
+from ai.agents.library.tools.application import LibraryApplication
 from ai.agents.library.workflow.nodes import LibraryWorkflowNodes
 from ai.agents.library.workflow.state import LibraryState
 from ai.shared.contracts.agent_spec import AgentSpec, RootState
@@ -34,20 +32,17 @@ def _parse_scope_type(raw: str) -> Literal["auto", "personal", "project"]:
 
 def build_library_subgraph(
     llm: ChatRunnable,
-    gateway: LibraryGateway,
+    app: LibraryApplication,
     *,
-    tool_registry: LibraryToolRegistry | None = None,
     config: ToolAgentConfig | None = None,
     event_publisher: ToolEventPublisher | None = None,
     hooks: Sequence[ToolHook] = (),
 ) -> CompiledStateGraph:
     """Compile the `plan_and_act -> policy_gate -> execute_and_verify -> synthesize_response` StateGraph."""
     cfg = config or _DEFAULT_LIBRARY_AGENT_CONFIG
-    registry = tool_registry or build_default_tool_registry()
     nodes = LibraryWorkflowNodes(
         llm=llm,
-        gateway=gateway,
-        tool_registry=registry,
+        app=app,
         agent_config=cfg,
         event_publisher=event_publisher,
         hooks=hooks,
@@ -58,9 +53,8 @@ def build_library_subgraph(
 
 def build_library_agent_spec(
     llm: ChatRunnable,
-    gateway: LibraryGateway,
+    app: LibraryApplication,
     *,
-    tool_registry: LibraryToolRegistry | None = None,
     config: ToolAgentConfig | None = None,
     event_publisher: ToolEventPublisher | None = None,
     hooks: Sequence[ToolHook] = (),
@@ -69,8 +63,7 @@ def build_library_agent_spec(
     cfg = config or _DEFAULT_LIBRARY_AGENT_CONFIG
     subgraph = build_library_subgraph(
         llm,
-        gateway,
-        tool_registry=tool_registry,
+        app,
         config=cfg,
         event_publisher=event_publisher,
         hooks=hooks,

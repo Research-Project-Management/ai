@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
-from ai.shared.persistence.redis import await_redis
+from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
 

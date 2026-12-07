@@ -23,7 +23,7 @@ from ai.shared.contracts.knowledge_ops import (
     IngestionJobRecord,
     IngestionQueueFullError,
 )
-from ai.shared.persistence.redis import await_redis
+from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
 

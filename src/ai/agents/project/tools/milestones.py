@@ -121,9 +121,7 @@ async def handle_link_milestone_work_items(
     result = await runtime.gateway.planning.link_milestone_work_items(
         pid, args.milestone_id, work_item_ids=args.work_item_ids
     )
-    return ProjectToolResult(
-        tool="link_milestone_work_items", status="ok", data={"result": result}
-    )
+    return ProjectToolResult(tool="link_milestone_work_items", status="ok", data={"result": result})
 
 
 def _confirm_create_milestone(args: dict[str, Any]) -> str:

@@ -142,13 +142,15 @@ class LibraryWriter:
                 return await self._create_collection(scope, name=name, parent_id=parent_id)
             case "rename":
                 if not (collection_id and collection_id.strip()):
-                    raise LibraryGatewayError(400, f"collection_id is required for action={action!r}")
-                return await self._rename_collection(
-                    scope, collection_id=collection_id, name=name
-                )
+                    raise LibraryGatewayError(
+                        400, f"collection_id is required for action={action!r}"
+                    )
+                return await self._rename_collection(scope, collection_id=collection_id, name=name)
             case "assign" | "move" | "detach":
                 if not (collection_id and collection_id.strip()):
-                    raise LibraryGatewayError(400, f"collection_id is required for action={action!r}")
+                    raise LibraryGatewayError(
+                        400, f"collection_id is required for action={action!r}"
+                    )
                 return await self._mutate_collection_items(
                     scope,
                     action=action,

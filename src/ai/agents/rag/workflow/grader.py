@@ -328,9 +328,7 @@ class AdaptiveEvidenceGrader:
                 scoped_source_titles=scoped_source_titles,
                 source_title_map=source_title_map,
             )
-        return await delegate.grade(
-            query=query, passages=passages, attempt=attempt, config=config
-        )
+        return await delegate.grade(query=query, passages=passages, attempt=attempt, config=config)
 
     async def grade(
         self,

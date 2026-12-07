@@ -65,9 +65,7 @@ def _infer_credit_roles(
     roles: list[str] = []
     if completed > 0:
         lead_tag = (
-            "Lead"
-            if is_top_high_priority and high_priority_completed > 0
-            else "Contributing"
+            "Lead" if is_top_high_priority and high_priority_completed > 0 else "Contributing"
         )
         roles.append(f"Investigation & Software ({lead_tag})")
     if high_priority_completed > 0:
@@ -164,9 +162,7 @@ def evaluate_member_contributions(
         hp_share = _share_pct(float(row["high_priority_completed"]), float(tot_high_prio))
         page_share = _share_pct(float(row["pages_count"]), float(tot_pages))
         lit_share = _share_pct(float(row["library_notes_count"]), float(tot_notes))
-        rev_share = _share_pct(
-            float(row["peer_review_comments_count"]), float(tot_peer_review)
-        )
+        rev_share = _share_pct(float(row["peer_review_comments_count"]), float(tot_peer_review))
 
         composite_pct: float | None = None
         formula_trace: str | None = None

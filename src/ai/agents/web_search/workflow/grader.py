@@ -130,9 +130,7 @@ class LlmCoverageGrader:
                 [
                     SystemMessage(content=build_coverage_prompt(max_queries=self._max_queries)),
                     HumanMessage(
-                        content=_format_evidence_input(
-                            query, evidence, max_items=self._max_items
-                        )
+                        content=_format_evidence_input(query, evidence, max_items=self._max_items)
                     ),
                 ],
                 config=with_nostream(config),
