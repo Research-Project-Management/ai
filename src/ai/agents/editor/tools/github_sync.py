@@ -127,7 +127,7 @@ def build_github_sync_tools() -> tuple[EditorToolSpec, ...]:
                 "Read-only: list all files in the GitHub repository linked to the active page "
                 "(supports private repos via user's connected GitHub OAuth). Use this to discover "
                 "experiment result files (e.g., .csv, .tsv, .json) before calling "
-                "`insert_experiment_table`."
+                "`insert_results_table`."
             ),
             args_schema=ListGitHubFilesArgs,
             risk_tier="read",

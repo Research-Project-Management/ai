@@ -13,8 +13,8 @@ from ai.agents.editor.context.latex_scanner import (
     mask_environments,
 )
 from ai.agents.editor.context.structure_audit import StructureAuditor
+from ai.agents.editor.context.syntax_rules import lint_latex_syntax
 from ai.agents.editor.gateway.contracts import EditorCitationEntry
-from ai.agents.editor.patching.validator import lint_latex_syntax
 
 _CITE_WARN_PREFIX = "Citation key(s) not verified in project .bib files:"
 _REF_WARN_PREFIX = "Reference label(s) not found in known page labels:"

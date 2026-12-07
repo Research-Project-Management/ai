@@ -1,4 +1,4 @@
-"""Data source resolvers for `insert_experiment_table` (Page VFS and GitHub)."""
+"""Data source resolvers for `insert_results_table` (Page VFS and GitHub)."""
 
 from __future__ import annotations
 

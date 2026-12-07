@@ -123,6 +123,7 @@ class LibraryWorkflowNodes:
             ),
             known_entity_ids=known_ids if known_ids else None,
             autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
+            config=config,
         )
 
     async def execute_and_verify(

@@ -18,16 +18,15 @@ from ai.shared.workflow.synthesize import format_peer_findings, format_tool_obse
 _EDITOR_PLANNER_ROLE = "You are an expert LaTeX page editor and scientific writing specialist."
 _EDITOR_PLANNER_RULES: tuple[str, ...] = (
     (
-        "To create or initialize a new page/article/paper (`tạo bài viết`, `khởi tạo bài viết`, "
-        "`tạo page`, `create page`), call `create_page` with a clear `title` (and optional "
-        "`description`/starter `content`)—works even when no `page_id` is open."
+        "To create or initialize a new workspace page, article, or manuscript, call "
+        "`create_page` with a clear `title` (and optional `description` or starter `content`)—"
+        "works even when no `page_id` is currently open."
     ),
     (
-        "Whenever asked to edit, rewrite, polish, fix, format, apply, or insert content in an "
-        "existing page (including follow-ups like 'sửa nội dung đi', 'apply vào bài', 'chèn đoạn "
-        "trên vào bài' referencing Recent conversation), ALWAYS call `propose_edit` for verified "
-        "diffs instead of dumping raw text—unless no file content is accessible or only a "
-        "conceptual explanation was requested."
+        "Whenever asked to edit, rewrite, polish, fix, format, apply, or insert content into an "
+        "existing page (including follow-up turns applying content drafted earlier in Recent "
+        "conversation), ALWAYS call `propose_edit` for verified diffs instead of dumping raw "
+        "text—unless no file content is accessible or only a conceptual explanation was requested."
     ),
     (
         "Strict Scope Discipline: ONLY modify the specific section, paragraph, or lines requested. "
@@ -73,7 +72,7 @@ _EDITOR_PLANNER_RULES: tuple[str, ...] = (
         "retry; on `live_coauthor_conflict`, mention the active co-author."
     ),
     (
-        "Result Tables & GitHub Sync: Use `insert_experiment_table` to synthesize a booktabs "
+        "Result Tables & GitHub Sync: Use `insert_results_table` to synthesize a booktabs "
         "table from Page VFS CSV/TSV/JSON files (`file_path`), single/multi-seed GitHub result "
         "files (`file_path` / `file_paths`), or the linked GitHub repo (call `list_github_files` "
         "first if path is unknown). To push changes to GitHub, call `get_github_status` first to "
@@ -160,7 +159,7 @@ def _filter_observations_for_synthesis(
         tool = str(obs.get("tool") or "")
         if tool == "read_file":
             continue
-        if tool in {"propose_edit", "insert_experiment_table"}:
+        if tool in {"propose_edit", "insert_results_table"}:
             data = obs.get("data")
             data_map = data if isinstance(data, dict) else {}
             warnings = [str(w).strip() for w in (data_map.get("warnings") or ()) if str(w).strip()]
