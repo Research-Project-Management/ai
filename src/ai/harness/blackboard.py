@@ -8,7 +8,7 @@ from typing import Any
 
 from ai.shared.contracts.agent_spec import AgentOutput
 from ai.shared.contracts.harness import ArtifactVisibility, BlackboardEntry
-from ai.shared.workflow.spill import prune_head_tail
+from ai.shared.contracts.text import prune_head_tail
 
 _ID_KEYS = frozenset(
     {
@@ -51,17 +51,32 @@ def _clip(text: str, limit: int) -> str:
     return clean[: max(1, limit - 1)].rstrip() + "…"
 
 
+def _add_seen_id(
+    bucket: dict[str, list[str]],
+    seen: set[tuple[str, str]],
+    key: str,
+    raw_val: object,
+) -> None:
+    if not isinstance(raw_val, str) or sum(len(v) for v in bucket.values()) >= 32:
+        return
+    clean = raw_val.strip()
+    pair = (key, clean)
+    if clean and pair not in seen:
+        seen.add(pair)
+        bucket[key].append(clean)
+
+
 def _walk_ids(node: Any, bucket: dict[str, list[str]], seen: set[tuple[str, str]]) -> None:
     if sum(len(v) for v in bucket.values()) >= 32:
         return
     if isinstance(node, Mapping):
         for k, v in node.items():
-            if k in _ID_KEYS and isinstance(v, str):
-                clean = v.strip()
-                pair = (k, clean)
-                if clean and pair not in seen:
-                    seen.add(pair)
-                    bucket[k].append(clean)
+            if k in _ID_KEYS:
+                if isinstance(v, str):
+                    _add_seen_id(bucket, seen, k, v)
+                elif isinstance(v, list | tuple):
+                    for elem in v:
+                        _add_seen_id(bucket, seen, k, elem)
             elif isinstance(v, Mapping | list | tuple):
                 _walk_ids(v, bucket, seen)
     elif isinstance(node, list | tuple):
@@ -102,7 +117,9 @@ def extract_blackboard_entries(
                     questions.append(clipped)
         abstained = bool(out.artifacts.get("abstained"))
         if not questions and abstained:
-            missing = _clip(str(out.artifacts.get("missing_info") or "").strip(), _MAX_QUESTION_CHARS)
+            missing = _clip(
+                str(out.artifacts.get("missing_info") or "").strip(), _MAX_QUESTION_CHARS
+            )
             if missing:
                 questions.append(missing)
 
@@ -142,9 +159,7 @@ def render_blackboard_handoff(
     """Project permitted Blackboard entries into a bounded structured handoff block."""
     if not entries or max_chars <= 0:
         return ""
-    visible = [
-        e for e in entries if (not target_is_air_gapped or e.visibility == "public_safe")
-    ]
+    visible = [e for e in entries if (not target_is_air_gapped or e.visibility == "public_safe")]
     if not visible:
         return ""
 
@@ -203,8 +218,110 @@ def build_structured_handoff(
     )
 
 
+def update_entity_ledger(
+    existing_ledger: Sequence[Mapping[str, Any]],
+    entries: Sequence[BlackboardEntry],
+    artifacts: Mapping[str, Any] | None = None,
+    *,
+    max_items: int = 8,
+) -> list[dict[str, Any]]:
+    """Consolidate verified entity IDs and exported assets into a bounded cross-turn FIFO ledger."""
+    ledger: list[dict[str, Any]] = [
+        dict(item) for item in existing_ledger if isinstance(item, Mapping)
+    ]
+    raw_exported = (artifacts or {}).get("exported_assets")
+    exported_slice = (
+        [dict(a) for a in raw_exported[-2:] if isinstance(a, Mapping)]
+        if isinstance(raw_exported, list | tuple)
+        else []
+    )
+
+    for entry in entries:
+        if not entry.verified_ids and not (
+            exported_slice and entry.producer.startswith("experiment_agent")
+        ):
+            continue
+        clean_ids = {k: list(v[:6]) for k, v in entry.verified_ids.items() if v}
+        record: dict[str, Any] = {
+            "producer": entry.producer,
+            "visibility": entry.visibility,
+            "verified_ids": clean_ids,
+        }
+        if exported_slice and entry.producer.startswith("experiment_agent"):
+            record["exported_assets"] = exported_slice
+        ledger = [
+            prev
+            for prev in ledger
+            if not (
+                prev.get("producer") == record["producer"]
+                and prev.get("verified_ids") == record["verified_ids"]
+            )
+        ]
+        ledger.append(record)
+
+    return ledger[-max(1, max_items) :]
+
+
+def render_entity_ledger_handoff(
+    ledger: Sequence[Mapping[str, Any]],
+    *,
+    target_is_air_gapped: bool = False,
+    max_chars: int = 1600,
+) -> str:
+    """Render cross-turn verified entity ledger for follow-up turns with Air-Gap filtering."""
+    if not ledger or max_chars <= 0:
+        return ""
+    visible = [
+        item
+        for item in ledger
+        if isinstance(item, Mapping)
+        and (not target_is_air_gapped or item.get("visibility") == "public_safe")
+    ]
+    if not visible:
+        return ""
+
+    id_rows: list[str] = []
+    asset_rows: list[str] = []
+    for item in reversed(visible):
+        producer = str(item.get("producer") or "specialist")
+        raw_ids = item.get("verified_ids")
+        if isinstance(raw_ids, Mapping):
+            for key, vals in raw_ids.items():
+                if isinstance(vals, list | tuple):
+                    for val in vals[:4]:
+                        row = f"{key}={val} | agent={producer}"
+                        if row not in id_rows and len(id_rows) < 12:
+                            id_rows.append(row)
+        raw_assets = item.get("exported_assets")
+        if not target_is_air_gapped and isinstance(raw_assets, list | tuple):
+            for asset in raw_assets[:2]:
+                if not isinstance(asset, Mapping) or len(asset_rows) >= 2:
+                    continue
+                kind = str(asset.get("kind") or "asset")
+                payload = asset.get("payload")
+                snippet = (
+                    str(payload.get("latex") or payload.get("content") or "").strip()
+                    if isinstance(payload, Mapping)
+                    else ""
+                )
+                if snippet:
+                    asset_rows.append(f"[{kind} from {producer}]\n{_clip(snippet, 650)}")
+
+    if not id_rows and not asset_rows:
+        return ""
+    sections = ["[Prior Turn Entity Ledger]"]
+    if id_rows:
+        sections.append("\n".join(f"- {r}" for r in id_rows))
+    if asset_rows:
+        sections.append("\n".join(asset_rows))
+    rendered = "\n".join(sections)
+    return _clip(rendered, max_chars) if len(rendered) > max_chars else rendered
+
+
 __all__ = [
     "build_structured_handoff",
     "extract_blackboard_entries",
     "render_blackboard_handoff",
+    "render_entity_ledger_handoff",
+    "update_entity_ledger",
 ]

@@ -31,13 +31,13 @@ def should_reactively_replan(
     last_count = max(1, len([part for part in last_round_spec.split(",") if part.strip()]))
     latest_batch = prior_outputs[-last_count:]
 
-    has_unresolved = any(
-        bool(out.artifacts.get("unresolved_questions")) for out in latest_batch
-    )
+    has_unresolved = any(bool(out.artifacts.get("unresolved_questions")) for out in latest_batch)
     if has_unresolved and len(executed_rounds) == 1:
         return True
 
-    all_errored = all(out.status == "error" for out in latest_batch)
+    all_errored = all(
+        out.status == "error" or bool(out.artifacts.get("all_tools_failed")) for out in latest_batch
+    )
     return bool(all_errored and len(executed_rounds) == 1 and len(registry.names) > 1)
 
 

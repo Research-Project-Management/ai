@@ -13,13 +13,6 @@ from langgraph.store.base import BaseStore
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.compaction import NullCompactor
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.contracts import (
-    AgentRegistry,
-    ContextCompactor,
-    ContextWindowPolicy,
-    OutputGuard,
-    RoutePlanner,
-)
 from ai.orchestrator.nodes import OrchestratorExtensions, RootGraphNodes
 from ai.orchestrator.planner import LLMSupervisorPlanner
 from ai.orchestrator.specialist_node import (
@@ -28,6 +21,14 @@ from ai.orchestrator.specialist_node import (
     normalize_agent_output,
 )
 from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.memory import SpaceMemory
+from ai.shared.contracts.orchestration import (
+    AgentRegistry,
+    ContextWindowPolicy,
+    OutputGuard,
+    RoutePlanner,
+)
+from ai.shared.contracts.session import ContextCompactor
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
@@ -52,6 +53,7 @@ def build_root_graph(
     checkpointer: BaseCheckpointSaver | None = None,
     extensions: OrchestratorExtensions | None = None,
     store: BaseStore | None = None,
+    space_memory: SpaceMemory | None = None,
     skill_registry: SkillRegistry | None = None,
     preset_registry: PresetRegistry | None = None,
     mcp_registry: McpWorkspaceRegistry | None = None,
@@ -64,8 +66,11 @@ def build_root_graph(
     base_ext = extensions or OrchestratorExtensions()
     active_extensions = OrchestratorExtensions(
         store=store if store is not None else base_ext.store,
+        space_memory=space_memory if space_memory is not None else base_ext.space_memory,
         skill_registry=skill_registry if skill_registry is not None else base_ext.skill_registry,
-        preset_registry=preset_registry if preset_registry is not None else base_ext.preset_registry,
+        preset_registry=preset_registry
+        if preset_registry is not None
+        else base_ext.preset_registry,
         mcp_registry=mcp_registry if mcp_registry is not None else base_ext.mcp_registry,
         http_client=http_client if http_client is not None else base_ext.http_client,
     )

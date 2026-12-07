@@ -9,17 +9,17 @@ import httpx
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 
+from ai.shared.contracts.errors import CONTEXT_OVERFLOW_MARKERS
+from ai.shared.contracts.prompts import CLEAN_TYPOGRAPHY_RULE
 from ai.shared.contracts.session import (
     CompactionConfig,
     ContextBudget,
     SessionSummary,
     estimate_tokens,
 )
-from ai.shared.errors import CONTEXT_OVERFLOW_MARKERS
+from ai.shared.contracts.text import prune_head_tail
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
-from ai.shared.prompts import CLEAN_TYPOGRAPHY_RULE
-from ai.shared.workflow.spill import prune_head_tail
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +61,10 @@ def find_safe_cut_index(messages: Sequence[BaseMessage], target: int) -> int:
     # Never cut right before a ToolMessage; step back before the owning assistant tool_calls turn.
     while idx > 0 and idx < n and isinstance(messages[idx], ToolMessage):
         idx -= 1
-    while idx > 0 and isinstance(messages[idx - 1], AIMessage) and getattr(
-        messages[idx - 1], "tool_calls", None
+    while (
+        idx > 0
+        and isinstance(messages[idx - 1], AIMessage)
+        and getattr(messages[idx - 1], "tool_calls", None)
     ):
         idx -= 1
     return idx

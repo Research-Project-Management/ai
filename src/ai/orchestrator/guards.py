@@ -9,8 +9,8 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.harness.provenance_gate import apply_citation_provenance_gate
-from ai.orchestrator.contracts import DraftOutput, InputGuardViolation
 from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.orchestration import DraftOutput, InputGuardViolation
 
 
 def _strip_null_bytes(content: Any) -> tuple[Any, int]:

@@ -10,11 +10,11 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
 from ai.orchestrator.compaction import is_context_overflow_error
-from ai.orchestrator.contracts import ContextCompactor, ContextWindowPolicy, SessionSummary
 from ai.orchestrator.direct_tools import invoke_direct_model
 from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.orchestration import ContextWindowPolicy
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.session import ContextBudget
+from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary
 from ai.shared.llm.factory import ChatRunnable
 
 logger = logging.getLogger(__name__)
@@ -65,7 +65,9 @@ class OverflowResilientInvoker:
         except Exception as exc:
             if not is_context_overflow_error(exc):
                 raise
-            logger.warning("Context overflow detected; forcing session compaction and retrying once")
+            logger.warning(
+                "Context overflow detected; forcing session compaction and retrying once"
+            )
             forced = await self._compactor.compact(
                 messages,
                 existing=summary,
