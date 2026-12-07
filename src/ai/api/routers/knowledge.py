@@ -11,8 +11,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.exceptions import RedisError
 
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import (
     enforce_space_rate_limit,
+    get_container,
     get_ingestion_job_runner,
     get_ingestion_pipeline,
     get_knowledge_store,
@@ -46,6 +48,7 @@ from ai.shared.contracts.knowledge_ops import (
     upsert_timeline_digest,
 )
 from ai.shared.contracts.rate_limit import RateLimiter
+from ai.shared.resilience.cache import bump_space_corpus_version
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(verify_internal_key)])
@@ -260,6 +263,7 @@ async def delete_knowledge_source(
     source_type: str,
     source_id: str,
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     space_id: Annotated[str, Query(min_length=1)],
 ) -> KnowledgeDeleteResponse:
     """Remove all indexed chunks for a specific source inside `space_id`."""
@@ -269,6 +273,8 @@ async def delete_knowledge_source(
             source_type=source_type,
             source_id=source_id,
         )
+    if deleted > 0:
+        await bump_space_corpus_version(container.redis_client, space_id)
     return KnowledgeDeleteResponse(
         space_id=space_id,
         deleted=deleted,
@@ -313,8 +319,11 @@ async def create_timeline_digest(
 async def delete_space_knowledge(
     space_id: str,
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> KnowledgeDeleteResponse:
     """Purge all indexed vector knowledge belonging to a Flux space."""
     with _guard_knowledge_storage("delete_space"):
         deleted = await store.delete_space(space_id=space_id)
+    if deleted > 0:
+        await bump_space_corpus_version(container.redis_client, space_id)
     return KnowledgeDeleteResponse(space_id=space_id, deleted=deleted)

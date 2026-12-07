@@ -80,9 +80,7 @@ async def execute_slash_command(
         )
     )
     lease = (
-        await acquire_lease(container, space, stateless=stateless)
-        if mutates_checkpoint
-        else None
+        await acquire_lease(container, space, stateless=stateless) if mutates_checkpoint else None
     )
     try:
         if dispatch.force_compact and graph.checkpointer is not None:

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import get_container, verify_internal_key
-from ai.shared.contracts.memory import MemoryEntry, SpaceMemory, StoreSpaceMemory
+from ai.shared.contracts.memory import MemoryEntry, SpaceMemory
 
 router = APIRouter(tags=["memory"], dependencies=[Depends(verify_internal_key)])
 
@@ -37,7 +37,10 @@ class MemoryClearResponse(BaseModel):
 def _resolve_memory(container: RuntimeContainerPort) -> SpaceMemory:
     if container.space_memory is not None:
         return container.space_memory
-    return StoreSpaceMemory(container.memory_store)
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Workspace memory store is not configured.",
+    )
 
 
 @router.get("/spaces/{space_id}/memory", response_model=MemoryListResponse)

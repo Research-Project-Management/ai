@@ -22,6 +22,7 @@ from ai.api.dependencies import (
     verify_internal_key,
 )
 from ai.api.errors import translate_upstream_errors
+from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
 from ai.api.run_dispatch import (
     PreparedRun,
     acquire_run_slots,
@@ -76,6 +77,7 @@ async def _build_sync_response(
     started: float,
     token_budget: TokenBudget | None,
     mutation_journal: JournalStore | None = None,
+    redis_client: Any | None = None,
 ) -> ChatResponse:
     usage = _extract_response_usage(result, started)
     telemetry = reduce_harness_telemetry(None, result.get("harness_telemetry"))
@@ -84,8 +86,17 @@ async def _build_sync_response(
     artifacts = serialize_artifacts(result.get("artifacts"))
     if mutation_journal is not None:
         await mutation_journal.aflush()
+    await invalidate_corpus_on_mutations(
+        redis_client,
+        mutation_journal,
+        space_id=prepared.space.space_id,
+        trace_id=prepared.space.trace_id,
+    )
     revert_art = build_revert_artifact(
-        mutation_journal, space_id=prepared.space.space_id, trace_id=prepared.space.trace_id
+        mutation_journal,
+        space_id=prepared.space.space_id,
+        trace_id=prepared.space.trace_id,
+        turn_artifacts=artifacts,
     )
     if revert_art is not None:
         artifacts = {**artifacts, "revertible_turn": revert_art}
@@ -160,9 +171,7 @@ async def _stream_prepared_run(
             headers=_sse_headers(prepared.limit_result),
         )
 
-    lease, permit = await acquire_run_slots(
-        container, prepared.space, stateless=prepared.stateless
-    )
+    lease, permit = await acquire_run_slots(container, prepared.space, stateless=prepared.stateless)
     try:
         spec = build_run_spec(
             container,
@@ -217,10 +226,9 @@ async def _invoke_prepared_sync(
             trace_id=prepared.space.trace_id,
         )
 
-    lease, permit = await acquire_run_slots(
-        container, prepared.space, stateless=prepared.stateless
-    )
+    lease, permit = await acquire_run_slots(container, prepared.space, stateless=prepared.stateless)
     _apply_headers(response, rate_limit_headers(prepared.limit_result))
+    sync_resp: ChatResponse | None = None
     try:
         with (
             bind_run_context(
@@ -239,19 +247,33 @@ async def _invoke_prepared_sync(
             ),
         ):
             result = await prepared.graph.ainvoke(prepared.graph_input, config=prepared.run_config)
-        return await _build_sync_response(
+        sync_resp = await _build_sync_response(
             prepared=prepared,
             result=result,
             started=started,
             token_budget=effective_token_budget(token_budget, prepared.llm_override),
             mutation_journal=mutation_journal,
+            redis_client=container.redis_client,
         )
+        return sync_resp
     finally:
         try:
             await permit.release()
         finally:
             if lease is not None:
                 await lease.release()
+        if sync_resp is not None and sync_resp.status == "completed":
+            schedule_post_turn_compaction(
+                tasks=container.background_tasks,
+                compactor=container.compactor,
+                graph=prepared.graph,
+                run_config=prepared.run_config,
+                model_name=container.settings.llm.model,
+                stateless=prepared.stateless,
+                thread_leases=container.thread_leases,
+                space_id=prepared.space.space_id,
+                chat_id=prepared.space.chat_id,
+            )
 
 
 @router.post("/chat")

@@ -87,7 +87,9 @@ async def get_thread_state(
             space_id=space_id,
             exists=stream_state is not None,
             status="running" if stream_state and stream_state.status == "running" else "empty",
-            active_run_id=stream_state.run_id if stream_state and stream_state.status == "running" else None,
+            active_run_id=stream_state.run_id
+            if stream_state and stream_state.status == "running"
+            else None,
             last_seq=stream_state.last_seq if stream_state else 0,
         )
 
@@ -108,7 +110,9 @@ async def get_thread_state(
         space_id=space_id,
         exists=True,
         status=resolved_status,
-        active_run_id=stream_state.run_id if stream_state and stream_state.status == "running" else None,
+        active_run_id=stream_state.run_id
+        if stream_state and stream_state.status == "running"
+        else None,
         last_seq=stream_state.last_seq if stream_state else 0,
         message_count=len(messages) if isinstance(messages, list) else 0,
         route=str(values.get("route")) if values.get("route") else None,

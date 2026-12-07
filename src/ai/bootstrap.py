@@ -30,13 +30,6 @@ from ai.agents.web_search.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.search.registry import SearchProviderRegistry
 from ai.orchestrator.compaction import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.contracts import (
-    AgentRegistry,
-    ContextCompactor,
-    ContextWindowPolicy,
-    InputGuard,
-    OutputGuard,
-)
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.guards import (
     CitationIntegrityGuard,
@@ -50,9 +43,15 @@ from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.health import HealthProbe
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
 from ai.shared.contracts.memory import SpaceMemory
+from ai.shared.contracts.orchestration import (
+    AgentRegistry,
+    ContextWindowPolicy,
+    InputGuard,
+    OutputGuard,
+)
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLeaseStore
-from ai.shared.contracts.session import ContextBudget
+from ai.shared.contracts.session import ContextBudget, ContextCompactor
 from ai.shared.contracts.stream import RunStreamHub
 from ai.shared.extensions.commands import CommandRegistry
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
@@ -355,6 +354,7 @@ def build_lifespan(
                     max_rounds=ov.max_rounds,
                     checkpointer=active_cp,
                     store=infra.memory_store,
+                    space_memory=space_memory,
                     skill_registry=skill_registry,
                     preset_registry=preset_registry,
                     mcp_registry=mcp_registry,
