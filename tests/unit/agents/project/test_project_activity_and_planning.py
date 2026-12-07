@@ -89,9 +89,6 @@ def test_registry_exposes_get_project_activity_and_planning_tools() -> None:
         "remove_work_item_relation",
         "list_project_states",
         "get_weekly_report",
-        "list_experiments",
-        "compare_experiment_runs",
-        "list_experiment_artifacts",
     }.issubset(names)
 
 

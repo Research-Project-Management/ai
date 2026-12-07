@@ -20,7 +20,7 @@ from ai.agents.project.tools.analytics_commands import (
 from ai.agents.project.tools.contracts import ProjectToolRuntime
 
 
-def test_default_mode_reports_six_axes_and_credit_roles_without_hidden_composite_score() -> None:
+def test_default_mode_reports_five_axes_and_credit_roles_without_hidden_composite_score() -> None:
     # 2 solo tasks + 1 co-assigned task (0.5 each) => total fractional = 3.0 (not inflated to 4!)
     rows = [
         {
@@ -34,7 +34,6 @@ def test_default_mode_reports_six_axes_and_credit_roles_without_hidden_composite
             "overdue": 0,
             "pagesCount": 4,
             "libraryNotesCount": 2,
-            "experimentRunsCount": 8,
             "peerReviewCommentsCount": 1,
         },
         {
@@ -48,7 +47,6 @@ def test_default_mode_reports_six_axes_and_credit_roles_without_hidden_composite
             "overdue": 0,
             "pagesCount": 6,
             "libraryNotesCount": 8,
-            "experimentRunsCount": 2,
             "peerReviewCommentsCount": 9,
         },
     ]
@@ -61,7 +59,6 @@ def test_default_mode_reports_six_axes_and_credit_roles_without_hidden_composite
         "total_high_priority_completed_tasks": 2,
         "total_manuscript_pages": 10,
         "total_literature_notes": 10,
-        "total_experiment_runs": 10,
         "total_peer_review_comments": 10,
     }
 
@@ -77,13 +74,11 @@ def test_default_mode_reports_six_axes_and_credit_roles_without_hidden_composite
     )
     assert total_exec_pct == 100.0
     assert alice["axis_shares_pct"]["high_priority_execution"] == 100.0
-    assert alice["axis_shares_pct"]["experiment_runs"] == 80.0
     assert bob["axis_shares_pct"]["manuscript_pages"] == 60.0
     assert bob["axis_shares_pct"]["literature_notes"] == 80.0
     assert bob["axis_shares_pct"]["peer_review_comments"] == 90.0
 
     assert "Investigation & Software (Lead)" in alice["credit_taxonomy_evidence"]
-    assert "Investigation & Validation (Experiments)" in alice["credit_taxonomy_evidence"]
     assert "Writing - Original Draft" in bob["credit_taxonomy_evidence"]
     assert "Writing - Review & Editing" in bob["credit_taxonomy_evidence"]
 
@@ -99,7 +94,6 @@ def test_mcda_mode_renormalizes_when_axis_is_empty_and_emits_formula_trace() -> 
             "highPriorityCompleted": 3,
             "pagesCount": 1,
             "libraryNotesCount": 0,
-            "experimentRunsCount": 3,
             "peerReviewCommentsCount": 0,
         },
         {
@@ -111,7 +105,6 @@ def test_mcda_mode_renormalizes_when_axis_is_empty_and_emits_formula_trace() -> 
             "highPriorityCompleted": 1,
             "pagesCount": 3,
             "libraryNotesCount": 0,
-            "experimentRunsCount": 1,
             "peerReviewCommentsCount": 0,
         },
     ]
@@ -131,7 +124,6 @@ def test_mcda_mode_renormalizes_when_axis_is_empty_and_emits_formula_trace() -> 
         "execution": 0.625,
         "manuscript": 0.375,
         "literature": 0.0,
-        "experiments": 0.0,
         "peer_review": 0.0,
     }
 
@@ -144,16 +136,15 @@ def test_mcda_mode_renormalizes_when_axis_is_empty_and_emits_formula_trace() -> 
     assert "0.625 * 50.00% (execution)" in alice["formula_trace"]
 
 
-def test_mcda_mode_supports_experiments_and_peer_review_weights() -> None:
+def test_mcda_mode_supports_literature_and_peer_review_weights() -> None:
     rows = [
         {
-            "user_id": "u-exp",
-            "name": "Experimenter",
+            "user_id": "u-cur",
+            "name": "Curator",
             "completed": 0,
             "fractional_completed": 0.0,
             "pages_count": 0,
-            "library_notes_count": 0,
-            "experiment_runs_count": 4,
+            "library_notes_count": 4,
             "peer_review_comments_count": 1,
         },
         {
@@ -163,7 +154,6 @@ def test_mcda_mode_supports_experiments_and_peer_review_weights() -> None:
             "fractional_completed": 0.0,
             "pages_count": 0,
             "library_notes_count": 0,
-            "experiment_runs_count": 0,
             "peer_review_comments_count": 3,
         },
     ]
@@ -171,19 +161,19 @@ def test_mcda_mode_supports_experiments_and_peer_review_weights() -> None:
     result = evaluate_member_contributions(
         rows,
         weights=ContributionRubricWeights(
-            experiments_weight=0.6,
+            literature_weight=0.6,
             peer_review_weight=0.4,
         ),
     )
-    exp_member, rev_member = result["members"][0], result["members"][1]
-    assert exp_member["credit_taxonomy_evidence"] == [
-        "Investigation & Validation (Experiments)",
+    cur_member, rev_member = result["members"][0], result["members"][1]
+    assert cur_member["credit_taxonomy_evidence"] == [
         "Writing - Review & Editing",
+        "Data Curation & Literature Synthesis",
     ]
     assert rev_member["credit_taxonomy_evidence"] == ["Writing - Review & Editing"]
-    # Experimenter: 0.6 * 100% + 0.4 * 25% = 70.0%
-    # Reviewer:     0.6 * 0%   + 0.4 * 75% = 30.0%
-    assert exp_member["composite_mcda_pct"] == 70.0
+    # Curator:  0.6 * 100% + 0.4 * 25% = 70.0%
+    # Reviewer: 0.6 * 0%   + 0.4 * 75% = 30.0%
+    assert cur_member["composite_mcda_pct"] == 70.0
     assert rev_member["composite_mcda_pct"] == 30.0
 
 
@@ -215,7 +205,6 @@ async def test_get_member_contributions_tool_fetches_canonical_breakdown_route()
                         "overdue": 0,
                         "pagesCount": 2,
                         "libraryNotesCount": 5,
-                        "experimentRunsCount": 3,
                         "peerReviewCommentsCount": 4,
                     }
                 ],
@@ -246,20 +235,19 @@ async def test_get_member_contributions_tool_fetches_canonical_breakdown_route()
     assert res.data["mode"] == "multi_axis_evidence"
     assert len(res.data["members"]) == 1
     assert res.data["members"][0]["fractional_completed"] == 3.5
-    assert res.data["members"][0]["experiment_runs_count"] == 3
     assert res.data["members"][0]["peer_review_comments_count"] == 4
 
     weighted = await handle_get_member_contributions(
         runtime,
         MemberContributionsArgs(
             member="Le Thu Ha",
-            experiments_weight=0.6,
+            literature_weight=0.6,
             peer_review_weight=0.4,
         ),
     )
     assert weighted.status == "ok"
     assert weighted.data["mode"] == "mcda_weighted"
-    assert weighted.data["effective_weights"]["experiments"] == 0.6
+    assert weighted.data["effective_weights"]["literature"] == 0.6
     assert weighted.data["effective_weights"]["peer_review"] == 0.4
     assert weighted.data["members"][0]["composite_mcda_pct"] == 100.0
 
@@ -267,5 +255,4 @@ async def test_get_member_contributions_tool_fetches_canonical_breakdown_route()
         runtime, SummarizeMemberArgs(member="Le Thu Ha")
     )
     assert summary.status == "ok"
-    assert summary.data["experiment_runs_count"] == 3
     assert summary.data["peer_review_comments_count"] == 4

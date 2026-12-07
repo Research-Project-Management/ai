@@ -8,7 +8,6 @@ import httpx
 
 from ai.agents.project.gateway.analytics_client import AnalyticsClient
 from ai.agents.project.gateway.contracts import ProjectGatewayError
-from ai.agents.project.gateway.experiments_client import ExperimentsClient
 from ai.agents.project.gateway.planning_client import PlanningClient
 from ai.agents.project.gateway.projects_client import ProjectsClient
 from ai.agents.project.gateway.work_items_client import WorkItemsClient
@@ -18,7 +17,7 @@ from ai.shared.resilience.circuit_breaker import CircuitBreaker
 
 
 class HttpProjectGateway:
-    """Flux NestJS Project & Experiments APIs exposed as typed domain ports."""
+    """Flux NestJS Project APIs exposed as typed domain ports."""
 
     def __init__(
         self,
@@ -44,4 +43,3 @@ class HttpProjectGateway:
         self.work_items = WorkItemsClient(transport)
         self.analytics = AnalyticsClient(transport)
         self.planning = PlanningClient(transport)
-        self.experiments = ExperimentsClient(transport)

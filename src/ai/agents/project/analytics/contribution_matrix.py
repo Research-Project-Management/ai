@@ -11,7 +11,6 @@ WEIGHTABLE_AXES: tuple[str, ...] = (
     "execution",
     "manuscript",
     "literature",
-    "experiments",
     "peer_review",
 )
 
@@ -24,7 +23,6 @@ class ContributionRubricWeights(BaseModel):
     execution_weight: float = Field(default=0.0, ge=0.0)
     manuscript_weight: float = Field(default=0.0, ge=0.0)
     literature_weight: float = Field(default=0.0, ge=0.0)
-    experiments_weight: float = Field(default=0.0, ge=0.0)
     peer_review_weight: float = Field(default=0.0, ge=0.0)
 
     @property
@@ -33,7 +31,6 @@ class ContributionRubricWeights(BaseModel):
             self.execution_weight
             + self.manuscript_weight
             + self.literature_weight
-            + self.experiments_weight
             + self.peer_review_weight
         )
 
@@ -61,7 +58,6 @@ def _infer_credit_roles(
     completed: int,
     high_priority_completed: int,
     is_top_high_priority: bool,
-    experiment_runs_count: int,
     pages_count: int,
     peer_review_comments_count: int,
     library_notes_count: int,
@@ -76,8 +72,6 @@ def _infer_credit_roles(
         roles.append(f"Investigation & Software ({lead_tag})")
     if high_priority_completed > 0:
         roles.append("Methodology & Validation")
-    if experiment_runs_count > 0:
-        roles.append("Investigation & Validation (Experiments)")
     if pages_count > 0:
         roles.append("Writing - Original Draft")
     if peer_review_comments_count > 0:
@@ -93,7 +87,7 @@ def evaluate_member_contributions(
     weights: ContributionRubricWeights | None = None,
     filter_user_id: str | None = None,
 ) -> dict[str, Any]:
-    """Compute per-axis empirical shares (Fractional Counting, 6-axis CRediT) and optional MCDA."""
+    """Compute per-axis empirical shares (Fractional Counting, 5-axis CRediT) and optional MCDA."""
     normalized_rows: list[dict[str, Any]] = []
     for raw in by_member_raw:
         uid = str(raw.get("userId") or raw.get("user_id") or "").strip()
@@ -122,9 +116,6 @@ def evaluate_member_contributions(
                 "library_items_count": _safe_int(
                     raw.get("libraryItemsCount") or raw.get("library_items_count")
                 ),
-                "experiment_runs_count": _safe_int(
-                    raw.get("experimentRunsCount") or raw.get("experiment_runs_count")
-                ),
                 "peer_review_comments_count": _safe_int(
                     raw.get("peerReviewCommentsCount") or raw.get("peer_review_comments_count")
                 ),
@@ -135,7 +126,6 @@ def evaluate_member_contributions(
     tot_high_prio = sum(r["high_priority_completed"] for r in normalized_rows)
     tot_pages = sum(r["pages_count"] for r in normalized_rows)
     tot_notes = sum(r["library_notes_count"] for r in normalized_rows)
-    tot_experiment_runs = sum(r["experiment_runs_count"] for r in normalized_rows)
     tot_peer_review = sum(r["peer_review_comments_count"] for r in normalized_rows)
     max_high_prio = max((r["high_priority_completed"] for r in normalized_rows), default=0)
 
@@ -143,7 +133,6 @@ def evaluate_member_contributions(
         "execution": tot_fractional > 0.0,
         "manuscript": tot_pages > 0,
         "literature": tot_notes > 0,
-        "experiments": tot_experiment_runs > 0,
         "peer_review": tot_peer_review > 0,
     }
 
@@ -154,7 +143,6 @@ def evaluate_member_contributions(
             "execution": weights.execution_weight,
             "manuscript": weights.manuscript_weight,
             "literature": weights.literature_weight,
-            "experiments": weights.experiments_weight,
             "peer_review": weights.peer_review_weight,
         }
         inactive_excluded = [
@@ -176,9 +164,6 @@ def evaluate_member_contributions(
         hp_share = _share_pct(float(row["high_priority_completed"]), float(tot_high_prio))
         page_share = _share_pct(float(row["pages_count"]), float(tot_pages))
         lit_share = _share_pct(float(row["library_notes_count"]), float(tot_notes))
-        exp_share = _share_pct(
-            float(row["experiment_runs_count"]), float(tot_experiment_runs)
-        )
         rev_share = _share_pct(
             float(row["peer_review_comments_count"]), float(tot_peer_review)
         )
@@ -192,7 +177,6 @@ def evaluate_member_contributions(
                 "execution": exec_share or 0.0,
                 "manuscript": page_share or 0.0,
                 "literature": lit_share or 0.0,
-                "experiments": exp_share or 0.0,
                 "peer_review": rev_share or 0.0,
             }
             for axis in WEIGHTABLE_AXES:
@@ -211,7 +195,6 @@ def evaluate_member_contributions(
                     "high_priority_execution": hp_share,
                     "manuscript_pages": page_share,
                     "literature_notes": lit_share,
-                    "experiment_runs": exp_share,
                     "peer_review_comments": rev_share,
                 },
                 "composite_mcda_pct": composite_pct,
@@ -222,7 +205,6 @@ def evaluate_member_contributions(
                     is_top_high_priority=(
                         max_high_prio > 0 and row["high_priority_completed"] == max_high_prio
                     ),
-                    experiment_runs_count=row["experiment_runs_count"],
                     pages_count=row["pages_count"],
                     peer_review_comments_count=row["peer_review_comments_count"],
                     library_notes_count=row["library_notes_count"],
@@ -237,7 +219,6 @@ def evaluate_member_contributions(
             "total_high_priority_completed_tasks": tot_high_prio,
             "total_manuscript_pages": tot_pages,
             "total_literature_notes": tot_notes,
-            "total_experiment_runs": tot_experiment_runs,
             "total_peer_review_comments": tot_peer_review,
         },
         "active_axes": active_axes,

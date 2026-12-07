@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -233,10 +233,6 @@ class InMemoryFakeProjectGateway:
 
     @property
     def planning(self) -> InMemoryFakeProjectGateway:
-        return self
-
-    @property
-    def experiments(self) -> InMemoryFakeProjectGateway:
         return self
 
     def _record(self, op: str, **kwargs: Any) -> None:
@@ -721,71 +717,6 @@ class InMemoryFakeProjectGateway:
     ) -> list[dict[str, Any]]:
         self._record("get_work_item_history", work_item_id=work_item_id, sort=sort)
         return []
-
-    async def list_experiments(
-        self, project_id: str, *, include_deleted: bool = False
-    ) -> list[dict[str, Any]]:
-        self._record("list_experiments", project_id=project_id, include_deleted=include_deleted)
-        return []
-
-    async def list_experiment_runs(
-        self,
-        project_id: str,
-        *,
-        experiment_id: str | None = None,
-        sweep_id: str | None = None,
-        status: str | None = None,
-        search: str = "",
-        starred: bool = False,
-        limit: int = 20,
-    ) -> tuple[list[dict[str, Any]], int]:
-        self._record(
-            "list_experiment_runs",
-            project_id=project_id,
-            experiment_id=experiment_id,
-            sweep_id=sweep_id,
-            status=status,
-            search=search,
-            starred=starred,
-            limit=limit,
-        )
-        return [], 0
-
-    async def compare_experiment_runs(
-        self,
-        project_id: str,
-        *,
-        run_ids: Sequence[str],
-        metric_directions: Mapping[str, Literal["minimize", "maximize"]] | None = None,
-        objective_keys: Sequence[str] | None = None,
-    ) -> dict[str, Any]:
-        self._record(
-            "compare_experiment_runs",
-            project_id=project_id,
-            run_ids=list(run_ids),
-            metric_directions=metric_directions,
-            objective_keys=objective_keys,
-        )
-        return {"rows": [], "paretoOptimalRunIds": []}
-
-    async def analyze_sweep(self, project_id: str, sweep_id: str) -> dict[str, Any]:
-        self._record("analyze_sweep", project_id=project_id, sweep_id=sweep_id)
-        return {"sweep": {"id": sweep_id, "runs": []}, "bestRunId": None, "trialCount": 0}
-
-    async def list_experiment_artifacts(
-        self,
-        project_id: str,
-        *,
-        kind: str | None = None,
-        run_id: str | None = None,
-    ) -> dict[str, Any]:
-        self._record(
-            "list_experiment_artifacts",
-            project_id=project_id,
-            kind=kind,
-            run_id=run_id,
-        )
-        return {"artifacts": [], "capsules": [], "protocols": []}
 
 
 def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, Any]]]:
