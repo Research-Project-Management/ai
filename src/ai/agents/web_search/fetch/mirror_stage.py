@@ -1,11 +1,13 @@
 """Fetch stage resolving open-access copies from arXiv, Europe PMC, OpenAlex, and Crossref."""
 
 import logging
-import xml.etree.ElementTree as ET
 from collections.abc import Awaitable, Callable
 from typing import Any
+from xml.etree.ElementTree import ParseError
 
 import httpx
+from defusedxml import ElementTree as DefusedET
+from defusedxml.common import DefusedXmlException
 
 from ai.agents.web_search.fetch.contracts import (
     AcademicIdentifiers,
@@ -131,8 +133,8 @@ class OpenAcademicMirrorStage:
             resp = await self._get(self._arxiv_base_url, params={"id_list": ids.arxiv_id})
             if resp.status_code != 200:
                 return None
-            root = ET.fromstring(resp.text)
-        except (httpx.HTTPError, ET.ParseError, ValueError) as exc:
+            root = DefusedET.fromstring(resp.text)
+        except (httpx.HTTPError, ParseError, DefusedXmlException, ValueError) as exc:
             # Best-effort mirror probe; fall through to remaining resolvers or HTTP fetch.
             logger.debug("arXiv mirror lookup failed for %s: %s", ids.arxiv_id, exc)
             return None

@@ -1,8 +1,56 @@
-"""Domain allow/block scoping shared by every search provider and fetch stage."""
+"""Domain allow/block scoping and URL canonicalization shared across search, fetch, and ranking."""
 
-from urllib.parse import urlparse
+import re
+from typing import Final
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from ai.agents.web_search.fetch.security import DEFAULT_BLOCKED_DOMAINS
+DEFAULT_BLOCKED_DOMAINS: Final[frozenset[str]] = frozenset(
+    {
+        "sci-hub.se",
+        "sci-hub.st",
+        "sci-hub.ru",
+        "sci-hub.mksa.top",
+        "coursehero.com",
+    }
+)
+
+_ARXIV_VERSION_RE: Final[re.Pattern[str]] = re.compile(r"v\d+$")
+_TRACKING_PARAM_PREFIXES: Final[tuple[str, ...]] = ("utm_", "mtm_", "pk_")
+_TRACKING_PARAMS: Final[frozenset[str]] = frozenset(
+    {"fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "ref", "source"}
+)
+
+
+def canonicalize_url(raw_url: str) -> str:
+    """Normalize scheme, host, tracking parameters, and trailing slash."""
+    cleaned = raw_url.strip()
+    if not cleaned:
+        return ""
+    parsed = urlparse(cleaned)
+    scheme = (parsed.scheme or "https").lower()
+    netloc = (parsed.netloc or "").lower()
+    if (scheme == "http" and netloc.endswith(":80")) or (
+        scheme == "https" and netloc.endswith(":443")
+    ):
+        netloc = netloc.rsplit(":", 1)[0]
+
+    path = parsed.path or "/"
+    if path != "/" and path.endswith("/"):
+        path = path.rstrip("/")
+
+    kept_params = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=False)
+        if k.lower() not in _TRACKING_PARAMS and not k.lower().startswith(_TRACKING_PARAM_PREFIXES)
+    ]
+    kept_params.sort()
+    query = urlencode(kept_params)
+    return urlunparse((scheme, netloc, path, "", query, ""))
+
+
+def strip_arxiv_version(arxiv_id: str) -> str:
+    """Strip trailing version suffix (e.g. `v2`) from a normalized arXiv identifier."""
+    return _ARXIV_VERSION_RE.sub("", arxiv_id.strip().lower())
 
 
 def apply_site_operators(

@@ -7,23 +7,25 @@ import logging
 import uuid
 from collections import OrderedDict
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ValidationError
 from redis.asyncio import Redis
 
-from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.ingestion.queue import (
     QueuedIngestionPayload,
     RedisIngestionQueue,
     write_spool_bytes,
 )
+from ai.shared.contracts.knowledge_ops import (
+    IngestDocumentRequest,
+    IngestionJobRecord,
+    IngestionQueueFullError,
+)
 from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
-
-IngestionJobStatus = Literal["queued", "running", "completed", "failed"]
 
 _JOB_KEY_PREFIX = "ai:ingest:job:"
 _MEMORY_JOB_CAPACITY = 1000
@@ -31,28 +33,6 @@ _MEMORY_JOB_CAPACITY = 1000
 
 def _utc_now_iso() -> str:
     return datetime.now(tz=UTC).isoformat()
-
-
-class IngestionQueueFullError(RuntimeError):
-    """Raised when active + queued ingestion tasks reach `max_queue_size`."""
-
-
-class IngestionJobRecord(BaseModel):
-    """Immutable snapshot of a single asynchronous ingestion job."""
-
-    model_config = ConfigDict(frozen=True)
-
-    job_id: str
-    status: IngestionJobStatus
-    space_id: str
-    source_type: str
-    source_id: str
-    title: str = ""
-    pages_parsed: int = 0
-    chunks_indexed: int = 0
-    error: str = ""
-    created_at: str
-    updated_at: str
 
 
 @runtime_checkable

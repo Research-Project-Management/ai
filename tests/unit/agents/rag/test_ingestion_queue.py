@@ -1,4 +1,4 @@
-"""Unit tests for Phase 2 decoupled ingestion queue, spooling, and 1-RTT Lua stream publish."""
+"""Unit tests for decoupled ingestion queue, payload spooling, and atomic stream publishing."""
 
 from __future__ import annotations
 

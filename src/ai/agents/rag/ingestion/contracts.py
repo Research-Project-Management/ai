@@ -4,6 +4,8 @@ from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.contracts.knowledge_ops import IngestDocumentRequest, IngestResult
+
 
 class UnsupportedDocumentFormatError(ValueError):
     """Raised when an inbound file matches no registered DocumentParser."""
@@ -47,31 +49,11 @@ class DocumentParser(Protocol):
         ...
 
 
-class IngestDocumentRequest(BaseModel):
-    """Immutable command describing a raw file or text document to ingest into a Space."""
-
-    model_config = ConfigDict(frozen=True)
-
-    space_id: str = Field(..., min_length=1)
-    source_type: str = Field(..., min_length=1)
-    source_id: str = Field(..., min_length=1)
-    title: str = ""
-    filename: str = ""
-    mime_type: str = ""
-    raw_bytes: bytes | None = None
-    content: str = ""
-    url: str | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class IngestResult(BaseModel):
-    """Immutable result summary returned after parsing, chunking, and upserting."""
-
-    model_config = ConfigDict(frozen=True)
-
-    space_id: str
-    source_type: str
-    source_id: str
-    title: str
-    pages_parsed: int
-    chunks_indexed: int
+__all__ = [
+    "DocumentParser",
+    "IngestDocumentRequest",
+    "IngestResult",
+    "ParsedDocument",
+    "ParsedPage",
+    "UnsupportedDocumentFormatError",
+]

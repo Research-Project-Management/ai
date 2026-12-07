@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import logging
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Awaitable, Sequence
+from typing import Any, cast
 
 from redis.exceptions import RedisError
 
 from ai.shared.contracts.agent_spec import AgentOutput, RunUsage
-from ai.shared.persistence.redis import await_redis
 
 logger = logging.getLogger(__name__)
 _CORPUS_VER_PREFIX = "ai:rag:corpus_ver"
+
+
+async def _await_if_needed[T](value: T | Awaitable[T]) -> T:
+    if inspect.isawaitable(value):
+        return await cast(Awaitable[T], value)
+    return value
 
 
 def build_rag_cache_key(
@@ -49,7 +55,7 @@ async def bump_space_corpus_version(
         return
     key = f"{key_prefix.rstrip(':')}:{space_id.strip()}"
     try:
-        await await_redis(redis_client.incr(key))
+        await _await_if_needed(redis_client.incr(key))
     except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
         logger.warning("RAG corpus version bump skipped (%s)", type(exc).__name__)
 
@@ -73,7 +79,7 @@ class RagResponseCache:
     async def _corpus_version(self, space_id: str) -> str | None:
         key = f"{self._corpus_ver_prefix.rstrip(':')}:{space_id.strip()}"
         try:
-            raw = await await_redis(self._redis.get(key))
+            raw = await _await_if_needed(self._redis.get(key))
             if not raw:
                 return "0"
             return raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
@@ -110,7 +116,7 @@ class RagResponseCache:
             prefix=self._prefix,
         )
         try:
-            raw = await await_redis(self._redis.get(key))
+            raw = await _await_if_needed(self._redis.get(key))
             if not raw:
                 return None
             text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
@@ -153,6 +159,6 @@ class RagResponseCache:
             prefix=self._prefix,
         )
         try:
-            await await_redis(self._redis.set(key, output.model_dump_json(), ex=self._ttl))
+            await _await_if_needed(self._redis.set(key, output.model_dump_json(), ex=self._ttl))
         except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("RAG response cache set skipped (%s)", type(exc).__name__)

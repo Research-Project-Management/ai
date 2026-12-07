@@ -66,10 +66,9 @@ def build_query_transform_prompt(
             (
                 "Rewrite the user request into a standalone query preserving the user's original "
                 "language. Only resolve pronouns from Recent conversation when continuing the "
-                "same topic; if the current request names a specific attached file or asks to "
-                "summarize/analyze 'this document/file' ('tài liệu này', 'file này') for a newly "
-                "scoped source, keep the query anchored to that current source and do NOT inject "
-                "unrelated paper titles or topics from earlier turns."
+                "same topic; if the current request names a specific attached file or deictically "
+                "refers to a newly scoped source, keep the query anchored to that current source "
+                "and do NOT inject unrelated paper titles or topics from earlier turns."
             ),
             (
                 f"Produce 1 to {max_queries} focused `search_queries`; for non-English requests, "
@@ -101,7 +100,7 @@ def build_grade_prompt(*, max_queries: int) -> str:
 
 
 def build_verify_prompt() -> str:
-    """Build Self-RAG faithfulness verification prompt for post-generation critique."""
+    """Build faithfulness verification prompt for post-generation critique."""
     return build_json_system_prompt(
         role="You are a strict faithfulness verifier for grounded RAG answers.",
         schema='{"faithful": true, "issues": [], "revised_answer": ""}',
@@ -120,7 +119,7 @@ def build_verify_prompt() -> str:
 
 
 def build_grounded_answer_prompt() -> str:
-    """Build ALCE-style grounded citation synthesis system prompt."""
+    """Build grounded inline-citation synthesis system prompt."""
     return build_synthesis_system_prompt(
         role="You are a rigorous document-reading and research-planning assistant.",
         rules=(

@@ -129,12 +129,20 @@ def build_rag_agent_spec(
                 "rag_agent requires a non-empty space_id in RunnableConfig.configurable"
             )
 
+        slice_sources = tuple(
+            str(s).strip()
+            for s in (state.get("active_source_ids") or ())
+            if str(s).strip()
+        )
         source_ids, lazy_report_artifacts, attached_empty = await _resolve_source_scope(
             space_id=space_id,
             context=context,
             configurable=configurable,
             lazy_indexer=lazy_indexer,
         )
+        if slice_sources:
+            source_ids = slice_sources
+            attached_empty = False
         if attached_empty:
             return AgentOutput(
                 agent="rag_agent",
@@ -188,6 +196,7 @@ def build_rag_agent_spec(
             "source_types": source_types,
             "scoped_source_titles": scoped_source_titles,
             "source_title_map": source_title_map,
+            "supervisor_delegated": bool(state.get("supervisor_delegated")),
             "attempt": 0,
         }
         result = await subgraph.ainvoke(sub_input, config=run_config)
@@ -197,6 +206,7 @@ def build_rag_agent_spec(
         unresolved = (missing_info,) if (abstained and missing_info) else ()
         output = AgentOutput(
             agent="rag_agent",
+            task_id=str(state.get("active_task_id") or ""),
             content=str(result.get("final_answer") or ""),
             status="ok",
             citations=tuple(result.get("citations") or ()),

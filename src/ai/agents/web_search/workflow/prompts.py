@@ -63,7 +63,7 @@ def build_search_planner_prompt(
                 "Keep `standalone_query` in the user's original language (preserving conciseness or "
                 "formatting instructions). For `scholar` mode or international technical docs, write "
                 "`sub_queries` in concise English keywords (arXiv, OpenAlex, Crossref); for `web` "
-                "mode queries about local/regional people, news, or entertainment, preserve the "
+                "mode queries targeting region-specific or non-English entities, preserve the "
                 "user's original language in `sub_queries`."
             ),
             (
@@ -101,7 +101,7 @@ def build_web_synthesis_prompt(
     has_partial_coverage: bool = False,
     current_date: str | None = None,
 ) -> str:
-    """Build Static-First synthesis prompt enforcing ALCE citations and `<untrusted_web_content>`."""
+    """Build Static-First synthesis prompt enforcing inline citations and `<untrusted_web_content>`."""
     resolved_date = (current_date or "").strip() or datetime.now(UTC).date().isoformat()
     extra_sections: list[str] = [
         (

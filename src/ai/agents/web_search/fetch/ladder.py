@@ -26,9 +26,8 @@ from ai.agents.web_search.fetch.reader_stage import ReaderApiFetchStage
 from ai.agents.web_search.fetch.security import (
     DnsResolver,
 )
-from ai.agents.web_search.ranking.deduplicator import canonicalize_url
 from ai.agents.web_search.search.contracts import SearchCache
-from ai.agents.web_search.search.scope import is_url_in_scope
+from ai.agents.web_search.search.scope import canonicalize_url, is_url_in_scope
 from ai.shared.config.web_search import WebSearchConfig
 
 logger = logging.getLogger(__name__)

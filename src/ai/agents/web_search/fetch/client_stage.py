@@ -6,8 +6,11 @@ from ai.agents.web_search.fetch.contracts import (
     FetchRequest,
     FetchResult,
 )
-from ai.agents.web_search.ranking.deduplicator import canonicalize_url, strip_arxiv_version
-from ai.agents.web_search.search.scope import is_url_in_scope
+from ai.agents.web_search.search.scope import (
+    canonicalize_url,
+    is_url_in_scope,
+    strip_arxiv_version,
+)
 
 
 def _matches_client_source(request: FetchRequest, source: ClientSourcePayload) -> bool:

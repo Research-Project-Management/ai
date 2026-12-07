@@ -4,17 +4,8 @@ from collections.abc import Callable, Sequence
 from typing import Final
 
 from ai.agents.web_search.fetch.contracts import BlockedReason
+from ai.agents.web_search.search.scope import DEFAULT_BLOCKED_DOMAINS
 from ai.shared.net.ssrf import validate_public_http_url as _validate_public_http_url
-
-DEFAULT_BLOCKED_DOMAINS: Final[frozenset[str]] = frozenset(
-    {
-        "sci-hub.se",
-        "sci-hub.st",
-        "sci-hub.ru",
-        "sci-hub.mksa.top",
-        "coursehero.com",
-    }
-)
 
 _WAF_SIGNATURES: Final[tuple[str, ...]] = (
     "just a moment...",
@@ -67,3 +58,12 @@ def detect_bot_challenge(body_text: str, status_code: int) -> BlockedReason | No
     if any(signature in sample for signature in _WAF_SIGNATURES):
         return "waf_challenge"
     return None
+
+
+__all__ = [
+    "DEFAULT_BLOCKED_DOMAINS",
+    "DnsResolver",
+    "SsrfBlockedError",
+    "detect_bot_challenge",
+    "validate_safe_public_url",
+]

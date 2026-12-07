@@ -136,6 +136,11 @@ def build_web_search_agent_spec(
                 error=str(exc),
             )
 
+        slice_urls = [
+            str(u).strip()
+            for u in (state.get("active_target_urls") or ())
+            if str(u).strip()
+        ]
         explicit_urls = _extract_string_list(
             context.get("target_urls") or context.get("urls"),
             configurable.get("target_urls") or configurable.get("urls"),
@@ -143,7 +148,7 @@ def build_web_search_agent_spec(
         inline_urls = list(extract_urls_from_text(query))
         seen_urls: set[str] = set()
         seed_urls: list[str] = []
-        for url in [*explicit_urls, *inline_urls]:
+        for url in [*slice_urls, *explicit_urls, *inline_urls]:
             if url not in seen_urls:
                 seen_urls.add(url)
                 seed_urls.append(url)
@@ -175,6 +180,7 @@ def build_web_search_agent_spec(
         unresolved = (missing_info,) if (abstained and missing_info) else ()
         return AgentOutput(
             agent="web_search_agent",
+            task_id=str(state.get("active_task_id") or ""),
             content=str(result.get("final_answer") or ""),
             status="ok",
             citations=tuple(result.get("citations") or ()),
@@ -208,4 +214,5 @@ def build_web_search_agent_spec(
             "grounded_citations",
         ),
         timeout_seconds=cfg.timeout_seconds,
+        air_gapped=True,
     )
