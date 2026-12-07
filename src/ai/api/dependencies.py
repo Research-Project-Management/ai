@@ -10,18 +10,20 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import SecretStr
 
-from ai.agents.rag.ingestion.jobs import IngestionJobRunner
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.retrieval.engine import RetrievalEngine
+from ai.api.container import RuntimeContainerPort
 from ai.api.schemas import ChatRequest, ResumeRequest
-from ai.bootstrap import AppContainer
-from ai.orchestrator.contracts import AgentRegistry, InputGuard
 from ai.shared.config.server import ServerConfig
 from ai.shared.contracts.audit import RunAuditStore, bind_run_audit
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.health import HealthProbe
 from ai.shared.contracts.knowledge import KnowledgeStore
+from ai.shared.contracts.knowledge_ops import (
+    IngestionJobPort,
+    KnowledgeIngestionPort,
+    KnowledgeRetrievalPort,
+)
+from ai.shared.contracts.orchestration import AgentRegistry, InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.llm.override import LLMOverride, bind_llm_override
@@ -32,9 +34,9 @@ from ai.shared.resilience.token_budget import TokenBudget, TokenQuotaStatus
 from ai.shared.resilience.tool_runner import bind_tool_metrics
 
 
-def get_container(request: Request) -> AppContainer:
-    """Return the typed AppContainer attached during FastAPI lifespan startup."""
-    container: AppContainer = request.app.state.container
+def get_container(request: Request) -> RuntimeContainerPort:
+    """Return the typed RuntimeContainerPort attached during FastAPI lifespan startup."""
+    container: RuntimeContainerPort = request.app.state.container
     return container
 
 
@@ -88,18 +90,18 @@ def get_checkpointer(request: Request) -> BaseCheckpointSaver:
     return get_container(request).checkpointer
 
 
-def get_ingestion_pipeline(request: Request) -> IngestionPipeline:
-    """Inject write-side RAG IngestionPipeline from application container."""
+def get_ingestion_pipeline(request: Request) -> KnowledgeIngestionPort:
+    """Inject write-side KnowledgeIngestionPort from application container."""
     return get_container(request).ingestion_pipeline
 
 
-def get_ingestion_job_runner(request: Request) -> IngestionJobRunner:
-    """Inject bounded async IngestionJobRunner from application container."""
+def get_ingestion_job_runner(request: Request) -> IngestionJobPort:
+    """Inject bounded async IngestionJobPort from application container."""
     return get_container(request).ingestion_job_runner
 
 
-def get_retrieval_engine(request: Request) -> RetrievalEngine:
-    """Inject read-side RAG RetrievalEngine from application container."""
+def get_retrieval_engine(request: Request) -> KnowledgeRetrievalPort:
+    """Inject read-side KnowledgeRetrievalPort from application container."""
     return get_container(request).retrieval_engine
 
 

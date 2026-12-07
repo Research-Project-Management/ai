@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, sta
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver, CheckpointTuple
 
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import (
     bind_run_context,
     extract_bearer_token,
@@ -29,12 +30,6 @@ from ai.api.schemas import (
     TurnRevertRequest,
     TurnRevertResponse,
 )
-from ai.bootstrap import AppContainer
-from ai.orchestrator.rewind import (
-    CheckpointNotFoundError,
-    list_thread_checkpoints,
-    rewind_thread_state,
-)
 from ai.shared.contracts.audit import ModelCallRecord
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.gateway.transport import BackendTransport
@@ -43,6 +38,11 @@ from ai.shared.resilience.mutations import (
     MutationRevertError,
     RevertStepResult,
     revert_turn_mutations,
+)
+from ai.shared.workflow.rewind import (
+    CheckpointNotFoundError,
+    list_thread_checkpoints,
+    rewind_thread_state,
 )
 
 router = APIRouter(tags=["threads"], dependencies=[Depends(verify_internal_key)])
@@ -73,7 +73,7 @@ async def _load_space_thread(
 @router.get("/threads/{chat_id}/state", response_model=ThreadStateResponse)
 async def get_thread_state(
     chat_id: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     space_id: Annotated[str, Query(min_length=1)],
 ) -> ThreadStateResponse:
     """Inspect current checkpointed state and pending HITL interrupts for a thread."""
@@ -130,7 +130,7 @@ async def cancel_thread_run(
 @router.delete("/threads/{chat_id}", response_model=ThreadDeleteResponse)
 async def delete_thread(
     chat_id: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
     space_id: Annotated[str, Query(min_length=1)],
 ) -> ThreadDeleteResponse:
@@ -182,11 +182,14 @@ def _resolve_agent_backend_url(settings: Any, agent: str) -> str:
     if clean_agent == "library":
         library_cfg = getattr(settings, "library", None)
         return str(getattr(library_cfg, "backend_url", "") or default_url)
+    if clean_agent == "experiment":
+        exp_cfg = getattr(settings, "experiment", None)
+        return str(getattr(exp_cfg, "backend_url", "") or default_url)
     return default_url
 
 
 def _build_revert_transport(
-    container: AppContainer,
+    container: RuntimeContainerPort,
     *,
     service: str,
     agent: str = "",
@@ -201,7 +204,7 @@ def _build_revert_transport(
     )
 
 
-def _make_transport_resolver(container: AppContainer, *, service: str) -> Any:
+def _make_transport_resolver(container: RuntimeContainerPort, *, service: str) -> Any:
     cache: dict[str, BackendTransport] = {}
 
     def _resolve(record: Any) -> BackendTransport:
@@ -220,7 +223,7 @@ def _make_transport_resolver(container: AppContainer, *, service: str) -> Any:
 async def revert_turn(
     trace_id: str,
     raw_request: Request,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     journal: Annotated[JournalStore, Depends(get_mutation_journal)],
     space_id: Annotated[str, Query(min_length=1)],
     body: Annotated[TurnRevertRequest | None, Body()] = None,
@@ -247,7 +250,7 @@ async def revert_turn(
 @router.get("/threads/{chat_id}/checkpoints", response_model=ThreadCheckpointsResponse)
 async def get_thread_checkpoints(
     chat_id: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
     space_id: Annotated[str, Query(min_length=1)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -270,7 +273,7 @@ async def rewind_thread(
     chat_id: str,
     raw_request: Request,
     body: ThreadRewindRequest,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
     journal: Annotated[JournalStore, Depends(get_mutation_journal)],
     space_id: Annotated[str, Query(min_length=1)],
@@ -330,7 +333,7 @@ async def rewind_thread(
 async def get_trace_audit(
     space_id: str,
     trace_id: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> list[ModelCallRecord]:
     """Return recorded model-visible calls for `(space_id, trace_id)`."""
     return await container.audit_store.list_by_trace(space_id, trace_id)

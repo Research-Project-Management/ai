@@ -8,11 +8,11 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
+from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.compaction import RollingSummaryCompactor
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
 from ai.orchestrator.contracts import AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.planner import parse_routing_decision
-from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.shared.citations import select_indexed_citations
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.contracts.interaction import (

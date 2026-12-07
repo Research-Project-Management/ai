@@ -24,6 +24,7 @@ from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
 from ai.shared.llm.factory import build_chat_model
 
 _INTERNAL_KEY = "eval-live-key"
@@ -93,7 +94,8 @@ def run_benchmark(
     trials: int = 3,
     k: int = 3,
     mast_audit: bool = False,
-) -> tuple[list[TrialRecord], EvalSummary]:
+    harness_profile: str = "full",
+) -> tuple[list[TrialRecord], EvalSummary, HarnessTelemetry]:
     """Run all holdout tasks through FastAPI `/chat/sync` and compute scientific metrics."""
     settings = _build_eval_settings(live=live)
     llm_override: Any = None if live else _DeterministicMockLLM()
@@ -105,11 +107,13 @@ def run_benchmark(
     )
 
     records: list[TrialRecord] = []
+    agg_telemetry = HarnessTelemetry()
     with TestClient(app) as client:
         for task in tasks:
             for trial_idx in range(max(1, trials)):
                 space_id = f"eval-{task.suite}-{trial_idx}"
                 chat_id = f"{task.task_id.replace('/', '-')}-t{trial_idx}"
+                req_context = {**task.context, "harness_profile": harness_profile}
                 for setup_msg in task.setup_prompts:
                     client.post(
                         "/chat/sync",
@@ -118,6 +122,7 @@ def run_benchmark(
                             "space_id": space_id,
                             "chat_id": chat_id,
                             "messages": [{"role": "user", "content": setup_msg}],
+                            "context": {"harness_profile": harness_profile},
                         },
                     )
 
@@ -129,7 +134,7 @@ def run_benchmark(
                         "space_id": space_id,
                         "chat_id": chat_id,
                         "messages": [{"role": "user", "content": task.prompt}],
-                        "context": task.context,
+                        "context": req_context,
                         **({"intent_hint": task.intent_hint} if task.intent_hint else {}),
                     },
                 )
@@ -137,6 +142,9 @@ def run_benchmark(
                 body = resp.json() if resp.status_code == 200 else {}
                 ok = resp.status_code == 200 and task.check(body)
                 usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+                raw_tel = body.get("harness_telemetry")
+                if isinstance(raw_tel, dict):
+                    agg_telemetry = agg_telemetry.merge(HarnessTelemetry.model_validate(raw_tel))
 
                 mast_codes = ()
                 if not ok and mast_audit and live:
@@ -157,23 +165,31 @@ def run_benchmark(
                         error=None if ok else f"HTTP {resp.status_code}",
                     )
                 )
-    return records, summarize_eval_run(records, k=k)
+    return records, summarize_eval_run(records, k=k), agg_telemetry
 
 
 def main(argv: list[str] | None = None) -> int:
+    preset_choices = sorted(HarnessProfile.named_presets().keys())
     parser = argparse.ArgumentParser(description="Run Flux AI live/mock holdout benchmark.")
     parser.add_argument("--live", action="store_true", help="Use real configured LLM from .env")
     parser.add_argument("--trials", type=int, default=3, help="Trials per task (default: 3)")
     parser.add_argument("-k", type=int, default=3, help="k for pass^k (default: 3)")
     parser.add_argument("--mast-audit", action="store_true", help="Run MAST judge on failures")
+    parser.add_argument(
+        "--harness-profile",
+        choices=preset_choices,
+        default="full",
+        help="HarnessProfile preset for live/mock HTTP ablation (default: full)",
+    )
     args = parser.parse_args(argv)
 
     mode = "LIVE" if args.live else "MOCK"
-    records, summary = run_benchmark(
+    records, summary, telemetry = run_benchmark(
         live=args.live,
         trials=args.trials,
         k=args.k,
         mast_audit=args.mast_audit,
+        harness_profile=args.harness_profile,
     )
     by_case: dict[str, list[TrialRecord]] = {}
     for rec in records:
@@ -186,10 +202,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[{tag}] {cid} ({passed_n}/{len(recs)}) [{avg_ms:.1f}ms]")
 
     print(
-        f"\n[{mode}] Holdout Benchmark: {summary.total_cases} tasks x {summary.trials_per_case} trials | "
+        f"\n[{mode} | profile={args.harness_profile}] Holdout Benchmark: "
+        f"{summary.total_cases} tasks x {summary.trials_per_case} trials | "
         f"pass@1={summary.pass_at_1:.3f} | pass^{summary.k}={summary.pass_hat_k:.3f} | "
         f"tokens={summary.total_input_tokens}in/{summary.total_output_tokens}out | "
-        f"p95={summary.p95_latency_ms:.1f}ms"
+        f"p95={summary.p95_latency_ms:.1f}ms | "
+        f"telemetry={telemetry.model_dump()}"
     )
     if summary.mast_counts:
         print(f"MAST Failure Breakdown: {summary.mast_counts}")

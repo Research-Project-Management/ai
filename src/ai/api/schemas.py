@@ -4,14 +4,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.agents.rag.ingestion.digest import TimelineEventInput
-from ai.agents.rag.ingestion.jobs import IngestionJobStatus
-from ai.orchestrator.rewind import CheckpointSummary
+from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.health import ComponentStatus
 from ai.shared.contracts.knowledge import KnowledgeHit
+from ai.shared.contracts.knowledge_ops import IngestionJobStatus, TimelineEventInput
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.catalog import ModelCatalogEntry
 from ai.shared.resilience.mutations import RevertStepResult
+from ai.shared.workflow.rewind import CheckpointSummary
 
 
 class ChatMessageInput(BaseModel):
@@ -57,6 +57,7 @@ class ChatResponse(BaseModel):
     artifacts: dict[str, Any] = Field(default_factory=dict)
     interrupts: list[Any] = Field(default_factory=list)
     usage: RunUsage = Field(default_factory=RunUsage)
+    harness_telemetry: HarnessTelemetry = Field(default_factory=HarnessTelemetry)
     stateless: bool = False
     trace_id: str = ""
 

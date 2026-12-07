@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import (
     get_cancel_registry,
     get_container,
@@ -23,8 +24,7 @@ from ai.api.dependencies import (
 from ai.api.run_dispatch import acquire_thread_lease, prepare_run_input, start_background_run
 from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.api.slash_commands import build_command_events
-from ai.bootstrap import AppContainer
-from ai.orchestrator.contracts import InputGuard
+from ai.shared.contracts.orchestration import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.contracts.stream import StreamUnavailableError
@@ -56,7 +56,7 @@ async def _dedup_or_launch(
     payload: ChatRequest | ResumeRequest,
     raw_request: Request,
     response: Response,
-    container: AppContainer,
+    container: RuntimeContainerPort,
     limiter: RateLimiter,
     token_budget: TokenBudget,
     cancel_registry: RunCancellationRegistry,
@@ -161,7 +161,7 @@ async def start_thread_run(
     payload: ChatRequest,
     raw_request: Request,
     response: Response,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
     cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
@@ -198,7 +198,7 @@ async def resume_thread_run(
     payload: ResumeRequest,
     raw_request: Request,
     response: Response,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
     cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
@@ -226,7 +226,7 @@ async def resume_thread_run(
 @router.get("/threads/{chat_id}/events")
 async def stream_thread_events(
     chat_id: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     space_id: Annotated[str, Query(min_length=1)],
     after_seq: Annotated[int, Query(ge=0)] = 0,
     last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,

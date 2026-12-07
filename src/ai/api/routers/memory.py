@@ -7,10 +7,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import get_container, verify_internal_key
-from ai.bootstrap import AppContainer
-from ai.shared.contracts.memory import MemoryEntry, SpaceMemory
-from ai.shared.persistence.memory import StoreSpaceMemory
+from ai.shared.contracts.memory import MemoryEntry, SpaceMemory, StoreSpaceMemory
 
 router = APIRouter(tags=["memory"], dependencies=[Depends(verify_internal_key)])
 
@@ -35,7 +34,7 @@ class MemoryClearResponse(BaseModel):
     deleted_count: int
 
 
-def _resolve_memory(container: AppContainer) -> SpaceMemory:
+def _resolve_memory(container: RuntimeContainerPort) -> SpaceMemory:
     if container.space_memory is not None:
         return container.space_memory
     return StoreSpaceMemory(container.memory_store)
@@ -44,7 +43,7 @@ def _resolve_memory(container: AppContainer) -> SpaceMemory:
 @router.get("/spaces/{space_id}/memory", response_model=MemoryListResponse)
 async def list_space_memory(
     space_id: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> MemoryListResponse:
     """List durable preference entries stored for a workspace."""
@@ -58,7 +57,7 @@ async def put_space_memory(
     space_id: str,
     key: str,
     payload: PutMemoryRequest,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> MemoryEntry:
     """Create or update a workspace preference entry on behalf of the user."""
     memory = _resolve_memory(container)
@@ -75,7 +74,7 @@ async def put_space_memory(
 async def delete_space_memory(
     space_id: str,
     key: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> MemoryDeleteResponse:
     """Delete a single preference key from a workspace."""
     memory = _resolve_memory(container)
@@ -86,7 +85,7 @@ async def delete_space_memory(
 @router.delete("/spaces/{space_id}/memory", response_model=MemoryClearResponse)
 async def clear_space_memory(
     space_id: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> MemoryClearResponse:
     """Clear all stored preferences for a workspace."""
     memory = _resolve_memory(container)

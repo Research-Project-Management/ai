@@ -1,4 +1,4 @@
-"""Unit tests for core platform fixes: thread lease 409, dispatch rollback, and worker crash safety."""
+"""Unit tests for API thread-lease conflict handling, dispatch rollback, and worker crash safety."""
 
 from __future__ import annotations
 

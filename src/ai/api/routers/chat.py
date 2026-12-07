@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import (
     bind_run_context,
     get_cancel_registry,
@@ -37,8 +38,8 @@ from ai.api.sse import (
     serialize_citations,
     stream_graph_events,
 )
-from ai.bootstrap import AppContainer
-from ai.orchestrator.contracts import InputGuard
+from ai.shared.contracts.agent_spec import reduce_harness_telemetry
+from ai.shared.contracts.orchestration import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
@@ -77,6 +78,7 @@ async def _build_sync_response(
     mutation_journal: JournalStore | None = None,
 ) -> ChatResponse:
     usage = _extract_response_usage(result, started)
+    telemetry = reduce_harness_telemetry(None, result.get("harness_telemetry"))
     if token_budget is not None:
         await token_budget.record(prepared.space.space_id, usage)
     artifacts = serialize_artifacts(result.get("artifacts"))
@@ -98,6 +100,7 @@ async def _build_sync_response(
                 artifacts=artifacts,
                 interrupts=[item.value for item in snapshot.interrupts],
                 usage=usage,
+                harness_telemetry=telemetry,
                 stateless=prepared.stateless,
                 trace_id=prepared.space.trace_id,
             )
@@ -109,6 +112,7 @@ async def _build_sync_response(
         citations=serialize_citations(result.get("citations")),
         artifacts=artifacts,
         usage=usage,
+        harness_telemetry=telemetry,
         stateless=prepared.stateless,
         trace_id=prepared.space.trace_id,
     )
@@ -116,7 +120,7 @@ async def _build_sync_response(
 
 async def _stream_prepared_run(
     *,
-    container: AppContainer,
+    container: RuntimeContainerPort,
     prepared: PreparedRun,
     cancel_registry: RunCancellationRegistry,
     token_budget: TokenBudget,
@@ -195,7 +199,7 @@ async def _stream_prepared_run(
 
 async def _invoke_prepared_sync(
     *,
-    container: AppContainer,
+    container: RuntimeContainerPort,
     response: Response,
     prepared: PreparedRun,
     token_budget: TokenBudget,
@@ -254,7 +258,7 @@ async def _invoke_prepared_sync(
 async def chat_stream(
     payload: ChatRequest,
     raw_request: Request,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
     cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
@@ -286,7 +290,7 @@ async def chat_sync(
     payload: ChatRequest,
     raw_request: Request,
     response: Response,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
     cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
@@ -319,7 +323,7 @@ async def chat_sync(
 async def chat_resume_stream(
     payload: ResumeRequest,
     raw_request: Request,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
     cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
@@ -343,7 +347,7 @@ async def chat_resume_sync(
     payload: ResumeRequest,
     raw_request: Request,
     response: Response,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
     cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],

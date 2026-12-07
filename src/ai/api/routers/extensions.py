@@ -1,4 +1,4 @@
-"""Extension discovery and workspace MCP endpoints backed by `AppContainer` DI."""
+"""Extension discovery and workspace MCP endpoints backed by `RuntimeContainerPort` DI."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, ValidationError
 
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import get_container, verify_internal_key
-from ai.bootstrap import AppContainer
 from ai.shared.extensions.commands import SlashCommandInfo
 from ai.shared.extensions.mcp import (
     McpServerConfig,
@@ -54,7 +54,7 @@ class McpDeleteResponse(BaseModel):
 
 @router.get("/commands", response_model=CommandListResponse)
 async def list_commands(
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> CommandListResponse:
     """List supported slash commands for Composer `/` autocomplete."""
     return CommandListResponse(commands=list(container.command_registry.list()))
@@ -62,7 +62,7 @@ async def list_commands(
 
 @router.get("/presets", response_model=PresetListResponse)
 async def list_presets(
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> PresetListResponse:
     """List immutable version-pinned Agent Presets."""
     return PresetListResponse(presets=list(container.preset_registry.list()))
@@ -70,7 +70,7 @@ async def list_presets(
 
 @router.get("/skills", response_model=SkillListResponse)
 async def list_skills(
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> SkillListResponse:
     """List progressively disclosed skills with their catalog SHA-256 digest."""
     return SkillListResponse(
@@ -82,7 +82,7 @@ async def list_skills(
 @router.get("/spaces/{space_id}/mcp", response_model=McpServerListResponse)
 async def list_space_mcp_servers(
     space_id: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> McpServerListResponse:
     """List registered Streamable HTTP MCP servers for a workspace."""
     return McpServerListResponse(
@@ -96,7 +96,7 @@ async def upsert_space_mcp_server(
     space_id: str,
     slug: str,
     payload: McpUpsertRequest,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> McpServerStatus:
     """Register or update a tenant-scoped MCP server configuration."""
     try:
@@ -119,7 +119,7 @@ async def upsert_space_mcp_server(
 async def delete_space_mcp_server(
     space_id: str,
     slug: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> McpDeleteResponse:
     """Remove a tenant-scoped MCP server registration."""
     return McpDeleteResponse(
@@ -132,7 +132,7 @@ async def delete_space_mcp_server(
 async def refresh_space_mcp_server(
     space_id: str,
     slug: str,
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> McpServerStatus:
     """Refresh tool descriptors from a registered workspace MCP server."""
     cfg = await container.mcp_registry.aget_config(space_id, slug)

@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response, status
 
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import (
     get_container,
     get_health_probes,
@@ -14,10 +15,8 @@ from ai.api.dependencies import (
     verify_metrics_key,
 )
 from ai.api.schemas import HealthResponse
-from ai.bootstrap import AppContainer
 from ai.shared.config.server import ServerConfig
-from ai.shared.contracts.health import HealthProbe
-from ai.shared.persistence.health import evaluate_health
+from ai.shared.contracts.health import HealthProbe, evaluate_health
 from ai.shared.resilience.prometheus import render_prometheus_metrics
 from ai.shared.resilience.token_budget import TokenBudget
 
@@ -25,7 +24,7 @@ router = APIRouter(tags=["health"])
 
 
 def _collect_runtime_snapshots(
-    container: AppContainer,
+    container: RuntimeContainerPort,
 ) -> tuple[dict[str, str], dict[str, Any], dict[str, Any], dict[str, int]]:
     return (
         container.circuit_breakers.snapshot(),
@@ -61,7 +60,7 @@ async def health(
 
 @router.get("/health/resilience", dependencies=[Depends(verify_internal_key)])
 async def resilience_health(
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
     token_budget: Annotated[TokenBudget, Depends(get_token_budget)],
 ) -> dict[str, Any]:
     """Return Circuit Breaker states, tool & LLM metrics, queue depth, and token quotas."""
@@ -77,7 +76,7 @@ async def resilience_health(
 
 @router.get("/metrics", dependencies=[Depends(verify_metrics_key)])
 async def prometheus_metrics(
-    container: Annotated[AppContainer, Depends(get_container)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> Response:
     """Expose runtime tool, LLM, breaker, and ingestion queue metrics in Prometheus 0.0.4 text."""
     breakers, tool_metrics, llm_metrics, ingestion_queue = _collect_runtime_snapshots(container)

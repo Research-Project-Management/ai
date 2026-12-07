@@ -14,6 +14,8 @@ from redis.asyncio import Redis
 from ai.agents.editor.gateway.contracts import EditorGateway
 from ai.agents.editor.github.client import HttpGitHubArtifactClient
 from ai.agents.editor.module import build_editor_module
+from ai.agents.experiment.domain.ports import ExperimentGateway
+from ai.agents.experiment.module import build_experiment_module
 from ai.agents.library.gateway.contracts import LibraryGateway
 from ai.agents.library.module import build_library_module
 from ai.agents.project.gateway.contracts import ProjectGateway
@@ -224,6 +226,7 @@ def build_agents(
     library_gateway: LibraryGateway | None = None,
     editor_gateway: EditorGateway | None = None,
     project_gateway: ProjectGateway | None = None,
+    experiment_gateway: ExperimentGateway | None = None,
     skill_registry: SkillRegistry | None = None,
     space_memory: StoreSpaceMemory | None = None,
     context_budget: ContextBudget | None = None,
@@ -316,6 +319,18 @@ def build_agents(
             shared_tools=shared_tools,
         )
         specs.append(project.agent_spec)
+    if settings.experiment.enabled:
+        experiment = build_experiment_module(
+            llm=models.agent,
+            config=settings.experiment,
+            gateway=experiment_gateway,
+            http_client=infra.http,
+            internal_api_key=internal_key,
+            circuit_breaker=circuit_breakers.get_or_create("backend:experiments"),
+            hooks=tool_hooks,
+            shared_tools=shared_tools,
+        )
+        specs.append(experiment.agent_spec)
 
     return AgentBundle(
         specs=specs,

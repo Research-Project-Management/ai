@@ -1,4 +1,4 @@
-"""Unit tests for Workstream A API fixes (429 messages, StreamUnavailable 503, slash lease, journal aflush)."""
+"""Unit tests for API rate-limit responses, stream unavailability, lease lifecycle, and journal flush."""
 
 from __future__ import annotations
 

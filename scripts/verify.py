@@ -37,7 +37,7 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         test_paths=(
             "tests/unit/agents/editor",
             "tests/integration/test_editor_agent.py",
-            "tests/integration/test_tabular_e2p.py",
+            "tests/integration/test_tabular_synthesis.py",
         ),
     ),
     "library": SubsystemSpec(
@@ -54,6 +54,14 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         test_paths=(
             "tests/unit/agents/project",
             "tests/integration/test_project_agent.py",
+        ),
+    ),
+    "experiment": SubsystemSpec(
+        name="experiment",
+        src_paths=("src/ai/agents/experiment",),
+        test_paths=(
+            "tests/unit/agents/experiment",
+            "tests/integration/test_experiment_agent.py",
         ),
     ),
     "rag": SubsystemSpec(
@@ -83,6 +91,14 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
             "tests/integration/test_citations.py",
         ),
     ),
+    "harness": SubsystemSpec(
+        name="harness",
+        src_paths=("src/ai/harness",),
+        test_paths=(
+            "tests/unit/harness",
+            "tests/integration/test_harness_ablation.py",
+        ),
+    ),
     "api": SubsystemSpec(
         name="api",
         src_paths=(
@@ -107,7 +123,7 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
             "tests/integration/test_shared_toolkit.py",
             "tests/integration/test_config.py",
             "tests/integration/test_checkpointer.py",
-            "tests/integration/test_foundation_pillars.py",
+            "tests/integration/test_persistence_foundation.py",
             "tests/integration/test_model_catalog.py",
             "tests/integration/test_observability.py",
             "tests/integration/test_resilience_shield.py",

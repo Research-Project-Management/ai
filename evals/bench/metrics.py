@@ -1,4 +1,4 @@
-"""Scientific agent evaluation metrics (tau-bench pass^k, Princeton Pareto hull, MAST codes)."""
+"""Multi-trial agent evaluation metrics (combinatorial pass^k, convex Pareto hull, failure codes)."""
 
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ class EvalSummary:
 
 
 def pass_hat_k(successes: int, trials: int, k: int) -> float:
-    """Compute tau-bench pass^k = C(c, k) / C(n, k) in O(1)."""
+    """Compute combinatorial multi-trial consistency pass^k = C(c, k) / C(n, k) in O(1)."""
     if k < 1:
         raise ValueError("k must be >= 1")
     if trials < k:
@@ -123,7 +123,7 @@ def convex_pareto_frontier(points: Sequence[ParetoPoint]) -> list[ParetoPoint]:
             nondominated.append(pt)
             max_acc = pt.accuracy
 
-    # Compute upper convex hull over (cost, accuracy) — convex hull per Kapoor et al. (2024).
+    # Compute upper convex hull over (cost, accuracy) space.
     hull: list[ParetoPoint] = []
     for pt in nondominated:
         while len(hull) >= 2 and _cross(hull[-2], hull[-1], pt) >= 0:
