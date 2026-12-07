@@ -8,7 +8,9 @@ from typing import Any
 
 from langgraph.constants import TAG_NOSTREAM
 
-from ai.orchestrator.contracts import AgentName, RoutingDecision
+from ai.shared.contracts.agent_spec import RoutingDecision, reduce_harness_telemetry
+from ai.shared.contracts.harness import HarnessTelemetry
+from ai.shared.contracts.orchestration import AgentName
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.errors import sanitize_error_message
 from ai.shared.llm.output import StreamChannelSplitter, strip_reasoning
@@ -77,6 +79,7 @@ class SseTranslator:
         self._specialists = specialist_names
         self._splitter = StreamChannelSplitter()
         self.usage = RunUsage()
+        self.observed_telemetry = HarnessTelemetry()
         self.observed_route = "direct"
         self.observed_citations: list[dict[str, Any]] = []
         self.observed_artifacts: dict[str, Any] = {}
@@ -140,6 +143,11 @@ class SseTranslator:
         name = str(event.get("name") or "")
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
         output = (event.get("data") or {}).get("output")
+        if node_name == name and isinstance(output, dict) and "harness_telemetry" in output:
+            self.observed_telemetry = reduce_harness_telemetry(
+                self.observed_telemetry,
+                output["harness_telemetry"],
+            )
 
         if name == "supervisor" and isinstance(output, dict):
             route = output.get("route")

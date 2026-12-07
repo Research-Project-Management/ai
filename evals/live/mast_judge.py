@@ -1,4 +1,4 @@
-"""Few-shot LLM-as-a-Judge annotator for the 14 UC Berkeley MAST failure modes (arXiv:2503.13657)."""
+"""Few-shot LLM-as-a-Judge trace annotator for multi-agent failure mode classification."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from ai.shared.llm.output import extract_text, parse_json_object
 
 MAST_DEFINITIONS = """
-MAST 14 Failure Modes (Cemri et al., UC Berkeley, NeurIPS 2025):
+Multi-Agent Failure Mode Taxonomy (14 Codes):
 FC1 — System Design:
 - FM-1.1: Disobey Task Specification (ignores explicit user constraints/requirements)
 - FM-1.2: Disobey Role Specification (agent acts outside its assigned specialist role)
@@ -61,9 +61,9 @@ class MastAuditReport:
 
 
 def build_mast_judge_prompt() -> str:
-    """Build the few-shot MAST judge system prompt (per Cemri et al. Table 2)."""
+    """Build the few-shot multi-agent trace auditor system prompt."""
     return (
-        "You are an impartial Multi-Agent System Failure Auditor using the UC Berkeley MAST taxonomy.\n"
+        "You are an impartial Multi-Agent System Failure Auditor.\n"
         "Analyze the execution trace blind to any external pass/fail label and return ONLY valid JSON:\n"
         '{"task_completed": true|false, "failure_modes": ["FM-x.y", ...], '
         '"summary": "<1-sentence diagnosis>", "rationale": {"FM-x.y": "<evidence>"}}\n\n'

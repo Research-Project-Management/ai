@@ -98,7 +98,7 @@ async def run_scientific_evals(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Flux AI offline regression evals.")
     parser.add_argument("--trials", type=int, default=1, help="Trials per case (default: 1)")
-    parser.add_argument("-k", type=int, default=1, help="k for tau-bench pass^k (default: 1)")
+    parser.add_argument("-k", type=int, default=1, help="k for combinatorial pass^k (default: 1)")
     args = parser.parse_args(argv)
 
     records, summary = asyncio.run(run_scientific_evals(trials=args.trials, k=args.k))

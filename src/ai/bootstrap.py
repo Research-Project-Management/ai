@@ -18,6 +18,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ai.agents.editor.gateway.contracts import EditorGateway
+from ai.agents.experiment.domain.ports import ExperimentGateway
 from ai.agents.library.gateway.contracts import LibraryGateway
 from ai.agents.project.gateway.contracts import ProjectGateway
 from ai.agents.rag.ingestion.jobs import IngestionJobRunner, build_ingestion_job_store
@@ -151,6 +152,7 @@ class RuntimeOverrides:
     library_gateway: LibraryGateway | None = None
     editor_gateway: EditorGateway | None = None
     project_gateway: ProjectGateway | None = None
+    experiment_gateway: ExperimentGateway | None = None
 
 
 async def _run_bounded_warmup_step(
@@ -264,6 +266,7 @@ def build_lifespan(
                 library_gateway=ov.library_gateway,
                 editor_gateway=ov.editor_gateway,
                 project_gateway=ov.project_gateway,
+                experiment_gateway=ov.experiment_gateway,
                 skill_registry=skill_registry,
                 space_memory=space_memory,
                 context_budget=context_budget,

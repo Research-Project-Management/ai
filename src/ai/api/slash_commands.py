@@ -8,10 +8,10 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import bind_run_context
 from ai.api.errors import translate_upstream_errors
 from ai.api.schemas import ChatRequest
-from ai.bootstrap import AppContainer
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.run_control import RunUsage, ThreadLease
@@ -38,7 +38,7 @@ def build_command_events(space: SpaceContext, reply: str) -> list[tuple[str, dic
 
 async def execute_slash_command(
     *,
-    container: AppContainer,
+    container: RuntimeContainerPort,
     payload: ChatRequest,
     space: SpaceContext,
     graph: CompiledStateGraph,

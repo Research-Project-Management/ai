@@ -22,6 +22,7 @@ from ai.api.sse_translator import (
     serialize_artifacts,
     serialize_citations,
 )
+from ai.shared.contracts.agent_spec import reduce_harness_telemetry
 from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage, ThreadLease
 from ai.shared.llm.override import LLMOverride
@@ -110,6 +111,7 @@ async def _emit_completion_or_interrupt(
     route = translator.observed_route
     citations = translator.observed_citations
     artifacts = translator.observed_artifacts
+    telemetry = translator.observed_telemetry
     if spec.graph.checkpointer is not None:
         snapshot = await spec.graph.aget_state(spec.run_config)
         if snapshot.interrupts:
@@ -127,6 +129,8 @@ async def _emit_completion_or_interrupt(
             route = str(values.get("route") or route or "direct")
             citations = serialize_citations(values.get("citations")) or citations
             artifacts = serialize_artifacts(values.get("artifacts")) or artifacts
+            if "harness_telemetry" in values:
+                telemetry = reduce_harness_telemetry(None, values.get("harness_telemetry"))
 
     final_usage = await finalize_once()
     if spec.mutation_journal is not None:
@@ -145,6 +149,7 @@ async def _emit_completion_or_interrupt(
             "citations": citations,
             **({"artifacts": artifacts} if artifacts else {}),
             "usage": final_usage.model_dump(),
+            "harness_telemetry": telemetry.model_dump(),
         },
     )
 

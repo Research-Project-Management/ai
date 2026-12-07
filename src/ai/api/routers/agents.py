@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from ai.api.dependencies import get_agent_registry, verify_internal_key
 from ai.api.schemas import AgentInfoResponse, AgentListResponse, ModelListResponse
-from ai.orchestrator.contracts import AgentRegistry
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.llm.catalog import list_model_catalog
 
 router = APIRouter(tags=["agents"], dependencies=[Depends(verify_internal_key)])

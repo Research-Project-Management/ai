@@ -16,6 +16,7 @@ dependencies = [
     "qdrant-client>=1.13.0",
     "redis>=5.2.0",
     "httpx>=0.28.0",
+    "defusedxml>=0.7.1",
     "pymupdf4llm>=0.0.17,<1.0",
     "python-docx>=1.1.2",
 ]
@@ -58,9 +59,6 @@ ignore = ["E501"]
 "scripts/**/*.py" = ["S101", "S314", "S404", "S603", "S607"]
 # Docker container intentionally binds 0.0.0.0
 "src/ai/shared/config/server.py" = ["S104"]
-# Legacy XML parsing of ArXiv/EuropePMC feeds — tracked to migrate to defusedxml
-"src/ai/agents/web_search/fetch/mirror_stage.py" = ["S314"]
-"src/ai/agents/web_search/search/scholar.py" = ["S314"]
 
 [tool.pyright]
 pythonVersion = "3.12"

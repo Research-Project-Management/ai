@@ -12,6 +12,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
 from ai.api.checkpoint_diff import resolve_graph_messages, to_langchain_messages
+from ai.api.container import RuntimeContainerPort
 from ai.api.dependencies import (
     build_space_context,
     enforce_space_rate_limit,
@@ -21,9 +22,9 @@ from ai.api.run_runner import BackgroundRunRunner
 from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.api.slash_commands import execute_slash_command
 from ai.api.sse import RunSpec
-from ai.bootstrap import AppContainer
-from ai.orchestrator.contracts import InputGuard, InputGuardViolation
 from ai.shared.contracts.context import SpaceContext
+from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.orchestration import InputGuard, InputGuardViolation
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import (
     LeaseUnavailableError,
@@ -86,6 +87,7 @@ def build_chat_graph_input(
 ) -> dict[str, Any]:
     merged_context = dict(payload.context)
     merged_context.pop("llm_override", None)
+    merged_context.pop("harness_profile", None)
     if space.page_id is not None and "page_id" not in merged_context:
         merged_context["page_id"] = space.page_id
     if space.document_ids and "document_ids" not in merged_context:
@@ -120,14 +122,14 @@ def _is_stateless_chat(payload: ChatRequest) -> bool:
     return payload.stateless or not bool((payload.chat_id or "").strip())
 
 
-def _select_graph(container: AppContainer, *, stateless: bool) -> CompiledStateGraph:
+def _select_graph(container: RuntimeContainerPort, *, stateless: bool) -> CompiledStateGraph:
     return container.stateless_root_graph if stateless else container.root_graph
 
 
 async def prepare_run_request(
     payload: ChatRequest | ResumeRequest,
     raw_request: Request,
-    container: AppContainer,
+    container: RuntimeContainerPort,
     limiter: RateLimiter,
     token_budget: TokenBudget,
     cancel_registry: RunCancellationRegistry,
@@ -164,6 +166,31 @@ async def prepare_run_request(
         "autonomous",
     }:
         run_cfg.setdefault("configurable", {})["autonomy_level"] = raw_autonomy.strip().lower()
+    raw_profile = payload.context.get("harness_profile") if isinstance(payload.context, dict) else None
+    if raw_profile is not None:
+        presets = HarnessProfile.named_presets()
+        if isinstance(raw_profile, str) and raw_profile.strip().lower() in presets:
+            run_cfg.setdefault("configurable", {})["harness_profile"] = presets[
+                raw_profile.strip().lower()
+            ]
+        elif isinstance(raw_profile, dict):
+            try:
+                run_cfg.setdefault("configurable", {})["harness_profile"] = (
+                    HarnessProfile.model_validate(raw_profile)
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={"error": "invalid_harness_profile", "message": str(exc)},
+                ) from exc
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error": "invalid_harness_profile",
+                    "message": f"Unknown harness_profile '{raw_profile}'. Expected one of {sorted(presets)}.",
+                },
+            )
     return space, limit_result, run_cfg, llm_override
 
 
@@ -197,7 +224,7 @@ async def require_pending_interrupt(
 async def prepare_run_input(
     payload: ChatRequest | ResumeRequest,
     raw_request: Request,
-    container: AppContainer,
+    container: RuntimeContainerPort,
     limiter: RateLimiter,
     token_budget: TokenBudget,
     cancel_registry: RunCancellationRegistry,
@@ -263,7 +290,7 @@ async def prepare_run_input(
 
 
 async def acquire_thread_lease(
-    container: AppContainer,
+    container: RuntimeContainerPort,
     space_or_id: SpaceContext | str,
     chat_id: str = "",
     *,
@@ -312,7 +339,7 @@ async def acquire_thread_lease(
 
 
 async def acquire_concurrency_permit(
-    container: AppContainer,
+    container: RuntimeContainerPort,
     space: SpaceContext,
 ) -> ConcurrencyPermit:
     """Reserve global and per-space bulkhead capacity or fail fast with HTTP 503."""
@@ -335,7 +362,7 @@ async def acquire_concurrency_permit(
 
 
 async def acquire_run_slots(
-    container: AppContainer,
+    container: RuntimeContainerPort,
     space: SpaceContext,
     *,
     stateless: bool,
@@ -351,7 +378,7 @@ async def acquire_run_slots(
 
 
 def build_run_spec(
-    container: AppContainer,
+    container: RuntimeContainerPort,
     prepared: PreparedRun,
     *,
     lease: ThreadLease | None,
@@ -383,7 +410,7 @@ def build_run_spec(
 
 async def start_background_run(
     *,
-    container: AppContainer,
+    container: RuntimeContainerPort,
     prepared: PreparedRun,
     cancel_registry: RunCancellationRegistry,
     token_budget: TokenBudget,

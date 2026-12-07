@@ -11,16 +11,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.exceptions import RedisError
 
-from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
-from ai.agents.rag.ingestion.digest import upsert_timeline_digest
-from ai.agents.rag.ingestion.jobs import (
-    IngestionJobRecord,
-    IngestionJobRunner,
-    IngestionQueueFullError,
-)
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.retrieval.contracts import RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.api.dependencies import (
     enforce_space_rate_limit,
     get_ingestion_job_runner,
@@ -44,6 +34,16 @@ from ai.shared.contracts.knowledge import (
     KnowledgeChunkInput,
     KnowledgeDocumentInput,
     KnowledgeStore,
+)
+from ai.shared.contracts.knowledge_ops import (
+    IngestDocumentRequest,
+    IngestionJobPort,
+    IngestionJobRecord,
+    IngestionQueueFullError,
+    KnowledgeIngestionPort,
+    KnowledgeRetrievalPort,
+    RetrievalQuery,
+    upsert_timeline_digest,
 )
 from ai.shared.contracts.rate_limit import RateLimiter
 
@@ -99,7 +99,7 @@ async def ingest_knowledge_file(
     space_id: Annotated[str, Form(min_length=1)],
     source_type: Annotated[str, Form(min_length=1)],
     source_id: Annotated[str, Form(min_length=1)],
-    runner: Annotated[IngestionJobRunner, Depends(get_ingestion_job_runner)],
+    runner: Annotated[IngestionJobPort, Depends(get_ingestion_job_runner)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     title: Annotated[str, Form()] = "",
     url: Annotated[str | None, Form()] = None,
@@ -159,7 +159,7 @@ async def ingest_knowledge_file(
 @router.get("/knowledge/jobs/{job_id}", response_model=KnowledgeIngestResponse)
 async def get_ingestion_job(
     job_id: str,
-    runner: Annotated[IngestionJobRunner, Depends(get_ingestion_job_runner)],
+    runner: Annotated[IngestionJobPort, Depends(get_ingestion_job_runner)],
     space_id: Annotated[str | None, Query(min_length=1)] = None,
 ) -> KnowledgeIngestResponse:
     """Return the latest status of an asynchronous knowledge ingestion job."""
@@ -177,7 +177,7 @@ async def get_ingestion_job(
 async def upsert_knowledge(
     payload: KnowledgeUpsertRequest,
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
-    pipeline: Annotated[IngestionPipeline, Depends(get_ingestion_pipeline)],
+    pipeline: Annotated[KnowledgeIngestionPort, Depends(get_ingestion_pipeline)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ) -> KnowledgeUpsertResponse:
     """Embed and idempotently index explicit chunks or structure-chunk plain content."""
@@ -235,7 +235,7 @@ async def upsert_knowledge(
 @router.post("/knowledge/search", response_model=KnowledgeSearchResponse)
 async def search_knowledge(
     payload: KnowledgeSearchRequest,
-    retrieval_engine: Annotated[RetrievalEngine, Depends(get_retrieval_engine)],
+    retrieval_engine: Annotated[KnowledgeRetrievalPort, Depends(get_retrieval_engine)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ) -> KnowledgeSearchResponse:
     """Execute Hybrid RRF search + rerank strictly within `space_id`."""
