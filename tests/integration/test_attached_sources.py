@@ -27,11 +27,11 @@ from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.ingestion.parsers import build_default_parser_registry
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.module import build_rag_module
-from ai.orchestrator.contracts import AgentRegistry, AgentSpec
 from ai.orchestrator.prompts import build_supervisor_prompt
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentSpec, RootState
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.sources import (
     AttachedSource,
     collect_rag_source_ids,

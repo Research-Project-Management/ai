@@ -14,7 +14,6 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import SecretStr
 
 from ai.main import create_app
-from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.guards import CitationIntegrityGuard, DefaultInputGuard
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
@@ -23,7 +22,8 @@ from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.tool_runner import execute_tool_safely
 

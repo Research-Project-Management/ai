@@ -108,7 +108,11 @@ class InMemoryFakeExperimentGateway:
             for (sp, _), r in self.runs_store.items()
             if sp == space_id and r.experiment_id == experiment_id
         ]
-        return {"experimentId": experiment_id, "runCount": len(linked_runs), "manuscriptSyncCount": 1}
+        return {
+            "experimentId": experiment_id,
+            "runCount": len(linked_runs),
+            "manuscriptSyncCount": 1,
+        }
 
     async def create_experiment(
         self, space_id: str, payload: Mapping[str, Any]
@@ -213,7 +217,9 @@ class InMemoryFakeExperimentGateway:
         self.work_item_links = [
             (sp, lk)
             for sp, lk in self.work_item_links
-            if not (sp == space_id and lk.work_item_id == work_item_id and lk.entity_id == entity_id)
+            if not (
+                sp == space_id and lk.work_item_id == work_item_id and lk.entity_id == entity_id
+            )
         ]
         return {"deleted": True}
 
@@ -310,7 +316,9 @@ class _RunsSubAdapter:
     ) -> RunSummaryRecord:
         src = await self.get_run(space_id, run_id)
         name = str((payload or {}).get("name") or f"{src.name}-clone")
-        cloned = src.model_copy(update={"id": self._r._next_id("run"), "name": name, "is_frozen": False})
+        cloned = src.model_copy(
+            update={"id": self._r._next_id("run"), "name": name, "is_frozen": False}
+        )
         self._r.runs_store[(space_id, cloned.id)] = cloned
         return cloned
 
@@ -388,7 +396,9 @@ class _RunsSubAdapter:
         step: int | None = None,
     ) -> list[dict[str, Any]]:
         del key, step
-        evals = self._r.run_evals.get((space_id, run_id), [{"kind": "confusion_matrix", "accuracy": 0.94}])
+        evals = self._r.run_evals.get(
+            (space_id, run_id), [{"kind": "confusion_matrix", "accuracy": 0.94}]
+        )
         return [e for e in evals if not kind or e.get("kind") == kind]
 
 
@@ -396,7 +406,9 @@ class _ArtifactsSubAdapter:
     def __init__(self, root: InMemoryFakeExperimentGateway) -> None:
         self._r = root
 
-    async def list_artifacts(self, space_id: str, *, kind: str | None = None) -> list[ArtifactRecord]:
+    async def list_artifacts(
+        self, space_id: str, *, kind: str | None = None
+    ) -> list[ArtifactRecord]:
         return [
             a
             for (sp, _), a in self._r.artifacts_store.items()
@@ -525,9 +537,7 @@ class FakeExperimentGateway(InMemoryFakeExperimentGateway):
             "regressedCount": 3,
         }
 
-    async def export_latex_table(
-        self, space_id: str, payload: Mapping[str, Any]
-    ) -> dict[str, Any]:
+    async def export_latex_table(self, space_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         del space_id
         run_ids = list(payload.get("runIds") or ())
         style = payload.get("style", "booktabs")
@@ -563,21 +573,35 @@ class FakeExperimentGateway(InMemoryFakeExperimentGateway):
     ) -> list[dict[str, Any]]:
         del space_id, experiment_id, run_id
         items = self.manuscript_syncs or [
-            {"id": "sync-1", "pageId": page_id or "page-1", "targetFilePath": "tables/main.tex", "isStale": True}
+            {
+                "id": "sync-1",
+                "pageId": page_id or "page-1",
+                "targetFilePath": "tables/main.tex",
+                "isStale": True,
+            }
         ]
         return [s for s in items if not page_id or s.get("pageId") == page_id]
 
     async def sync_table_to_page(self, space_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         del space_id
-        rec = {"synced": True, "kind": "table", "pageId": payload.get("pageId"), "path": payload.get("targetFilePath")}
+        rec = {
+            "synced": True,
+            "kind": "table",
+            "pageId": payload.get("pageId"),
+            "path": payload.get("targetFilePath"),
+        }
         self.manuscript_syncs.append(rec)
         return rec
 
-    async def sync_figure_to_page(self, space_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    async def sync_figure_to_page(
+        self, space_id: str, payload: Mapping[str, Any]
+    ) -> dict[str, Any]:
         del space_id
         return {"synced": True, "kind": "figure", "pageId": payload.get("pageId")}
 
-    async def sync_macros_to_page(self, space_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    async def sync_macros_to_page(
+        self, space_id: str, payload: Mapping[str, Any]
+    ) -> dict[str, Any]:
         del space_id
         return {"synced": True, "kind": "macros", "pageId": payload.get("pageId")}
 
@@ -590,9 +614,7 @@ class FakeExperimentGateway(InMemoryFakeExperimentGateway):
         return [p for (sp, _), p in self.protocols.items() if sp == space_id]
 
     async def create_protocol(self, space_id: str, payload: Mapping[str, Any]) -> ProtocolRecord:
-        steps = tuple(
-            ProtocolStepRecord.model_validate(s) for s in (payload.get("steps") or ())
-        )
+        steps = tuple(ProtocolStepRecord.model_validate(s) for s in (payload.get("steps") or ()))
         prot = ProtocolRecord(
             id=self._next_id("prot"),
             code=str(payload.get("code") or ""),
@@ -685,7 +707,11 @@ class FakeExperimentGateway(InMemoryFakeExperimentGateway):
 
     async def get_capsule_bundle(self, space_id: str, capsule_id: str) -> dict[str, Any]:
         del space_id
-        return {"capsuleId": capsule_id, "roCrateVersion": "1.1", "files": ["Dockerfile", "uv.lock"]}
+        return {
+            "capsuleId": capsule_id,
+            "roCrateVersion": "1.1",
+            "files": ["Dockerfile", "uv.lock"],
+        }
 
     async def create_capsule(self, space_id: str, payload: Mapping[str, Any]) -> CapsuleRecord:
         run_id = str(payload.get("runId") or "")
@@ -711,7 +737,11 @@ class FakeExperimentGateway(InMemoryFakeExperimentGateway):
             self.capsules[(space_id, capsule_id)] = cur.model_copy(
                 update={"attestation_status": "verified", "attested_at": "2026-12-07T00:00:00Z"}
             )
-        return {"capsuleId": capsule_id, "verified": True, "observedMetrics": payload.get("observedMetrics")}
+        return {
+            "capsuleId": capsule_id,
+            "verified": True,
+            "observedMetrics": payload.get("observedMetrics"),
+        }
 
     async def delete_capsule(self, space_id: str, capsule_id: str) -> dict[str, Any]:
         self.capsules.pop((space_id, capsule_id), None)

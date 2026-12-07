@@ -97,6 +97,7 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         test_paths=(
             "tests/unit/harness",
             "tests/integration/test_harness_ablation.py",
+            "tests/integration/test_post_completion_resonance.py",
         ),
     ),
     "api": SubsystemSpec(

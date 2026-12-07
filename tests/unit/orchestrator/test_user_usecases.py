@@ -16,14 +16,13 @@ from ai.agents.editor.tools.contracts import EditorToolRuntime
 from ai.agents.editor.tools.registry import build_default_editor_tool_registry
 from ai.agents.editor.tools.table import InsertResultsTableArgs, handle_insert_results_table
 from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
-from ai.orchestrator.contracts import (
-    AgentName,
+from ai.shared.contracts.agent_spec import (
     AgentOutput,
-    AgentRegistry,
+    AgentSpec,
     AgentTaskAssignment,
     RoutingDecision,
 )
-from ai.shared.contracts.agent_spec import AgentSpec
+from ai.shared.contracts.orchestration import AgentName, AgentRegistry
 
 
 def _full_registry() -> AgentRegistry:

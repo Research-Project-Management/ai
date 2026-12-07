@@ -187,7 +187,12 @@ async def test_list_work_items_temporal_range_and_truncation_metadata() -> None:
             200,
             json={
                 "workItems": [
-                    {"id": "wi-1", "identifier": "FLUX-1", "title": "Paper draft", "completed": True}
+                    {
+                        "id": "wi-1",
+                        "identifier": "FLUX-1",
+                        "title": "Paper draft",
+                        "completed": True,
+                    }
                 ],
                 "total": 48,
             },

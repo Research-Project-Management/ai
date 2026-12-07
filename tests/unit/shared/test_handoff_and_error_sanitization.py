@@ -20,12 +20,6 @@ from ai.agents.rag.ingestion.jobs import IngestionJobRecord
 from ai.agents.rag.ingestion.queue import QueuedIngestionPayload
 from ai.harness.blackboard import build_structured_handoff
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.contracts import (
-    AgentOutput,
-    AgentRegistry,
-    CitationItem,
-    RoutingDecision,
-)
 from ai.orchestrator.nodes import RootGraphNodes
 from ai.runtime_builder import enter_infra
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
@@ -33,8 +27,14 @@ from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import RESERVED_NODE_NAMES
-from ai.shared.errors import sanitize_error_message
+from ai.shared.contracts.agent_spec import (
+    RESERVED_NODE_NAMES,
+    AgentOutput,
+    CitationItem,
+    RoutingDecision,
+)
+from ai.shared.contracts.errors import sanitize_error_message
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.extensions.mcp import McpServerConfig, McpWorkspaceRegistry
 from ai.shared.llm.catalog import resolve_catalog_override
 from ai.shared.llm.factory import build_chat_model
@@ -365,9 +365,7 @@ async def test_enter_infra_shares_single_postgres_pool(monkeypatch: pytest.Monke
         llm=LLMConfig(api_key=SecretStr("sk-1")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_pool"),
         database=DatabaseConfig(
-            postgres=PostgresConfig(
-                database_url=SecretStr("postgresql://u:p@localhost:5432/flux")
-            ),
+            postgres=PostgresConfig(database_url=SecretStr("postgresql://u:p@localhost:5432/flux")),
             redis=RedisConfig(redis_url=SecretStr("")),
             qdrant=QdrantConfig(qdrant_url=""),
         ),

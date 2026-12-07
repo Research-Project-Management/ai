@@ -26,11 +26,11 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from pydantic import SecretStr
 
 from ai.main import create_app
-from ai.orchestrator.contracts import AgentRegistry
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.orchestration import AgentRegistry
 
 
 class SimulatedStreamingLLM(BaseChatModel):
@@ -267,7 +267,9 @@ async def _bench_level(client: httpx.AsyncClient, *, level: int, api_key: str) -
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="SSE concurrency benchmark for ai/")
-    parser.add_argument("--levels", default="10,32,64,100", help="Comma-separated concurrency levels")
+    parser.add_argument(
+        "--levels", default="10,32,64,100", help="Comma-separated concurrency levels"
+    )
     parser.add_argument("--url", default=None, help="Live server URL (omit for in-process ASGI)")
     parser.add_argument("--api-key", default="bench-key", help="X-Internal-API-Key header")
     parser.add_argument("--max-concurrent-runs", type=int, default=64)

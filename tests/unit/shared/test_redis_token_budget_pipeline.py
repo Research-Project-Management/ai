@@ -57,7 +57,9 @@ class _PipelineFakeRedis:
         bucket.update(mapping)
         return added
 
-    async def zremrangebyscore(self, key: str, min_score: float | str, max_score: float | str) -> int:
+    async def zremrangebyscore(
+        self, key: str, min_score: float | str, max_score: float | str
+    ) -> int:
         self.round_trips += 1
         self._guard()
         bucket = self.zsets.get(key, {})
@@ -71,7 +73,9 @@ class _PipelineFakeRedis:
     async def zrange(self, key: str, start: int, end: int) -> list[str]:
         self.round_trips += 1
         self._guard()
-        ordered = [m for m, _ in sorted(self.zsets.get(key, {}).items(), key=lambda kv: (kv[1], kv[0]))]
+        ordered = [
+            m for m, _ in sorted(self.zsets.get(key, {}).items(), key=lambda kv: (kv[1], kv[0]))
+        ]
         stop = None if end < 0 else end + 1
         return ordered[start:stop]
 
@@ -113,7 +117,9 @@ class _FakePipeline:
         self._ops.append(("zadd", (key, mapping), {}))
         return self
 
-    def zremrangebyscore(self, key: str, min_score: float | str, max_score: float | str) -> _FakePipeline:
+    def zremrangebyscore(
+        self, key: str, min_score: float | str, max_score: float | str
+    ) -> _FakePipeline:
         self._ops.append(("zremrangebyscore", (key, min_score, max_score), {}))
         return self
 
@@ -159,7 +165,10 @@ class _FakePipeline:
             elif op == "zrange":
                 key, start, end = args
                 ordered = [
-                    m for m, _ in sorted(self._redis.zsets.get(key, {}).items(), key=lambda kv: (kv[1], kv[0]))
+                    m
+                    for m, _ in sorted(
+                        self._redis.zsets.get(key, {}).items(), key=lambda kv: (kv[1], kv[0])
+                    )
                 ]
                 stop = None if end < 0 else end + 1
                 results.append(ordered[start:stop])

@@ -47,7 +47,6 @@ from ai.agents.project.resolution.resolver import (
     resolve_workflow_state,
 )
 from ai.main import create_app
-from ai.orchestrator.contracts import AgentRegistry
 from ai.shared.config.agents import ProjectConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
@@ -55,6 +54,7 @@ from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.auth import get_delegation_token
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.llm.factory import ChatRunnable
 
 
@@ -668,9 +668,7 @@ class InMemoryFakeProjectGateway:
     async def link_milestone_work_items(
         self, project_id: str, milestone_id: str, *, work_item_ids: Sequence[str]
     ) -> dict[str, Any]:
-        self._record(
-            "link_milestone_work_items", project_id=project_id, milestone_id=milestone_id
-        )
+        self._record("link_milestone_work_items", project_id=project_id, milestone_id=milestone_id)
         return {"linked": len(work_item_ids)}
 
     async def list_status_updates(self, project_id: str) -> list[dict[str, Any]]:
@@ -880,7 +878,10 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
         if path == "/api/v1/spaces/p1/work-items" and request.method == "GET":
             return httpx.Response(
                 200,
-                json={"workItems": [{"id": "wi-9", "identifier": "FLUX-9", "title": "Task"}], "total": 1},
+                json={
+                    "workItems": [{"id": "wi-9", "identifier": "FLUX-9", "title": "Task"}],
+                    "total": 1,
+                },
             )
         if path == "/api/v1/spaces/p1/work-items" and request.method == "POST":
             return httpx.Response(

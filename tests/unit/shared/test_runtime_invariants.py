@@ -175,7 +175,15 @@ def test_build_revert_artifact_includes_space_id_strips_internals_and_unique_mut
     assert artifact is not None
     assert artifact["space_id"] == "sp-42"
     for item in artifact["items"]:
-        assert {"mutation_id", "tool", "entity_type", "entity_id", "label", "summary", "agent"} <= set(item.keys())
+        assert {
+            "mutation_id",
+            "tool",
+            "entity_type",
+            "entity_id",
+            "label",
+            "summary",
+            "agent",
+        } <= set(item.keys())
         assert item["tool"] == "update_work_item"
         assert item["label"] in {"Rename step 1", "Rename step 2"}
         assert "undo_body" not in item
@@ -197,7 +205,9 @@ async def test_circuit_breaker_never_wedges_on_cancelled_half_open_probe(
 
     breaker = CircuitBreaker(
         "svc",
-        CircuitBreakerConfig(failure_threshold=1, recovery_timeout_seconds=5.0, half_open_max_calls=1),
+        CircuitBreakerConfig(
+            failure_threshold=1, recovery_timeout_seconds=5.0, half_open_max_calls=1
+        ),
     )
     await breaker.record_failure()
     assert breaker.state == CircuitState.OPEN
@@ -246,7 +256,9 @@ async def test_postgres_probe_executes_select_1_with_timeout() -> None:
         def __init__(self, conn: Any) -> None:
             self.conn = conn
 
-    ok_probe = PostgresCheckpointerProbe(_Saver(_Pool()), configured=True, query_timeout_seconds=0.2)  # type: ignore[arg-type]
+    ok_probe = PostgresCheckpointerProbe(
+        _Saver(_Pool()), configured=True, query_timeout_seconds=0.2
+    )  # type: ignore[arg-type]
     ok_status = await ok_probe.check()
     assert ok_status.status == "ok"
     assert queries == ["SELECT 1"]
@@ -393,9 +405,9 @@ async def test_workflow_gate_retry_batch_tracker_registry_turn_and_output_helper
     assert "(p. 4)" in peer_md
 
     # 5. output.py: prose-wrapped ```json```, unclosed <think>, and single dict content block
-    assert parse_json_object('Sure, here is the plan:\n```json\n{"action": "respond"}\n```\nDone!') == {
-        "action": "respond"
-    }
+    assert parse_json_object(
+        'Sure, here is the plan:\n```json\n{"action": "respond"}\n```\nDone!'
+    ) == {"action": "respond"}
     assert strip_reasoning("Visible answer <think>unclosed reasoning tail") == "Visible answer"
     assert extract_text({"type": "text", "text": "single block"}) == "single block"
     assert extract_text({"type": "thinking", "thinking": "hidden"}) == ""

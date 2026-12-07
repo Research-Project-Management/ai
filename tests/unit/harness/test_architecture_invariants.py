@@ -16,11 +16,11 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalBatch, RetrievalQuery
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_subgraph
-from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.harness import HarnessTelemetry
+from ai.shared.contracts.orchestration import AgentRegistry
 
 _CONTAMINATION_IN_SRC_RE = re.compile(
     r"\b(?:[hH][1-5]_(?:blackboard|provenance|scope|execution|closed_loop|enabled)"
@@ -72,8 +72,26 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
     """Enforce strict one-way concentric boundaries and zero chat/paper leakage across `src/ai`."""
     src_root = Path("src/ai")
     assert [p.as_posix() for p in src_root.rglob("__init__.py")] == ["src/ai/__init__.py"]
+    assert [p.name for p in (src_root / "shared").glob("*.py")] == []
     assert not (src_root / "orchestrator" / "handoff.py").exists()
     assert not (src_root / "orchestrator" / "policies").exists()
+    assert not (src_root / "orchestrator" / "contracts.py").exists()
+    assert not (src_root / "orchestrator" / "rewind.py").exists()
+
+    forbidden_contract_sdks = (
+        "httpx",
+        "openai",
+        "redis",
+        "psycopg",
+        "qdrant_client",
+        "langgraph.store",
+    )
+    tool_agent_workflow_allowed: dict[str, tuple[str, ...]] = {
+        "experiment": ("ai.agents.experiment.workflow", "ai.agents.experiment.application"),
+        "library": ("ai.agents.library.workflow", "ai.agents.library.tools"),
+        "project": ("ai.agents.project.workflow", "ai.agents.project.tools"),
+        "editor": ("ai.agents.editor.workflow", "ai.agents.editor.tools"),
+    }
 
     violations: list[str] = []
     contamination: list[str] = []
@@ -87,68 +105,105 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
 
         tree = ast.parse(text, filename=rel)
         for node in ast.walk(tree):
-            if not isinstance(node, ast.ImportFrom) or not node.module:
-                continue
-            mod = node.module
-            if (
-                rel.startswith("src/ai/shared/contracts/")
-                and mod.startswith("ai.")
-                and not mod.startswith(("ai.shared.contracts", "ai.shared.config"))
-            ):
-                violations.append(f"{rel}:{node.lineno} forbidden shared.contracts import `{mod}`")
-            elif rel.startswith("src/ai/harness/") and mod.startswith(
-                ("ai.orchestrator", "ai.agents", "ai.api", "ai.bootstrap", "ai.shared.persistence")
-            ):
-                violations.append(f"{rel}:{node.lineno} forbidden harness import `{mod}`")
-            elif rel.startswith("src/ai/api/") and mod.startswith(
-                ("ai.agents", "ai.orchestrator", "ai.bootstrap", "ai.shared.persistence")
-            ):
-                violations.append(f"{rel}:{node.lineno} forbidden api shortcut `{mod}`")
-            elif rel.startswith("src/ai/orchestrator/") and mod.startswith(
-                ("ai.agents", "ai.api", "ai.bootstrap", "ai.shared.persistence")
-            ):
-                violations.append(f"{rel}:{node.lineno} forbidden orchestrator shortcut `{mod}`")
-            elif (
-                rel.startswith("src/ai/agents/")
-                and "/workflow/" in rel
-                and mod.startswith("ai.shared.persistence")
-            ):
-                violations.append(f"{rel}:{node.lineno} forbidden workflow persistence import `{mod}`")
-            elif rel.startswith("src/ai/agents/experiment/domain/") and mod.startswith("ai."):
-                if not mod.startswith("ai.agents.experiment.domain"):
-                    violations.append(
-                        f"{rel}:{node.lineno} Ring-0 experiment.domain must have Ce=0 (`{mod}`)"
+            imported_mods: list[str] = []
+            if isinstance(node, ast.ImportFrom) and node.module:
+                imported_mods.append(node.module)
+            elif isinstance(node, ast.Import):
+                imported_mods.extend(alias.name for alias in node.names)
+            for mod in imported_mods:
+                if rel.startswith("src/ai/shared/contracts/"):
+                    if mod.startswith("ai.") and not mod.startswith(
+                        ("ai.shared.contracts", "ai.shared.config")
+                    ):
+                        violations.append(
+                            f"{rel}:{node.lineno} forbidden shared.contracts import `{mod}`"
+                        )
+                    elif mod.startswith(forbidden_contract_sdks):
+                        violations.append(
+                            f"{rel}:{node.lineno} transport/store SDK `{mod}` forbidden in shared.contracts"
+                        )
+                elif rel.startswith("src/ai/harness/") and mod.startswith("ai."):
+                    if not mod.startswith(("ai.harness", "ai.shared.contracts")):
+                        violations.append(
+                            f"{rel}:{node.lineno} Ring-1 harness must depend strictly on shared.contracts (`{mod}`)"
+                        )
+                elif rel.startswith("src/ai/api/") and mod.startswith(
+                    (
+                        "ai.agents",
+                        "ai.orchestrator",
+                        "ai.bootstrap",
+                        "ai.runtime_builder",
+                        "ai.worker",
+                        "ai.main",
+                        "ai.shared.persistence",
                     )
-            elif rel.startswith("src/ai/agents/experiment/application/") and mod.startswith(
-                (
-                    "ai.agents.experiment.workflow",
-                    "ai.agents.experiment.adapters",
-                    "ai.agents.experiment.module",
-                )
-            ):
-                violations.append(
-                    f"{rel}:{node.lineno} Ring-1 experiment.application outward import `{mod}`"
-                )
-            elif rel.startswith("src/ai/agents/experiment/adapters/") and mod.startswith(
-                (
-                    "ai.agents.experiment.application",
-                    "ai.agents.experiment.workflow",
-                    "ai.agents.experiment.module",
-                )
-            ):
-                violations.append(
-                    f"{rel}:{node.lineno} Ring-2b experiment.adapters lateral/outward import `{mod}`"
-                )
-            elif rel.startswith("src/ai/agents/experiment/workflow/") and mod.startswith(
-                (
-                    "ai.agents.experiment.domain",
-                    "ai.agents.experiment.adapters",
-                    "ai.agents.experiment.module",
-                )
-            ):
-                violations.append(
-                    f"{rel}:{node.lineno} Ring-2a experiment.workflow layer-skipping import `{mod}`"
-                )
+                ):
+                    violations.append(f"{rel}:{node.lineno} forbidden api shortcut `{mod}`")
+                elif rel.startswith("src/ai/orchestrator/") and mod.startswith(
+                    (
+                        "ai.agents",
+                        "ai.api",
+                        "ai.bootstrap",
+                        "ai.runtime_builder",
+                        "ai.worker",
+                        "ai.main",
+                        "ai.shared.persistence",
+                        "ai.shared.gateway",
+                    )
+                ):
+                    violations.append(
+                        f"{rel}:{node.lineno} forbidden orchestrator shortcut `{mod}`"
+                    )
+                elif rel.startswith("src/ai/agents/"):
+                    agent_name = rel.split("/")[3]
+                    if mod.startswith("ai.shared.persistence"):
+                        violations.append(
+                            f"{rel}:{node.lineno} forbidden agent persistence import `{mod}`"
+                        )
+                    elif mod.startswith("ai.agents.") and not mod.startswith(
+                        f"ai.agents.{agent_name}"
+                    ):
+                        violations.append(
+                            f"{rel}:{node.lineno} forbidden cross-agent import `{mod}`"
+                        )
+                    elif (
+                        agent_name in tool_agent_workflow_allowed
+                        and f"src/ai/agents/{agent_name}/workflow/" in rel
+                        and mod.startswith(f"ai.agents.{agent_name}.")
+                        and not mod.startswith(tool_agent_workflow_allowed[agent_name])
+                    ):
+                        violations.append(
+                            f"{rel}:{node.lineno} Zero-Skip violation in {agent_name}.workflow (`{mod}`)"
+                        )
+                    elif rel.startswith("src/ai/agents/experiment/domain/") and mod.startswith(
+                        "ai."
+                    ):
+                        if not mod.startswith("ai.agents.experiment.domain"):
+                            violations.append(
+                                f"{rel}:{node.lineno} Ring-0 experiment.domain must have Ce=0 (`{mod}`)"
+                            )
+                    elif rel.startswith(
+                        "src/ai/agents/experiment/application/"
+                    ) and mod.startswith(
+                        (
+                            "ai.agents.experiment.workflow",
+                            "ai.agents.experiment.adapters",
+                            "ai.agents.experiment.module",
+                        )
+                    ):
+                        violations.append(
+                            f"{rel}:{node.lineno} Ring-1 experiment.application outward import `{mod}`"
+                        )
+                    elif rel.startswith("src/ai/agents/experiment/adapters/") and mod.startswith(
+                        (
+                            "ai.agents.experiment.application",
+                            "ai.agents.experiment.workflow",
+                            "ai.agents.experiment.module",
+                        )
+                    ):
+                        violations.append(
+                            f"{rel}:{node.lineno} Ring-2b experiment.adapters lateral/outward import `{mod}`"
+                        )
 
     assert violations == [], "AST boundary violations:\n" + "\n".join(violations)
     assert contamination == [], "Conversation contamination in src/:\n" + "\n".join(contamination)
@@ -164,9 +219,7 @@ def test_strict_acyclic_dag_across_all_packages_subpackages_and_files() -> None:
         ("orchestrator", root / "orchestrator"),
         ("harness", root / "harness"),
     ]
-    groups.extend(
-        (f"agent:{d.name}", d) for d in sorted((root / "agents").iterdir()) if d.is_dir()
-    )
+    groups.extend((f"agent:{d.name}", d) for d in sorted((root / "agents").iterdir()) if d.is_dir())
 
     cycle_failures: list[str] = []
     for group_name, base in groups:
@@ -186,7 +239,11 @@ def test_strict_acyclic_dag_across_all_packages_subpackages_and_files() -> None:
             tree = ast.parse(py_file.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 imported: list[str] = []
-                if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(prefix):
+                if (
+                    isinstance(node, ast.ImportFrom)
+                    and node.module
+                    and node.module.startswith(prefix)
+                ):
                     imported.append(node.module[len(prefix) :])
                 elif isinstance(node, ast.Import):
                     for alias in node.names:

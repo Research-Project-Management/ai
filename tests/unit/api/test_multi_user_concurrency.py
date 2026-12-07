@@ -133,6 +133,7 @@ async def test_bulkhead_enforces_per_space_and_global_limits_with_clean_release(
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+
             async def _call(space: str, chat: str) -> httpx.Response:
                 return await client.post(
                     "/chat/sync",
@@ -204,6 +205,7 @@ async def test_thirty_concurrent_users_across_five_spaces_zero_contamination() -
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+
             async def _user_turn(idx: int) -> tuple[int, str, str]:
                 space = f"proj-{idx % 5}"
                 user = f"user-{idx}"

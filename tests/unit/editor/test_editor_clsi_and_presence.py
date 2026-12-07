@@ -109,8 +109,18 @@ async def test_http_editor_gateway_clsi_compile_word_count_and_presence() -> Non
                     "durationMs": 420,
                     "diagnosticsSummary": {"errorCount": 1, "warningCount": 1},
                     "diagnostics": [
-                        {"severity": "warning", "file": "main.tex", "line": 12, "message": "Overfull hbox"},
-                        {"severity": "error", "file": "main.tex", "line": 5, "message": "Undefined control sequence \\mathbb"},
+                        {
+                            "severity": "warning",
+                            "file": "main.tex",
+                            "line": 12,
+                            "message": "Overfull hbox",
+                        },
+                        {
+                            "severity": "error",
+                            "file": "main.tex",
+                            "line": 5,
+                            "message": "Undefined control sequence \\mathbb",
+                        },
                     ],
                     "logs": "! Undefined control sequence.\nl.5 $\\mathbb{R}$",
                 },
@@ -118,7 +128,15 @@ async def test_http_editor_gateway_clsi_compile_word_count_and_presence() -> Non
         if request.url.path == "/api/v1/pages/clsi/word-count":
             return httpx.Response(
                 200,
-                json={"counts": {"total": 850, "words": 720, "headers": 45, "captions": 85, "mathInline": 14}},
+                json={
+                    "counts": {
+                        "total": 850,
+                        "words": 720,
+                        "headers": 45,
+                        "captions": 85,
+                        "mathInline": 14,
+                    }
+                },
             )
         if request.url.path == "/api/v1/pages/docs/page-1/presence":
             return httpx.Response(
@@ -170,10 +188,7 @@ async def test_http_editor_gateway_clsi_compile_word_count_and_presence() -> Non
 @pytest.mark.asyncio
 async def test_clsi_catches_real_compile_error_missed_by_static_lint() -> None:
     tex = (
-        "\\documentclass{article}\n"
-        "\\begin{document}\n"
-        "Let $x \\in \\mathbb{R}$.\n"
-        "\\end{document}\n"
+        "\\documentclass{article}\n\\begin{document}\nLet $x \\in \\mathbb{R}$.\n\\end{document}\n"
     )
     # Static syntax lint alone reports 0 errors for missing amssymb package
     static_errors, _ = lint_latex_syntax(tex)

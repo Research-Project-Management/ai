@@ -72,9 +72,15 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
                     "total": 1,
                 },
             )
-        if req.url.path == "/api/v1/pages/spaces/space-1/citations/entries" and req.method == "POST":
+        if (
+            req.url.path == "/api/v1/pages/spaces/space-1/citations/entries"
+            and req.method == "POST"
+        ):
             return httpx.Response(200, json={"entries": [{"key": "dao2022"}], "conflicts": []})
-        if req.url.path == "/api/v1/pages/spaces/space-1/citations/resolve" and req.method == "POST":
+        if (
+            req.url.path == "/api/v1/pages/spaces/space-1/citations/resolve"
+            and req.method == "POST"
+        ):
             return httpx.Response(200, json={"entries": [{"key": "vaswani2017"}], "conflicts": []})
         if (
             req.url.path == "/api/v1/pages/spaces/space-1/citations/sync-library"
@@ -148,7 +154,9 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
         assert cites[0].authors == "Tri Dao"
         assert cites[0].file_path == "refs.bib"
 
-        await gw.add_bibtex_entries(scope, raw_bibtex="@article{dao2022,}", target_bib_file="refs.bib")
+        await gw.add_bibtex_entries(
+            scope, raw_bibtex="@article{dao2022,}", target_bib_file="refs.bib"
+        )
         await gw.resolve_citation(scope, identifier="1706.03762")
         await gw.sync_library_citations(scope, collection_id="col-1")
 

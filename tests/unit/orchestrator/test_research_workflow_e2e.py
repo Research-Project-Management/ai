@@ -10,10 +10,10 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.citations import format_evidence_tag
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
+from ai.shared.contracts.citations import format_evidence_tag
+from ai.shared.contracts.orchestration import AgentRegistry
 
 
 @pytest.mark.asyncio

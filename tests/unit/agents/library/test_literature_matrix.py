@@ -161,7 +161,16 @@ class _BoundedConcurrencyFakeGateway:
         unlink_item_id: str | None = None,
         expected_version: int | None = None,
     ) -> dict[str, Any]:
-        del scope, item_id, tags, read_status, is_starred, link_item_ids, unlink_item_id, expected_version
+        del (
+            scope,
+            item_id,
+            tags,
+            read_status,
+            is_starred,
+            link_item_ids,
+            unlink_item_id,
+            expected_version,
+        )
         return {}
 
     async def save_note(
@@ -242,7 +251,9 @@ def _build_synthetic_papers(count: int = 20) -> list[ItemDetail]:
 
 
 @pytest.mark.asyncio
-async def test_20_paper_literature_comparison_matrix_fits_under_spill_threshold_with_exact_denominators() -> None:
+async def test_20_paper_literature_comparison_matrix_fits_under_spill_threshold_with_exact_denominators() -> (
+    None
+):
     papers = _build_synthetic_papers(20)
     matrix = build_literature_comparison_matrix(papers)
     serialized = json.dumps(matrix, ensure_ascii=False)
@@ -305,7 +316,9 @@ def test_25_paper_max_batch_also_avoids_spill_pruning_and_supports_notes_overrid
 
 
 @pytest.mark.asyncio
-async def test_curation_audit_matrix_elects_non_retracted_complete_primary_and_flags_duplicate_tags() -> None:
+async def test_curation_audit_matrix_elects_non_retracted_complete_primary_and_flags_duplicate_tags() -> (
+    None
+):
     raw_audit: dict[str, Any] = {
         "duplicates": [
             {

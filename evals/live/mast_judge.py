@@ -98,9 +98,7 @@ async def audit_trace(llm: Any, trace_text: str) -> MastAuditReport:
                 modes.append(valid_map[clean])
 
     raw_rat = parsed.get("rationale")
-    rationale = (
-        {str(k): str(v) for k, v in raw_rat.items()} if isinstance(raw_rat, dict) else {}
-    )
+    rationale = {str(k): str(v) for k, v in raw_rat.items()} if isinstance(raw_rat, dict) else {}
     return MastAuditReport(
         task_completed=bool(parsed.get("task_completed", False)),
         failure_modes=tuple(modes),

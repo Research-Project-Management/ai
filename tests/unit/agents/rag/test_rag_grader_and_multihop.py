@@ -184,7 +184,9 @@ async def test_multihop_subgraph_accumulates_evidence_across_hops() -> None:
 def test_adaptive_complexity_router() -> None:
     assert classify_complexity(query="What is the learning rate?") == "simple"
     assert classify_complexity(query="So sánh latency giữa Model A và Model B") == "complex"
-    assert classify_complexity(query="What is the score?", source_ids=("doc-1", "doc-2")) == "complex"
+    assert (
+        classify_complexity(query="What is the score?", source_ids=("doc-1", "doc-2")) == "complex"
+    )
 
 
 async def test_citation_and_faithfulness_verifiers() -> None:
@@ -237,9 +239,13 @@ async def test_short_doc_overview_bypass_preserves_reading_order() -> None:
                 source_id="paper-1",
                 title="Deep Research Paper",
                 chunks=(
-                    KnowledgeChunkInput(chunk_index=0, content="Section 1: Abstract and Motivation."),
+                    KnowledgeChunkInput(
+                        chunk_index=0, content="Section 1: Abstract and Motivation."
+                    ),
                     KnowledgeChunkInput(chunk_index=1, content="Section 2: Proposed Method."),
-                    KnowledgeChunkInput(chunk_index=2, content="Section 3: Conclusion and Future Work."),
+                    KnowledgeChunkInput(
+                        chunk_index=2, content="Section 3: Conclusion and Future Work."
+                    ),
                 ),
             )
         )

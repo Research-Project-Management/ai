@@ -9,10 +9,11 @@ import pytest
 from pydantic import BaseModel
 
 from ai.harness.blackboard import build_structured_handoff
-from ai.orchestrator.contracts import AgentOutput, CitationItem, DraftOutput
 from ai.orchestrator.guards import GroundednessIntegrityGuard
+from ai.shared.contracts.agent_spec import AgentOutput, CitationItem
 from ai.shared.contracts.hitl import resolve_hitl_policy
 from ai.shared.contracts.interaction import TodoItem
+from ai.shared.contracts.orchestration import DraftOutput
 from ai.shared.retrieval.ordering import edge_priority_reorder, filter_distractors, pack_evidence
 from ai.shared.workflow.gate import extract_known_entity_ids, run_policy_gate
 
@@ -150,7 +151,9 @@ async def test_groundedness_integrity_guard_flags_low_evidence_and_incomplete_to
         content="Draft answer",
         citations=(),
         artifacts={"low_evidence": True},
-        agent_outputs=(AgentOutput(agent="rag_agent", content="No info", artifacts={"low_evidence": True}),),
+        agent_outputs=(
+            AgentOutput(agent="rag_agent", content="No info", artifacts={"low_evidence": True}),
+        ),
     )
     state = {"todos": [TodoItem(content="Verify citations", status="in_progress")]}
     out = await guard.validate(draft, state, {})

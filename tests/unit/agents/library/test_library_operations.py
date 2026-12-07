@@ -15,6 +15,7 @@ from ai.agents.library.gateway.contracts import (
     LibraryScope,
 )
 from ai.agents.library.gateway.http import HttpLibraryGateway
+from ai.agents.library.tools.application import LibraryApplication
 from ai.agents.library.tools.organization import OrganizeItemArgs, _handle_organize_item
 from ai.agents.library.tools.read import (
     GetItemArgs,
@@ -220,8 +221,7 @@ async def test_policy_gate_uses_attached_items_for_known_titles(
     registry = build_default_tool_registry()
     nodes = LibraryWorkflowNodes(
         llm=cast(ChatRunnable, RunnableLambda(lambda _: None)),
-        gateway=cast(LibraryGateway, object()),
-        tool_registry=registry,
+        app=LibraryApplication(gateway=cast(LibraryGateway, object()), tool_registry=registry),
         agent_config=ToolAgentConfig(hitl_policy="destructive"),
     )
     await nodes.policy_gate(

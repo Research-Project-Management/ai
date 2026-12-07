@@ -11,9 +11,9 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.compaction import RollingSummaryCompactor
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.contracts import AgentRegistry, AgentSpec, CitationItem
 from ai.orchestrator.planner import parse_routing_decision
-from ai.shared.citations import select_indexed_citations
+from ai.shared.contracts.agent_spec import AgentSpec, CitationItem
+from ai.shared.contracts.citations import select_indexed_citations
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.contracts.interaction import (
     ClarificationQuestion,
@@ -22,6 +22,7 @@ from ai.shared.contracts.interaction import (
     TodoItem,
     validate_todo_list,
 )
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.session import CompactionConfig
 from ai.shared.extensions.commands import CommandRegistry
 from ai.shared.extensions.mcp import (
@@ -316,7 +317,9 @@ REGRESSION_CASES: tuple[EvalCase, ...] = (
     ),
     EvalCase("interaction", "subagent_clarification_blocked", _eval_subagent_clarification_blocked),
     EvalCase("extensions", "slash_commands_and_presets", _eval_slash_commands_and_presets),
-    EvalCase("extensions", "skill_digest_dedup_and_lazy_load", _eval_skill_digest_dedup_and_lazy_load),
+    EvalCase(
+        "extensions", "skill_digest_dedup_and_lazy_load", _eval_skill_digest_dedup_and_lazy_load
+    ),
     EvalCase(
         "extensions",
         "mcp_pinned_namespace_atomic_swap_and_scrub",

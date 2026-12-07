@@ -238,7 +238,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Enable seeded probabilistic fault injection on extended suite (diverging pass@1 vs pass^k)",
     )
-    parser.add_argument("--seed", type=int, default=42, help="Deterministic PRNG seed (default: 42)")
+    parser.add_argument(
+        "--seed", type=int, default=42, help="Deterministic PRNG seed (default: 42)"
+    )
     parser.add_argument(
         "--live",
         action="store_true",

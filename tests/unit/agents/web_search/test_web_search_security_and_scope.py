@@ -28,7 +28,9 @@ async def test_ssrf_fails_closed_on_dns_oserror_and_blocks_cgnat() -> None:
         raise OSError("Temporary failure in name resolution")
 
     with pytest.raises(SsrfBlockedError, match="DNS resolution failed"):
-        await validate_safe_public_url("https://unresolvable.example/data", dns_resolver=_failing_dns)
+        await validate_safe_public_url(
+            "https://unresolvable.example/data", dns_resolver=_failing_dns
+        )
 
     for cgnat_url in (
         "http://100.64.0.1/meta",
@@ -113,7 +115,9 @@ async def test_scholar_semaphore_four_and_timeout_inside_semaphore() -> None:
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_slow_transport)) as client:
         oa = OpenAlexSearchProvider(http_client=client, timeout_seconds=0.5)
-        await asyncio.gather(*(oa.search(SearchQuery(query=f"q{i}", category="scholar")) for i in range(6)))
+        await asyncio.gather(
+            *(oa.search(SearchQuery(query=f"q{i}", category="scholar")) for i in range(6))
+        )
     assert 2 <= peak_in_flight <= 4
 
     # Registry timeout applies inside semaphore acquisition (queued tasks don't time out waiting)

@@ -23,14 +23,14 @@ from ai.api.dependencies import get_mutation_journal, verify_internal_key
 from ai.api.routers import threads
 from ai.api.sse import stream_graph_events
 from ai.main import create_app
-from ai.orchestrator.contracts import AgentOutput, AgentRegistry, AgentSpec
 from ai.shared.config.agents import EditorConfig, LibraryConfig, ProjectConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.llm.override import get_llm_override
 from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
 from ai.shared.resilience.token_budget import InMemoryTokenBudget
@@ -152,9 +152,7 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
         seen_overrides.append((ov_after.model, ov_after.is_byok) if ov_after is not None else None)
         return AgentOutput(agent="ops_agent", content=f"resumed:{decision}", is_final=True)
 
-    registry = AgentRegistry(
-        [AgentSpec(name="ops_agent", description="Ops", handler=_hitl_agent)]
-    )
+    registry = AgentRegistry([AgentSpec(name="ops_agent", description="Ops", handler=_hitl_agent)])
     app = create_app(
         settings=_test_settings(),
         llm=RunnableLambda(lambda _: AIMessage(content="ok")),
@@ -222,14 +220,20 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
     class _FailingGraph:
         checkpointer = None
 
-        async def astream_events(self, *_args: Any, **_kwargs: Any) -> AsyncIterator[dict[str, Any]]:
+        async def astream_events(
+            self, *_args: Any, **_kwargs: Any
+        ) -> AsyncIterator[dict[str, Any]]:
             yield {
                 "event": "on_chat_model_end",
                 "metadata": {"langgraph_node": "direct_respond"},
                 "data": {
                     "output": AIMessageChunk(
                         content="partial",
-                        usage_metadata={"input_tokens": 30, "output_tokens": 15, "total_tokens": 45},
+                        usage_metadata={
+                            "input_tokens": 30,
+                            "output_tokens": 15,
+                            "total_tokens": 45,
+                        },
                     )
                 },
             }
@@ -266,14 +270,20 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
     class _SlowGraph:
         checkpointer = None
 
-        async def astream_events(self, *_args: Any, **_kwargs: Any) -> AsyncIterator[dict[str, Any]]:
+        async def astream_events(
+            self, *_args: Any, **_kwargs: Any
+        ) -> AsyncIterator[dict[str, Any]]:
             yield {
                 "event": "on_chat_model_end",
                 "metadata": {"langgraph_node": "direct_respond"},
                 "data": {
                     "output": AIMessageChunk(
                         content="chunk",
-                        usage_metadata={"input_tokens": 20, "output_tokens": 10, "total_tokens": 30},
+                        usage_metadata={
+                            "input_tokens": 20,
+                            "output_tokens": 10,
+                            "total_tokens": 30,
+                        },
                     )
                 },
             }
@@ -364,6 +374,7 @@ def test_threads_revert_routes_to_agent_specific_backend_urls() -> None:
     )
 
     with TestClient(app) as client:
+
         async def _attach_and_call() -> Any:
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as mock_http:
                 app.state.container = SimpleNamespace(

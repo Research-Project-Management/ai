@@ -84,11 +84,17 @@ async def test_http_file_fetcher_blocks_ssrf_redirects_and_stream_caps_bytes() -
 
     def handler(req: httpx.Request) -> httpx.Response:
         if req.url.path.endswith("/ssrf/content"):
-            return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest/meta-data"})
+            return httpx.Response(
+                302, headers={"Location": "http://169.254.169.254/latest/meta-data"}
+            )
         if req.url.path.endswith("/cgnat/content"):
-            return httpx.Response(302, headers={"Location": "http://100.100.100.200/latest/meta-data"})
+            return httpx.Response(
+                302, headers={"Location": "http://100.100.100.200/latest/meta-data"}
+            )
         if req.url.path.endswith("/huge/content"):
-            return httpx.Response(200, stream=_InfiniteStream(), headers={"Content-Type": "application/pdf"})
+            return httpx.Response(
+                200, stream=_InfiniteStream(), headers={"Content-Type": "application/pdf"}
+            )
         return httpx.Response(404)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -149,7 +155,9 @@ async def test_reranker_prefers_expanded_query_protocol_and_async_dns_offload() 
     from ai.shared.contracts.knowledge import KnowledgeDocumentInput
 
     assert LexicalHybridReranker().prefers_expanded_query is True
-    assert HttpCrossEncoderReranker(base_url="http://rerank.invalid").prefers_expanded_query is False
+    assert (
+        HttpCrossEncoderReranker(base_url="http://rerank.invalid").prefers_expanded_query is False
+    )
 
     seen_queries: list[str] = []
 
@@ -222,7 +230,9 @@ async def test_reranker_prefers_expanded_query_protocol_and_async_dns_offload() 
     def handler(req: httpx.Request) -> httpx.Response:
         if req.url.host == "localhost":
             return httpx.Response(302, headers={"Location": "https://cdn.example.org/paper.pdf"})
-        return httpx.Response(200, content=b"%PDF-1.4\n", headers={"Content-Type": "application/pdf"})
+        return httpx.Response(
+            200, content=b"%PDF-1.4\n", headers={"Content-Type": "application/pdf"}
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         fetcher = HttpFileContentFetcher(

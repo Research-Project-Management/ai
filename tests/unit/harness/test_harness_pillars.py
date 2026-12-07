@@ -12,19 +12,13 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import BaseModel
 
 from ai.harness.engine import MultiAgentHarness
-from ai.orchestrator.contracts import (
-    AgentOutput,
-    AgentRegistry,
-    AgentSpec,
-    CitationItem,
-    DraftOutput,
-)
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.planner import parse_routing_decision
-from ai.shared.contracts.agent_spec import RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext
+from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
 from ai.shared.workflow.gate import run_policy_gate
 from ai.shared.workflow.spill import SpillConfig, spill_hook
 from ai.shared.workflow.turn import extract_peer_findings
@@ -79,9 +73,7 @@ def test_harness_profile_presets_and_config_resolution() -> None:
     assert not without_prov.provenance_gate
     assert without_prov.handoff_blackboard and without_prov.completion_verifier
 
-    from_str = HarnessProfile.from_config(
-        {"configurable": {"harness_profile": "without_airgap"}}
-    )
+    from_str = HarnessProfile.from_config({"configurable": {"harness_profile": "without_airgap"}})
     assert from_str == presets["without_airgap"]
 
     from_dict = HarnessProfile.from_config(
@@ -524,9 +516,7 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
             )
 
         graph = build_root_graph(
-            llm=RunnableLambda(
-                lambda _: AIMessage(content=f"Summary {cite1} and task created.")
-            ),
+            llm=RunnableLambda(lambda _: AIMessage(content=f"Summary {cite1} and task created.")),
             router_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [

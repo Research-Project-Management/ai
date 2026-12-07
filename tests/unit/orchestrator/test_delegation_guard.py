@@ -6,16 +6,15 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.contracts import (
-    AgentRegistry,
+from ai.orchestrator.nodes import RootGraphNodes
+from ai.shared.contracts.agent_spec import (
     AgentSpec,
     AgentTaskAssignment,
-    RoutePlanner,
+    RootState,
     RoutingDecision,
 )
-from ai.orchestrator.nodes import RootGraphNodes
-from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.auth import bind_delegation_token
+from ai.shared.contracts.orchestration import AgentRegistry, RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
 
 
@@ -102,7 +101,9 @@ async def test_delegation_guard_routes_to_direct_never_rag_when_only_auth_agents
     assert res["routing_decision"].targets == ()
 
 
-async def test_delegation_guard_gates_editor_without_inlined_file_content_and_allows_inlined() -> None:
+async def test_delegation_guard_gates_editor_without_inlined_file_content_and_allows_inlined() -> (
+    None
+):
     editor_planner = _FixedPlanner(
         RoutingDecision(
             mode="delegate",

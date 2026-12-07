@@ -65,10 +65,14 @@ def test_escape_latex_text_and_commented_section_anchor() -> None:
 
 @pytest.mark.asyncio
 async def test_insert_results_table_does_not_mutate_file_cache() -> None:
-    original_tex = "\\documentclass{article}\n\\begin{document}\n\\section{Results}\nText.\n\\end{document}\n"
+    original_tex = (
+        "\\documentclass{article}\n\\begin{document}\n\\section{Results}\nText.\n\\end{document}\n"
+    )
 
     class _StubGw:
-        async def list_files(self, scope: EditorScope, *, include_content: bool = False) -> list[EditorFileInfo]:
+        async def list_files(
+            self, scope: EditorScope, *, include_content: bool = False
+        ) -> list[EditorFileInfo]:
             del scope, include_content
             return [EditorFileInfo(id="d1", path="main.tex", title="main.tex", is_root=True)]
 
@@ -100,7 +104,9 @@ async def test_insert_results_table_does_not_mutate_file_cache() -> None:
 
     res = await handle_insert_results_table(
         runtime,
-        InsertResultsTableArgs(repo="my_org/my_repo", file_path="results.csv", target_section="Results"),
+        InsertResultsTableArgs(
+            repo="my_org/my_repo", file_path="results.csv", target_section="Results"
+        ),
         artifact_client=_StubArtifactClient(),  # type: ignore[arg-type]
     )
     assert res.status == "ok"
@@ -185,13 +191,11 @@ def test_audit_walker_excludes_sty_and_orphan_words_while_reading_sty_packages()
         ),
         "mystyle.sty": (
             "\\RequirePackage{booktabs}\n"
-            "\\section{Fake Sty Heading}\\label{sec:sty}\n"
-            + " ".join(["word"] * 50)
+            "\\section{Fake Sty Heading}\\label{sec:sty}\n" + " ".join(["word"] * 50)
         ),
         "sections/orphan.tex": (
             "Leading orphan words before heading.\n"
-            "\\section{Orphan}\\label{sec:orphan}\n"
-            + " ".join(["orphan"] * 40)
+            "\\section{Orphan}\\label{sec:orphan}\n" + " ".join(["orphan"] * 40)
         ),
     }
     report = audit_page_structure(files, root_file_hint="main.tex")
@@ -223,15 +227,22 @@ def test_citation_audit_escaped_percent_vietnamese_cues_and_child_preamble_guard
 
 
 def test_cross_file_viewport_and_selection_diagnostic_filtering() -> None:
-    lines = ["\\documentclass{article}", "\\begin{document}"] + [
-        f"Line {i}" for i in range(1, 260)
-    ] + ["\\end{document}"]
+    lines = (
+        ["\\documentclass{article}", "\\begin{document}"]
+        + [f"Line {i}" for i in range(1, 260)]
+        + ["\\end{document}"]
+    )
     snap = build_editor_context_snapshot(
         {
             "active_file_path": "main.tex",
             "file_content": "\n".join(lines),
             "compile_errors": [
-                {"file": "sections/other.tex", "line": 240, "severity": "error", "message": "Other err"},
+                {
+                    "file": "sections/other.tex",
+                    "line": 240,
+                    "severity": "error",
+                    "message": "Other err",
+                },
             ],
         },
         viewport_radius_lines=10,
@@ -246,7 +257,12 @@ def test_cross_file_viewport_and_selection_diagnostic_filtering() -> None:
             "selection_start_line": 22,
             "selection_end_line": 22,
             "compile_errors": [
-                {"file": "main.tex", "line": 200, "severity": "warning", "message": "Overfull hbox"},
+                {
+                    "file": "main.tex",
+                    "line": 200,
+                    "severity": "warning",
+                    "message": "Overfull hbox",
+                },
             ],
         }
     )
@@ -306,7 +322,9 @@ def test_format_observations_block_with_patches_does_not_leak_patch_lines() -> N
     obs = format_observations_block(
         query="xóa câu trong abstract",
         context_snapshot_text="",
-        observations=[{"tool": "propose_edit", "status": "ok", "data": {"patch_id": "patch-12345"}}],
+        observations=[
+            {"tool": "propose_edit", "status": "ok", "data": {"patch_id": "patch-12345"}}
+        ],
         patches=[
             {
                 "id": "patch-12345",
@@ -329,6 +347,7 @@ def test_format_observations_block_with_patches_does_not_leak_patch_lines() -> N
 async def test_synthesize_response_fast_path_when_patches_present_without_draft() -> None:
     from unittest.mock import AsyncMock, MagicMock
 
+    from ai.agents.editor.tools.application import EditorApplication
     from ai.agents.editor.workflow.contracts import EditorAgentConfig
     from ai.agents.editor.workflow.nodes import EditorWorkflowNodes
     from ai.agents.editor.workflow.state import EditorState
@@ -338,8 +357,7 @@ async def test_synthesize_response_fast_path_when_patches_present_without_draft(
 
     runner = EditorWorkflowNodes(
         llm=mock_llm,
-        gateway=MagicMock(),
-        tool_registry=MagicMock(),
+        app=EditorApplication(gateway=MagicMock(), tool_registry=MagicMock()),
         agent_config=EditorAgentConfig(),
     )
 
@@ -384,6 +402,7 @@ async def test_plan_and_act_sees_prior_ok_observations_when_patches_exist(
 
     from langchain_core.messages import AIMessage
 
+    from ai.agents.editor.tools.application import EditorApplication
     from ai.agents.editor.tools.registry import build_default_editor_tool_registry
     from ai.agents.editor.workflow import nodes as editor_nodes_mod
     from ai.agents.editor.workflow.contracts import EditorAgentConfig
@@ -411,8 +430,10 @@ async def test_plan_and_act_sees_prior_ok_observations_when_patches_exist(
 
     runner = EditorWorkflowNodes(
         llm=mock_llm,
-        gateway=MagicMock(),
-        tool_registry=build_default_editor_tool_registry(),
+        app=EditorApplication(
+            gateway=MagicMock(),
+            tool_registry=build_default_editor_tool_registry(),
+        ),
         agent_config=EditorAgentConfig(),
     )
 
