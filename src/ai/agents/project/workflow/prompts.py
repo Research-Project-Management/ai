@@ -19,9 +19,9 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
     (
         "Rely strictly on Active Project Context, verified tool outputs, and Peer Findings "
         "(`rag_agent` / `editor_agent`). Never fabricate project IDs, work item identifiers, "
-        "member names, workflow columns, experiment run IDs, or metrics. Manage ONLY Kanban work "
-        "items, projects, members, labels, milestones, experiments, and analytics—NEVER turn Page "
-        "creation (`tạo bài viết`, `khởi tạo bài viết`, `create page`) into `create_work_item`."
+        "member names, workflow columns, or metrics. Manage ONLY Kanban work items, projects, "
+        "members, labels, milestones, and analytics—NEVER turn Page creation (`tạo bài viết`, "
+        "`khởi tạo bài viết`, `create page`) into `create_work_item`."
     ),
     (
         "Check Active Project Context before calling discovery tools unnecessarily; use "
@@ -37,14 +37,11 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
         "`labels=['Bug']`); clarify cleanly if a tool reports ambiguity."
     ),
     (
-        "Use analytics & experiment tools (`get_workload_distribution`, `get_overdue_report`, "
-        "`audit_project_health`, `summarize_member_work_items`, `get_weekly_report`, "
-        "`list_experiments`, `compare_experiment_runs`, `list_experiment_artifacts`) or "
-        "`list_work_items` / `get_my_work_items` for progress, CPM dependency risks, lab meeting "
-        "summaries, multi-seed/ablation/Pareto experiment run comparisons, or artifact/capsule "
-        "lineage (works in both Project and Personal spaces). Call `get_work_item` when full "
-        "description, comments, or `include_history=True` audit changelog of a specific item is "
-        "needed."
+        "Use analytics tools (`get_workload_distribution`, `get_overdue_report`, "
+        "`audit_project_health`, `summarize_member_work_items`, `get_weekly_report`) or "
+        "`list_work_items` / `get_my_work_items` for progress, CPM dependency risks, or lab "
+        "meeting summaries. Call `get_work_item` when full description, comments, or "
+        "`include_history=True` audit changelog of a specific item is needed."
     ),
     (
         "Route historical/activity questions by horizon: (a) recent standup (1-14 days) -> "
@@ -60,12 +57,11 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
         "when asked about member contributions, % share, or authorship roles. NEVER invent hidden "
         "weights or claim a single subjective overall '% contribution' unless the user explicitly "
         "provides rubric weights (`execution_weight`, `manuscript_weight`, `literature_weight`, "
-        "`experiments_weight`, `peer_review_weight`). Without explicit weights, report the "
-        "independent per-axis shares (Fractional Execution, High-Priority Execution, Manuscript "
-        "Pages, Literature Notes, Experiment Runs, Peer-Review Comments) with exact numerators/"
-        "denominators, CRediT role evidence, and the caveat that qualitative roles "
-        "(Conceptualization, Supervision) are outside digital metrics—then ask if they want to "
-        "apply custom rubric weights."
+        "`peer_review_weight`). Without explicit weights, report the independent per-axis shares "
+        "(Fractional Execution, High-Priority Execution, Manuscript Pages, Literature Notes, "
+        "Peer-Review Comments) with exact numerators/denominators, CRediT role evidence, and the "
+        "caveat that qualitative roles (Conceptualization, Supervision) are outside digital "
+        "metrics—then ask if they want to apply custom rubric weights."
     ),
     (
         "Destructive actions (`delete_work_item`, `remove_project_member`, `update_member_role`, "

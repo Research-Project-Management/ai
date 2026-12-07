@@ -79,11 +79,6 @@ class MemberContributionsArgs(BaseModel):
         ge=0.0,
         description="Optional explicit rubric weight for library notes (ONLY set if user gave weights).",
     )
-    experiments_weight: float | None = Field(
-        default=None,
-        ge=0.0,
-        description="Optional explicit rubric weight for experiment runs (ONLY set if user gave weights).",
-    )
     peer_review_weight: float | None = Field(
         default=None,
         ge=0.0,
@@ -258,9 +253,6 @@ async def handle_summarize_member_work_items(
             ),
             "pages_count": exact_row.get("pagesCount") if exact_row else None,
             "library_notes_count": exact_row.get("libraryNotesCount") if exact_row else None,
-            "experiment_runs_count": (
-                exact_row.get("experimentRunsCount") if exact_row else None
-            ),
             "peer_review_comments_count": (
                 exact_row.get("peerReviewCommentsCount") if exact_row else None
             ),
@@ -302,7 +294,6 @@ async def handle_get_member_contributions(
             args.execution_weight,
             args.manuscript_weight,
             args.literature_weight,
-            args.experiments_weight,
             args.peer_review_weight,
         )
     )
@@ -311,7 +302,6 @@ async def handle_get_member_contributions(
             execution_weight=args.execution_weight or 0.0,
             manuscript_weight=args.manuscript_weight or 0.0,
             literature_weight=args.literature_weight or 0.0,
-            experiments_weight=args.experiments_weight or 0.0,
             peer_review_weight=args.peer_review_weight or 0.0,
         )
         if has_explicit_weights
@@ -388,10 +378,10 @@ def build_analytics_tools() -> tuple[ProjectToolSpec, ...]:
         ProjectToolSpec(
             name="get_member_contributions",
             description=(
-                "Evaluate scientific member contribution matrix across 6 CRediT axes (Fractional "
-                "Execution, High-Priority Tasks, Manuscript Pages, Literature Notes, Experiment "
-                "Runs, Peer-Review Comments) and optional 5-weight MCDA % score ONLY when explicit "
-                "rubric weights are supplied."
+                "Evaluate scientific member contribution matrix across 5 CRediT axes (Fractional "
+                "Execution, High-Priority Tasks, Manuscript Pages, Literature Notes, Peer-Review "
+                "Comments) and optional 4-weight MCDA % score ONLY when explicit rubric weights "
+                "are supplied."
             ),
             args_schema=MemberContributionsArgs,
             risk_tier="read",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -369,88 +369,6 @@ class PlanningPort(Protocol):
     ) -> list[dict[str, Any]]: ...
 
 
-class ExperimentsPort(Protocol):
-    """Experiments, runs, Welford/Ablation/Pareto comparison, and sweep analysis."""
-
-    async def list_experiments(
-        self, project_id: str, *, include_deleted: bool = False
-    ) -> list[dict[str, Any]]: ...
-    async def list_experiment_runs(
-        self,
-        project_id: str,
-        *,
-        experiment_id: str | None = None,
-        sweep_id: str | None = None,
-        status: str | None = None,
-        search: str = "",
-        starred: bool = False,
-        limit: int = 20,
-    ) -> tuple[list[dict[str, Any]], int]: ...
-    async def compare_experiment_runs(
-        self,
-        project_id: str,
-        *,
-        run_ids: Sequence[str],
-        metric_directions: Mapping[str, Literal["minimize", "maximize"]] | None = None,
-        objective_keys: Sequence[str] | None = None,
-    ) -> dict[str, Any]: ...
-    async def analyze_sweep(self, project_id: str, sweep_id: str) -> dict[str, Any]: ...
-    async def list_experiment_artifacts(
-        self,
-        project_id: str,
-        *,
-        kind: str | None = None,
-        run_id: str | None = None,
-    ) -> dict[str, Any]: ...
-    async def list_manuscript_syncs(
-        self,
-        project_id: str,
-        *,
-        page_id: str | None = None,
-        experiment_id: str | None = None,
-        run_id: str | None = None,
-    ) -> list[dict[str, Any]]: ...
-    async def create_sweep(
-        self,
-        project_id: str,
-        *,
-        experiment_id: str,
-        name: str,
-        objective_key: str,
-        objective_direction: Literal["maximize", "minimize"] = "maximize",
-        method: Literal["bayesian", "grid", "random", "manual"] = "bayesian",
-        max_trials: int | None = None,
-        search_space: Mapping[str, Any] | None = None,
-        pruner_config: Mapping[str, Any] | None = None,
-    ) -> dict[str, Any]: ...
-    async def create_protocol(
-        self,
-        project_id: str,
-        *,
-        code: str,
-        title: str,
-        version: str = "1.0",
-        abstract: str | None = None,
-        doi: str | None = None,
-        steps: Sequence[Mapping[str, Any]] = (),
-    ) -> dict[str, Any]: ...
-    async def sync_latex_to_page(
-        self,
-        project_id: str,
-        *,
-        page_id: str,
-        run_ids: Sequence[str],
-        metric_keys: Sequence[str],
-        target_path: str | None = None,
-        style: Literal["booktabs", "ieee", "plain"] = "booktabs",
-        group_by_seed: bool = True,
-        use_siunitx: bool = False,
-        include_significance: bool = True,
-        caption: str | None = None,
-        label: str | None = None,
-    ) -> dict[str, Any]: ...
-
-
 class ProjectGateway(Protocol):
     """Gateway protocol between `project_agent` and Flux Project Backend APIs."""
 
@@ -462,5 +380,3 @@ class ProjectGateway(Protocol):
     def analytics(self) -> AnalyticsPort: ...
     @property
     def planning(self) -> PlanningPort: ...
-    @property
-    def experiments(self) -> ExperimentsPort: ...
