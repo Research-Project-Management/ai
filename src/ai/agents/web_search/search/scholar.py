@@ -2,11 +2,13 @@
 
 import asyncio
 import logging
-import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from typing import Any
+from xml.etree.ElementTree import ParseError
 
 import httpx
+from defusedxml import ElementTree as DefusedET
+from defusedxml.common import DefusedXmlException
 
 from ai.agents.web_search.search.contracts import (
     ProviderCategory,
@@ -202,8 +204,8 @@ class ArxivSearchProvider(_BaseScholarSearchProvider):
             },
         )
         try:
-            root = ET.fromstring(response.text)
-        except ET.ParseError as exc:
+            root = DefusedET.fromstring(response.text)
+        except (ParseError, DefusedXmlException) as exc:
             # Malformed upstream Atom XML feed; degrade gracefully with empty hits.
             logger.debug("Failed to parse arXiv Atom XML for query %r: %s", query.query, exc)
             return ()

@@ -46,7 +46,7 @@ _COMPLEX_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:" + "|".join(re.escape(cue) for cue in _COMPLEX_CUES) + r")\b",
     re.IGNORECASE,
 )
-_MULTI_CLAUSE_RE: Final[re.Pattern[str]] = re.compile(r"[?;]|\b(?:and also|và đồng thời)\b", re.I)
+_MULTI_CLAUSE_RE: Final[re.Pattern[str]] = re.compile(r"[?;\n]|\band\s+also\b", re.I)
 
 
 def classify_complexity(

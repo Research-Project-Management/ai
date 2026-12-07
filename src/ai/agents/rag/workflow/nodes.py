@@ -140,6 +140,23 @@ def build_rag_nodes(
                 "follow_up_queries": [],
             }
 
+        scoped_ids = state.get("source_ids") or ()
+        if (
+            attempt == 1
+            and agent_config.enable_adaptive_routing
+            and bool(state.get("supervisor_delegated"))
+            and query.strip()
+            and query.isascii()
+            and classify_complexity(query=query, source_ids=scoped_ids) == "simple"
+        ):
+            clean_q = query.strip()
+            return {
+                "attempt": attempt,
+                "standalone_query": clean_q,
+                "search_queries": [clean_q],
+                "complexity": "simple",
+            }
+
         prior = state.get("search_queries") or []
         tail_block = format_conversation_tail(state.get("conversation_tail") or [])
         scoped_titles = state.get("scoped_source_titles") or ()

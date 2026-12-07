@@ -1,4 +1,4 @@
-"""Post-generation faithfulness & citation verifiers (Self-RAG ICLR 2024, ALCE EMNLP 2023)."""
+"""Post-generation faithfulness and inline citation verifiers."""
 
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def _format_verify_input(
 
 
 class LlmFaithfulnessVerifier:
-    """Self-RAG style faithfulness critic with deterministic CitationVerifier fallback."""
+    """LLM faithfulness critic with deterministic CitationVerifier fallback."""
 
     def __init__(
         self,

@@ -1,4 +1,4 @@
-"""Unit tests for ADR-001 Phase 3 Episodic Timeline Digests and timeline retrieval boost."""
+"""Unit tests for episodic timeline digests and temporal retrieval scoring."""
 
 from __future__ import annotations
 

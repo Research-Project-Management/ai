@@ -1,50 +1,11 @@
 """URL canonicalization and cross-provider DOI / arXiv / URL deduplication."""
 
-import re
 from collections.abc import Sequence
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from ai.agents.web_search.fetch.extractor import extract_academic_identifiers
 from ai.agents.web_search.search.contracts import SearchHit
 from ai.agents.web_search.search.scholar_parsers import normalize_doi
-
-_ARXIV_VERSION_RE = re.compile(r"v\d+$")
-_TRACKING_PARAM_PREFIXES = ("utm_", "mtm_", "pk_")
-_TRACKING_PARAMS = frozenset(
-    {"fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "ref", "source"}
-)
-
-
-def canonicalize_url(raw_url: str) -> str:
-    """Normalize scheme, host, tracking parameters, and trailing slash."""
-    cleaned = raw_url.strip()
-    if not cleaned:
-        return ""
-    parsed = urlparse(cleaned)
-    scheme = (parsed.scheme or "https").lower()
-    netloc = (parsed.netloc or "").lower()
-    if (scheme == "http" and netloc.endswith(":80")) or (
-        scheme == "https" and netloc.endswith(":443")
-    ):
-        netloc = netloc.rsplit(":", 1)[0]
-
-    path = parsed.path or "/"
-    if path != "/" and path.endswith("/"):
-        path = path.rstrip("/")
-
-    kept_params = [
-        (k, v)
-        for k, v in parse_qsl(parsed.query, keep_blank_values=False)
-        if k.lower() not in _TRACKING_PARAMS and not k.lower().startswith(_TRACKING_PARAM_PREFIXES)
-    ]
-    kept_params.sort()
-    query = urlencode(kept_params)
-    return urlunparse((scheme, netloc, path, "", query, ""))
-
-
-def strip_arxiv_version(arxiv_id: str) -> str:
-    """Strip trailing version suffix (e.g. `v2`) from a normalized arXiv identifier."""
-    return _ARXIV_VERSION_RE.sub("", arxiv_id.strip().lower())
+from ai.agents.web_search.search.scope import canonicalize_url, strip_arxiv_version
 
 
 def compute_canonical_id(
@@ -129,3 +90,11 @@ def deduplicate_hits(hits: Sequence[SearchHit]) -> list[SearchHit]:
         else:
             merged[key] = _merge_hits(merged[key], hit)
     return [merged[key] for key in order]
+
+
+__all__ = [
+    "canonicalize_url",
+    "compute_canonical_id",
+    "deduplicate_hits",
+    "strip_arxiv_version",
+]
