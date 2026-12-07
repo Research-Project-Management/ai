@@ -227,6 +227,7 @@ class RootState(TypedDict, total=False):
     harness_telemetry: Annotated[HarnessTelemetry, reduce_harness_telemetry]
     peer_findings_enabled: bool
     blackboard: Annotated[list[BlackboardEntry], reduce_blackboard]
+    entity_ledger: list[dict[str, Any]]
     verification_feedback: str
     verification_retries: int
     agent_outputs: Annotated[list[AgentOutput], reduce_agent_outputs]

@@ -84,16 +84,15 @@ class PostgresCheckpointerProbe:
                 detail="postgres connection missing or closed",
             )
 
-        try:
+        async def _ping_conn() -> None:
             if callable(getattr(conn, "connection", None)):
-
-                async def _ping_pool() -> None:
-                    async with conn.connection() as db_conn:
-                        await db_conn.execute("SELECT 1")
-
-                await asyncio.wait_for(_ping_pool(), timeout=self._query_timeout_seconds)
+                async with conn.connection() as db_conn:
+                    await db_conn.execute("SELECT 1")
             elif callable(getattr(conn, "execute", None)):
-                await asyncio.wait_for(conn.execute("SELECT 1"), timeout=self._query_timeout_seconds)
+                await conn.execute("SELECT 1")
+
+        try:
+            await asyncio.wait_for(_ping_conn(), timeout=self._query_timeout_seconds)
         except TimeoutError:
             # Surface degraded probe status rather than failing readiness HTTP response.
             return ComponentStatus(

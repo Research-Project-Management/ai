@@ -54,6 +54,25 @@ def format_peer_findings(peer_findings: Sequence[Mapping[str, Any]]) -> str:
                 cite_lines.append(" ".join(cite_parts))
             if cite_lines:
                 parts.append("Citations:\n" + "\n".join(cite_lines))
+        raw_assets = finding.get("exported_assets")
+        if (
+            isinstance(raw_assets, Sequence)
+            and not isinstance(raw_assets, str | bytes)
+            and raw_assets
+        ):
+            asset_blocks: list[str] = []
+            for asset in raw_assets[:3]:
+                if not isinstance(asset, Mapping):
+                    continue
+                kind = str(asset.get("kind") or "asset")
+                payload = asset.get("payload")
+                snippet_txt = ""
+                if isinstance(payload, Mapping):
+                    snippet_txt = str(payload.get("latex") or payload.get("content") or "").strip()
+                if snippet_txt:
+                    asset_blocks.append(f"[{kind}]\n{snippet_txt[:4000]}")
+            if asset_blocks:
+                parts.append("Exported Structured Assets:\n" + "\n\n".join(asset_blocks))
         lines.append("\n".join(parts))
     return "\n\n".join(lines)
 

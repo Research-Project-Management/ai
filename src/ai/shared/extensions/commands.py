@@ -169,9 +169,7 @@ class CommandRegistry:
     ) -> None:
         self._by_name: dict[str, SlashCommandInfo] = {c.name: c for c in commands}
         self._handlers: dict[str, CommandHandler] = {
-            name: _DEFAULT_HANDLERS[name]
-            for name in self._by_name
-            if name in _DEFAULT_HANDLERS
+            name: _DEFAULT_HANDLERS[name] for name in self._by_name if name in _DEFAULT_HANDLERS
         }
         if handlers:
             for name, handler in handlers.items():

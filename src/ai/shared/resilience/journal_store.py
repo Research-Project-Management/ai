@@ -92,9 +92,10 @@ class MutationRecord(BaseModel):
     label: str = ""
     summary: str = ""
     agent: str = ""
-    undo_method: Literal["DELETE", "PATCH", "PUT", "POST"]
-    undo_path: str
+    undo_method: Literal["DELETE", "PATCH", "PUT", "POST", "NONE"] = "DELETE"
+    undo_path: str = ""
     undo_body: dict[str, Any] | None = None
+    reversible: bool = True
 
     @model_validator(mode="after")
     def _normalize_metadata(self) -> Self:

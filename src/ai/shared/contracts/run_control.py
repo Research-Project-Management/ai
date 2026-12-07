@@ -34,9 +34,7 @@ class RunUsage(BaseModel):
         total_tokens = max(0, int(meta.get("total_tokens") or (input_tokens + output_tokens)))
         details = meta.get("input_token_details")
         raw_cached = (
-            details.get("cache_read")
-            if isinstance(details, dict)
-            else meta.get("cached_tokens")
+            details.get("cache_read") if isinstance(details, dict) else meta.get("cached_tokens")
         )
         cached_tokens = max(0, int(raw_cached or 0))
         return cls(

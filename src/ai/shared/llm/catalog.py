@@ -114,7 +114,9 @@ def _resolve_selectable_id(raw_model_id: str) -> str | None:
     clean = raw_model_id.strip()
     if not clean or clean.lower() == "auto":
         return None
-    by_lower = {entry.id.lower(): entry.id for entry in _load_active_catalog() if entry.id != "auto"}
+    by_lower = {
+        entry.id.lower(): entry.id for entry in _load_active_catalog() if entry.id != "auto"
+    }
     return by_lower.get(clean.lower())
 
 

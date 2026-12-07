@@ -15,15 +15,6 @@ from ai.shared.resilience.contracts import CircuitOpenError
 GatewayErrorFactory = Callable[[int | None, str], Exception]
 
 
-class BackendGatewayError(RuntimeError):
-    """Base structured error raised when a Flux Backend gateway call fails."""
-
-    def __init__(self, status_code: int | None, detail: str) -> None:
-        self.status_code = status_code
-        self.detail = detail
-        super().__init__(detail)
-
-
 def encode_seg(value: str) -> str:
     """URL-encode a single path parameter segment cleanly."""
     return quote(value.strip(), safe="")

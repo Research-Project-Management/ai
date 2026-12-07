@@ -13,7 +13,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.store.base import BaseStore
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ai.shared.errors import SECRET_RE
+from ai.shared.contracts.errors import SECRET_RE
 from ai.shared.net.ssrf import is_safe_public_http_url, validate_public_http_url
 
 _SAFE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9_-]+")
@@ -234,7 +234,8 @@ class McpWorkspaceRegistry:
         for key_space, key_slug in [
             k
             for k in self._tools
-            if k[0] == space_id and (k[1] not in hydrated or (tool_items and k[1] not in hydrated_tool_slugs))
+            if k[0] == space_id
+            and (k[1] not in hydrated or (tool_items and k[1] not in hydrated_tool_slugs))
         ]:
             self._tools.pop((key_space, key_slug), None)
 
@@ -358,7 +359,9 @@ class _DynamicArgs(BaseModel):
 
 
 class _OnDemandCallArgs(BaseModel):
-    tool_name: str = Field(..., min_length=1, description="Pinned or raw tool name from load_tools.")
+    tool_name: str = Field(
+        ..., min_length=1, description="Pinned or raw tool name from load_tools."
+    )
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 

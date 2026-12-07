@@ -9,10 +9,10 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.contracts.prompts import PLAIN_JSON_SENTINEL
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream
-from ai.shared.prompts import PLAIN_JSON_SENTINEL
 
 ToolHitlPolicy = Literal["destructive", "all_writes", "readonly"]
 

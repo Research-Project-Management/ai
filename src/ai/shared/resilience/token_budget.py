@@ -98,7 +98,9 @@ class InMemoryTokenBudget:
         while bucket and bucket[0].timestamp <= cutoff:
             bucket.popleft()
 
-    def _status(self, bucket: Iterable[_UsageEvent], *, now: float | None = None) -> TokenQuotaStatus:
+    def _status(
+        self, bucket: Iterable[_UsageEvent], *, now: float | None = None
+    ) -> TokenQuotaStatus:
         events = list(bucket)
         used = sum(ev.total_tokens for ev in events)
         if events and now is not None:
@@ -324,9 +326,7 @@ def create_token_budget(
         max_tokens
         if max_tokens is not None
         else (
-            config.max_tokens_per_window
-            if config is not None
-            else _DEFAULT_MAX_TOKENS_PER_WINDOW
+            config.max_tokens_per_window if config is not None else _DEFAULT_MAX_TOKENS_PER_WINDOW
         )
     )
     effective_window = (

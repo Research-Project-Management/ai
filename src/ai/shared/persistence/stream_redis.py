@@ -145,7 +145,9 @@ class RedisStreamHub:
                     self._seq_key(space_id, chat_id),
                 )
             )
-            await await_redis(self._redis.set(self._meta_key(space_id, chat_id), meta, ex=self._ttl))
+            await await_redis(
+                self._redis.set(self._meta_key(space_id, chat_id), meta, ex=self._ttl)
+            )
         except (RedisError, OSError, TimeoutError) as exc:
             logger.warning("Redis stream start_run failed: %s", type(exc).__name__)
             raise StreamUnavailableError("Event stream store is temporarily unavailable.") from exc

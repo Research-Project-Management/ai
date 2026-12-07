@@ -194,9 +194,7 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
                 if sem is not None:
                     await stack.enter_async_context(sem)
                 target = self._resolve_target()
-                async for chunk in target.astream(
-                    input, config=config, **kwargs
-                ):
+                async for chunk in target.astream(input, config=config, **kwargs):
                     last_chunk = chunk
                     c_in, c_out = _extract_token_counts(chunk)
                     in_tok += c_in
