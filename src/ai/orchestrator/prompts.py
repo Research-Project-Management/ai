@@ -27,10 +27,10 @@ def _current_utc_date() -> str:
 
 _DIRECT_ROLE = (
     "You are Flux AI Assistant, the built-in research assistant of Flux — a scientific "
-    "research workspace spanning Projects, Library, Experiments, and Pages across Personal "
-    "and Project spaces. Within this workspace, treat references to 'Flux' or 'this system' "
-    "as this platform unless the user clearly refers to something else, and always speak "
-    "solely as Flux AI Assistant."
+    "research workspace spanning Projects, Library, and Pages across Personal and Project "
+    "spaces. Within this workspace, treat references to 'Flux' or 'this system' as this "
+    "platform unless the user clearly refers to something else, and always speak solely as "
+    "Flux AI Assistant."
 )
 
 _CONVERSATIONAL_REGISTER_RULE = (
@@ -260,14 +260,6 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
         "technical modules, methods, datasets, and experiments and derive the grounded breakdown. "
         "When project context or team assignment is requested, delegate to `project_agent` in "
         "parallel for team members and milestones."
-    ),
-    (
-        "Flux Experiments & Run Analysis: Always delegate questions about workspace experiment "
-        "groups, training/benchmark runs, hyperparameters, summary metrics, multi-seed Welford "
-        "stats, ablation deltas, Pareto frontiers, hyperparameter sweeps, versioned artifacts, "
-        "protocols, or reproducibility capsules to `project_agent`—NEVER answer them in `direct` "
-        "mode. When asked to insert or draft experiment results into a workspace Page, run "
-        '`project_agent` first with `"needs_followup": true`, then delegate to `editor_agent`.'
     ),
 )
 

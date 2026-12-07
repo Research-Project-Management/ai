@@ -178,41 +178,9 @@ def render_space_memory(request_context: Mapping[str, Any]) -> list[str]:
     return [f"- Persistent space preferences: {'; '.join(mem_parts)}"]
 
 
-def render_experiments_context(request_context: Mapping[str, Any]) -> list[str]:
-    """Render active Experiments workspace selection and routing guidance."""
-    active_module = str(request_context.get("active_module") or "").strip().lower()
-    raw_exp = request_context.get("experiments")
-    exp_map = raw_exp if isinstance(raw_exp, Mapping) else {}
-    if active_module != "experiments" and not exp_map:
-        return []
-
-    cues: list[str] = []
-    for key in ("scope", "active_view", "selected_group_id", "active_run_id"):
-        val = str(exp_map.get(key) or "").strip()
-        if val:
-            cues.append(f"{key}={val}")
-    sel_runs = _as_seq(exp_map.get("selected_run_ids"))
-    if sel_runs is not None:
-        clean_runs = [s for r in sel_runs if (s := str(r).strip())][:20]
-        if clean_runs:
-            cues.append(f"selected_run_ids={clean_runs}")
-    cue_text = ", ".join(cues) if cues else "experiments workspace"
-    return [
-        (
-            f"- Active Experiments context ({cue_text}): "
-            "Delegate queries about experiment groups, runs, hyperparameters, metrics, Welford "
-            "multi-seed/ablation/Pareto comparisons, hyperparameter sweeps, artifacts, protocols, "
-            "or reproducibility capsules to `project_agent` (works in both Project and Personal "
-            "spaces). Chain with `editor_agent` (`\"needs_followup\": true`) when inserting "
-            "experiment comparison tables into a manuscript Page."
-        )
-    ]
-
-
 DEFAULT_CONTEXT_SECTIONS: tuple[ContextSectionRenderer, ...] = (
     render_attached_sources,
     render_project_context,
-    render_experiments_context,
     render_editor_context,
     render_external_scope,
     render_space_memory,
@@ -241,7 +209,6 @@ __all__ = [
     "format_attached_source_line",
     "render_attached_sources",
     "render_editor_context",
-    "render_experiments_context",
     "render_external_scope",
     "render_project_context",
     "render_request_context",
