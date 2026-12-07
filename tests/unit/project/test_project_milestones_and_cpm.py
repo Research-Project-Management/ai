@@ -28,10 +28,22 @@ from ai.agents.project.tools.analytics_commands import (
 )
 from ai.agents.project.tools.contracts import ProjectToolRuntime
 from ai.agents.project.tools.experiments import (
+    CheckManuscriptDriftArgs,
     CompareExperimentRunsArgs,
+    ListExperimentArtifactsArgs,
     ListExperimentsArgs,
+    ProposeExperimentProtocolArgs,
+    ProposeExperimentSweepArgs,
+    ProtocolStepInput,
+    SyncExperimentTableToPageArgs,
+    build_experiment_tools,
+    handle_check_manuscript_drift,
     handle_compare_experiment_runs,
+    handle_list_experiment_artifacts,
     handle_list_experiments,
+    handle_propose_experiment_protocol,
+    handle_propose_experiment_sweep,
+    handle_sync_experiment_table_to_page,
 )
 from ai.agents.project.tools.project_reads import ProjectRefArgs
 from ai.agents.project.tools.work_item_reads import (
@@ -40,6 +52,7 @@ from ai.agents.project.tools.work_item_reads import (
     handle_get_my_work_items,
     handle_list_work_items,
 )
+from ai.orchestrator.context_sections import render_experiments_context
 from ai.shared.gateway.transport import BackendTransport
 
 
@@ -310,3 +323,199 @@ async def test_work_item_lists_stay_under_7000_chars_at_limit_100_and_attach_wid
         assert ("work_item_overview", "Overdue Work Items") in titles
         assert ("metric_summary", "Workload & Project Metrics") in titles
         assert ("metric_summary", "Project Health Summary") in titles
+
+
+@pytest.mark.asyncio
+async def test_personal_space_experiments_and_artifact_lineage_tools() -> None:
+    def _handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/v1/spaces/space-personal-1/experiments":
+            return httpx.Response(
+                200,
+                json={"experiments": [{"id": "exp-p1", "code": "EXP-01", "name": "Personal Baseline"}]},
+            )
+        if req.url.path == "/api/v1/spaces/space-personal-1/experiment-runs":
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": "run-p1",
+                            "experimentId": "exp-p1",
+                            "name": "seed-42",
+                            "status": "completed",
+                            "summaryMetrics": {"f1": 0.91},
+                        }
+                    ],
+                    "total": 1,
+                },
+            )
+        if req.url.path == "/api/v1/spaces/space-personal-1/experiment-artifacts":
+            return httpx.Response(
+                200,
+                json={
+                    "artifacts": [
+                        {
+                            "id": "art-1",
+                            "name": "weights.safetensors",
+                            "version": "v1",
+                            "kind": "model",
+                            "stage": "best",
+                            "sha256": "abcdef0123456789abcdef0123456789",
+                            "sizeBytes": 4096,
+                            "runLinks": [{"runId": "run-p1", "role": "output"}],
+                        }
+                    ]
+                },
+            )
+        if req.url.path == "/api/v1/spaces/space-personal-1/experiment-governance/capsules":
+            return httpx.Response(
+                200,
+                json={
+                    "capsules": [
+                        {
+                            "id": "cap-1",
+                            "runId": "run-p1",
+                            "completenessScore": 100,
+                            "gitCommit": "a1b2c3d4e5f6",
+                        }
+                    ]
+                },
+            )
+        if req.url.path == "/api/v1/spaces/space-personal-1/experiment-governance/protocols":
+            return httpx.Response(
+                200,
+                json={"protocols": [{"id": "proto-1", "title": "Eval SOP", "version": 2, "steps": [{}]}]},
+            )
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http:
+        gw = HttpProjectGateway(
+            base_url="http://backend.local",
+            http_client=http,
+            token_provider=lambda: "jwt",
+        )
+        runtime = ProjectToolRuntime(
+            gateway=gw,
+            scope=ProjectScope(project_id=None, space_id="space-personal-1", user_id="u-1"),
+        )
+
+        exp_res = await handle_list_experiments(runtime, ListExperimentsArgs())
+        assert exp_res.status == "ok"
+        assert exp_res.data["project_id"] == "space-personal-1"
+        assert exp_res.data["experiment_count"] == 1
+        assert exp_res.data["recent_runs"][0]["id"] == "run-p1"
+
+        art_res = await handle_list_experiment_artifacts(
+            runtime, ListExperimentArtifactsArgs(run_id="run-p1")
+        )
+        assert art_res.status == "ok"
+        assert art_res.data["artifact_count"] == 1
+        assert art_res.data["capsule_count"] == 1
+        assert art_res.data["protocol_count"] == 1
+        assert art_res.data["artifacts"][0]["name"] == "weights.safetensors"
+
+    rendered = render_experiments_context(
+        {
+            "active_module": "experiments",
+            "experiments": {
+                "scope": "personal",
+                "active_view": "compare",
+                "selected_group_id": "exp-p1",
+                "selected_run_ids": ["run-p1", "run-p2"],
+            },
+        }
+    )
+    assert len(rendered) == 1
+    assert "project_agent" in rendered[0]
+    assert "selected_run_ids=['run-p1', 'run-p2']" in rendered[0]
+
+
+@pytest.mark.asyncio
+async def test_manuscript_drift_and_hitl_experiment_co_scientist_tools() -> None:
+    specs = {spec.name: spec for spec in build_experiment_tools()}
+    assert specs["check_experiment_manuscript_drift"].risk_tier == "read"
+    for hitl_name in (
+        "propose_experiment_sweep",
+        "propose_experiment_protocol",
+        "sync_experiment_table_to_page",
+    ):
+        assert specs[hitl_name].risk_tier == "destructive"
+        assert specs[hitl_name].format_confirmation({"name": "sweep-1", "code": "SOP-1", "title": "Eval"})
+
+    def _handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/v1/spaces/p-exp/experiment-runs/manuscript-syncs":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "sync-1",
+                        "targetPath": "tables/ablation.tex",
+                        "driftStatus": "new_sota_available",
+                    }
+                ],
+            )
+        if req.url.path == "/api/v1/spaces/p-exp/experiment-governance/sweeps" and req.method == "POST":
+            return httpx.Response(201, json={"id": "sw-new", "method": "bayesian"})
+        if req.url.path == "/api/v1/spaces/p-exp/experiment-governance/protocols" and req.method == "POST":
+            return httpx.Response(201, json={"id": "proto-new", "code": "SOP-NLP-01"})
+        if req.url.path == "/api/v1/spaces/p-exp/experiment-runs/sync-to-page" and req.method == "POST":
+            return httpx.Response(201, json={"action": "updated", "path": "tables/ablation.tex"})
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http:
+        gw = HttpProjectGateway(
+            base_url="http://backend.local",
+            http_client=http,
+            token_provider=lambda: "jwt",
+        )
+        runtime = ProjectToolRuntime(
+            gateway=gw,
+            scope=ProjectScope(project_id="p-exp", space_id="p-exp", user_id="u-1"),
+        )
+
+        drift = await handle_check_manuscript_drift(runtime, CheckManuscriptDriftArgs(page_id="pg-1"))
+        assert drift.status == "ok"
+        assert drift.data["drifted_count"] == 1
+
+        sw = await handle_propose_experiment_sweep(
+            runtime,
+            ProposeExperimentSweepArgs(
+                experiment_id="exp-1",
+                name="LoRA TPE Sweep",
+                objective_key="f1",
+                search_space={"lr": {"type": "float", "min": 1e-5, "max": 1e-3, "log": True}},
+            ),
+        )
+        assert sw.status == "ok"
+        assert sw.data["id"] == "sw-new"
+
+        proto = await handle_propose_experiment_protocol(
+            runtime,
+            ProposeExperimentProtocolArgs(
+                code="sop-nlp-01",
+                title="Deterministic Evaluation",
+                steps=[
+                    ProtocolStepInput(
+                        stepNumber=1,
+                        title="Seed lock",
+                        commandOrAction="export PYTHONHASHSEED=42",
+                        isVerified=True,
+                    )
+                ],
+            ),
+        )
+        assert proto.status == "ok"
+        assert proto.data["code"] == "SOP-NLP-01"
+
+        synced = await handle_sync_experiment_table_to_page(
+            runtime,
+            SyncExperimentTableToPageArgs(
+                page_id="pg-1",
+                run_ids=["run-1", "run-2"],
+                metric_keys=["f1", "loss"],
+                target_path="tables/ablation.tex",
+                group_by_seed=True,
+            ),
+        )
+        assert synced.status == "ok"
+        assert synced.data["action"] == "updated"
