@@ -261,6 +261,14 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
         "When project context or team assignment is requested, delegate to `project_agent` in "
         "parallel for team members and milestones."
     ),
+    (
+        "Flux Experiments & Run Analysis: Always delegate questions about workspace experiment "
+        "groups, training/benchmark runs, hyperparameters, summary metrics, multi-seed Welford "
+        "stats, ablation deltas, Pareto frontiers, hyperparameter sweeps, versioned artifacts, "
+        "protocols, or reproducibility capsules to `project_agent`—NEVER answer them in `direct` "
+        "mode. When asked to insert or draft experiment results into a workspace Page, run "
+        '`project_agent` first with `"needs_followup": true`, then delegate to `editor_agent`.'
+    ),
 )
 
 
