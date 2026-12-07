@@ -7,12 +7,8 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.library.gateway.contracts import (
-    LibraryGateway,
-    LibraryGatewayError,
-    LibraryScope,
-)
-from ai.agents.library.tools.contracts import LibraryToolRegistry, ToolResult
+from ai.agents.library.tools.application import LibraryApplication
+from ai.agents.library.tools.contracts import ToolResult
 from ai.agents.library.workflow.prompts import (
     build_planner_prompt,
     build_synthesizer_prompt,
@@ -53,27 +49,25 @@ def _collect_known_titles(value: Any, out: dict[str, str], *, _depth: int = 0) -
 
 
 class LibraryWorkflowNodes:
-    """Encapsulates injected dependencies and handlers for the `library_agent` state machine."""
+    """Driving LangGraph node runner communicating exclusively through Ring-1 `LibraryApplication`."""
 
     def __init__(
         self,
         *,
         llm: ChatRunnable,
-        gateway: LibraryGateway,
-        tool_registry: LibraryToolRegistry,
+        app: LibraryApplication,
         agent_config: ToolAgentConfig,
         event_publisher: ToolEventPublisher | None = None,
         hooks: Sequence[ToolHook] = (),
     ) -> None:
         self._llm = llm
-        self._gateway = gateway
-        self._tool_registry = tool_registry
+        self._app = app
         self._hooks = tuple(hooks)
         self._agent_config = agent_config
         self._events: ToolEventPublisher = event_publisher or LangGraphToolEvents("library_agent")
-        self._catalog_text = tool_registry.format_catalog()
+        self._catalog_text = app.tool_registry.format_catalog()
         self._planner_llm, self._native_tools_bound = bind_planner_tools(
-            llm, tool_registry.to_openai_tools()
+            llm, app.tool_registry.to_openai_tools()
         )
 
     async def plan_and_act(self, state: LibraryState, config: RunnableConfig) -> dict[str, Any]:
@@ -114,7 +108,7 @@ class LibraryWorkflowNodes:
         return run_policy_gate(
             pending=state.get("pending_calls") or [],
             observations=observations,
-            get_spec=self._tool_registry.get,
+            get_spec=self._app.tool_registry.get,
             policy=self._agent_config.hitl_policy,
             step=int(state.get("step", 1)),
             id_prefix="lib",
@@ -129,17 +123,12 @@ class LibraryWorkflowNodes:
     async def execute_and_verify(
         self, state: LibraryState, config: RunnableConfig
     ) -> dict[str, Any]:
-        scope = LibraryScope(
-            space_id=str(state.get("space_id") or ""),
-            user_id=str(state.get("user_id") or ""),
-            scope_type=state.get("scope_type") or "auto",
-        )
         outcome = await run_tool_batch(
             approved=state.get("approved_calls") or [],
-            get_spec=self._tool_registry.get,
-            invoke=lambda spec, args: spec.handler(self._gateway, scope, args),
+            get_spec=self._app.tool_registry.get,
+            invoke=lambda spec, args: self._app.invoke_tool(spec, state, args),
             failure=lambda tool, msg: ToolResult(tool=tool, status="error", error=msg),
-            gateway_error=LibraryGatewayError,
+            gateway_error=self._app.gateway_error,
             events=self._events,
             config=config,
             timeout_seconds=self._agent_config.tool_timeout_seconds,
@@ -172,7 +161,6 @@ class LibraryWorkflowNodes:
             prior_usage=state.get("usage"),
             config=config,
         )
-
 
     def as_node_map(self) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
         """Return pure async LangGraph node callables for this workflow runner."""

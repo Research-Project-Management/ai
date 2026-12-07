@@ -92,12 +92,7 @@ def _consume_prose(lines: list[str], start: int) -> tuple[str, int]:
     idx = start + 1
     while idx < total:
         nxt = lines[idx].strip()
-        if (
-            not nxt
-            or _HEADING_RE.match(nxt)
-            or _FENCE_START_RE.match(nxt)
-            or nxt.startswith("|")
-        ):
+        if not nxt or _HEADING_RE.match(nxt) or _FENCE_START_RE.match(nxt) or nxt.startswith("|"):
             break
         prose_lines.append(lines[idx])
         idx += 1

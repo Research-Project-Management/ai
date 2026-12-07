@@ -19,6 +19,7 @@ from ai.agents.experiment.domain.resolution import build_space_resource_path
 from ai.shared.resilience.mutations import (
     MutationRecord,
     is_turn_journal_bound,
+    record_irreversible_mutation,
     record_patch_undo,
     record_turn_mutation,
 )
@@ -30,7 +31,8 @@ class QueryRunsArgs(BaseModel):
     )
     sweep_id: str | None = Field(default=None, description="Optional hyperparameter sweep ID.")
     status: RunStatus | None = Field(
-        default=None, description="Run status filter ('running', 'completed', 'failed', 'cancelled')."
+        default=None,
+        description="Run status filter ('running', 'completed', 'failed', 'cancelled').",
     )
     device: str | None = Field(default=None, description="Hardware/device filter (e.g. 'A100').")
     tag: str | None = Field(default=None, description="Tag filter.")
@@ -246,7 +248,9 @@ async def _handle_inspect_run(
     return ExperimentToolResult(tool="inspect_run", data=data, citations=(cite,))
 
 
-def _build_run_body(args: LogOrUpdateRunArgs, *, experiment_id: str | None = None) -> dict[str, Any]:
+def _build_run_body(
+    args: LogOrUpdateRunArgs, *, experiment_id: str | None = None
+) -> dict[str, Any]:
     mapping = {
         "experimentId": experiment_id,
         "name": args.name,
@@ -320,7 +324,11 @@ async def _handle_log_or_update_run(
         )
         return ExperimentToolResult(
             tool="log_or_update_run",
-            data={"action": "clone", "source_run_id": run_id, "run": cloned.model_dump(mode="json")},
+            data={
+                "action": "clone",
+                "source_run_id": run_id,
+                "run": cloned.model_dump(mode="json"),
+            },
         )
 
     if args.action == "update":
@@ -438,10 +446,15 @@ async def _handle_govern_run_lifecycle(
         return ExperimentToolResult(tool="govern_run_lifecycle", status="error", error=err)
 
     if args.action == "freeze":
-        frozen = await runtime.gateway.runs.freeze_run(
-            runtime.space_id, run_id, reason=args.reason
-        )
+        frozen = await runtime.gateway.runs.freeze_run(runtime.space_id, run_id, reason=args.reason)
         runtime.upsert_run(frozen)
+        record_irreversible_mutation(
+            tool="govern_run_lifecycle",
+            entity_type="experiment_run",
+            entity_id=run_id,
+            label=f"Froze run {frozen.name}",
+            agent="experiment",
+        )
         return ExperimentToolResult(
             tool="govern_run_lifecycle",
             data={"action": "freeze", "run": frozen.model_dump(mode="json")},

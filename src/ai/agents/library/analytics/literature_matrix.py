@@ -202,7 +202,9 @@ def build_literature_comparison_matrix(
     missing_doi_ids: list[str] = []
 
     for idx, item in enumerate(items):
-        item_id = str(_get_attr_or_key(item, "id", "item_id", "itemId") or f"item-{idx + 1}").strip()
+        item_id = str(
+            _get_attr_or_key(item, "id", "item_id", "itemId") or f"item-{idx + 1}"
+        ).strip()
         title = str(_get_attr_or_key(item, "title") or "Untitled").strip() or "Untitled"
         authors = _extract_authors_list(item)
         year = parse_item_year(_get_attr_or_key(item, "year"))

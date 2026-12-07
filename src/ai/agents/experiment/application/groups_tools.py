@@ -62,7 +62,8 @@ class ManageExperimentArgs(BaseModel):
         default=None, description="Falsifiable scientific hypothesis statement."
     )
     conclusion_status: ConclusionStatus | None = Field(
-        default=None, description="Conclusion verdict ('open', 'validated', 'refuted', 'inconclusive')."
+        default=None,
+        description="Conclusion verdict ('open', 'validated', 'refuted', 'inconclusive').",
     )
     conclusion_summary: str | None = Field(
         default=None, description="Concise empirical conclusion summary."
@@ -321,9 +322,7 @@ async def _handle_manage_links(
     if args.run_id:
         run_id, r_err = await runtime.resolve_run_id(args.run_id)
         if not run_id:
-            return ExperimentToolResult(
-                tool="manage_experiment_links", status="error", error=r_err
-            )
+            return ExperimentToolResult(tool="manage_experiment_links", status="error", error=r_err)
 
     entity_id = run_id or exp_id
     if args.action == "list_work_item_links":

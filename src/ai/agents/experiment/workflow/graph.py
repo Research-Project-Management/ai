@@ -53,7 +53,9 @@ def build_experiment_agent_spec(
         raw_pid = context.get("project_id") or configurable.get("project_id")
         project_id = str(raw_pid).strip() if isinstance(raw_pid, str) and raw_pid.strip() else None
         return {
-            "peer_findings": extract_peer_findings(state, exclude_agent="experiment_agent"),
+            "peer_findings": extract_peer_findings(
+                state, exclude_agent="experiment_agent", include_citations=True
+            ),
             "project_id": project_id,
             "raw_context": context,
             "exported_assets": [],

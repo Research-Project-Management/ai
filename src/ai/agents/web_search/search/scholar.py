@@ -24,7 +24,7 @@ from ai.agents.web_search.search.scholar_parsers import (
     parse_arxiv_entry,
 )
 from ai.agents.web_search.search.scope import url_matches_domain_scope
-from ai.shared.citations import format_citation_snippet
+from ai.shared.contracts.citations import format_citation_snippet
 
 logger = logging.getLogger(__name__)
 

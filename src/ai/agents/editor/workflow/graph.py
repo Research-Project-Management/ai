@@ -7,9 +7,7 @@ from typing import Any
 
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.agents.editor.gateway.contracts import EditorGateway
-from ai.agents.editor.tools.contracts import EditorToolRegistry
-from ai.agents.editor.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.tools.application import EditorApplication
 from ai.agents.editor.workflow.contracts import EditorAgentConfig
 from ai.agents.editor.workflow.nodes import build_editor_nodes
 from ai.agents.editor.workflow.state import EditorState
@@ -22,19 +20,16 @@ from ai.shared.workflow.turn import extract_peer_findings
 
 def build_editor_subgraph(
     llm: ChatRunnable,
-    gateway: EditorGateway,
+    app: EditorApplication,
     *,
-    tool_registry: EditorToolRegistry | None = None,
     config: EditorAgentConfig | None = None,
     hooks: Sequence[ToolHook] = (),
 ) -> CompiledStateGraph:
     """Compile `hydrate_context -> plan_and_act -> policy_gate -> execute_and_verify -> synthesize_response`."""
     cfg = config or EditorAgentConfig()
-    registry = tool_registry or build_default_editor_tool_registry()
     nodes = build_editor_nodes(
         llm=llm,
-        gateway=gateway,
-        tool_registry=registry,
+        app=app,
         agent_config=cfg,
         hooks=hooks,
     )
@@ -85,9 +80,8 @@ def _extract_provenance_artifacts(observations: Sequence[Any]) -> list[dict[str,
 
 def build_editor_agent_spec(
     llm: ChatRunnable,
-    gateway: EditorGateway,
+    app: EditorApplication,
     *,
-    tool_registry: EditorToolRegistry | None = None,
     config: EditorAgentConfig | None = None,
     hooks: Sequence[ToolHook] = (),
 ) -> AgentSpec:
@@ -95,8 +89,7 @@ def build_editor_agent_spec(
     cfg = config or EditorAgentConfig()
     subgraph = build_editor_subgraph(
         llm,
-        gateway,
-        tool_registry=tool_registry,
+        app,
         config=cfg,
         hooks=hooks,
     )
@@ -120,8 +113,10 @@ def build_editor_agent_spec(
 
     def _extra_artifacts(result: Mapping[str, Any]) -> dict[str, Any]:
         provenance = _extract_provenance_artifacts(result.get("observations") or ())
+        page_id = str(result.get("page_id") or "").strip()
         return {
             "editor_patches": list(result.get("patches") or ()),
+            **({"page_id": page_id} if page_id else {}),
             **({"provenance": provenance} if provenance else {}),
         }
 

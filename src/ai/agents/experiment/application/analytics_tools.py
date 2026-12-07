@@ -13,6 +13,7 @@ from ai.agents.experiment.application.contracts import (
     ExperimentToolSpec,
 )
 from ai.agents.experiment.domain.models import FigureFormat, LatexTableStyle, MetricDirection
+from ai.shared.resilience.mutations import record_irreversible_mutation
 
 
 class CompareRunsArgs(BaseModel):
@@ -21,14 +22,16 @@ class CompareRunsArgs(BaseModel):
         description="Run UUIDs or names to compare (defaults to `selected_run_ids` in UI).",
     )
     baseline_run_id: str | None = Field(
-        default=None, description="Optional baseline run UUID or name for delta/ablation computation."
+        default=None,
+        description="Optional baseline run UUID or name for delta/ablation computation.",
     )
     metric_directions: dict[str, MetricDirection] | None = Field(
         default=None,
         description="Optional per-metric optimization goal (`maximize` or `minimize`).",
     )
     objective_keys: list[str] | None = Field(
-        default=None, description="Optional metric keys defining the multi-objective Pareto frontier."
+        default=None,
+        description="Optional metric keys defining the multi-objective Pareto frontier.",
     )
     include_matrix: bool = Field(
         default=False,
@@ -245,9 +248,7 @@ async def _handle_statistical_rigor(
         )
     run_ids, err = await runtime.resolve_run_ids(args.run_ids, min_count=2)
     if not run_ids:
-        return ExperimentToolResult(
-            tool="analyze_statistical_rigor", status="error", error=err
-        )
+        return ExperimentToolResult(tool="analyze_statistical_rigor", status="error", error=err)
 
     metric_key = args.metric_key.strip()
     if args.analysis == "power_tost":
@@ -282,7 +283,12 @@ async def _handle_statistical_rigor(
     )
     return ExperimentToolResult(
         tool="analyze_statistical_rigor",
-        data={"analysis": args.analysis, "metric_key": metric_key, "run_ids": run_ids, "result": result},
+        data={
+            "analysis": args.analysis,
+            "metric_key": metric_key,
+            "run_ids": run_ids,
+            "result": result,
+        },
         citations=(cite,),
     )
 
@@ -319,7 +325,9 @@ async def _handle_export_assets(
         }
         exported = await runtime.gateway.analytics.export_latex_table(runtime.space_id, body)
     elif args.asset_kind == "figure":
-        target_metric = (args.metric_key or (args.metric_keys[0] if args.metric_keys else "")).strip()
+        target_metric = (
+            args.metric_key or (args.metric_keys[0] if args.metric_keys else "")
+        ).strip()
         if not target_metric:
             return ExperimentToolResult(
                 tool="export_experiment_assets",
@@ -387,9 +395,7 @@ async def _handle_check_manuscript_drift(
         run_id=run_id,
     )
     stale_count = sum(
-        1
-        for item in syncs
-        if bool(item.get("isStale") or item.get("stale") or item.get("drifted"))
+        1 for item in syncs if bool(item.get("isStale") or item.get("stale") or item.get("drifted"))
     )
     return ExperimentToolResult(
         tool="check_manuscript_drift",
@@ -410,6 +416,13 @@ async def _handle_sync_assets_to_page(
     if args.sync_kind == "sync_all_page_artifacts":
         res = await runtime.gateway.analytics.sync_all_page_artifacts(
             runtime.space_id, page_id=args.page_id
+        )
+        record_irreversible_mutation(
+            tool="sync_assets_to_page",
+            entity_type="page_manuscript_sync",
+            entity_id=args.page_id,
+            label=f"Synced all experiment artifacts into Page {args.page_id}",
+            agent="experiment",
         )
         return ExperimentToolResult(
             tool="sync_assets_to_page",
@@ -448,7 +461,9 @@ async def _handle_sync_assets_to_page(
         }
         res = await runtime.gateway.analytics.sync_table_to_page(runtime.space_id, payload)
     elif args.sync_kind == "figure":
-        target_metric = (args.metric_key or (args.metric_keys[0] if args.metric_keys else "")).strip()
+        target_metric = (
+            args.metric_key or (args.metric_keys[0] if args.metric_keys else "")
+        ).strip()
         if not target_metric:
             return ExperimentToolResult(
                 tool="sync_assets_to_page",
@@ -480,6 +495,13 @@ async def _handle_sync_assets_to_page(
         }
         res = await runtime.gateway.analytics.sync_macros_to_page(runtime.space_id, payload)
 
+    record_irreversible_mutation(
+        tool="sync_assets_to_page",
+        entity_type="page_manuscript_sync",
+        entity_id=args.page_id,
+        label=f"Synced {args.sync_kind} into Page {args.page_id}",
+        agent="experiment",
+    )
     return ExperimentToolResult(
         tool="sync_assets_to_page",
         data={"sync_kind": args.sync_kind, "page_id": args.page_id, "run_ids": run_ids, **res},

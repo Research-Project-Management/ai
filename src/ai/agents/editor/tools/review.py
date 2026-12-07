@@ -153,9 +153,7 @@ async def handle_create_review_suggestion(
 
     start_idx, end_idx = span
     canonical_search = norm_content[start_idx:end_idx]
-    from_line, from_col, to_line, to_col = offset_span_to_line_col(
-        norm_content, start_idx, end_idx
-    )
+    from_line, from_col, to_line, to_col = offset_span_to_line_col(norm_content, start_idx, end_idx)
 
     if args.change_type == "insert":
         res = await runtime.gateway.create_review_suggestion(

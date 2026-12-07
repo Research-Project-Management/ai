@@ -89,9 +89,7 @@ def _mask_single_line(
     out: list[str] = []
 
     while pos < length:
-        active_verb = (
-            env_stack[-1] if (env_stack and env_stack[-1] in VERBATIM_ENVS) else None
-        )
+        active_verb = env_stack[-1] if (env_stack and env_stack[-1] in VERBATIM_ENVS) else None
         if active_verb is not None:
             end_m = _VERBATIM_END_RE[active_verb].search(raw_line, pos)
             if end_m is None:

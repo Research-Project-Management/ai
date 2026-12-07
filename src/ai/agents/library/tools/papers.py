@@ -86,9 +86,7 @@ async def _handle_add_papers(
     failed = [payload for ok, payload in results if not ok]
     status: Literal["ok", "error"] = "ok" if added or not failed else "error"
     error_summary = (
-        f"{len(failed)} of {len(unique_items)} paper(s) failed to ingest"
-        if failed
-        else None
+        f"{len(failed)} of {len(unique_items)} paper(s) failed to ingest" if failed else None
     )
     return ToolResult(
         tool="add_papers",

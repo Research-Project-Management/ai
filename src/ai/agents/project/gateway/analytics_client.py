@@ -93,8 +93,7 @@ class AnalyticsClient:
             "has_cycles": bool(raw.get("hasCycles") or cycles),
             "cycles": cycles[:10] if isinstance(cycles, list) else [],
             "violations": violations[:20] if isinstance(violations, list) else [],
-            "project_duration_days": raw.get("projectDurationDays")
-            or raw.get("projectDuration"),
+            "project_duration_days": raw.get("projectDurationDays") or raw.get("projectDuration"),
         }
 
     async def get_contribution_breakdown(
@@ -105,9 +104,7 @@ class AnalyticsClient:
     ) -> dict[str, Any]:
         """Fetch researcher contribution matrix (tasks, fractional credit, pages, notes, runs)."""
         params = (
-            {"milestoneId": milestone_id.strip()}
-            if milestone_id and milestone_id.strip()
-            else None
+            {"milestoneId": milestone_id.strip()} if milestone_id and milestone_id.strip() else None
         )
         raw = await self._transport.request(
             "GET",

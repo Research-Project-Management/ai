@@ -22,6 +22,7 @@ from ai.agents.experiment.domain.resolution import (
 from ai.shared.resilience.mutations import (
     MutationRecord,
     is_turn_journal_bound,
+    record_irreversible_mutation,
     record_patch_undo,
     record_turn_mutation,
 )
@@ -471,6 +472,14 @@ async def _handle_capsules(
                     ),
                 )
             )
+        else:
+            record_irreversible_mutation(
+                tool="manage_reproducibility_capsules",
+                entity_type="reproducibility_capsule",
+                entity_id=created.id,
+                label=f"Created capsule {created.name} and froze source run {run_id}",
+                agent="experiment",
+            )
         return ExperimentToolResult(
             tool="manage_reproducibility_capsules",
             data={"action": "create", "capsule": created.model_dump(mode="json")},
@@ -509,6 +518,13 @@ async def _handle_capsules(
             if v is not None
         }
         attested = await runtime.gateway.governance.attest_capsule(runtime.space_id, cap_id, body)
+        record_irreversible_mutation(
+            tool="manage_reproducibility_capsules",
+            entity_type="reproducibility_capsule",
+            entity_id=cap_id,
+            label=f"Attested reproducibility capsule {cap_id}",
+            agent="experiment",
+        )
         return ExperimentToolResult(
             tool="manage_reproducibility_capsules",
             data={"action": "attest", "capsule_id": cap_id, "attestation": attested},
@@ -526,9 +542,7 @@ def build_governance_tools() -> tuple[ExperimentToolSpec, ...]:
     return (
         ExperimentToolSpec(
             name="manage_protocols",
-            description=(
-                "List, create, update step checklists, or delete experimental protocols."
-            ),
+            description=("List, create, update step checklists, or delete experimental protocols."),
             args_schema=ManageProtocolsArgs,
             risk_tier="write",
             idempotent=False,

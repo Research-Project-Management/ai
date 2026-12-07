@@ -79,7 +79,9 @@ def _is_candidate_retracted(
         val = cand.get(flag)
         if isinstance(val, bool) and val:
             return True
-    status = str(cand.get("retractionStatus") or cand.get("retraction_status") or "").strip().lower()
+    status = (
+        str(cand.get("retractionStatus") or cand.get("retraction_status") or "").strip().lower()
+    )
     if status == "retracted":
         return True
     meta = cand.get("metadata")
@@ -246,7 +248,9 @@ def _extract_quality_defects(raw_quality: Any) -> tuple[int, int, int]:
             return None
 
         m_doi = _pick_int("missing_doi", "missingDoiCount", "missingDoi", health_key="missingDoi")
-        m_year = _pick_int("missing_year", "missingYearCount", "missingYear", health_key="missingYear")
+        m_year = _pick_int(
+            "missing_year", "missingYearCount", "missingYear", health_key="missingYear"
+        )
         m_pdf = _pick_int("missing_pdf", "missingPdfCount", "missingPdf", health_key="missingPdf")
 
         flagged = raw_quality.get("flaggedItems") or raw_quality.get("items")
@@ -283,7 +287,11 @@ def _extract_quality_defects(raw_quality: Any) -> tuple[int, int, int]:
                 c_doi += 1
             if "year" in issues_text or ("year" in entry and not entry.get("year")):
                 c_year += 1
-            if "pdf" in issues_text or entry.get("has_pdf") is False or entry.get("hasFile") is False:
+            if (
+                "pdf" in issues_text
+                or entry.get("has_pdf") is False
+                or entry.get("hasFile") is False
+            ):
                 c_pdf += 1
         return (c_doi, c_year, c_pdf)
 

@@ -149,7 +149,10 @@ class LibraryReader:
         if not att_ids:
             return ()
         ann_batches = await asyncio.gather(
-            *(self._safe_get(scope, f"attachments/{quote(aid, safe='')}/annotations") for aid in att_ids)
+            *(
+                self._safe_get(scope, f"attachments/{quote(aid, safe='')}/annotations")
+                for aid in att_ids
+            )
         )
         return project_annotations(ann_batches)
 
@@ -269,9 +272,7 @@ class LibraryReader:
                     params={"format": fmt},
                 )
             if isinstance(raw, dict):
-                raw_content = str(
-                    raw.get("content") or raw.get("bibtex") or raw.get("text") or ""
-                )
+                raw_content = str(raw.get("content") or raw.get("bibtex") or raw.get("text") or "")
                 truncated = len(raw_content) > _MAX_EXPORT_CHARS
                 return {
                     "format": fmt,

@@ -72,9 +72,7 @@ async def collect_project_tex_files(
             if isinstance(result, EditorGatewayError):
                 skipped_files.append(clean_path)
                 continue
-            runtime.put_cached_file(
-                file_id=result.id, file_path=clean_path, content=result.content
-            )
+            runtime.put_cached_file(file_id=result.id, file_path=clean_path, content=result.content)
             tex_files[clean_path] = result.content
 
     for entry in runtime.file_cache.values():

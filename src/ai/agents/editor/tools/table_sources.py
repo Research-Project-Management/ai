@@ -214,9 +214,7 @@ async def resolve_file_table_payload(
     if not requested_repo and linked is None:
         vfs_files = await _try_load_vfs_files(runtime, paths)
         if vfs_files is not None:
-            sources = [
-                (vf.content, _detect_format(vf.file_path, vf.content)) for vf in vfs_files
-            ]
+            sources = [(vf.content, _detect_format(vf.file_path, vf.content)) for vf in vfs_files]
             matrix, parse_err = _parse_pooled_matrix(sources, precision=precision)
             if parse_err or matrix is None:
                 return None, parse_err

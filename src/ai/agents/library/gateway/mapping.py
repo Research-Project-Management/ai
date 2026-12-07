@@ -82,7 +82,11 @@ def project_summary(raw: dict[str, Any]) -> ItemSummary:
         parsed_year = int(year_val.strip())
 
     version_val = raw.get("version")
-    parsed_version = int(version_val) if isinstance(version_val, int) and not isinstance(version_val, bool) else None
+    parsed_version = (
+        int(version_val)
+        if isinstance(version_val, int) and not isinstance(version_val, bool)
+        else None
+    )
 
     return ItemSummary(
         id=str(raw.get("id") or ""),

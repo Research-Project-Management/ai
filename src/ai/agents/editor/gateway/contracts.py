@@ -7,7 +7,7 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.shared.gateway.transport import BackendGatewayError
+from ai.shared.contracts.errors import BackendGatewayError
 
 
 class EditorScope(BaseModel):

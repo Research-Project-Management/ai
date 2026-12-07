@@ -82,9 +82,7 @@ async def handle_remove_work_item_relation(
     result = await runtime.gateway.planning.remove_work_item_relation(
         args.work_item_id, args.target_work_item_id
     )
-    return ProjectToolResult(
-        tool="remove_work_item_relation", status="ok", data={"result": result}
-    )
+    return ProjectToolResult(tool="remove_work_item_relation", status="ok", data={"result": result})
 
 
 async def handle_list_project_states(

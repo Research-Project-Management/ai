@@ -9,6 +9,7 @@ import httpx
 
 from ai.agents.project.gateway.contracts import ProjectGateway
 from ai.agents.project.gateway.http import HttpProjectGateway
+from ai.agents.project.tools.application import ProjectApplication
 from ai.agents.project.tools.contracts import ProjectToolRegistry
 from ai.agents.project.tools.registry import build_default_project_tool_registry
 from ai.agents.project.workflow.graph import build_project_agent_spec
@@ -52,19 +53,17 @@ def build_project_module(
         internal_api_key=internal_api_key,
         circuit_breaker=circuit_breaker,
     )
-    active_tools = (
-        tool_registry or build_default_project_tool_registry()
-    ).with_tools(shared_tools)
+    active_tools = (tool_registry or build_default_project_tool_registry()).with_tools(shared_tools)
     eff_agent_cfg = agent_config or ToolAgentConfig(
         max_steps=cfg.max_steps,
         tool_timeout_seconds=cfg.timeout_seconds,
         timeout_seconds=min(300.0, max(45.0, cfg.timeout_seconds * cfg.max_steps)),
         hitl_policy=cfg.hitl_policy,
     )
+    app = ProjectApplication(gateway=active_gateway, tool_registry=active_tools)
     spec = build_project_agent_spec(
         llm,
-        active_gateway,
-        tool_registry=active_tools,
+        app,
         config=eff_agent_cfg,
         hooks=hooks,
     )

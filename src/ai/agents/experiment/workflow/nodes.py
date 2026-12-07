@@ -54,9 +54,7 @@ class ExperimentWorkflowNodes:
         del config
         return await self._app.hydrate(state)
 
-    async def plan_and_act(
-        self, state: ExperimentState, config: RunnableConfig
-    ) -> dict[str, Any]:
+    async def plan_and_act(self, state: ExperimentState, config: RunnableConfig) -> dict[str, Any]:
         query = str(state.get("query") or "")
         next_step = int(state.get("step", 0)) + 1
         return await run_plan_step(
@@ -80,9 +78,7 @@ class ExperimentWorkflowNodes:
             native_tools_bound=self._native_tools_bound,
         )
 
-    async def policy_gate(
-        self, state: ExperimentState, config: RunnableConfig
-    ) -> dict[str, Any]:
+    async def policy_gate(self, state: ExperimentState, config: RunnableConfig) -> dict[str, Any]:
         autonomy = (config.get("configurable") or {}).get("autonomy_level")
         return run_policy_gate(
             pending=state.get("pending_calls") or [],

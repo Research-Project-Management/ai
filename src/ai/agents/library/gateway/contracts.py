@@ -7,7 +7,7 @@ from typing import Any, Literal, Protocol, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ai.shared.gateway.transport import BackendGatewayError
+from ai.shared.contracts.errors import BackendGatewayError
 
 
 class LibraryGatewayError(BackendGatewayError):

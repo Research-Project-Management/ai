@@ -166,9 +166,7 @@ class RetrievalEngine:
             for hit in batch:
                 if hit.source_id in counts:
                     counts[hit.source_id] += 1
-        starved = [
-            src for src, count in counts.items() if count < self._min_chunks_per_scoped_doc
-        ]
+        starved = [src for src, count in counts.items() if count < self._min_chunks_per_scoped_doc]
         if not starved:
             return raw_batches
         supplement_coros = [
@@ -230,9 +228,7 @@ class RetrievalEngine:
             if len(distinct_sources) > 1
             else candidate_passages[:overview_limit]
         )
-        overview_passages = tuple(
-            sorted(selected, key=lambda p: (p.source_id, p.chunk_index))
-        )
+        overview_passages = tuple(sorted(selected, key=lambda p: (p.source_id, p.chunk_index)))
         return RetrievalBatch(
             passages=overview_passages,
             ranked_desc=overview_passages,

@@ -4,8 +4,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from ai.agents.web_search.ranking.contracts import BlockedSourceReport, RankedWebEvidence
-from ai.shared.citations import CITATION_INSTRUCTIONS, format_evidence_tag
-from ai.shared.prompts import (
+from ai.shared.contracts.citations import CITATION_INSTRUCTIONS, format_evidence_tag
+from ai.shared.contracts.prompts import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,

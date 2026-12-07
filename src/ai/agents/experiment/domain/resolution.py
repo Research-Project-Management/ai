@@ -200,9 +200,7 @@ def resolve_run_ref(
     )
 
 
-def resolve_sweep_ref(
-    query: str, sweeps: Sequence[SweepRecord]
-) -> EntityMatchResult[SweepRecord]:
+def resolve_sweep_ref(query: str, sweeps: Sequence[SweepRecord]) -> EntityMatchResult[SweepRecord]:
     """Match a hyperparameter sweep by UUID or name."""
     return _match_named_items(
         query,

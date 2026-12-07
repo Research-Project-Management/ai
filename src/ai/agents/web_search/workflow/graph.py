@@ -122,7 +122,9 @@ def build_web_search_agent_spec(
             allowed_domains = [normalize_domain_entry(d) for d in filtered_allowed]
             blocked_domains = [normalize_domain_entry(d) for d in raw_blocked]
             if allowed_domains and blocked_domains:
-                raise ValueError("Cannot specify both allowed_domains and blocked_domains simultaneously")
+                raise ValueError(
+                    "Cannot specify both allowed_domains and blocked_domains simultaneously"
+                )
             client_sources = _parse_client_sources(
                 context.get("external_sources") or context.get("client_sources")
             )
@@ -137,9 +139,7 @@ def build_web_search_agent_spec(
             )
 
         slice_urls = [
-            str(u).strip()
-            for u in (state.get("active_target_urls") or ())
-            if str(u).strip()
+            str(u).strip() for u in (state.get("active_target_urls") or ()) if str(u).strip()
         ]
         explicit_urls = _extract_string_list(
             context.get("target_urls") or context.get("urls"),

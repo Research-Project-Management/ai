@@ -140,7 +140,8 @@ class ProjectToolRuntime:
                 k: [s.model_dump(mode="json") for s in v] for k, v in self.states_by_project.items()
             },
             "members_cache": {
-                k: [m.model_dump(mode="json") for m in v] for k, v in self.members_by_project.items()
+                k: [m.model_dump(mode="json") for m in v]
+                for k, v in self.members_by_project.items()
             },
             "labels_cache": {
                 k: [lb.model_dump(mode="json") for lb in v]

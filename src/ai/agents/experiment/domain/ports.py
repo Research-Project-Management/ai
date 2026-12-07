@@ -48,9 +48,7 @@ class GroupsPort(Protocol):
         self, space_id: str, experiment_id: str, payload: Mapping[str, Any]
     ) -> ExperimentSummary: ...
 
-    async def soft_delete_experiment(
-        self, space_id: str, experiment_id: str
-    ) -> dict[str, Any]: ...
+    async def soft_delete_experiment(self, space_id: str, experiment_id: str) -> dict[str, Any]: ...
 
     async def restore_experiment(self, space_id: str, experiment_id: str) -> ExperimentSummary: ...
 
@@ -102,9 +100,7 @@ class RunsPort(Protocol):
         self, space_id: str, run_id: str, payload: Mapping[str, Any] | None = None
     ) -> RunSummaryRecord: ...
 
-    async def get_runs_impact(
-        self, space_id: str, run_ids: Sequence[str]
-    ) -> dict[str, Any]: ...
+    async def get_runs_impact(self, space_id: str, run_ids: Sequence[str]) -> dict[str, Any]: ...
 
     async def freeze_run(
         self, space_id: str, run_id: str, *, reason: str | None = None
@@ -155,9 +151,7 @@ class RunsPort(Protocol):
 class ExperimentAnalyticsPort(Protocol):
     """Port for deterministic multi-seed statistics, rigor tests, LaTeX exports, and page sync."""
 
-    async def compare_runs(
-        self, space_id: str, payload: Mapping[str, Any]
-    ) -> dict[str, Any]: ...
+    async def compare_runs(self, space_id: str, payload: Mapping[str, Any]) -> dict[str, Any]: ...
 
     async def get_metrics_matrix(
         self, space_id: str, payload: Mapping[str, Any]
@@ -179,13 +173,9 @@ class ExperimentAnalyticsPort(Protocol):
         self, space_id: str, payload: Mapping[str, Any]
     ) -> dict[str, Any]: ...
 
-    async def export_figure(
-        self, space_id: str, payload: Mapping[str, Any]
-    ) -> dict[str, Any]: ...
+    async def export_figure(self, space_id: str, payload: Mapping[str, Any]) -> dict[str, Any]: ...
 
-    async def export_macros(
-        self, space_id: str, payload: Mapping[str, Any]
-    ) -> dict[str, Any]: ...
+    async def export_macros(self, space_id: str, payload: Mapping[str, Any]) -> dict[str, Any]: ...
 
     async def list_manuscript_syncs(
         self,
@@ -208,9 +198,7 @@ class ExperimentAnalyticsPort(Protocol):
         self, space_id: str, payload: Mapping[str, Any]
     ) -> dict[str, Any]: ...
 
-    async def sync_all_page_artifacts(
-        self, space_id: str, *, page_id: str
-    ) -> dict[str, Any]: ...
+    async def sync_all_page_artifacts(self, space_id: str, *, page_id: str) -> dict[str, Any]: ...
 
 
 class ArtifactsPort(Protocol):
@@ -230,9 +218,7 @@ class ArtifactsPort(Protocol):
         self, space_id: str, artifact_id: str, *, stage: str
     ) -> ArtifactRecord: ...
 
-    async def soft_delete_artifact(
-        self, space_id: str, artifact_id: str
-    ) -> dict[str, Any]: ...
+    async def soft_delete_artifact(self, space_id: str, artifact_id: str) -> dict[str, Any]: ...
 
     async def link_artifact_to_run(
         self, space_id: str, artifact_id: str, *, run_id: str, role: str
@@ -282,9 +268,7 @@ class GovernancePort(Protocol):
 
     async def get_capsule_bundle(self, space_id: str, capsule_id: str) -> dict[str, Any]: ...
 
-    async def create_capsule(
-        self, space_id: str, payload: Mapping[str, Any]
-    ) -> CapsuleRecord: ...
+    async def create_capsule(self, space_id: str, payload: Mapping[str, Any]) -> CapsuleRecord: ...
 
     async def attest_capsule(
         self, space_id: str, capsule_id: str, payload: Mapping[str, Any]

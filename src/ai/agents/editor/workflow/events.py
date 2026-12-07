@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from langchain_core.runnables import RunnableConfig
+from collections.abc import Mapping
+from typing import Any
 
-from ai.agents.editor.patching.contracts import EditorPatchProposal
+from langchain_core.runnables import RunnableConfig
+from pydantic import BaseModel
+
 from ai.shared.workflow.events import (
     PATCH_PREVIEW,
     LangGraphToolEvents,
@@ -20,13 +23,16 @@ class LangGraphEditorEvents(LangGraphToolEvents):
 
     async def emit_patch_preview(
         self,
-        patch: EditorPatchProposal,
+        patch: BaseModel | Mapping[str, Any],
         total_patches: int,
         config: RunnableConfig,
     ) -> None:
+        serialized = (
+            patch.model_dump(mode="json") if isinstance(patch, BaseModel) else dict(patch)
+        )
         await self.dispatch(
             PATCH_PREVIEW,
-            {"patch": patch.model_dump(mode="json"), "total_patches": total_patches},
+            {"patch": serialized, "total_patches": total_patches},
             config,
         )
 
@@ -36,7 +42,7 @@ class NullEditorEvents(NullToolEvents):
 
     async def emit_patch_preview(
         self,
-        patch: EditorPatchProposal,
+        patch: BaseModel | Mapping[str, Any],
         total_patches: int,
         config: RunnableConfig,
     ) -> None:

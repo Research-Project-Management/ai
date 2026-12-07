@@ -130,9 +130,7 @@ def build_rag_agent_spec(
             )
 
         slice_sources = tuple(
-            str(s).strip()
-            for s in (state.get("active_source_ids") or ())
-            if str(s).strip()
+            str(s).strip() for s in (state.get("active_source_ids") or ()) if str(s).strip()
         )
         source_ids, lazy_report_artifacts, attached_empty = await _resolve_source_scope(
             space_id=space_id,

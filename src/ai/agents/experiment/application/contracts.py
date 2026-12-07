@@ -151,9 +151,7 @@ class ExperimentToolRuntime:
             return experiments[0].id, None
         if not experiments:
             return None, "No experiments exist in this space yet."
-        choices = ", ".join(
-            f"{e.code or e.name} ({e.id})" for e in experiments[:6]
-        )
+        choices = ", ".join(f"{e.code or e.name} ({e.id})" for e in experiments[:6])
         return None, (
             f"Multiple experiments available ({choices}). Specify `experiment_id`, code, or name."
         )
@@ -260,18 +258,14 @@ class ExperimentToolRuntime:
                 for item in (state.get("exported_assets") or ())
                 if isinstance(item, dict)
             ],
-            widgets=[
-                dict(item) for item in (state.get("widgets") or ()) if isinstance(item, dict)
-            ],
+            widgets=[dict(item) for item in (state.get("widgets") or ()) if isinstance(item, dict)],
             active_experiment_id=(
                 str(state["active_experiment_id"])
                 if state.get("active_experiment_id")
                 else ui_ctx.selected_group_id
             ),
             active_run_id=(
-                str(state["active_run_id"])
-                if state.get("active_run_id")
-                else ui_ctx.active_run_id
+                str(state["active_run_id"]) if state.get("active_run_id") else ui_ctx.active_run_id
             ),
         )
 

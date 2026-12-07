@@ -24,9 +24,7 @@ class HttpGovernanceClient:
         raw = await self._transport.request("GET", governance_path(space_id, "protocols"))
         return [ProtocolRecord.model_validate(item) for item in extract_dict_list(raw)]
 
-    async def create_protocol(
-        self, space_id: str, payload: Mapping[str, Any]
-    ) -> ProtocolRecord:
+    async def create_protocol(self, space_id: str, payload: Mapping[str, Any]) -> ProtocolRecord:
         raw = await self._transport.request(
             "POST", governance_path(space_id, "protocols"), json_body=dict(payload)
         )
@@ -89,9 +87,7 @@ class HttpGovernanceClient:
         return SweepRecord.model_validate(ensure_dict(raw))
 
     async def delete_sweep(self, space_id: str, sweep_id: str) -> dict[str, Any]:
-        raw = await self._transport.request(
-            "DELETE", governance_path(space_id, "sweeps", sweep_id)
-        )
+        raw = await self._transport.request("DELETE", governance_path(space_id, "sweeps", sweep_id))
         return ensure_dict(raw)
 
     async def list_capsules(
@@ -110,9 +106,7 @@ class HttpGovernanceClient:
         )
         return ensure_dict(raw)
 
-    async def create_capsule(
-        self, space_id: str, payload: Mapping[str, Any]
-    ) -> CapsuleRecord:
+    async def create_capsule(self, space_id: str, payload: Mapping[str, Any]) -> CapsuleRecord:
         raw = await self._transport.request(
             "POST", governance_path(space_id, "capsules"), json_body=dict(payload)
         )

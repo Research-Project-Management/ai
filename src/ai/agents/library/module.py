@@ -9,6 +9,7 @@ import httpx
 
 from ai.agents.library.gateway.contracts import LibraryGateway
 from ai.agents.library.gateway.http import HttpLibraryGateway
+from ai.agents.library.tools.application import LibraryApplication
 from ai.agents.library.tools.contracts import LibraryToolRegistry
 from ai.agents.library.tools.registry import build_default_tool_registry
 from ai.agents.library.workflow.graph import build_library_agent_spec
@@ -67,10 +68,10 @@ def build_library_module(
         timeout_seconds=min(300.0, max(30.0, cfg.timeout_seconds * cfg.max_steps)),
         hitl_policy=cfg.hitl_policy,
     )
+    app = LibraryApplication(gateway=active_gateway, tool_registry=active_tools)
     spec = build_library_agent_spec(
         llm,
-        active_gateway,
-        tool_registry=active_tools,
+        app,
         config=eff_agent_cfg,
         event_publisher=event_publisher,
         hooks=hooks,

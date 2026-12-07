@@ -169,9 +169,7 @@ async def handle_get_project_activity(
         elif pid:
             actor_id, mem_err = await runtime.resolve_member_id(pid, raw_member)
             if mem_err:
-                return ProjectToolResult(
-                    tool="get_project_activity", status="error", error=mem_err
-                )
+                return ProjectToolResult(tool="get_project_activity", status="error", error=mem_err)
 
     entries, total_matching = await runtime.gateway.projects.list_activity(
         project_id=pid,

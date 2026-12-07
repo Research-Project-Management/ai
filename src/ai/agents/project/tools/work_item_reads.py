@@ -31,13 +31,8 @@ def build_state_priority_matrix(
     """Build compact `StateGroup × Priority` count matrix across work items."""
     matrix: dict[str, dict[str, int]] = {}
     for w in items:
-        group = (
-            w.state_group
-            or (
-                "completed"
-                if w.completed
-                else (w.state_name.lower() if w.state_name else "unstarted")
-            )
+        group = w.state_group or (
+            "completed" if w.completed else (w.state_name.lower() if w.state_name else "unstarted")
         )
         prio = w.priority or "none"
         bucket = matrix.setdefault(group, {})
@@ -80,8 +75,10 @@ def _compact_pipe_row(w: WorkItemSummary, *, row_budget: int) -> str:
     state = (w.state_group or w.state_name or ("done" if w.completed else "open"))[:10]
     prio = w.priority if w.priority and w.priority != "none" else "-"
     assignee = (w.assignee_name or (w.assignee_names[0] if w.assignee_names else ""))[:10]
-    due = f"{w.due_date[:10]}{'!' if w.is_overdue and not w.completed else ''}" if w.due_date else (
-        "OVERDUE" if w.is_overdue and not w.completed else ""
+    due = (
+        f"{w.due_date[:10]}{'!' if w.is_overdue and not w.completed else ''}"
+        if w.due_date
+        else ("OVERDUE" if w.is_overdue and not w.completed else "")
     )
     prefix = f"{ref}|{state}|{prio}|{assignee}|{due}|"
     avail_title = max(8, row_budget - len(prefix) - 4)
@@ -100,13 +97,17 @@ def project_compact_work_items(
 
     envelope = dict(base_envelope or {})
     for title_cap, inc_labels in ((64, True), (36, False)):
-        dict_rows = [_compact_dict_row(w, title_cap=title_cap, include_labels=inc_labels) for w in items]
+        dict_rows = [
+            _compact_dict_row(w, title_cap=title_cap, include_labels=inc_labels) for w in items
+        ]
         probe = {**envelope, "work_items": dict_rows}
         if len(json.dumps(probe, ensure_ascii=False)) < _MAX_PAYLOAD_CHARS:
             return dict_rows, None
 
     schema = "id|state|priority|assignee|due_date|title"
-    header_chars = len(json.dumps({**envelope, "row_schema": schema, "work_items": []}, ensure_ascii=False))
+    header_chars = len(
+        json.dumps({**envelope, "row_schema": schema, "work_items": []}, ensure_ascii=False)
+    )
     per_row_budget = max(46, (_MAX_PAYLOAD_CHARS - header_chars - 120) // max(1, len(items)))
     pipe_rows = [_compact_pipe_row(w, row_budget=per_row_budget) for w in items]
     return pipe_rows, schema

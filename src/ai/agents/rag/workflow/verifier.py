@@ -12,7 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.workflow.contracts import RagAgentConfig, VerifyResult
 from ai.agents.rag.workflow.prompts import build_verify_prompt, format_passage_snippets
-from ai.shared.citations import extract_cited_indices, sanitize_citation_markers
+from ai.shared.contracts.citations import extract_cited_indices, sanitize_citation_markers
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream

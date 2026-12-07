@@ -218,9 +218,7 @@ async def handle_summarize_member_work_items(
         if isinstance(by_member, list)
         else None
     )
-    total_count = (
-        int(exact_row["total"]) if exact_row and "total" in exact_row else total_from_list
-    )
+    total_count = int(exact_row["total"]) if exact_row and "total" in exact_row else total_from_list
     completed = (
         int(exact_row["completed"])
         if exact_row and "completed" in exact_row
@@ -276,9 +274,7 @@ async def handle_get_member_contributions(
     if args.member and args.member.strip():
         filter_uid, mem_err = await runtime.resolve_member_id(pid, args.member.strip())
         if mem_err:
-            return ProjectToolResult(
-                tool="get_member_contributions", status="error", error=mem_err
-            )
+            return ProjectToolResult(tool="get_member_contributions", status="error", error=mem_err)
 
     breakdown = await runtime.gateway.analytics.get_contribution_breakdown(
         pid, milestone_id=args.milestone_id

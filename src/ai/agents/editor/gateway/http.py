@@ -260,7 +260,9 @@ class HttpEditorGateway:
         commit_message: str,
         branch: str | None = None,
     ) -> dict[str, Any]:
-        return await self._github.push_to_github(scope, commit_message=commit_message, branch=branch)
+        return await self._github.push_to_github(
+            scope, commit_message=commit_message, branch=branch
+        )
 
 
 __all__ = ["HttpEditorGateway"]

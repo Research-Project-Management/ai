@@ -291,7 +291,9 @@ def format_context_for_prompt(snapshot: EditorContextSnapshot) -> str:
                     continue
                 if snapshot.selection_start_line is not None:
                     sel_end = snapshot.selection_end_line or snapshot.selection_start_line
-                    if err.line is None or not (snapshot.selection_start_line <= err.line <= sel_end):
+                    if err.line is None or not (
+                        snapshot.selection_start_line <= err.line <= sel_end
+                    ):
                         continue
                 else:
                     if err.severity != "error":

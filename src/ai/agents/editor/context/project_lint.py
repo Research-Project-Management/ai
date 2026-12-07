@@ -19,9 +19,7 @@ from ai.agents.editor.gateway.contracts import EditorCitationEntry
 _CITE_WARN_PREFIX = "Citation key(s) not verified in project .bib files:"
 _REF_WARN_PREFIX = "Reference label(s) not found in known page labels:"
 _INLINE_CITE_CMD_RE = re.compile(r"\\(?:[a-zA-Z]*cite[a-zA-Z]*)\*?(?:\[[^\]]*\])*\{([^}]+)\}")
-_INLINE_REF_CMD_RE = re.compile(
-    r"\\(?:ref|eqref|pageref|autoref|nameref|cref|Cref)\{([^}]+)\}"
-)
+_INLINE_REF_CMD_RE = re.compile(r"\\(?:ref|eqref|pageref|autoref|nameref|cref|Cref)\{([^}]+)\}")
 
 
 def _extract_syntax_warned_keys(
