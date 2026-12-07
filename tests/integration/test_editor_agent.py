@@ -1073,7 +1073,7 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
         gw = HttpEditorGateway(
             base_url="http://backend.local",
             http_client=client,
-            token_provider=lambda: "tok-phase2",
+            token_provider=lambda: "tok-editor",
         )
         scope = EditorScope(
             page_id="page-1",
@@ -1546,7 +1546,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
     assert preview_idx < first_text_idx < finished_idx
 
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
-    assert "".join(deltas) == "Proposed add vaswani citation in `sections/method.tex`."
+    assert "".join(deltas) == "Add Vaswani citation (`sections/method.tex`)."
     _, finished_payload = parsed[-1]
     assert len(finished_payload["artifacts"]["editor_patches"]) == 1
 

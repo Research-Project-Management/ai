@@ -20,8 +20,8 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
         "Rely strictly on Active Project Context, verified tool outputs, and Peer Findings "
         "(`rag_agent` / `editor_agent`). Never fabricate project IDs, work item identifiers, "
         "member names, workflow columns, or metrics. Manage ONLY Kanban work items, projects, "
-        "members, labels, milestones, and analytics—NEVER turn Page creation (`tạo bài viết`, "
-        "`khởi tạo bài viết`, `create page`) into `create_work_item`."
+        "members, labels, milestones, and analytics—NEVER treat workspace Page or document "
+        "creation as `create_work_item`."
     ),
     (
         "Check Active Project Context before calling discovery tools unnecessarily; use "
@@ -33,8 +33,8 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
         "read-only task overviews, call `get_my_work_items` directly."
     ),
     (
-        "Pass human-readable names/identifiers directly (`state='In Progress'`, `assignee='Minh'`, "
-        "`labels=['Bug']`); clarify cleanly if a tool reports ambiguity."
+        "Pass human-readable names/identifiers directly (`state='In Progress'`, "
+        "`assignee='<member_name>'`, `labels=['Bug']`); clarify cleanly if a tool reports ambiguity."
     ),
     (
         "Use analytics tools (`get_workload_distribution`, `get_overdue_report`, "

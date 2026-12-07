@@ -1,4 +1,4 @@
-"""Unit tests for the Experiment-to-Paper (E2P) tabular synthesis and provenance pipeline."""
+"""Integration tests for LaTeX tabular results synthesis and provenance tracking."""
 
 from __future__ import annotations
 
@@ -17,9 +17,9 @@ from ai.agents.editor.tabular.heuristics import infer_metric_direction, is_propo
 from ai.agents.editor.tabular.parser import TabularDataParser
 from ai.agents.editor.tools.contracts import EditorToolRuntime
 from ai.agents.editor.tools.table import (
-    InsertExperimentTableArgs,
+    InsertResultsTableArgs,
     build_table_tools,
-    handle_insert_experiment_table,
+    handle_insert_results_table,
 )
 
 
@@ -234,7 +234,7 @@ class _FakeGitHubClient:
         )
 
 
-async def test_editor_insert_experiment_table_tool() -> None:
+async def test_editor_insert_results_table_tool() -> None:
     doc = """\\documentclass{article}
 \\begin{document}
 \\section{Introduction}
@@ -252,7 +252,7 @@ We evaluate our method here.
     )
     fake_gh = _FakeGitHubClient()
 
-    args = InsertExperimentTableArgs(
+    args = InsertResultsTableArgs(
         repo="flux-lab/vision-exp",
         file_path="eval/metrics.csv",
         caption="Benchmark Performance",
@@ -261,7 +261,7 @@ We evaluate our method here.
         precision=2,
     )
 
-    result = await handle_insert_experiment_table(
+    result = await handle_insert_results_table(
         runtime,
         args,
         artifact_client=fake_gh,
@@ -294,7 +294,7 @@ def test_build_table_tools_registry() -> None:
     tools = build_table_tools()
     assert len(tools) == 1
     tool = tools[0]
-    assert tool.name == "insert_experiment_table"
+    assert tool.name == "insert_results_table"
     assert tool.risk_tier == "propose"
 
 
@@ -304,7 +304,7 @@ def test_editor_graph_extracts_provenance_artifacts_from_observations() -> None:
     observations = [
         {"tool": "read_file", "status": "ok", "data": {"content": "..."}},
         {
-            "tool": "insert_experiment_table",
+            "tool": "insert_results_table",
             "status": "ok",
             "data": {
                 "artifact": {
@@ -317,7 +317,7 @@ def test_editor_graph_extracts_provenance_artifacts_from_observations() -> None:
         },
         # Duplicate entry is deduplicated
         {
-            "tool": "insert_experiment_table",
+            "tool": "insert_results_table",
             "status": "ok",
             "data": {
                 "artifact": {
@@ -328,7 +328,7 @@ def test_editor_graph_extracts_provenance_artifacts_from_observations() -> None:
                 }
             },
         },
-        {"tool": "insert_experiment_table", "status": "error", "error": "404"},
+        {"tool": "insert_results_table", "status": "error", "error": "404"},
     ]
 
     extracted = _extract_provenance_artifacts(observations)

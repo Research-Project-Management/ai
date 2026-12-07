@@ -25,9 +25,9 @@ from ai.agents.editor.patching.validator import validate_patched_latex
 from ai.agents.editor.tabular.builder import _escape_latex_text
 from ai.agents.editor.tools.contracts import EditorToolRuntime
 from ai.agents.editor.tools.table import (
-    InsertExperimentTableArgs,
+    InsertResultsTableArgs,
     _find_section_anchor,
-    handle_insert_experiment_table,
+    handle_insert_results_table,
 )
 from ai.agents.editor.workflow.prompts import build_synthesizer_prompt, format_observations_block
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
@@ -64,7 +64,7 @@ def test_escape_latex_text_and_commented_section_anchor() -> None:
 
 
 @pytest.mark.asyncio
-async def test_insert_experiment_table_does_not_mutate_file_cache() -> None:
+async def test_insert_results_table_does_not_mutate_file_cache() -> None:
     original_tex = "\\documentclass{article}\n\\begin{document}\n\\section{Results}\nText.\n\\end{document}\n"
 
     class _StubGw:
@@ -98,9 +98,9 @@ async def test_insert_experiment_table_does_not_mutate_file_cache() -> None:
     )
     runtime.put_cached_file(file_id="d1", file_path="main.tex", content=original_tex)
 
-    res = await handle_insert_experiment_table(
+    res = await handle_insert_results_table(
         runtime,
-        InsertExperimentTableArgs(repo="my_org/my_repo", file_path="results.csv", target_section="Results"),
+        InsertResultsTableArgs(repo="my_org/my_repo", file_path="results.csv", target_section="Results"),
         artifact_client=_StubArtifactClient(),  # type: ignore[arg-type]
     )
     assert res.status == "ok"
@@ -358,7 +358,7 @@ async def test_synthesize_response_fast_path_when_patches_present_without_draft(
     result = await runner.synthesize_response(state, {})
     # Must return fast-path answer without invoking LLM
     mock_llm.ainvoke.assert_not_called()
-    assert result["final_answer"] == "Đã đề xuất xóa câu trong abstract tại `main.tex`."
+    assert result["final_answer"] == "Xóa câu trong abstract (`main.tex`)."
 
     en_state: EditorState = {
         "patches": [
@@ -373,7 +373,7 @@ async def test_synthesize_response_fast_path_when_patches_present_without_draft(
     }
     en_result = await runner.synthesize_response(en_state, {})
     mock_llm.ainvoke.assert_not_called()
-    assert en_result["final_answer"] == "Proposed fix abstract typo in `main.tex`."
+    assert en_result["final_answer"] == "Fix abstract typo (`main.tex`)."
 
 
 @pytest.mark.asyncio

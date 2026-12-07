@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Awaitable, Callable, Sequence
-from typing import Any, Final
+from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
@@ -48,15 +47,6 @@ from ai.shared.workflow.plan import bind_planner_tools, run_plan_step
 from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
 logger = logging.getLogger(__name__)
-
-_VIETNAMESE_DIACRITIC_RE: Final[re.Pattern[str]] = re.compile(
-    r"[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]",
-    re.IGNORECASE,
-)
-
-
-def _is_vietnamese_query(text: str) -> bool:
-    return bool(_VIETNAMESE_DIACRITIC_RE.search(text))
 
 
 def _restore_file_cache(raw_cache: dict[str, dict[str, Any]] | None) -> dict[str, CachedFile]:
@@ -291,6 +281,7 @@ class EditorWorkflowNodes:
                 interrupt_id=iid, spec=spec, validated_args=args
             ),
             autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
+            config=config,
         )
 
     async def execute_and_verify(
@@ -353,28 +344,20 @@ class EditorWorkflowNodes:
             isinstance(obs, dict) and obs.get("status") == "error" for obs in observations
         )
         if patches and not draft and not has_patch_warnings and not has_error_obs:
-            is_vi = _is_vietnamese_query(str(state.get("query") or ""))
             if len(patches) == 1:
-                default_title = "cập nhật tài liệu" if is_vi else "document update"
-                default_path = "tài liệu" if is_vi else "the document"
-                title = str(patches[0].get("title") or default_title).strip()
-                file_path = str(patches[0].get("file_path") or default_path).strip()
-                answer = (
-                    f"Đã đề xuất {title.lower()} tại `{file_path}`."
-                    if is_vi
-                    else f"Proposed {title.lower()} in `{file_path}`."
-                )
+                title = str(patches[0].get("title") or "Edit").strip()
+                file_path = str(patches[0].get("file_path") or "document").strip()
                 return {
-                    "final_answer": answer,
+                    "final_answer": f"{title} (`{file_path}`).",
                     "usage": fallback_usage,
                 }
-            answer = (
-                f"Đã tạo {len(patches)} đề xuất cập nhật tài liệu."
-                if is_vi
-                else f"Created {len(patches)} edit proposals."
-            )
+            summary_lines = [
+                f"- {str(p.get('title') or 'Edit').strip()} (`{str(p.get('file_path') or 'document').strip()}`)"
+                for p in patches
+                if isinstance(p, dict)
+            ]
             return {
-                "final_answer": answer,
+                "final_answer": "\n".join(summary_lines),
                 "usage": fallback_usage,
             }
 

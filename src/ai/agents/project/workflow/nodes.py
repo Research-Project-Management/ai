@@ -175,6 +175,7 @@ class ProjectWorkflowNodes:
                 interrupt_id=iid, spec=spec, validated_args=args
             ),
             autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
+            config=config,
         )
 
     async def execute_and_verify(

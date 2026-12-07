@@ -1,4 +1,4 @@
-"""Unit tests for Editor overhaul: synthesizer observations, 60-file concurrency, lint, and E2P."""
+"""Unit tests for Editor authoring tools, synthesizer observations, lint, and tabular patches."""
 
 from __future__ import annotations
 
@@ -30,9 +30,9 @@ from ai.agents.editor.tools.contracts import EditorToolRuntime
 from ai.agents.editor.tools.file_ops import EmptyArgs
 from ai.agents.editor.tools.project_sources import collect_project_tex_files
 from ai.agents.editor.tools.table import (
-    InsertExperimentTableArgs,
+    InsertResultsTableArgs,
     build_table_tools,
-    handle_insert_experiment_table,
+    handle_insert_results_table,
 )
 from ai.agents.editor.workflow.prompts import format_observations_block
 
@@ -51,7 +51,7 @@ def test_synthesizer_preserves_diagnostics_and_patch_warnings_while_stripping_bu
                 "live_conflicts": ["live_coauthor_conflict: Minh editing L12"],
             },
         },
-        {"tool": "insert_experiment_table", "status": "ok", "data": {"table_latex": "\\toprule", "warnings": []}},
+        {"tool": "insert_results_table", "status": "ok", "data": {"table_latex": "\\toprule", "warnings": []}},
         {"tool": "get_word_count", "status": "ok", "data": {"total_words": 4321}},
         {"tool": "compile_page", "status": "ok", "data": {"success": True, "warning_count": 2}},
         {"tool": "lint_pages", "status": "ok", "data": {"errors": [], "warnings": []}},
@@ -257,7 +257,7 @@ def test_project_lint_separates_cite_and_ref_keys_matches_tokens_and_parses_dup_
 
 
 @pytest.mark.asyncio
-async def test_insert_experiment_table_page_vfs_and_multi_seed_pooling() -> None:
+async def test_insert_results_table_page_vfs_and_multi_seed_pooling() -> None:
     specs = build_table_tools()
     assert specs[0].idempotent is False
 
@@ -299,9 +299,9 @@ async def test_insert_experiment_table_page_vfs_and_multi_seed_pooling() -> None
             scope=EditorScope(page_id="p-1", space_id="sp-1", active_file_path="main.tex"),
         )
         rt_vfs.put_cached_file(file_id="d-main", file_path="main.tex", content=tex_doc)
-        res_vfs = await handle_insert_experiment_table(
+        res_vfs = await handle_insert_results_table(
             rt_vfs,
-            InsertExperimentTableArgs(
+            InsertResultsTableArgs(
                 file_path="data/ablation.csv",
                 label="tab:vfs",
                 target_section="Results",
@@ -338,9 +338,9 @@ async def test_insert_experiment_table_page_vfs_and_multi_seed_pooling() -> None
         scope=EditorScope(page_id="p-1", space_id="sp-1", active_file_path="main.tex"),
     )
     rt_pool.put_cached_file(file_id="d-main", file_path="main.tex", content=tex_doc)
-    res_pool = await handle_insert_experiment_table(
+    res_pool = await handle_insert_results_table(
         rt_pool,
-        InsertExperimentTableArgs(
+        InsertResultsTableArgs(
             repo="org/exp",
             file_paths=["eval/s1.csv", "eval/s2.csv"],
             label="tab:pooled",

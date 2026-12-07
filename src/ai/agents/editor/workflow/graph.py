@@ -49,7 +49,7 @@ def _extract_provenance_artifacts(observations: Sequence[Any]) -> list[dict[str,
     for obs in observations:
         if not isinstance(obs, dict):
             continue
-        if obs.get("tool") != "insert_experiment_table" or obs.get("status") != "ok":
+        if obs.get("tool") != "insert_results_table" or obs.get("status") != "ok":
             continue
         data = obs.get("data")
         if not isinstance(data, dict):

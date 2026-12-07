@@ -24,7 +24,7 @@ _LATEX_SOURCE_EXTS = (".tex", ".bib", ".sty", ".cls")
 _SECTION_ANCHOR_RE = re.compile(r"\\(?:sub)*section\*?\{([^}]+)\}", re.IGNORECASE)
 
 
-class InsertExperimentTableArgs(BaseModel):
+class InsertResultsTableArgs(BaseModel):
     """Arguments for exporting CSV/TSV/JSON files into a verified LaTeX table patch."""
 
     repo: str | None = Field(
@@ -105,7 +105,7 @@ def _find_section_anchor(content: str, section_title: str) -> str | None:
     return None
 
 
-def _choose_anchor(content: str, args: InsertExperimentTableArgs) -> tuple[str, PatchKind]:
+def _choose_anchor(content: str, args: InsertResultsTableArgs) -> tuple[str, PatchKind]:
     """Pick where the table goes: explicit anchor, target section, `\\end{document}`, or EOF."""
     explicit = (args.search_text or "").strip()
     if explicit:
@@ -121,10 +121,10 @@ def _choose_anchor(content: str, args: InsertExperimentTableArgs) -> tuple[str, 
 
 
 def _failure(error: str) -> EditorToolResult:
-    return EditorToolResult(tool="insert_experiment_table", status="error", error=error)
+    return EditorToolResult(tool="insert_results_table", status="error", error=error)
 
 
-def _collect_requested_paths(args: InsertExperimentTableArgs) -> list[str]:
+def _collect_requested_paths(args: InsertResultsTableArgs) -> list[str]:
     ordered: dict[str, None] = {}
     if args.file_path and args.file_path.strip():
         ordered[args.file_path.strip().lstrip("/")] = None
@@ -135,9 +135,9 @@ def _collect_requested_paths(args: InsertExperimentTableArgs) -> list[str]:
     return list(ordered.keys())
 
 
-async def handle_insert_experiment_table(
+async def handle_insert_results_table(
     runtime: EditorToolRuntime,
-    args: InsertExperimentTableArgs,
+    args: InsertResultsTableArgs,
     *,
     artifact_client: GitHubArtifactGateway | None = None,
 ) -> EditorToolResult:
@@ -211,7 +211,7 @@ async def handle_insert_experiment_table(
         data["artifacts"] = resolved.artifacts
 
     return EditorToolResult(
-        tool="insert_experiment_table",
+        tool="insert_results_table",
         status="ok",
         patch=outcome.patch,
         data=data,
@@ -222,22 +222,22 @@ def build_table_tools(
     *,
     artifact_client: GitHubArtifactGateway | None = None,
 ) -> tuple[EditorToolSpec, ...]:
-    """Assemble non-idempotent patch-proposing experiment table tools for `editor_agent`."""
+    """Assemble non-idempotent patch-proposing results table tools for `editor_agent`."""
     handler = (
-        partial(handle_insert_experiment_table, artifact_client=artifact_client)
+        partial(handle_insert_results_table, artifact_client=artifact_client)
         if artifact_client is not None
-        else handle_insert_experiment_table
+        else handle_insert_results_table
     )
     return (
         EditorToolSpec(
-            name="insert_experiment_table",
+            name="insert_results_table",
             description=(
                 "Fetch single or multi-seed CSV/TSV/JSON benchmark results from a GitHub "
                 "repository or Page VFS (`file_path` / `file_paths`), synthesize a publication-"
                 "grade LaTeX booktabs table (auto-bolding best values, calculating Mean ± Std), "
                 "and propose a patch to insert it into the page."
             ),
-            args_schema=InsertExperimentTableArgs,
+            args_schema=InsertResultsTableArgs,
             risk_tier="propose",
             idempotent=False,
             handler=handler,
