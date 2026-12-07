@@ -45,7 +45,7 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
             "`full-text indexed`/`PDF auto-indexable`/uploads; `library_agent` (pass `item_id`) "
             "for `metadata/notes only` (`get_item`), citations, notes, or tags; read first with "
             '`"needs_followup": true` before downstream `project_agent`/`editor_agent` actions. '
-            "When the user refers to 'this document/file' ('tài liệu này', 'file này'), resolve "
+            "When the user deictically refers to the current attached document or file, resolve "
             "it strictly to the attached source(s) above—never carry over unrelated document "
             "topics from earlier conversation turns."
         )
@@ -125,6 +125,36 @@ def render_editor_context(request_context: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def render_experiments_context(request_context: Mapping[str, Any]) -> list[str]:
+    """Render active Experiments workspace module, group, and run selection cues."""
+    active_mod = str(request_context.get("active_module") or "").strip().lower()
+    exp_raw = request_context.get("experiments")
+    exp_map = exp_raw if isinstance(exp_raw, Mapping) else {}
+    cues: list[str] = []
+    if exp_map.get("active_view"):
+        cues.append(f"view={exp_map['active_view']}")
+    if exp_map.get("selected_group_id"):
+        cues.append(f"selected_group_id={exp_map['selected_group_id']}")
+    if exp_map.get("active_run_id"):
+        cues.append(f"active_run_id={exp_map['active_run_id']}")
+    sel_runs = _as_seq(exp_map.get("selected_run_ids"))
+    if sel_runs is not None:
+        cues.append(f"selected_run_ids={list(sel_runs)[:8]}")
+    if active_mod not in {"experiment", "experiments"} and not cues:
+        return []
+    cue_summary = ", ".join(cues) if cues else "active_module=experiments"
+    return [
+        (
+            f"- Active Experiments workspace context ({cue_summary}): "
+            "Route experiment group tracking, run queries/logs/metrics, multi-seed Welford/TOST/"
+            "Rliable statistical comparisons, LaTeX results table/figure/macro exports & page "
+            "sync, versioned artifacts, protocols, sweeps, and reproducibility capsules to "
+            '`experiment_agent` (use `"needs_followup": true` when chaining with `editor_agent`, '
+            "`library_agent`, `rag_agent`, or `project_agent`)."
+        )
+    ]
+
+
 def render_external_scope(request_context: Mapping[str, Any]) -> list[str]:
     """Render domain filters, target URLs, client sources, and search mode cues."""
     allowed = _as_seq(
@@ -182,6 +212,7 @@ DEFAULT_CONTEXT_SECTIONS: tuple[ContextSectionRenderer, ...] = (
     render_attached_sources,
     render_project_context,
     render_editor_context,
+    render_experiments_context,
     render_external_scope,
     render_space_memory,
 )
@@ -209,6 +240,7 @@ __all__ = [
     "format_attached_source_line",
     "render_attached_sources",
     "render_editor_context",
+    "render_experiments_context",
     "render_external_scope",
     "render_project_context",
     "render_request_context",

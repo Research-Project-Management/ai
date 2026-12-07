@@ -21,6 +21,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
 from pydantic import SecretStr
 
+from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
 from ai.main import create_app
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
 from ai.orchestrator.contracts import (
@@ -33,7 +34,6 @@ from ai.orchestrator.contracts import (
 )
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.planner import parse_routing_decision
-from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import build_supervisor_prompt
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig

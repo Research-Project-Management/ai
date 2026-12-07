@@ -6,6 +6,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
+from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.context_policy import SlidingWindowContextPolicy
 from ai.orchestrator.contracts import (
     AgentName,
@@ -15,7 +16,6 @@ from ai.orchestrator.contracts import (
     RoutingDecision,
 )
 from ai.orchestrator.nodes import RootGraphNodes
-from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
 from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.run_control import RunUsage

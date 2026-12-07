@@ -8,6 +8,7 @@ from typing import Any
 
 from ai.orchestrator.context_sections import render_request_context, render_space_memory
 from ai.orchestrator.contracts import AgentOutput
+from ai.shared.contracts.harness import BlackboardEntry
 from ai.shared.contracts.interaction import PlanState
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.prompts import (
@@ -27,8 +28,8 @@ def _current_utc_date() -> str:
 
 _DIRECT_ROLE = (
     "You are Flux AI Assistant, the built-in research assistant of Flux — a scientific "
-    "research workspace spanning Projects, Library, and Pages across Personal and Project "
-    "spaces. Within this workspace, treat references to 'Flux' or 'this system' as this "
+    "research workspace spanning Projects, Experiments, Library, and Pages across Personal and "
+    "Project spaces. Within this workspace, treat references to 'Flux' or 'this system' as this "
     "platform unless the user clearly refers to something else, and always speak solely as "
     "Flux AI Assistant."
 )
@@ -186,7 +187,8 @@ _SUPERVISOR_ROLE = (
 _SUPERVISOR_SCHEMA = (
     '{"mode": "direct" | "delegate" | "synthesize", '
     '"tier": "fast" | "standard", '
-    '"targets": [{"agent": "<agent_name>", "instruction": "<self-contained task>"}], '
+    '"targets": [{"agent": "<agent_name>", "instruction": "<self-contained task>", '
+    '"source_ids": ["<optional_doc_id>"], "target_urls": ["<optional_url>"]}], '
     '"needs_followup": false, '
     '"plan_summary": "<concise multi-step plan if needs_followup is true>", '
     '"reasoning": "<brief reason>"}'
@@ -205,7 +207,10 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
         'For a single-step or independent parallel task, choose "mode": "delegate" with '
         '"needs_followup": false. When comparing or combining internal workspace docs (`rag_agent`) '
         'with external web/scholarly literature (`web_search_agent`), dispatch BOTH in parallel in '
-        '"targets" with "needs_followup": false.'
+        '"targets" with "needs_followup": false. When analyzing multiple distinct attached '
+        'documents or distinct search sub-topics independently, you may include multiple parallel '
+        'entries for `rag_agent` (each scoped via `"source_ids"`) or `web_search_agent` (each '
+        'with a focused sub-query or `"target_urls"`).'
     ),
     (
         "For sequential multi-step dependencies, dispatch ONLY prerequisite agent(s) now with "
@@ -222,29 +227,36 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
         "translate it into English)."
     ),
     (
-        "Creating, initializing, or saving a workspace Page/file (`tạo bài viết`, "
-        "`khởi tạo bài viết`, `tạo page`, `create page`) belongs to `editor_agent`—NEVER "
-        "delegate article/page creation to `project_agent` as a Kanban work item."
+        "Creating, initializing, or saving a workspace Page or document belongs to "
+        "`editor_agent`—NEVER delegate document or page creation to `project_agent` as a "
+        "project work item."
+    ),
+    (
+        "Scientific experiments, hypotheses, experiment runs, time-series metrics, logs, "
+        "multi-seed Welford/Ablation/Pareto comparisons, statistical rigor (`power_tost`, "
+        "`rliable`), LaTeX results table/figure/macro exports, versioned CAS artifacts, "
+        "protocols, hyperparameter sweeps, and reproducibility capsules belong to "
+        "`experiment_agent`—NEVER delegate experiment run tracking or statistical rigor "
+        "analysis to `project_agent`."
     ),
     (
         "Delegate to `editor_agent` ONLY when an active `page_id` is in Request Context or the "
-        "user explicitly asks to create/save/modify a workspace Page or file. For inline prose "
+        "user explicitly asks to create, save, or modify a workspace Page or file. For inline prose "
         "review, citation formatting, or drafting with no open `page_id` and no attached docs, "
         'choose `"mode": "direct"`.'
     ),
     (
-        "Always delegate questions about an internal workspace project, its metrics, ADRs, "
-        "postmortems, incidents (e.g. `#INC-*`), roadmaps, or team ownership to `rag_agent`—"
-        "NEVER answer them in `direct` mode. Only include `web_search_agent` alongside "
+        "Always delegate questions about internal workspace documents, project artifacts, "
+        "technical specifications, or uploaded reports to `rag_agent`—NEVER answer them from "
+        "ungrounded memory in `direct` mode. Only include `web_search_agent` alongside "
         "`rag_agent` when External search/fetch scope is enabled or the user asks for "
         "external public/web/scholarly sources."
     ),
     (
-        "Real-World Entity & Fact Lookup: Whenever the user asks for information, biographies, "
-        "profiles, affiliations, publications, addresses, contact details, or recent news/events "
-        "about a specific real-world person (e.g. lecturer, researcher, artist), university, "
-        "organization, or current event outside workspace docs, ALWAYS delegate to "
-        "`web_search_agent`—NEVER answer in `direct` mode."
+        "Real-World Entity & Fact Lookup: Whenever the user asks for factual profiles, "
+        "affiliations, publications, or current events about a real-world person, institution, "
+        "organization, or external release outside workspace documents, ALWAYS delegate to "
+        "`web_search_agent`—NEVER answer from ungrounded memory in `direct` mode."
     ),
     (
         "3-Way Uncertainty Routing (ACT / VERIFY / CLARIFY — highest priority when no page/doc "
@@ -274,6 +286,9 @@ def build_supervisor_prompt(
     request_context: Mapping[str, Any] | None = None,
     skill_catalog: str = "",
     plan_state: PlanState | None = None,
+    blackboard: Sequence[BlackboardEntry] = (),
+    verification_feedback: str = "",
+    blackboard_enabled: bool = True,
 ) -> str:
     """Build the Supervisor prompt ordered Static-First, Volatile-Last for KV Prefix Caching."""
     static_sections = [f"## Registered Specialist Agents\n{catalog}"]
@@ -287,21 +302,43 @@ def build_supervisor_prompt(
         volatile_parts.append(context_block)
 
     if prior_outputs:
+        snippet_cap = 2400 if blackboard_enabled else 600
         progress_lines: list[str] = [f"## Progress (Round {round_count}/{max_rounds})"]
         if plan_summary.strip():
             progress_lines.append(f"Plan Summary: {plan_summary.strip()}")
         progress_lines.append("Prior Specialist Outputs:")
         for out in prior_outputs:
+            label = f"{out.agent} [{out.task_id}]" if out.task_id else out.agent
             if out.status == "error":
                 progress_lines.append(
-                    f"- [{out.agent}] (ERROR): {(out.error or 'Unknown error')[:400]}"
+                    f"- [{label}] (ERROR): {(out.error or 'Unknown error')[:400]}"
                 )
             else:
                 snippet = out.content.strip()
-                if len(snippet) > 600:
-                    snippet = snippet[:600] + "...[truncated]"
-                progress_lines.append(f"- [{out.agent}] (OK): {snippet}")
+                if len(snippet) > snippet_cap:
+                    snippet = snippet[:snippet_cap] + "...[truncated]"
+                progress_lines.append(f"- [{label}] (OK): {snippet}")
+        if blackboard_enabled and blackboard:
+            id_rows: list[str] = []
+            unresolved_rows: list[str] = []
+            for entry in blackboard:
+                for key, vals in entry.verified_ids.items():
+                    for val in vals[:6]:
+                        id_rows.append(f"{key}={val} ({entry.producer})")
+                for q in entry.unresolved_questions:
+                    unresolved_rows.append(f"[{entry.producer}] {q}")
+            if id_rows:
+                progress_lines.append("Blackboard Verified Entities: " + ", ".join(id_rows[:16]))
+            if unresolved_rows:
+                progress_lines.append(
+                    "Unresolved Questions: " + "; ".join(unresolved_rows[:6])
+                )
         volatile_parts.append("\n".join(progress_lines))
+
+    if verification_feedback.strip():
+        volatile_parts.append(
+            f"## Verification Feedback (Action Required)\n{verification_feedback.strip()}"
+        )
 
     if plan_state is not None:
         plan_section = plan_state.render_prompt_sections()

@@ -14,7 +14,8 @@ from ai.agents.editor.gateway.contracts import (
 )
 from ai.agents.editor.tools.contracts import EditorToolRuntime
 from ai.agents.editor.tools.registry import build_default_editor_tool_registry
-from ai.agents.editor.tools.table import InsertExperimentTableArgs, handle_insert_experiment_table
+from ai.agents.editor.tools.table import InsertResultsTableArgs, handle_insert_results_table
+from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.contracts import (
     AgentName,
     AgentOutput,
@@ -22,7 +23,6 @@ from ai.orchestrator.contracts import (
     AgentTaskAssignment,
     RoutingDecision,
 )
-from ai.orchestrator.policies.registry import DEFAULT_POLICIES, PolicyContext
 from ai.shared.contracts.agent_spec import AgentSpec
 
 
@@ -162,8 +162,8 @@ def test_uc23_push_to_github_is_mandatory_hitl_write() -> None:
 
 
 @pytest.mark.asyncio
-async def test_uc22b_insert_experiment_table_uses_linked_oauth_gateway() -> None:
-    """UC-22b: `insert_experiment_table` reads private/linked repo via Backend OAuth and produces patch."""
+async def test_uc22b_insert_results_table_uses_linked_oauth_gateway() -> None:
+    """UC-22b: `insert_results_table` reads private/linked repo via Backend OAuth and produces patch."""
 
     class _FakeLinkedGateway:
         def __init__(self) -> None:
@@ -232,9 +232,9 @@ async def test_uc22b_insert_experiment_table_uses_linked_oauth_gateway() -> None
         gateway=cast(EditorGateway, gw),
         scope=EditorScope(page_id="page-1", space_id="space-1", active_file_path="main.tex"),
     )
-    res = await handle_insert_experiment_table(
+    res = await handle_insert_results_table(
         runtime,
-        InsertExperimentTableArgs(
+        InsertResultsTableArgs(
             file_path="eval/mlp_results.csv",
             target_section="Preliminary Observations",
         ),
