@@ -40,6 +40,7 @@ def build_experiment_module(
     gateway: ExperimentGateway | None = None,
     tool_registry: ExperimentToolRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
+    backend_url: str = "http://127.0.0.1:18300",
     internal_api_key: str = "",
     circuit_breaker: CircuitBreaker | None = None,
     hooks: Sequence[ToolHook] = (),
@@ -48,7 +49,7 @@ def build_experiment_module(
     """Wire Driven HTTP Adapter -> Ring 1 Application -> Driving LangGraph Workflow (`0%` skip)."""
     cfg = config or ExperimentConfig()
     active_gateway: ExperimentGateway = gateway or HttpExperimentGateway(
-        base_url=cfg.backend_url,
+        base_url=backend_url,
         timeout_seconds=cfg.timeout_seconds,
         http_client=http_client,
         internal_api_key=internal_api_key,

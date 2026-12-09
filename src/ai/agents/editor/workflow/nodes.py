@@ -156,9 +156,7 @@ class EditorWorkflowNodes:
 
         # Fast-path when turn generated clean verified patches with no explanatory draft.
         observations = state.get("observations") or []
-        has_patch_warnings = any(
-            bool(p.get("warnings")) for p in patches if isinstance(p, dict)
-        )
+        has_patch_warnings = any(bool(p.get("warnings")) for p in patches if isinstance(p, dict))
         has_error_obs = any(
             isinstance(obs, dict) and obs.get("status") == "error" for obs in observations
         )

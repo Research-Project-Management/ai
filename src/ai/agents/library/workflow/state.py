@@ -21,6 +21,7 @@ class LibraryState(TypedDict, total=False):
     step: int
     pending_calls: list[dict[str, Any]]
     approved_calls: list[dict[str, Any]]
+    clarify_questions: list[str]
     observations: list[dict[str, Any]]
     citations: list[CitationItem]
     draft_answer: str

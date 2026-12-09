@@ -27,9 +27,7 @@ class LangGraphEditorEvents(LangGraphToolEvents):
         total_patches: int,
         config: RunnableConfig,
     ) -> None:
-        serialized = (
-            patch.model_dump(mode="json") if isinstance(patch, BaseModel) else dict(patch)
-        )
+        serialized = patch.model_dump(mode="json") if isinstance(patch, BaseModel) else dict(patch)
         await self.dispatch(
             PATCH_PREVIEW,
             {"patch": serialized, "total_patches": total_patches},
