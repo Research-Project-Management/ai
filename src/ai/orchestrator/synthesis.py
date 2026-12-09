@@ -173,7 +173,27 @@ def prepare_synthesis_bundle(
         remapped_body = (
             remap_citation_markers(raw_body, local_to_global) if raw_body else "(empty output)"
         )
-        lines = [f"### Specialist: {out.agent}", remapped_body or "(empty output)"]
+        header_tags: list[str] = ["OK"]
+        if bool(out.artifacts.get("abstained")):
+            header_tags.append("ABSTAINED")
+        elif bool(out.artifacts.get("low_evidence")):
+            header_tags.append("LOW_EVIDENCE")
+        if citation_lines:
+            header_tags.append(f"citations={len(citation_lines)}")
+        header_label = f"{out.agent}[{out.task_id}]" if out.task_id else out.agent
+        lines = [
+            f"### Specialist: {header_label} [{' | '.join(header_tags)}]",
+            remapped_body or "(empty output)",
+        ]
+        raw_entities = out.artifacts.get("verified_entities")
+        if isinstance(raw_entities, Mapping) and raw_entities:
+            ent_pairs = [
+                f"{k}={','.join(str(x) for x in v[:3])}"
+                for k, v in raw_entities.items()
+                if isinstance(v, list | tuple) and v
+            ]
+            if ent_pairs:
+                lines.append("Verified Entities: " + " | ".join(ent_pairs[:6]))
         if citation_lines:
             lines.append("Citations:\n" + "\n".join(citation_lines))
         sections.append("\n".join(lines))
@@ -198,6 +218,16 @@ def prepare_synthesis_bundle(
             (
                 f"{GROUNDED_HONESTY_RULE} If any capability reported [ERROR], honestly acknowledge "
                 "that unavailable part while presenting all successful findings accurately."
+            ),
+            (
+                "Multi-Source Integration & Conflict Resolution: Incorporate non-redundant findings "
+                "from every [OK] specialist block (ignore [ABSTAINED] blocks when another block "
+                "provides grounded evidence). Prefer quantitative tool/database measurements and "
+                "cited primary passages over unverified prose; when two grounded sources report "
+                "different or conflicting names, entities, dates, numbers, or claims for the same "
+                "question, explicitly state and cite BOTH conflicting answers side-by-side (e.g. "
+                "internal source reports X while external source reports Y) rather than silently "
+                "averaging or dropping either one."
             ),
             (
                 f"Never expose internal agent, tool, or system identifiers (such as "

@@ -30,7 +30,7 @@ from ai.orchestrator.direct_node import (
 from ai.orchestrator.direct_tools import resolve_space_id
 from ai.orchestrator.guards import CitationIntegrityGuard
 from ai.orchestrator.invoker import OverflowResilientInvoker
-from ai.orchestrator.planner import latest_user_query
+from ai.orchestrator.planner import advance_planned_stages, latest_user_query
 from ai.orchestrator.specialist_node import SpecialistNodeRunner
 from ai.orchestrator.synthesis import merge_specialist_artifacts, prepare_synthesis_bundle
 from ai.shared.contracts.agent_spec import (
@@ -39,6 +39,7 @@ from ai.shared.contracts.agent_spec import (
     RESET_HARNESS_TELEMETRY,
     RESET_RUN_USAGE,
     RootState,
+    RoutingDecision,
 )
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.contracts.citations import select_indexed_citations
@@ -58,7 +59,7 @@ from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.llm.output import extract_text, with_nostream
+from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +96,7 @@ class RootGraphNodes:
         context_policy: ContextWindowPolicy,
         output_guards: Sequence[OutputGuard],
         max_rounds: int,
+        max_turn_tokens: int | None = None,
         has_blocking_guards: bool | None = None,
         policies: PolicyChain = DEFAULT_POLICIES,
         compactor: ContextCompactor | None = None,
@@ -118,6 +120,7 @@ class RootGraphNodes:
             else has_blocking_output_guards(self._output_guards)
         )
         self._max_rounds = max_rounds
+        self._max_turn_tokens = max_turn_tokens
         self._policies = policies
         self._compactor: ContextCompactor = compactor or NullCompactor()
         self._harness: MultiAgentHarness = harness or MultiAgentHarness(policies=policies)
@@ -159,6 +162,7 @@ class RootGraphNodes:
             registry=self._registry,
             harness=self._harness,
             max_rounds=self._max_rounds,
+            max_turn_tokens=self._max_turn_tokens,
         )
 
     @property
@@ -189,6 +193,7 @@ class RootGraphNodes:
             "final_response": "",
             "round_count": 0,
             "plan_summary": "",
+            "remaining_stages": [],
             "executed_rounds": [],
             "todos": [],
             "direct_tool_round": 0,
@@ -296,19 +301,48 @@ class RootGraphNodes:
             policy_adjusted = 1
 
         prev_rounds = list(state.get("executed_rounds") or [])
+        prior_remaining = state.get("remaining_stages") or ()
+        prev_decision = state.get("routing_decision")
         if decision.mode == "delegate" and decision.targets:
-            prev_rounds.append(
-                ",".join(
-                    f"{t.agent}[{t.task_id}]" if t.task_id else t.agent for t in decision.targets
-                )
+            round_sig = ",".join(
+                f"{t.agent}[{t.task_id}]" if t.task_id else t.agent for t in decision.targets
             )
+            cur_target_sig = tuple(
+                (t.agent, " ".join(t.instruction.lower().split()), t.source_ids, t.target_urls)
+                for t in decision.targets
+            )
+            prev_target_sig = (
+                tuple(
+                    (t.agent, " ".join(t.instruction.lower().split()), t.source_ids, t.target_urls)
+                    for t in prev_decision.targets
+                )
+                if prev_decision is not None and prev_decision.mode == "delegate"
+                else ()
+            )
+            if (
+                prev_target_sig
+                and cur_target_sig == prev_target_sig
+                and not prior_remaining
+                and not str(state.get("verification_feedback") or "").strip()
+            ):
+                decision = RoutingDecision(
+                    mode="synthesize",
+                    reasoning="identical specialist assignment already executed; synthesizing",
+                )
+            else:
+                prev_rounds.append(round_sig)
         route = "->".join(prev_rounds) if prev_rounds else "direct"
         plan_summary = decision.plan_summary or state.get("plan_summary", "")
+        remaining_stages = advance_planned_stages(
+            decision=decision,
+            prior_remaining=state.get("remaining_stages") or (),
+        )
 
         updates: dict[str, Any] = {
             "round_count": current_round,
             "routing_decision": decision,
             "plan_summary": plan_summary,
+            "remaining_stages": remaining_stages,
             "executed_rounds": prev_rounds,
             "route": route,
             "harness_profile": profile,
@@ -397,7 +431,12 @@ class RootGraphNodes:
         turn_usage = RunUsage()
         forced_summary: SessionSummary | None = None
         synth_llm_hops = 0
-        if len(outputs) == 1 and outputs[0].is_final and outputs[0].status == "ok":
+        if (
+            len(outputs) == 1
+            and outputs[0].is_final
+            and outputs[0].status == "ok"
+            and outputs[0].content.strip()
+        ):
             content = outputs[0].content
             merged_citations = list(outputs[0].citations)
         else:
@@ -411,7 +450,7 @@ class RootGraphNodes:
                 budget=resolve_turn_budget(state),
             )
             synth_llm_hops = 1
-            content = extract_text(response.content)
+            content = strip_reasoning(extract_text(response.content))
             profile = self._active_profile(state, config)
             if profile.provenance_gate:
                 merged_citations = select_indexed_citations(

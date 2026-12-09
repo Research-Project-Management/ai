@@ -63,7 +63,8 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
             joined = ", ".join(extra_docs)
             lines.append(
                 f"- Attached space document_ids: [{joined}] "
-                "(optional; delegate to `rag_agent` only when reading their content)"
+                "(delegate factual, domain, or document questions to `rag_agent` so attached "
+                "workspace evidence is verified; skip only for casual greetings/chit-chat)"
             )
     return lines
 
@@ -181,10 +182,25 @@ def render_external_scope(request_context: Mapping[str, Any]) -> list[str]:
 
     if not ext_signals:
         return []
+    has_workspace_docs = bool(
+        parse_attached_sources(request_context.get("attached_sources"))
+        or _as_seq(request_context.get("document_ids"))
+    )
+    if has_workspace_docs:
+        return [
+            (
+                f"- External search/fetch scope ({'; '.join(ext_signals)}): "
+                "Dual internal + external evidence scope is active—for factual, entity, or "
+                "multi-hop questions, dispatch BOTH `rag_agent` and `web_search_agent` in "
+                "parallel so workspace documents and external sources are cross-checked "
+                "(NEVER answer factual questions from memory in `direct` mode)."
+            )
+        ]
     return [
         (
             f"- External search/fetch scope ({'; '.join(ext_signals)}): "
-            "Delegate to `web_search_agent` rather than answering from memory."
+            "Delegate factual or entity questions to `web_search_agent` rather than answering "
+            "from memory in `direct` mode."
         )
     ]
 

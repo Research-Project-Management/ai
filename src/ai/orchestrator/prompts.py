@@ -182,16 +182,21 @@ _SUPERVISOR_SCHEMA = (
     '"targets": [{"agent": "<agent_name>", "instruction": "<self-contained task>", '
     '"source_ids": ["<optional_doc_id>"], "target_urls": ["<optional_url>"]}], '
     '"needs_followup": false, '
+    '"planned_stages": [["<stage1_agent>"], ["<stage2_agent>"]], '
     '"plan_summary": "<concise multi-step plan if needs_followup is true>", '
     '"reasoning": "<brief reason>"}'
 )
 _SUPERVISOR_RULES: tuple[str, ...] = (
     (
-        'On round 1, choose "mode": "direct" (empty targets) whenever the latest request can be '
-        "satisfied without reading attached/workspace documents, querying workspace state, or "
-        "searching external sources—regardless of whether files are open or attached. "
+        'On round 1, choose "mode": "direct" (empty targets) ONLY for greetings, casual '
+        "chit-chat, assistant-capability questions, pure math/logic with no external facts, or "
+        "inline editing of text pasted directly in the message. When workspace documents "
+        "(`Attached context sources` / `Attached space document_ids`) or `External search/fetch "
+        "scope` are active, NEVER use `direct` mode to answer factual, scientific, domain, "
+        "entity, or multi-hop questions from pretraining memory—always delegate to `rag_agent`, "
+        "`web_search_agent`, or BOTH in parallel when both scopes are active. "
         'When "mode": "direct", set "tier": "fast" for greetings, casual chit-chat, identity '
-        "questions, quick math, or short factual explanations that need no tools or deep drafting; "
+        "questions, quick math, or short conceptual explanations that need no tools; "
         'set "tier": "standard" for complex reasoning, prose/LaTeX drafting or review, ambiguous '
         "requests needing `ask_user_question`, or active plan/skill/MCP tool work."
     ),
@@ -206,7 +211,10 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
     ),
     (
         "For sequential multi-step dependencies, dispatch ONLY prerequisite agent(s) now with "
-        '"needs_followup": true and record the remaining roadmap in "plan_summary".'
+        '"needs_followup": true, list the full ordered stage DAG in "planned_stages" '
+        '(e.g. `[["<prereq_agent>"], ["<next_agent>"]]`), and record a concise roadmap in '
+        '"plan_summary". If a prior specialist reported `Unresolved Questions`, choose '
+        '`"mode": "direct"` so the root assistant can ask the user cleanly.'
     ),
     (
         'On follow-up rounds (round > 1), choose "mode": "synthesize" (empty targets) once Prior '
@@ -215,8 +223,11 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
     "Only reference agent names listed in Registered Specialist Agents.",
     (
         "STRICTLY preserve the user's original language in every target `instruction` "
-        "(e.g., if the user writes in Vietnamese, write `instruction` in Vietnamese—NEVER "
-        "translate it into English)."
+        "(English user message -> English `instruction`; Vietnamese user message -> Vietnamese "
+        "`instruction`)—NEVER translate or wrap the user's query into a different language. "
+        "When the user is replying to a prior clarification question, synthesize a complete, "
+        "self-contained `instruction` combining all steps, target folders/IDs, and constraints "
+        "from the original request together with the newly clarified parameter."
     ),
     (
         "Creating, initializing, or saving a workspace Page or document belongs to "
@@ -238,17 +249,22 @@ _SUPERVISOR_RULES: tuple[str, ...] = (
         'choose `"mode": "direct"`.'
     ),
     (
-        "Always delegate questions about internal workspace documents, project artifacts, "
-        "technical specifications, or uploaded reports to `rag_agent`—NEVER answer them from "
-        "ungrounded memory in `direct` mode. Only include `web_search_agent` alongside "
-        "`rag_agent` when External search/fetch scope is enabled or the user asks for "
-        "external public/web/scholarly sources."
+        "Attached Workspace Documents Priority: Whenever `Attached context sources` or `Attached "
+        "space document_ids` appear in Active Request Context, ALWAYS include `rag_agent` in "
+        '`"targets"` for any factual, historical, scientific, entity, or document question—even if '
+        "the question mentions real-world people, organizations, or general domain concepts. "
+        "Include `web_search_agent` alongside `rag_agent` ONLY when `External search/fetch scope` "
+        "is ALSO active in Active Request Context or the user explicitly asks to search external "
+        "web/scholarly sources (when both are active, dispatch BOTH `rag_agent` and "
+        "`web_search_agent` in parallel)."
     ),
     (
-        "Real-World Entity & Fact Lookup: Whenever the user asks for factual profiles, "
-        "affiliations, publications, or current events about a real-world person, institution, "
-        "organization, or external release outside workspace documents, ALWAYS delegate to "
-        "`web_search_agent`—NEVER answer from ungrounded memory in `direct` mode."
+        "Real-World Entity & Fact Lookup (when NO workspace documents are attached, or when "
+        "External search/fetch scope is active): Whenever the user asks for factual profiles, "
+        "affiliations, publications, rankings, or events about a real-world person, institution, "
+        "organization, or external release and no workspace documents cover it (or external scope "
+        "is enabled), delegate to `web_search_agent`—NEVER answer from ungrounded memory in "
+        "`direct` mode."
     ),
     (
         "3-Way Uncertainty Routing (ACT / VERIFY / CLARIFY — highest priority when no page/doc "
@@ -274,6 +290,7 @@ def build_supervisor_prompt(
     round_count: int = 1,
     max_rounds: int = 3,
     plan_summary: str = "",
+    remaining_stages: Sequence[Sequence[str]] = (),
     prior_outputs: Sequence[AgentOutput] = (),
     request_context: Mapping[str, Any] | None = None,
     skill_catalog: str = "",
@@ -316,9 +333,22 @@ def build_supervisor_prompt(
         progress_lines: list[str] = [f"## Progress (Round {round_count}/{max_rounds})"]
         if plan_summary.strip():
             progress_lines.append(f"Plan Summary: {plan_summary.strip()}")
+        if remaining_stages:
+            non_empty = [list(stage) for stage in remaining_stages if stage]
+            if non_empty:
+                formatted_stages = " -> ".join("[" + ", ".join(s) + "]" for s in non_empty)
+                progress_lines.append(f"Next Planned Stage: [{', '.join(non_empty[0])}]")
+                progress_lines.append(f"Remaining Planned Stages: {formatted_stages}")
         progress_lines.append("Prior Specialist Outputs:")
+        direct_unresolved: list[str] = []
         for out in prior_outputs:
             label = f"{out.agent} [{out.task_id}]" if out.task_id else out.agent
+            raw_uq = out.artifacts.get("unresolved_questions")
+            if isinstance(raw_uq, list | tuple):
+                for q in raw_uq:
+                    q_str = str(q or "").strip()
+                    if q_str:
+                        direct_unresolved.append(f"[{label}] {q_str}")
             if out.status == "error":
                 progress_lines.append(
                     f"- [{label}] (ERROR): {(out.error or 'Unknown error')[:400]}"
@@ -341,6 +371,8 @@ def build_supervisor_prompt(
                 progress_lines.append("Blackboard Verified Entities: " + ", ".join(id_rows[:16]))
             if unresolved_rows:
                 progress_lines.append("Unresolved Questions: " + "; ".join(unresolved_rows[:6]))
+        elif direct_unresolved:
+            progress_lines.append("Unresolved Questions: " + "; ".join(direct_unresolved[:6]))
         volatile_parts.append("\n".join(progress_lines))
 
     if verification_feedback.strip():

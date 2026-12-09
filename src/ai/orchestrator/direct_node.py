@@ -28,7 +28,7 @@ from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
-from ai.shared.llm.output import extract_text, with_nostream
+from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream
 
 _MAX_TOOL_CACHE_ENTRIES = 64
 
@@ -86,6 +86,9 @@ def should_use_fast_direct(
         return False
     raw_ctx = state.get("context")
     if isinstance(raw_ctx, dict) and raw_ctx.get("images"):
+        return False
+    prior_outputs = state.get("agent_outputs") or ()
+    if any(bool(o.artifacts.get("unresolved_questions")) for o in prior_outputs):
         return False
     return not (isinstance(raw_ctx, dict) and bool(str(raw_ctx.get("preset_id") or "").strip()))
 
@@ -170,7 +173,7 @@ class DirectNodeRunner:
                 extra_messages=(),
             )
             updates: dict[str, Any] = {
-                "final_response": extract_text(response.content),
+                "final_response": strip_reasoning(extract_text(response.content)),
                 "direct_tool_messages": [],
                 "route": "direct",
                 "usage": usage,
@@ -183,15 +186,33 @@ class DirectNodeRunner:
         direct_tools = (
             self.get_tools(state, config) if current_round < MAX_DIRECT_TOOL_ROUNDS else []
         )
+        direct_prompt = build_direct_system_prompt(
+            state.get("context"),
+            plan_state=state.get("plan_state"),
+            skill_catalog=skill_catalog,
+            preset_registry=self._preset_registry,
+        )
+        escalated_questions: list[str] = []
+        for out in state.get("agent_outputs") or ():
+            raw_uq = out.artifacts.get("unresolved_questions")
+            if isinstance(raw_uq, list | tuple):
+                for q in raw_uq:
+                    q_clean = str(q or "").strip()
+                    if q_clean and q_clean not in escalated_questions:
+                        escalated_questions.append(q_clean)
+        if escalated_questions:
+            joined_q = "\n".join(f"- {q}" for q in escalated_questions[:4])
+            direct_prompt = (
+                f"{direct_prompt}\n\n"
+                "## Escalated Ambiguity Requiring Clarification\n"
+                "Workspace inspection detected ambiguity that must be clarified with the user "
+                "before proceeding (call `ask_user_question` when concrete choices exist, or ask "
+                f"concisely in the user's language):\n{joined_q}"
+            )
         response, usage, forced_summary = await self._invoker.invoke(
             state=attach_turn_images(state),
             config=config,
-            system_prompt=build_direct_system_prompt(
-                state.get("context"),
-                plan_state=state.get("plan_state"),
-                skill_catalog=skill_catalog,
-                preset_registry=self._preset_registry,
-            ),
+            system_prompt=direct_prompt,
             call_cfg=call_cfg,
             budget=resolve_turn_budget(state),
             tools=direct_tools,
@@ -207,7 +228,7 @@ class DirectNodeRunner:
             }
         else:
             updates = {
-                "final_response": extract_text(response.content),
+                "final_response": strip_reasoning(extract_text(response.content)),
                 "direct_tool_messages": [],
                 "route": "direct",
                 "usage": usage,
