@@ -170,6 +170,33 @@ def strip_reasoning(text: str) -> str:
     return _UNCLOSED_THINK_RE.sub("", without_closed).strip()
 
 
+def is_unexpected_tool_call_error(exc: BaseException) -> bool:
+    """Return True when an upstream model attempted a native tool call while `tool_choice` was none."""
+    lowered = str(exc).lower()
+    return (
+        "tool choice is none" in lowered
+        or "tool_use_failed" in lowered
+        or ("called a tool" in lowered and "tool choice" in lowered)
+    )
+
+
+def _extract_embedded_json_dict(text: str) -> dict[str, Any] | None:
+    decoder = json.JSONDecoder()
+    search_from = 0
+    while True:
+        brace_idx = text.find("{", search_from)
+        if brace_idx == -1:
+            return None
+        try:
+            candidate, _ = decoder.raw_decode(text, brace_idx)
+        except json.JSONDecodeError:
+            search_from = brace_idx + 1
+            continue
+        if isinstance(candidate, dict):
+            return candidate
+        search_from = brace_idx + 1
+
+
 def parse_json_object(raw_text: str) -> dict[str, Any] | None:
     """Parse a JSON object from model output, tolerating `<think>` blocks, prose, and code fences.
 
@@ -183,7 +210,7 @@ def parse_json_object(raw_text: str) -> dict[str, Any] | None:
         direct = json.loads(cleaned)
         return direct if isinstance(direct, dict) else None
     except json.JSONDecodeError:
-        # Not plain top-level JSON; fall through to fenced code-block extraction.
+        # Not plain top-level JSON; fall through to fenced and embedded extraction.
         pass
 
     for fence in _CODE_FENCE_RE.finditer(cleaned):
@@ -197,7 +224,7 @@ def parse_json_object(raw_text: str) -> dict[str, Any] | None:
             continue
         if isinstance(payload, dict):
             return payload
-    return None
+    return _extract_embedded_json_dict(cleaned)
 
 
 def with_nostream(config: RunnableConfig) -> RunnableConfig:

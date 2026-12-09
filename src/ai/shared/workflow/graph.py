@@ -167,6 +167,8 @@ def compile_tool_agent_graph(
     """
 
     def route_after_plan(state: Mapping[str, Any]) -> str:
+        if state.get("clarify_questions"):
+            return "end"
         if state.get("done", False) or not state.get("pending_calls"):
             return "synthesize"
         return "gate"
@@ -202,7 +204,7 @@ def compile_tool_agent_graph(
     builder.add_conditional_edges(
         "plan_and_act",
         route_after_plan,
-        {"gate": "policy_gate", "synthesize": "synthesize_response"},
+        {"gate": "policy_gate", "synthesize": "synthesize_response", "end": END},
     )
     builder.add_conditional_edges(
         "policy_gate",
@@ -261,6 +263,7 @@ def build_tool_agent_spec(
             "step": 0,
             "pending_calls": [],
             "approved_calls": [],
+            "clarify_questions": [],
             "observations": [],
             "citations": [],
             "draft_answer": "",
@@ -277,12 +280,18 @@ def build_tool_agent_spec(
             "steps": int(result.get("step", 1)),
             "tool_calls_executed": len(observations),
         }
+        explicit_clarify = [
+            str(q).strip() for q in (result.get("clarify_questions") or ()) if str(q or "").strip()
+        ]
+        combined_unresolved = list(
+            dict.fromkeys([*explicit_clarify, *harvest.unresolved_questions])
+        )
         if harvest.verified_entities:
             artifacts["verified_entities"] = harvest.verified_entities
         if harvest.todos:
             artifacts["todos"] = harvest.todos
-        if harvest.unresolved_questions:
-            artifacts["unresolved_questions"] = harvest.unresolved_questions
+        if combined_unresolved:
+            artifacts["unresolved_questions"] = tuple(combined_unresolved[:4])
         if harvest.all_tools_failed:
             artifacts["all_tools_failed"] = True
             artifacts["low_evidence"] = True
@@ -297,7 +306,7 @@ def build_tool_agent_spec(
             citations=tuple(result.get("citations") or ()),
             artifacts=artifacts,
             usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),
-            is_final=not harvest.all_tools_failed and not bool(harvest.unresolved_questions),
+            is_final=not harvest.all_tools_failed and not bool(combined_unresolved),
         )
 
     return AgentSpec(

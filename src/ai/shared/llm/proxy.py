@@ -19,6 +19,14 @@ from ai.shared.llm.output import extract_text
 ChatRunnable = Runnable[LanguageModelInput, AIMessage]
 
 
+def _classify_upstream_error(exc: BaseException) -> tuple[bool, bool]:
+    """Return `(is_rate_limit, is_failover_eligible)` for an LLM exception."""
+    status_code = getattr(exc, "status_code", None)
+    is_429 = status_code == 429 or "ratelimit" in type(exc).__name__.lower()
+    is_5xx = isinstance(status_code, int) and 500 <= status_code < 600
+    return is_429, (is_429 or is_5xx)
+
+
 def _extract_token_counts(message: Any) -> tuple[int, int]:
     """Extract `(input_tokens, output_tokens)` from LangChain `usage_metadata` or `token_usage`."""
     usage = RunUsage.from_message(message)
@@ -104,6 +112,31 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
     def _on_rate_limit(self, target: ChatRunnable) -> None:
         del target
 
+    def _on_upstream_error(self, target: ChatRunnable, *, is_rate_limit: bool) -> None:
+        if is_rate_limit:
+            self._on_rate_limit(target)
+
+    def _fallback_on_upstream_error(
+        self,
+        target: ChatRunnable,
+        exc: BaseException,
+    ) -> ChatRunnable | None:
+        del target, exc
+        return None
+
+    async def _ainvoke_with_sem(
+        self,
+        target: ChatRunnable,
+        input: LanguageModelInput,
+        config: RunnableConfig | None,
+        kwargs: dict[str, Any],
+    ) -> AIMessage:
+        sem = self._concurrency_semaphore()
+        if sem is not None:
+            async with sem:
+                return await target.ainvoke(input, config=config, **kwargs)
+        return await target.ainvoke(input, config=config, **kwargs)
+
     async def ainvoke(
         self,
         input: LanguageModelInput,
@@ -114,21 +147,28 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         response: AIMessage | None = None
         err_msg: str | None = None
         ok = False
-        sem = self._concurrency_semaphore()
         target = self._resolve_target()
         try:
-            if sem is not None:
-                async with sem:
-                    response = await target.ainvoke(input, config=config, **kwargs)
-            else:
-                response = await target.ainvoke(input, config=config, **kwargs)
+            response = await self._ainvoke_with_sem(target, input, config, kwargs)
             ok = True
             return response
         except Exception as exc:
+            is_429, can_failover = _classify_upstream_error(exc)
+            if can_failover:
+                self._on_upstream_error(target, is_rate_limit=is_429)
+            alt = self._fallback_on_upstream_error(target, exc) if can_failover else None
+            if alt is not None and alt is not target:
+                try:
+                    response = await self._ainvoke_with_sem(alt, input, config, kwargs)
+                    ok = True
+                    return response
+                except Exception as fb_exc:
+                    fb_429, fb_fail = _classify_upstream_error(fb_exc)
+                    if fb_fail:
+                        self._on_upstream_error(alt, is_rate_limit=fb_429)
+                    err_msg = f"{type(fb_exc).__name__}: {fb_exc}"
+                    raise
             err_msg = f"{type(exc).__name__}: {exc}"
-            status_code = getattr(exc, "status_code", None)
-            if status_code == 429 or "ratelimit" in type(exc).__name__.lower():
-                self._on_rate_limit(target)
             raise
         finally:
             in_tok, out_tok = _extract_token_counts(response) if response is not None else (0, 0)

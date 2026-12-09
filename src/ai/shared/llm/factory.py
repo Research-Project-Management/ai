@@ -7,7 +7,7 @@ from typing import Literal
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
-from ai.shared.config.llm import LLMConfig
+from ai.shared.config.llm import LLMConfig, supports_reasoning_effort
 from ai.shared.llm.override import LLMOverride
 from ai.shared.llm.proxy import ChatRunnable
 
@@ -36,6 +36,19 @@ def _resolve_temperature(config: LLMConfig, role: ModelRole, temperature: float 
     if role == "router":
         return 0.0
     return config.temperature
+
+
+def _resolve_max_tokens(config: LLMConfig, role: ModelRole, model_name: str) -> int | None:
+    """Resolve `max_completion_tokens`, capping reasoning-role models below strict OTPM tiers."""
+    if config.max_tokens > 0:
+        return min(config.max_tokens, 600) if role == "router" else config.max_tokens
+    if (
+        role in {"router", "agent", "fast"}
+        and config.reasoning_max_tokens > 0
+        and supports_reasoning_effort(model_name)
+    ):
+        return config.reasoning_max_tokens
+    return None
 
 
 def _rotate_key_pool(
@@ -80,19 +93,53 @@ def _make_chat_openai(
 def _build_fallback_model(
     config: LLMConfig,
     *,
+    role: ModelRole,
     default_model: str,
     temperature: float,
     timeout: float,
-    max_completion_tokens: int | None,
 ) -> ChatOpenAI:
+    fb_model = config.fallback_model or default_model
     return _make_chat_openai(
-        model=config.fallback_model or default_model,
+        model=fb_model,
         api_key=config.fallback_api_key,
         base_url=config.fallback_base_url or config.base_url or None,
         temperature=temperature,
         timeout=timeout,
         max_retries=config.fallback_max_retries,
-        max_completion_tokens=max_completion_tokens,
+        max_completion_tokens=_resolve_max_tokens(config, role, fb_model),
+        reasoning_effort=config.effective_reasoning_effort(role, fb_model),
+    )
+
+
+def build_primary_platform_fallback(
+    config: LLMConfig,
+    *,
+    role: ModelRole,
+    temperature: float | None = None,
+    timeout: float | None = None,
+) -> ChatRunnable | None:
+    """Build cross-provider fallback to primary `default` model when a role endpoint is distinct."""
+    if role == "default":
+        return None
+    primary_raw_key = config.api_key.get_secret_value().strip()
+    if not primary_raw_key:
+        return None
+    role_model = resolve_role_model(config, role, None)
+    role_base = config.effective_base_url(role)
+    default_base = config.base_url.strip()
+    if (role_model, role_base) == (config.model, default_base):
+        return None
+    active_temp = _resolve_temperature(config, role, temperature)
+    active_timeout = config.timeout_seconds if timeout is None else timeout
+    return _make_chat_openai(
+        model=config.model,
+        api_key=config.api_key_pool[0],
+        base_url=default_base or None,
+        temperature=active_temp,
+        timeout=active_timeout,
+        max_retries=config.fallback_max_retries,
+        max_completion_tokens=_resolve_max_tokens(config, role, config.model),
+        reasoning_effort=config.effective_reasoning_effort(role, config.model),
     )
 
 
@@ -109,11 +156,6 @@ def build_chat_model(
     """Build an OpenAI-compatible chat model with Key Pool rotation, BYOK override, and fallbacks."""
     active_temp = _resolve_temperature(config, role, temperature)
     active_timeout = config.timeout_seconds if timeout is None else timeout
-    active_max_tokens: int | None = (
-        (min(config.max_tokens, 400) if role == "router" else config.max_tokens)
-        if config.max_tokens > 0
-        else None
-    )
 
     if override is not None and override.is_byok and override.api_key.get_secret_value().strip():
         byok_model = resolve_role_model(config, role, override.model or model)
@@ -125,7 +167,7 @@ def build_chat_model(
             temperature=active_temp,
             timeout=active_timeout,
             max_retries=config.max_retries,
-            max_completion_tokens=active_max_tokens,
+            max_completion_tokens=_resolve_max_tokens(config, role, byok_model),
         )
 
     effective_model_arg = (
@@ -134,6 +176,7 @@ def build_chat_model(
         else model
     )
     active_model = resolve_role_model(config, role, effective_model_arg)
+    active_max_tokens = _resolve_max_tokens(config, role, active_model)
     active_base_url = config.effective_base_url(role) or None
     active_reasoning_effort = config.effective_reasoning_effort(role, active_model)
     rotation_idx = 0 if key_index is None else key_index
@@ -168,10 +211,10 @@ def build_chat_model(
         fallbacks.append(
             _build_fallback_model(
                 config,
+                role=role,
                 default_model=active_model,
                 temperature=active_temp,
                 timeout=active_timeout,
-                max_completion_tokens=active_max_tokens,
             )
         )
 
@@ -185,5 +228,6 @@ __all__ = [
     "ChatRunnable",
     "ModelRole",
     "build_chat_model",
+    "build_primary_platform_fallback",
     "resolve_role_model",
 ]

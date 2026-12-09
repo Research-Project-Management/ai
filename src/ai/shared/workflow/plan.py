@@ -12,7 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from ai.shared.contracts.prompts import PLAIN_JSON_SENTINEL
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.llm.output import extract_text, parse_json_object, strip_reasoning, with_nostream
+from ai.shared.llm.output import (
+    extract_text,
+    is_unexpected_tool_call_error,
+    parse_json_object,
+    strip_reasoning,
+    with_nostream,
+)
 
 ToolHitlPolicy = Literal["destructive", "all_writes", "readonly"]
 
@@ -43,8 +49,9 @@ class ActionPlan(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    action: Literal["call_tools", "respond"]
+    action: Literal["call_tools", "clarify", "respond"]
     tool_calls: tuple[PlannedCall, ...] = ()
+    clarify_questions: tuple[str, ...] = ()
     answer: str = ""
     reasoning: str = ""
 
@@ -57,7 +64,29 @@ def parse_action_plan(raw_text: str, *, max_calls: int) -> ActionPlan:
 
     answer = str(payload.get("answer") or "").strip()
     reasoning = str(payload.get("reasoning") or "").strip()
-    if payload.get("action") != "call_tools":
+    raw_action = payload.get("action")
+    if raw_action == "clarify":
+        raw_qs = payload.get("clarify_questions")
+        questions: list[str] = []
+        if isinstance(raw_qs, list):
+            for q in raw_qs[:3]:
+                clean_q = str(q or "").strip()
+                if clean_q and clean_q not in questions:
+                    questions.append(clean_q)
+        elif isinstance(raw_qs, str) and raw_qs.strip():
+            questions.append(raw_qs.strip())
+        if not questions and answer:
+            questions.append(answer)
+        if questions:
+            return ActionPlan(
+                action="clarify",
+                clarify_questions=tuple(questions),
+                answer=answer,
+                reasoning=reasoning,
+            )
+        return ActionPlan(action="respond", answer=answer, reasoning=reasoning)
+
+    if raw_action != "call_tools":
         return ActionPlan(action="respond", answer=answer, reasoning=reasoning)
 
     calls: list[PlannedCall] = []
@@ -147,10 +176,23 @@ async def run_plan_step(
     )
     used_native_tools = bound_now or native_tools_bound
 
-    response = await runnable.ainvoke(
-        [SystemMessage(content=system_prompt), HumanMessage(content=user_content)],
-        config=with_nostream(config),
-    )
+    call_cfg = with_nostream(config)
+    try:
+        response = await runnable.ainvoke(
+            [SystemMessage(content=system_prompt), HumanMessage(content=user_content)],
+            config=call_cfg,
+        )
+    except Exception as exc:
+        if used_native_tools or not is_unexpected_tool_call_error(exc):
+            raise
+        retry_sys = (
+            f"{system_prompt}\n\nCRITICAL: Native tool calling is disabled. "
+            "Respond ONLY with the raw JSON action object as plain text."
+        )
+        response = await runnable.ainvoke(
+            [SystemMessage(content=retry_sys), HumanMessage(content=user_content)],
+            config=call_cfg,
+        )
     usage = (prior_usage or RunUsage()).merge(RunUsage.from_message(response))
 
     native_calls = _extract_native_tool_calls(response, max_calls=max_calls)
@@ -166,6 +208,18 @@ async def run_plan_step(
 
     raw_text = extract_text(response.content)
     plan = parse_action_plan(raw_text, max_calls=max_calls)
+    if plan.action == "clarify" and plan.clarify_questions:
+        summary = plan.answer or ("Clarification required: " + "; ".join(plan.clarify_questions))
+        return {
+            "step": step,
+            "pending_calls": [],
+            "approved_calls": [],
+            "clarify_questions": list(plan.clarify_questions),
+            "draft_answer": summary,
+            "final_answer": summary,
+            "done": True,
+            "usage": usage,
+        }
     if plan.action == "call_tools" and plan.tool_calls:
         return {
             "step": step,

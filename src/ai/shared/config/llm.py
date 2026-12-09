@@ -11,7 +11,7 @@ ModelRoleName = Literal["default", "fast", "router", "agent"]
 _REASONING_MODEL_TOKENS = ("gpt-oss", "o1", "o3", "o4", "deepseek-r1", "qwq", "qwen3")
 
 
-def _supports_reasoning_effort(model_name: str) -> bool:
+def supports_reasoning_effort(model_name: str) -> bool:
     """Return True for model families that accept OpenAI-compatible `reasoning_effort`."""
     lowered = model_name.strip().lower()
     return any(tok in lowered for tok in _REASONING_MODEL_TOKENS)
@@ -38,11 +38,14 @@ class LLMConfig(EnvConfigBase):
     reasoning_effort: str = ""
     router_reasoning_effort: str = "low"
     fast_reasoning_effort: str = "low"
+    agent_reasoning_effort: str = "low"
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
     max_retries: int = Field(default=2, ge=0, le=10)
     max_concurrent_requests: int = Field(default=0, ge=0, le=512)
     max_tokens: int = Field(default=0, ge=0, le=32768)
+    reasoning_max_tokens: int = Field(default=800, ge=0, le=32768)
+    model_catalog_json: str = ""
 
     fallback_base_url: str = ""
     fallback_api_key: SecretStr = Field(default=SecretStr(""))
@@ -105,14 +108,26 @@ class LLMConfig(EnvConfigBase):
 
     def effective_reasoning_effort(self, role: ModelRoleName, model_name: str) -> str | None:
         """Return OpenAI-compatible `reasoning_effort` for `role` when applicable to `model_name`."""
+        is_reasoning = supports_reasoning_effort(model_name)
         if role == "router":
-            effort = self.router_reasoning_effort.strip().lower()
-            return effort if (effort and _supports_reasoning_effort(model_name)) else None
-        if role == "fast":
-            effort = self.fast_reasoning_effort.strip().lower()
-            return effort if (effort and _supports_reasoning_effort(model_name)) else None
-        effort = self.reasoning_effort.strip().lower()
-        return effort or None
+            effort = self.router_reasoning_effort.strip().lower() if is_reasoning else ""
+        elif role == "fast":
+            effort = self.fast_reasoning_effort.strip().lower() if is_reasoning else ""
+        elif role == "agent":
+            raw_agent = (
+                (self.agent_reasoning_effort or self.reasoning_effort)
+                if is_reasoning
+                else self.reasoning_effort
+            )
+            effort = raw_agent.strip().lower()
+        else:
+            effort = self.reasoning_effort.strip().lower()
+        if not effort:
+            return None
+        # Qwen3 hybrid-thinking endpoints accept binary `"none" | "default"` (ignoring `"low"`).
+        if "qwen3" in model_name.strip().lower() and effort == "low":
+            return "none"
+        return effort
 
     @property
     def parsed_extra_api_keys(self) -> tuple[SecretStr, ...]:

@@ -13,7 +13,12 @@ from langchain_core.runnables import RunnableWithFallbacks
 from pydantic import SecretStr
 
 from ai.shared.config.llm import LLMConfig
-from ai.shared.llm.factory import ModelRole, build_chat_model, resolve_role_model
+from ai.shared.llm.factory import (
+    ModelRole,
+    build_chat_model,
+    build_primary_platform_fallback,
+    resolve_role_model,
+)
 from ai.shared.llm.override import LLMOverride, get_llm_override
 from ai.shared.llm.proxy import ChatRunnable, _MeteredProxyRunnable
 from ai.shared.resilience.metrics import LLMCallMetrics
@@ -113,6 +118,17 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
             else None
         )
         self._cooldown_until: dict[int, float] = {}
+        self._cross_role_cooldown_until: float = 0.0
+        self._cross_role_fallback: ChatRunnable | None = (
+            build_primary_platform_fallback(
+                config,
+                role=role,
+                temperature=temperature,
+                timeout=timeout,
+            )
+            if platform_pool is None and model is None
+            else None
+        )
         self._platform_pool: tuple[ChatRunnable, ...] = self._build_rotated_pool(
             platform_runnable,
             explicit_pool=platform_pool,
@@ -122,8 +138,11 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
     def _concurrency_semaphore(self) -> asyncio.Semaphore | None:
         return self._sem
 
-    def _on_rate_limit(self, target: ChatRunnable, *, cooldown_seconds: float = 20.0) -> None:
+    def _on_rate_limit(self, target: ChatRunnable, *, cooldown_seconds: float = 60.0) -> None:
         deadline = time.monotonic() + cooldown_seconds
+        if self._cross_role_fallback is not None and target is self._cross_role_fallback:
+            self._cross_role_cooldown_until = deadline
+            return
         for idx, candidate in enumerate(self._platform_pool):
             if candidate is target:
                 self._cooldown_until[idx] = deadline
@@ -133,6 +152,24 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
                 if candidate is target:
                     self._cooldown_until[idx] = deadline
                     return
+
+    def _on_upstream_error(self, target: ChatRunnable, *, is_rate_limit: bool) -> None:
+        self._on_rate_limit(target, cooldown_seconds=60.0 if is_rate_limit else 30.0)
+
+    def _fallback_on_upstream_error(
+        self,
+        target: ChatRunnable,
+        exc: BaseException,
+    ) -> ChatRunnable | None:
+        del exc
+        if self._active_override() is not None or self._cross_role_fallback is None:
+            return None
+        now = time.monotonic()
+        if target is self._cross_role_fallback:
+            return self._platform_pool[0] if self._platform_pool else None
+        if self._cross_role_cooldown_until <= now:
+            return self._cross_role_fallback
+        return None
 
     def _build_rotated_pool(
         self,
@@ -220,15 +257,29 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         *,
         pool_tag: str,
     ) -> tuple[tuple[Any, ...], ChatRunnable]:
-        if len(pool) == 1:
-            return (pool_tag, 0), pool[0]
         now = time.monotonic()
+        cross_fb = (
+            self._cross_role_fallback
+            if (
+                pool_tag == "pool"
+                and self._cross_role_fallback is not None
+                and self._cross_role_cooldown_until <= now
+                and self._active_override() is None
+            )
+            else None
+        )
+        if len(pool) == 1:
+            if cross_fb is not None and self._cooldown_until.get(0, 0.0) > now:
+                return (f"{pool_tag}:default_fallback", 0), cross_fb
+            return (pool_tag, 0), pool[0]
         pool_size = len(pool)
         start_idx = next(self._rr_counter) % pool_size
         for offset in range(pool_size):
             idx = (start_idx + offset) % pool_size
             if self._cooldown_until.get(idx, 0.0) <= now:
                 return (pool_tag, idx), pool[idx]
+        if cross_fb is not None:
+            return (f"{pool_tag}:default_fallback", 0), cross_fb
         best_idx = min(range(pool_size), key=lambda i: self._cooldown_until.get(i, 0.0))
         return (pool_tag, best_idx), pool[best_idx]
 
@@ -338,6 +389,10 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
                     _schedule_close_chat_runnable(runnable, task_registry=self._close_tasks)
             for runnable in self._platform_pool:
                 _schedule_close_chat_runnable(runnable, task_registry=self._close_tasks)
+            if self._cross_role_fallback is not None:
+                _schedule_close_chat_runnable(
+                    self._cross_role_fallback, task_registry=self._close_tasks
+                )
         if self._close_tasks:
             pending = list(self._close_tasks)
             self._close_tasks.clear()
@@ -402,6 +457,31 @@ class _BoundContextAwareRunnable(_MeteredProxyRunnable):
         parent_target = self._bound_to_parent.get(id(target))
         if parent_target is not None:
             self._parent._on_rate_limit(parent_target)
+
+    def _on_upstream_error(self, target: ChatRunnable, *, is_rate_limit: bool) -> None:
+        parent_target = self._bound_to_parent.get(id(target))
+        if parent_target is not None:
+            self._parent._on_upstream_error(parent_target, is_rate_limit=is_rate_limit)
+
+    def _fallback_on_upstream_error(
+        self,
+        target: ChatRunnable,
+        exc: BaseException,
+    ) -> ChatRunnable | None:
+        parent_target = self._bound_to_parent.get(id(target))
+        if parent_target is None:
+            return None
+        alt_parent = self._parent._fallback_on_upstream_error(parent_target, exc)
+        if alt_parent is None:
+            return None
+        alt_key = ("pool:default_fallback", 0)
+        cached = self._bound_cache.get(alt_key)
+        if cached is not None:
+            return cached
+        bound = self._binder(alt_parent)
+        self._bound_cache[alt_key] = bound
+        self._bound_to_parent[id(bound)] = alt_parent
+        return bound
 
     def _resolve_target(self) -> ChatRunnable:
         target_key, target = self._parent._active_target_with_key()

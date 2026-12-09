@@ -110,17 +110,31 @@ def _parse_clarification_answers(
 def create_ask_user_tool(*, is_subagent: bool = False) -> BaseTool:
     """Create supervisor-only interactive clarification tool (separate from destructive HITL)."""
 
-    async def _run(questions: list[ClarificationQuestion]) -> str:
+    async def _run(questions: list[ClarificationQuestion], config: RunnableConfig) -> str:
         if is_subagent:
             return (
                 "Subagents cannot ask the user directly. Return unresolved questions "
                 "to the supervisor instead."
             )
+        inline_qs = "\n".join(f"- {q.question}" for q in questions)
+        has_thread = bool(str((config.get("configurable") or {}).get("thread_id") or "").strip())
+        if not has_thread:
+            return (
+                "Interactive pause unavailable (stateless run). Ask the user these exact "
+                f"clarification questions directly in your text reply now:\n{inline_qs}"
+            )
         payload = {
             "kind": "clarification",
             "questions": [q.model_dump() for q in questions],
         }
-        raw_reply = interrupt(payload)
+        try:
+            raw_reply = interrupt(payload)
+        except (RuntimeError, KeyError):
+            # Fallback when invoked outside a checkpointer-backed Pregel scratchpad.
+            return (
+                "Interactive pause unavailable (stateless run). Ask the user these exact "
+                f"clarification questions directly in your text reply now:\n{inline_qs}"
+            )
         answers = _parse_clarification_answers(raw_reply, questions)
         lines: list[str] = []
         for ans in answers:

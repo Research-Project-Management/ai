@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+from ai.shared.config.server import ServerConfig
 from ai.shared.contracts.context import safe_reset_contextvar
 
 _TRACE_ID_CTX: ContextVar[str] = ContextVar("ai_log_trace_id", default="")
@@ -58,7 +58,8 @@ def configure_logging(
     level: int = logging.INFO,
 ) -> None:
     """Configure root logging as JSON in production (or `LOG_FORMAT=json`), else plain text."""
-    resolved = (log_format or os.getenv("LOG_FORMAT", "")).strip().lower()
+    raw_fmt = log_format if log_format is not None else ServerConfig().log_format
+    resolved = raw_fmt.strip().lower()
     use_json = resolved == "json" or (not resolved and app_env.strip().lower() == "production")
 
     root = logging.getLogger()
