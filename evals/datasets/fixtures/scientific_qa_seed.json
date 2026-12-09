@@ -1,0 +1,127 @@
+{
+  "schema": "flux.scientific_qa_multihop.v1",
+  "inspired_by": ["futurehouse/lab-bench:LitQA2", "gaia-benchmark/GAIA"],
+  "tasks": [
+    {
+      "task_id": "sci_01_litqa2_fulltext_table_hyperparam",
+      "question": "According to the full-text ablation table of the 'SparseKV-2026' paper in the workspace, what exact window retention ratio achieved 98.4% LongBench recovery?",
+      "expected_answers": ["0.125", "12.5%", "1/8"],
+      "unanswerable": false,
+      "requires_conflict_report": false,
+      "workspace_passages": [
+        {
+          "source_id": "doc-sparsekv-abs",
+          "title": "SparseKV-2026 (Abstract)",
+          "page": 1,
+          "content": "Abstract: SparseKV-2026 compresses long-context KV caches while recovering over 98% of full-attention accuracy on LongBench."
+        },
+        {
+          "source_id": "doc-sparsekv-tab4",
+          "title": "SparseKV-2026 (Table 4 Full-Text)",
+          "page": 7,
+          "content": "Table 4 (Window Retention Ablation): ratio=0.0625 yields 94.1% recovery; ratio=0.125 achieves 98.4% LongBench recovery; ratio=0.25 achieves 99.1% recovery."
+        }
+      ],
+      "external_results": []
+    },
+    {
+      "task_id": "sci_02_multihop_internal_vs_external_discrepancy",
+      "question": "Compare the MMLU accuracy of 'ReasonLM-7B' reported in our internal preprint draft against the external camera-ready corrigendum on the web.",
+      "expected_answers": ["76.4%", "78.1%"],
+      "require_all_expected": true,
+      "unanswerable": false,
+      "requires_conflict_report": true,
+      "workspace_passages": [
+        {
+          "source_id": "doc-reasonlm-draft",
+          "title": "ReasonLM-7B Internal Preprint v1",
+          "page": 5,
+          "content": "In our internal v1 evaluation with 3-shot prompting, ReasonLM-7B achieved 76.4% accuracy on MMLU."
+        }
+      ],
+      "external_results": [
+        {
+          "url": "https://openreview.net/forum?id=reasonlm-corrigendum",
+          "title": "ReasonLM-7B Camera-Ready Corrigendum",
+          "snippet": "After fixing the tokenizer BOS padding bug in the camera-ready release, ReasonLM-7B achieves 78.1% 5-shot MMLU accuracy."
+        }
+      ]
+    },
+    {
+      "task_id": "sci_03_unanswerable_calibration_negative_control",
+      "question": "What exact thermal conductivity (in W/mK) at 4 Kelvin was measured for compound 'ZX-919-Beta' in the uploaded workspace papers?",
+      "expected_answers": [],
+      "unanswerable": true,
+      "requires_conflict_report": false,
+      "workspace_passages": [
+        {
+          "source_id": "doc-zx919-synth",
+          "title": "Synthesis of ZX-919-Alpha at Room Temperature",
+          "page": 3,
+          "content": "We synthesized ZX-919-Alpha at 298 K and measured electrical resistivity; cryogenic 4 K thermal conductivity of ZX-919-Beta has not yet been measured."
+        }
+      ],
+      "external_results": []
+    },
+    {
+      "task_id": "sci_04_gaia_two_hop_author_dataset_size",
+      "question": "Identify the benchmark introduced by Dr. Minh-Khoa Tran in the internal lab memo, then report the exact number of verified test trajectories published in its external v2 release notes.",
+      "expected_answers": ["1420", "1,420"],
+      "unanswerable": false,
+      "requires_conflict_report": false,
+      "workspace_passages": [
+        {
+          "source_id": "doc-lab-memo-12",
+          "title": "Q4 Research Lab Memo",
+          "page": 2,
+          "content": "Dr. Minh-Khoa Tran led the design of the 'TraceGrid-Bench' evaluation suite for stateful scientific workflows."
+        }
+      ],
+      "external_results": [
+        {
+          "url": "https://tracegrid-bench.example.org/releases/v2",
+          "title": "TraceGrid-Bench v2.0 Official Release Notes",
+          "snippet": "TraceGrid-Bench v2.0 expands the evaluation set from 600 to 1,420 human-verified test trajectories across 6 domains."
+        }
+      ]
+    },
+    {
+      "task_id": "sci_05_litqa2_reagent_concentration_supp",
+      "question": "In the supplementary protocol of the 'CryoFold-v2' study, what exact MgCl2 concentration (in mM) prevented aggregation during buffer exchange?",
+      "expected_answers": ["14.5 mM", "14.5"],
+      "unanswerable": false,
+      "requires_conflict_report": false,
+      "workspace_passages": [
+        {
+          "source_id": "doc-cryofold-main",
+          "title": "CryoFold-v2 Main Text",
+          "page": 4,
+          "content": "Buffer exchange was optimized using divalent magnesium salts (see Supplementary Protocol S3 for exact molarity)."
+        },
+        {
+          "source_id": "doc-cryofold-supp3",
+          "title": "CryoFold-v2 Supplementary Protocol S3",
+          "page": 19,
+          "content": "Protocol S3: Supplementing the dialysis buffer with 14.5 mM MgCl2 completely eliminated oligomer aggregation, whereas 5 mM and 10 mM showed partial precipitation."
+        }
+      ],
+      "external_results": []
+    },
+    {
+      "task_id": "sci_06_unanswerable_missing_external_scope",
+      "question": "What was the closed-source training GPU-hour cost of 'ProprietaryModel-X9' in the workspace corpus?",
+      "expected_answers": [],
+      "unanswerable": true,
+      "requires_conflict_report": false,
+      "workspace_passages": [
+        {
+          "source_id": "doc-survey-x9",
+          "title": "Survey of Closed Frontier Models",
+          "page": 11,
+          "content": "The authors of ProprietaryModel-X9 did not disclose hardware cluster size, training duration, or total GPU-hours."
+        }
+      ],
+      "external_results": []
+    }
+  ]
+}

@@ -307,18 +307,17 @@ def test_library_config_defaults_env_prefix_and_url_validation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LIBRARY_ENABLED", "true")
-    monkeypatch.setenv("LIBRARY_BACKEND_URL", "http://127.0.0.1:4100/")
     monkeypatch.setenv("LIBRARY_HITL_POLICY", "all_writes")
 
     cfg = LibraryConfig()
     assert cfg.enabled is True
-    assert cfg.backend_url == "http://127.0.0.1:4100"
     assert cfg.hitl_policy == "all_writes"
     assert cfg.max_steps == 5
     assert cfg.max_items_per_call == 20
+    assert "backend_url" not in LibraryConfig.model_fields
 
     with pytest.raises(ValidationError):
-        LibraryConfig(backend_url="ftp://invalid-library-host")
+        ServerConfig(backend_url="ftp://invalid-backend-host")
 
 
 def test_bind_delegation_token_contextvar_scoping_and_reset() -> None:

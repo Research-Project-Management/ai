@@ -112,8 +112,10 @@ async def test_threads_checkpoints_and_rewind_endpoints_with_saga_undo() -> None
     app.dependency_overrides[get_checkpointer] = lambda: saver
     app.dependency_overrides[get_mutation_journal] = lambda: journal
     test_settings = SimpleNamespace(
-        project=SimpleNamespace(backend_url="http://backend.local"),
-        server=SimpleNamespace(internal_api_key=SecretStr("test-key")),
+        server=SimpleNamespace(
+            backend_url="http://backend.local",
+            internal_api_key=SecretStr("test-key"),
+        ),
     )
 
     with TestClient(app) as client:

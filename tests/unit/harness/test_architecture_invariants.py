@@ -182,9 +182,7 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                             violations.append(
                                 f"{rel}:{node.lineno} Ring-0 experiment.domain must have Ce=0 (`{mod}`)"
                             )
-                    elif rel.startswith(
-                        "src/ai/agents/experiment/application/"
-                    ) and mod.startswith(
+                    elif rel.startswith("src/ai/agents/experiment/application/") and mod.startswith(
                         (
                             "ai.agents.experiment.workflow",
                             "ai.agents.experiment.adapters",

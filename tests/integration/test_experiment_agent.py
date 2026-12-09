@@ -38,10 +38,11 @@ def _test_settings(
         server=ServerConfig(
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
+            backend_url=backend_url,
         ),
         llm=LLMConfig(api_key=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
-        experiment=ExperimentConfig(hitl_policy=hitl_policy, backend_url=backend_url),
+        experiment=ExperimentConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),

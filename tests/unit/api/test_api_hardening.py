@@ -23,7 +23,6 @@ from ai.api.dependencies import get_mutation_journal, verify_internal_key
 from ai.api.routers import threads
 from ai.api.sse import stream_graph_events
 from ai.main import create_app
-from ai.shared.config.agents import EditorConfig, LibraryConfig, ProjectConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
@@ -314,7 +313,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
     assert (await cancel_budget.check("sp-cancel")).used_tokens == 30
 
 
-def test_threads_revert_routes_to_agent_specific_backend_urls() -> None:
+def test_threads_revert_routes_cross_agent_mutations_lifo_to_backend_url() -> None:
     journal = MemoryJournal()
     journal.record(
         "s1",
@@ -367,10 +366,10 @@ def test_threads_revert_routes_to_agent_specific_backend_urls() -> None:
     app.dependency_overrides[verify_internal_key] = lambda: None
     app.dependency_overrides[get_mutation_journal] = lambda: journal
     stub_settings = SimpleNamespace(
-        editor=EditorConfig(backend_url="http://editor-svc.local"),
-        library=LibraryConfig(backend_url="http://library-svc.local"),
-        project=ProjectConfig(backend_url="http://project-svc.local"),
-        server=SimpleNamespace(internal_api_key=SecretStr("test-key")),
+        server=SimpleNamespace(
+            backend_url="http://backend.local",
+            internal_api_key=SecretStr("test-key"),
+        ),
     )
 
     with TestClient(app) as client:
@@ -391,7 +390,7 @@ def test_threads_revert_routes_to_agent_specific_backend_urls() -> None:
     assert res.status_code == 200
     assert res.json()["reverted_count"] == 3
     assert seen_hosts == [
-        ("editor-svc.local", "/api/v1/pages/pages/pg-1"),
-        ("library-svc.local", "/api/v1/library/notes/nt-1"),
-        ("project-svc.local", "/api/v1/work-items/wi-1"),
+        ("backend.local", "/api/v1/pages/pages/pg-1"),
+        ("backend.local", "/api/v1/library/notes/nt-1"),
+        ("backend.local", "/api/v1/work-items/wi-1"),
     ]
