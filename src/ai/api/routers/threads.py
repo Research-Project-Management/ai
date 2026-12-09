@@ -177,30 +177,16 @@ async def delete_space_threads(
     return SpaceThreadsDeleteResponse(space_id=space_id, deleted_threads=len(thread_ids))
 
 
-def _resolve_agent_backend_url(settings: Any, agent: str) -> str:
-    clean_agent = agent.strip().lower().removesuffix("_agent")
-    default_url = str(getattr(getattr(settings, "project", None), "backend_url", "") or "")
-    if clean_agent == "editor":
-        editor_cfg = getattr(settings, "editor", None)
-        return str(getattr(editor_cfg, "backend_url", "") or default_url)
-    if clean_agent == "library":
-        library_cfg = getattr(settings, "library", None)
-        return str(getattr(library_cfg, "backend_url", "") or default_url)
-    if clean_agent == "experiment":
-        exp_cfg = getattr(settings, "experiment", None)
-        return str(getattr(exp_cfg, "backend_url", "") or default_url)
-    return default_url
-
-
 def _build_revert_transport(
     container: RuntimeContainerPort,
     *,
     service: str,
     agent: str = "",
 ) -> BackendTransport:
+    del agent
     settings = container.settings
     return BackendTransport(
-        base_url=_resolve_agent_backend_url(settings, agent),
+        base_url=str(getattr(settings.server, "backend_url", "") or ""),
         service=service,
         error_factory=MutationRevertError,
         http_client=container.shared_http_client,

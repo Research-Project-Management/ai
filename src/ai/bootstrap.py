@@ -267,6 +267,7 @@ def build_lifespan(
                 project_gateway=ov.project_gateway,
                 experiment_gateway=ov.experiment_gateway,
                 skill_registry=skill_registry,
+                mcp_registry=mcp_registry,
                 space_memory=space_memory,
                 context_budget=context_budget,
             )

@@ -34,6 +34,7 @@ from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.session import ContextBudget
+from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable, build_chat_model
@@ -54,6 +55,7 @@ from ai.shared.workflow.tools import (
     read_spill_tool,
     remember_preference_tool,
     todo_write_tool,
+    workspace_mcp_tools,
 )
 
 
@@ -229,12 +231,14 @@ def build_agents(
     project_gateway: ProjectGateway | None = None,
     experiment_gateway: ExperimentGateway | None = None,
     skill_registry: SkillRegistry | None = None,
+    mcp_registry: McpWorkspaceRegistry | None = None,
     space_memory: SpaceMemory | None = None,
     context_budget: ContextBudget | None = None,
 ) -> AgentBundle:
     """Assemble all enabled specialist agent modules and shared services."""
     allow_remote = settings.server.app_env != AppEnvironment.TEST
     internal_key = settings.server.internal_api_key.get_secret_value().strip()
+    backend_url = settings.server.backend_url
 
     cache_redis = infra.redis_cache or infra.redis
     rag = build_rag_module(
@@ -246,7 +250,9 @@ def build_agents(
         parser_registry=parser_registry,
         reranker=reranker,
         allow_remote_rerank=allow_remote,
-        backend_url=settings.library.backend_url,
+        embedding_base_url=settings.embedding.effective_base_url(settings.llm),
+        embedding_api_key=settings.embedding.effective_api_key(settings.llm),
+        backend_url=backend_url,
         internal_api_key=internal_key,
         http_client=infra.http,
         redis_client=cache_redis,
@@ -269,11 +275,17 @@ def build_agents(
     )
     tool_hooks = (spill_hook(spill_store, config=SpillConfig.from_budget(active_budget)),)
     active_skills = skill_registry or SkillRegistry()
+    mcp_shared = (
+        workspace_mcp_tools(mcp_registry, http_client=infra.http)
+        if mcp_registry is not None
+        else ()
+    )
     shared_tools = (
         read_spill_tool(spill_store),
         remember_preference_tool(active_memory),
         todo_write_tool(),
         load_skill_tool(active_skills),
+        *mcp_shared,
     )
     circuit_breakers = CircuitBreakerRegistry()
     github_client = HttpGitHubArtifactClient(
@@ -289,6 +301,7 @@ def build_agents(
             config=settings.library,
             gateway=library_gateway,
             http_client=infra.http,
+            backend_url=backend_url,
             internal_api_key=internal_key,
             circuit_breaker=circuit_breakers.get_or_create("backend:library"),
             hooks=tool_hooks,
@@ -301,6 +314,7 @@ def build_agents(
             config=settings.editor,
             gateway=editor_gateway,
             http_client=infra.http,
+            backend_url=backend_url,
             internal_api_key=internal_key,
             circuit_breaker=circuit_breakers.get_or_create("backend:pages"),
             artifact_client=github_client,
@@ -314,6 +328,7 @@ def build_agents(
             config=settings.project,
             gateway=project_gateway,
             http_client=infra.http,
+            backend_url=backend_url,
             internal_api_key=internal_key,
             circuit_breaker=circuit_breakers.get_or_create("backend:project"),
             hooks=tool_hooks,
@@ -326,6 +341,7 @@ def build_agents(
             config=settings.experiment,
             gateway=experiment_gateway,
             http_client=infra.http,
+            backend_url=backend_url,
             internal_api_key=internal_key,
             circuit_breaker=circuit_breakers.get_or_create("backend:experiments"),
             hooks=tool_hooks,
