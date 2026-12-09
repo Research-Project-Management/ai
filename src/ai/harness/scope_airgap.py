@@ -375,12 +375,14 @@ class AttachedSourcePolicy:
                 f"metadata, abstract, and notes for the user's request: {ctx.query}"
             )
 
-        downstream = ", ".join(t.agent for t in decision.targets)
+        downstream_names = tuple(dict.fromkeys(t.agent for t in decision.targets))
+        downstream = ", ".join(downstream_names)
         plan_summary = decision.plan_summary or f"1) {prereq} -> 2) {downstream}"
         return RoutingDecision(
             mode="delegate",
             targets=(AgentTaskAssignment(agent=prereq, instruction=instruction),),
             needs_followup=True,
+            planned_stages=((prereq,), downstream_names),
             plan_summary=plan_summary,
             reasoning=f"enforced attached-source prerequisite ({prereq})",
         )

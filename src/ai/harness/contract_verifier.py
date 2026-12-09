@@ -14,19 +14,32 @@ def _find_unexecuted_planned_agents(
     plan_summary: str,
     ran_agents: frozenset[str],
     registry: AgentRegistry,
+    remaining_stages: Any = (),
 ) -> tuple[str, ...]:
-    """Identify registered specialists explicitly listed in `plan_summary` that have not executed yet."""
-    clean_plan = plan_summary.strip()
-    if not clean_plan or not ran_agents or registry.is_empty:
+    """Identify planned specialists (from typed `remaining_stages` or `plan_summary`) not yet executed."""
+    if not ran_agents or registry.is_empty:
         return ()
 
     missing: list[str] = []
-    for spec in registry.specs:
-        if spec.name in ran_agents:
-            continue
-        pattern = re.compile(rf"(?<![a-z0-9_]){re.escape(spec.name)}(?![a-z0-9_])", re.IGNORECASE)
-        if pattern.search(clean_plan):
-            missing.append(spec.name)
+    if isinstance(remaining_stages, list | tuple):
+        for stage in remaining_stages:
+            if not isinstance(stage, list | tuple):
+                continue
+            for ag in stage:
+                name = str(ag or "").strip()
+                if name in registry.names and name not in ran_agents and name not in missing:
+                    missing.append(name)
+
+    clean_plan = plan_summary.strip()
+    if clean_plan:
+        for spec in registry.specs:
+            if spec.name in ran_agents or spec.name in missing:
+                continue
+            pattern = re.compile(
+                rf"(?<![a-z0-9_]){re.escape(spec.name)}(?![a-z0-9_])", re.IGNORECASE
+            )
+            if pattern.search(clean_plan):
+                missing.append(spec.name)
     return tuple(missing)
 
 
@@ -51,7 +64,12 @@ def verify_turn_completion(
     if not plan_summary and decision is not None:
         plan_summary = str(getattr(decision, "plan_summary", "") or "")
 
-    unexecuted_agents = _find_unexecuted_planned_agents(plan_summary, ran_agents, registry)
+    unexecuted_agents = _find_unexecuted_planned_agents(
+        plan_summary,
+        ran_agents,
+        registry,
+        state.get("remaining_stages") or (),
+    )
 
     failure_codes: list[str] = []
     reasons: list[str] = []

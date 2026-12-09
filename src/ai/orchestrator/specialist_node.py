@@ -23,7 +23,7 @@ from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
 from ai.shared.contracts.interaction import coerce_todo_items
 from ai.shared.contracts.orchestration import AgentName, AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.llm.output import extract_text, with_nostream
+from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +53,10 @@ def _normalize_citations(raw_citations: Any) -> tuple[CitationItem, ...]:
 def normalize_agent_output(agent_name: str, raw: Any) -> AgentOutput:
     """Coerce raw specialist return values (AgentOutput, dict, str) into an immutable `AgentOutput`."""
     if isinstance(raw, AgentOutput):
-        return raw
+        cleaned = strip_reasoning(raw.content)
+        return raw if cleaned == raw.content else raw.model_copy(update={"content": cleaned})
     if isinstance(raw, str):
-        return AgentOutput(agent=agent_name, content=raw)
+        return AgentOutput(agent=agent_name, content=strip_reasoning(raw))
     if isinstance(raw, dict):
         content = raw.get("final_response") or raw.get("content")
         if content is None:
@@ -90,7 +91,7 @@ def normalize_agent_output(agent_name: str, raw: Any) -> AgentOutput:
         return AgentOutput(
             agent=agent_name,
             task_id=str(raw.get("task_id") or ""),
-            content=content,
+            content=strip_reasoning(content),
             status=status,
             stop_reason=stop_reason,
             error_source=error_source,
@@ -114,12 +115,15 @@ def make_specialist_node(
     async def _run_specialist(state: RootState, config: RunnableConfig) -> dict[str, Any]:
         decision = state.get("routing_decision")
         current_round = int(state.get("round_count", 1))
+        has_future_work = bool(state.get("remaining_stages")) or bool(
+            decision is not None and decision.needs_followup
+        )
         can_stream = (
             not has_guards
             and not state.get("agent_outputs")
             and decision is not None
             and len(decision.targets) == 1
-            and not (decision.needs_followup and current_round < max_rounds)
+            and not (has_future_work and current_round < max_rounds)
         )
         call_config = config if can_stream else with_nostream(config)
         handler = spec.handler
@@ -190,16 +194,35 @@ class SpecialistNodeRunner:
         registry: AgentRegistry,
         harness: MultiAgentHarness,
         max_rounds: int,
+        max_turn_tokens: int | None = None,
     ) -> None:
         self._registry = registry
         self._harness = harness
         self._max_rounds = max_rounds
+        self._max_turn_tokens = max_turn_tokens
+
+    @staticmethod
+    def _latest_round_has_unresolved(state: RootState) -> bool:
+        outputs = state.get("agent_outputs") or ()
+        if not outputs:
+            return False
+        executed = state.get("executed_rounds") or ()
+        last_spec = executed[-1] if executed else ""
+        batch_len = max(1, len([part for part in last_spec.split(",") if part.strip()]))
+        return any(bool(o.artifacts.get("unresolved_questions")) for o in outputs[-batch_len:])
 
     def dispatch(self, state: RootState, profile: HarnessProfile) -> str | list[Send]:
         """Fan out `Send` commands to selected specialist slices, or route to direct/synthesizer."""
         decision = state.get("routing_decision")
         if decision is None or decision.mode != "delegate" or not decision.targets:
-            return "synthesizer" if state.get("agent_outputs") else "direct_respond"
+            prior_outputs = state.get("agent_outputs") or ()
+            if (
+                decision is not None
+                and decision.mode == "direct"
+                and any(bool(o.artifacts.get("unresolved_questions")) for o in prior_outputs)
+            ):
+                return "direct_respond"
+            return "synthesizer" if prior_outputs else "direct_respond"
 
         entries = state.get("blackboard") or ()
         ledger = state.get("entity_ledger") or ()
@@ -284,11 +307,19 @@ class SpecialistNodeRunner:
         return updates
 
     def route_after_round(self, state: RootState, profile: HarnessProfile) -> str:
-        """Continue to next supervisor round on planned follow-up or reactive failure/fallback."""
+        """Continue to next supervisor round on planned stages, escalation, or reactive fallback."""
         decision = state.get("routing_decision")
         current_round = state.get("round_count", 1)
         if current_round >= self._max_rounds:
             return "synthesizer"
+        if self._max_turn_tokens is not None:
+            usage = state.get("usage")
+            if isinstance(usage, RunUsage) and usage.total_tokens >= self._max_turn_tokens:
+                return "synthesizer"
+        if current_round == 1 and self._latest_round_has_unresolved(state):
+            return "supervisor"
+        if state.get("remaining_stages"):
+            return "supervisor"
         if decision is not None and decision.needs_followup:
             return "supervisor"
         if self._harness.should_replan_after_round(

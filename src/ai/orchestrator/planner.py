@@ -17,7 +17,12 @@ from ai.shared.contracts.orchestration import AgentRegistry, ContextWindowPolicy
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
+from ai.shared.llm.output import (
+    extract_text,
+    is_unexpected_tool_call_error,
+    parse_json_object,
+    with_nostream,
+)
 
 
 def latest_user_query(messages: Sequence[Any]) -> str:
@@ -35,6 +40,7 @@ def latest_user_query(messages: Sequence[Any]) -> str:
 
 
 _MAX_PARALLEL_TARGETS = 6
+_MAX_PLANNED_STAGES = 6
 
 
 def _parse_str_tuple(raw: Any, *, limit: int = 12) -> tuple[str, ...]:
@@ -52,11 +58,72 @@ def _parse_str_tuple(raw: Any, *, limit: int = 12) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _parse_planned_stages(
+    raw: Any,
+    registry: AgentRegistry,
+) -> tuple[tuple[str, ...], ...]:
+    """Parse and validate multi-stage execution DAG (`list[list[str] | str]`) against `registry`."""
+    if not isinstance(raw, list | tuple):
+        return ()
+    stages: list[tuple[str, ...]] = []
+    for item in raw:
+        if len(stages) >= _MAX_PLANNED_STAGES:
+            break
+        candidates = (
+            [item]
+            if isinstance(item, str)
+            else (list(item) if isinstance(item, list | tuple) else [])
+        )
+        stage_agents: list[str] = []
+        for cand in candidates:
+            name = str(cand or "").strip()
+            if name in registry.names and name not in stage_agents:
+                stage_agents.append(name)
+        if stage_agents:
+            stages.append(tuple(stage_agents))
+    return tuple(stages)
+
+
+def advance_planned_stages(
+    *,
+    decision: RoutingDecision,
+    prior_remaining: Sequence[Sequence[str]] = (),
+) -> list[list[str]]:
+    """Compute remaining unexecuted stages after dispatching `decision.targets`."""
+    if decision.mode != "delegate" or not decision.targets:
+        return []
+    dispatched = {t.agent for t in decision.targets}
+    source_stages: list[list[str]] = (
+        [list(stage) for stage in decision.planned_stages if stage]
+        if decision.planned_stages
+        else [list(stage) for stage in prior_remaining if stage]
+    )
+    if not source_stages:
+        return []
+
+    # Consume leading stage(s) satisfied by the current round's dispatched targets,
+    # or prune dispatched agents from the active head stage.
+    remaining: list[list[str]] = []
+    consuming_head = True
+    for stage in source_stages:
+        if consuming_head:
+            leftover = [ag for ag in stage if ag not in dispatched]
+            if not leftover:
+                continue
+            consuming_head = False
+            if len(leftover) < len(stage):
+                remaining.append(leftover)
+                continue
+        remaining.append(stage)
+    return remaining
+
+
 def parse_routing_decision(
     raw_text: str,
     registry: AgentRegistry,
     *,
     has_prior_outputs: bool = False,
+    has_unresolved_questions: bool = False,
 ) -> RoutingDecision:
     """Parse and validate Supervisor JSON output against registered specialist agents."""
     fallback_mode = "synthesize" if has_prior_outputs else "direct"
@@ -71,8 +138,16 @@ def parse_routing_decision(
     )
     reasoning = str(payload.get("reasoning") or "")
     plan_summary = str(payload.get("plan_summary") or "").strip()
+    planned_stages = _parse_planned_stages(payload.get("planned_stages"), registry)
     needs_followup = bool(payload.get("needs_followup", False))
     raw_targets = payload.get("targets")
+
+    if mode == "direct" and has_unresolved_questions:
+        return RoutingDecision(
+            mode="direct",
+            response_tier="standard",
+            reasoning=reasoning or "clarify escalated ambiguity",
+        )
 
     if mode == "synthesize":
         return RoutingDecision(
@@ -127,10 +202,15 @@ def parse_routing_decision(
             )
         )
 
+    dispatched_names = {t.agent for t in valid_targets}
+    has_future_stage = any(
+        any(ag not in dispatched_names for ag in stage) for stage in planned_stages
+    )
     return RoutingDecision(
         mode="delegate",
         targets=tuple(valid_targets),
-        needs_followup=needs_followup,
+        needs_followup=needs_followup or has_future_stage,
+        planned_stages=planned_stages,
         plan_summary=plan_summary,
         reasoning=reasoning,
     )
@@ -187,6 +267,7 @@ class LLMSupervisorPlanner:
             round_count=round_count,
             max_rounds=self._max_rounds,
             plan_summary=state.get("plan_summary", ""),
+            remaining_stages=state.get("remaining_stages") or (),
             prior_outputs=prior_outputs,
             request_context=req_ctx,
             skill_catalog=skill_catalog,
@@ -202,18 +283,32 @@ class LLMSupervisorPlanner:
         try:
             response = await self._router_llm.ainvoke(prompt_messages, config=call_cfg)
         except Exception as exc:
-            if not is_context_overflow_error(exc) or len(recent) <= 2:
+            if is_unexpected_tool_call_error(exc):
+                no_tool_sys = (
+                    f"{system_prompt}\n\nCRITICAL: Native tool calling is disabled. "
+                    "Respond ONLY with the raw JSON routing object as plain text."
+                )
+                response = await self._router_llm.ainvoke(
+                    [SystemMessage(content=no_tool_sys), *recent],
+                    config=call_cfg,
+                )
+            elif is_context_overflow_error(exc) and len(recent) > 2:
+                trimmed_prompt: list[BaseMessage] = [
+                    SystemMessage(content=system_prompt),
+                    *recent[-2:],
+                ]
+                response = await self._router_llm.ainvoke(trimmed_prompt, config=call_cfg)
+            else:
                 raise
-            trimmed_prompt: list[BaseMessage] = [
-                SystemMessage(content=system_prompt),
-                *recent[-2:],
-            ]
-            response = await self._router_llm.ainvoke(trimmed_prompt, config=call_cfg)
         router_usage = RunUsage.from_message(response)
         raw_text = extract_text(response.content)
+        has_unresolved = any(
+            bool(out.artifacts.get("unresolved_questions")) for out in prior_outputs
+        )
         decision = parse_routing_decision(
             raw_text,
             registry,
             has_prior_outputs=bool(prior_outputs),
+            has_unresolved_questions=has_unresolved,
         )
         return decision, router_usage

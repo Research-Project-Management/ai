@@ -16,6 +16,7 @@ from ai.shared.contracts.orchestration import ContextWindowPolicy
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.llm.output import is_unexpected_tool_call_error
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,22 @@ class OverflowResilientInvoker:
             )
             return response, usage, None
         except Exception as exc:
+            if not tools and is_unexpected_tool_call_error(exc):
+                retry_no_tool: list[BaseMessage] = [
+                    SystemMessage(
+                        content=system_prompt
+                        + "\n\nCRITICAL: Respond in plain text only. Do NOT invoke any function or tool."
+                    ),
+                    *windowed,
+                    *extra_messages,
+                ]
+                response, usage = await invoke_direct_model(
+                    llm=self._llm,
+                    tools=(),
+                    prompt_messages=retry_no_tool,
+                    config=call_cfg,
+                )
+                return response, usage, None
             if not is_context_overflow_error(exc):
                 raise
             logger.warning(
