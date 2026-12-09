@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 _CPU_MAX_PATH = Path("/sys/fs/cgroup/cpu.max")
 _WORKER_RAM_BUDGET_GB = 0.75
 _DEFAULT_MAX_WORKERS = 64
-_DEFAULT_GRACEFUL_SHUTDOWN_SECONDS = 30
 
 
 def _read_cgroup_cpu_quota(cpu_max_path: Path) -> int | None:
@@ -67,43 +66,15 @@ def compute_worker_count(
     return max(1, min(workers, max_workers))
 
 
-def _parse_optional_positive_int(
-    raw: str | None,
-    *,
-    env_name: str = "UVICORN_WORKERS",
-) -> int | None:
-    if raw is None:
-        return None
-    stripped = raw.strip()
-    if not stripped:
-        return None
-    try:
-        value = int(stripped)
-    except ValueError:
-        logger.warning("Ignoring invalid %s=%r", env_name, raw)
-        return None
-    return value if value > 0 else None
-
-
 def main() -> None:
     """Launch uvicorn with hardware-adaptive concurrency and proxy header support."""
     server_cfg = ServerConfig()
-    configure_logging(app_env=server_cfg.app_env.value)
+    configure_logging(app_env=server_cfg.app_env.value, log_format=server_cfg.log_format)
     host = server_cfg.host
     port = server_cfg.port
-    override = _parse_optional_positive_int(
-        os.getenv("UVICORN_WORKERS"), env_name="UVICORN_WORKERS"
-    )
-    graceful_shutdown = (
-        _parse_optional_positive_int(
-            os.getenv("UVICORN_GRACEFUL_SHUTDOWN_SECONDS"),
-            env_name="UVICORN_GRACEFUL_SHUTDOWN_SECONDS",
-        )
-        or _DEFAULT_GRACEFUL_SHUTDOWN_SECONDS
-    )
-    forwarded_allow_ips = (
-        os.getenv("UVICORN_FORWARDED_ALLOW_IPS") or "127.0.0.1"
-    ).strip() or "127.0.0.1"
+    override = server_cfg.uvicorn_workers if server_cfg.uvicorn_workers > 0 else None
+    graceful_shutdown = server_cfg.uvicorn_graceful_shutdown_seconds
+    forwarded_allow_ips = server_cfg.uvicorn_forwarded_allow_ips
 
     cpu_count = detect_cpu_count()
     ram_gb = detect_ram_gb()
