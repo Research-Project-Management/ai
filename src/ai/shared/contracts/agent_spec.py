@@ -126,6 +126,7 @@ class RoutingDecision(BaseModel):
     response_tier: Literal["fast", "standard"] = "standard"
     targets: tuple[AgentTaskAssignment, ...] = ()
     needs_followup: bool = False
+    planned_stages: tuple[tuple[str, ...], ...] = ()
     plan_summary: str = ""
     reasoning: str = ""
 
@@ -214,6 +215,7 @@ class RootState(TypedDict, total=False):
     context: dict[str, Any]
     round_count: int
     plan_summary: str
+    remaining_stages: list[list[str]]
     executed_rounds: list[str]
     routing_decision: RoutingDecision | None
     route: str

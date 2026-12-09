@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TodoStatus = Literal["pending", "in_progress", "completed"]
 InterruptKind = Literal["approval", "clarification", "plan_review"]
@@ -100,6 +100,19 @@ class QuestionOption(BaseModel):
     label: str = Field(..., min_length=1, max_length=120)
     description: str = Field(default="", max_length=300)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_option_input(cls, raw: Any) -> Any:
+        if isinstance(raw, str):
+            return {"label": raw.strip()[:120]}
+        if isinstance(raw, dict):
+            label = str(
+                raw.get("label") or raw.get("title") or raw.get("value") or ""
+            ).strip()[:120]
+            desc = str(raw.get("description") or "").strip()[:300]
+            return {"label": label, "description": desc}
+        return raw
+
 
 class ClarificationQuestion(BaseModel):
     """Structured question asked by the supervisor when user intent is ambiguous."""
@@ -111,6 +124,41 @@ class ClarificationQuestion(BaseModel):
     header: str = Field(default="", max_length=80)
     options: tuple[QuestionOption, ...] = Field(..., min_length=2, max_length=6)
     multi_select: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_question_input(cls, raw: Any) -> Any:
+        if isinstance(raw, str):
+            text = raw.strip()[:400]
+            return {
+                "id": "q1",
+                "question": text,
+                "options": [
+                    {"label": "(Recommended) Provide exact value"},
+                    {"label": "Use default / skip"},
+                ],
+            }
+        if not isinstance(raw, dict):
+            return raw
+        qid = str(raw.get("id") or "q1").strip()[:64] or "q1"
+        qtext = str(raw.get("question") or raw.get("prompt") or "").strip()[:400]
+        header = str(raw.get("header") or "").strip()[:80]
+        raw_opts = raw.get("options")
+        opts: list[Any] = list(raw_opts)[:6] if isinstance(raw_opts, list | tuple) else []
+        if len(opts) == 1:
+            opts.append({"label": "Other / specify"})
+        elif not opts:
+            opts = [
+                {"label": "(Recommended) Provide exact value"},
+                {"label": "Other / specify"},
+            ]
+        return {
+            "id": qid,
+            "question": qtext,
+            "header": header,
+            "options": opts,
+            "multi_select": bool(raw.get("multi_select", False)),
+        }
 
 
 class ClarificationAnswer(BaseModel):

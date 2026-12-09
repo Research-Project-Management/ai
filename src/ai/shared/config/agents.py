@@ -1,33 +1,22 @@
-"""Backend-backed agent configuration settings (`EDITOR_*`, `LIBRARY_*`, `PROJECT_*`)."""
+"""Execution and HITL safety configuration for backend-backed specialist agents."""
 
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field
 from pydantic_settings import SettingsConfigDict
 
-from ai.shared.config.base import EnvConfigBase, validate_http_url
+from ai.shared.config.base import EnvConfigBase
 
 
 class BackendAgentConfig(EnvConfigBase):
-    """Backend gateway settings common to the editor, library, and project agents."""
+    """Execution bounds common to the editor, library, project, and experiment agents."""
 
     enabled: bool = True
-    backend_url: str = Field(default="http://127.0.0.1:18300")
     timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
-
-    @field_validator("backend_url")
-    @classmethod
-    def _validate_backend_url(cls, value: str) -> str:
-        prefix = str(cls.model_config.get("env_prefix", ""))
-        return validate_http_url(
-            value,
-            strip_trailing_slash=True,
-            label=f"{prefix}BACKEND_URL",
-        )
 
 
 class EditorConfig(BackendAgentConfig):
-    """Flux LaTeX Editor Backend Gateway and agent execution bounds (`EDITOR_*`)."""
+    """Flux LaTeX Editor agent execution bounds (`EDITOR_*`)."""
 
     model_config = SettingsConfigDict(env_prefix="EDITOR_")
 
@@ -39,7 +28,7 @@ class EditorConfig(BackendAgentConfig):
 
 
 class LibraryConfig(BackendAgentConfig):
-    """Flux Library Backend Gateway and agent execution bounds (`LIBRARY_*`)."""
+    """Flux Library agent execution bounds (`LIBRARY_*`)."""
 
     model_config = SettingsConfigDict(env_prefix="LIBRARY_")
 
@@ -50,7 +39,7 @@ class LibraryConfig(BackendAgentConfig):
 
 
 class ProjectConfig(BackendAgentConfig):
-    """Flux Project Management Backend Gateway and agent execution bounds (`PROJECT_*`)."""
+    """Flux Project Management agent execution bounds (`PROJECT_*`)."""
 
     model_config = SettingsConfigDict(env_prefix="PROJECT_")
 
@@ -59,7 +48,7 @@ class ProjectConfig(BackendAgentConfig):
 
 
 class ExperimentConfig(BackendAgentConfig):
-    """Flux Scientific Experiments Backend Gateway and agent execution bounds (`EXPERIMENT_*`)."""
+    """Flux Scientific Experiments agent execution bounds (`EXPERIMENT_*`)."""
 
     model_config = SettingsConfigDict(env_prefix="EXPERIMENT_")
 

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import Any
 
 from qdrant_client import AsyncQdrantClient, models
 
@@ -109,12 +110,25 @@ class QdrantKnowledgeStore:
             ("source_id", models.PayloadSchemaType.KEYWORD),
             ("source_type", models.PayloadSchemaType.KEYWORD),
             ("ingestion_version", models.PayloadSchemaType.KEYWORD),
+            ("chunk_index", models.PayloadSchemaType.INTEGER),
         )
         for field_name, schema in index_specs:
             await self._qdrant.create_payload_index(
                 collection_name=self._collection,
                 field_name=field_name,
                 field_schema=schema,
+            )
+
+    async def _ensure_sparse_idf_modifier(self) -> None:
+        info = await self._qdrant.get_collection(self._collection)
+        sparse_cfg = info.config.params.sparse_vectors or {}
+        current = sparse_cfg.get("sparse")
+        if current is None or current.modifier != models.Modifier.IDF:
+            await self._qdrant.update_collection(
+                collection_name=self._collection,
+                sparse_vectors_config={
+                    "sparse": models.SparseVectorParams(modifier=models.Modifier.IDF)
+                },
             )
 
     async def _ensure_collection(self) -> None:
@@ -133,8 +147,12 @@ class QdrantKnowledgeStore:
                             distance=models.Distance.COSINE,
                         )
                     },
-                    sparse_vectors_config={"sparse": models.SparseVectorParams()},
+                    sparse_vectors_config={
+                        "sparse": models.SparseVectorParams(modifier=models.Modifier.IDF)
+                    },
                 )
+            else:
+                await self._ensure_sparse_idf_modifier()
             await self._ensure_payload_indexes()
             await self._ensure_alias()
             self._collection_ready = True
@@ -306,7 +324,7 @@ class QdrantKnowledgeStore:
 
         q_filter = models.Filter(must=must)
         dense_query = await self._embedder.embed_query(query)
-        sparse_query = compute_sparse_vector(query)
+        sparse_query = compute_sparse_vector(query, is_query=True)
 
         if sparse_query.indices:
             res = await self._qdrant.query_points(
@@ -338,26 +356,95 @@ class QdrantKnowledgeStore:
                 with_payload=True,
             )
 
-        hits: list[KnowledgeHit] = []
-        for point in res.points:
-            payload = point.payload or {}
-            hit_meta = dict(payload.get("metadata") or {})
-            for field_name in _BI_TEMPORAL_FIELDS:
-                if field_name in payload:
-                    hit_meta[field_name] = payload[field_name]
-            hits.append(
-                KnowledgeHit(
-                    source_id=str(payload.get("source_id", "")),
-                    source_type=str(payload.get("source_type", "")),
-                    title=str(payload.get("title", "")),
-                    content=str(payload.get("content", "")),
-                    score=float(point.score),
-                    chunk_index=int(payload.get("chunk_index", 0)),
-                    page=payload.get("page"),
-                    url=payload.get("url"),
-                    metadata=hit_meta,
-                )
+        return [
+            self._payload_to_hit(point.payload or {}, score=float(point.score))
+            for point in res.points
+        ]
+
+    @staticmethod
+    def _payload_to_hit(payload: Mapping[str, Any], *, score: float) -> KnowledgeHit:
+        raw_meta = payload.get("metadata")
+        hit_meta = dict(raw_meta) if isinstance(raw_meta, Mapping) else {}
+        for field_name in _BI_TEMPORAL_FIELDS:
+            if field_name in payload:
+                hit_meta[field_name] = payload[field_name]
+        raw_page = payload.get("page")
+        page = (
+            int(raw_page) if isinstance(raw_page, int) and not isinstance(raw_page, bool) else None
+        )
+        raw_url = payload.get("url")
+        url = str(raw_url) if isinstance(raw_url, str) else None
+        return KnowledgeHit(
+            source_id=str(payload.get("source_id", "")),
+            source_type=str(payload.get("source_type", "")),
+            title=str(payload.get("title", "")),
+            content=str(payload.get("content", "")),
+            score=score,
+            chunk_index=int(payload.get("chunk_index", 0)),
+            page=page,
+            url=url,
+            metadata=hit_meta,
+        )
+
+    async def fetch_neighbor_chunks(
+        self,
+        *,
+        space_id: str,
+        requests: Sequence[tuple[str, str, tuple[int, ...]]],
+    ) -> list[KnowledgeHit]:
+        """Fetch requested `(source_type, source_id, chunk_indices)` neighbor chunks in one roundtrip."""
+        clean_space = space_id.strip()
+        if not clean_space or not requests:
+            return []
+
+        grouped: dict[tuple[str, str], set[int]] = {}
+        for source_type, source_id, indices in requests:
+            st = source_type.strip()
+            sid = source_id.strip()
+            valid = [idx for idx in indices if idx >= 0]
+            if st and sid and valid:
+                grouped.setdefault((st, sid), set()).update(valid)
+        if not grouped:
+            return []
+
+        await self._ensure_collection()
+        should_clauses: list[models.Condition] = [
+            models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="source_type",
+                        match=models.MatchValue(value=st),
+                    ),
+                    models.FieldCondition(
+                        key="source_id",
+                        match=models.MatchValue(value=sid),
+                    ),
+                    models.FieldCondition(
+                        key="chunk_index",
+                        match=models.MatchAny(any=sorted(idx_set)),
+                    ),
+                ]
             )
+            for (st, sid), idx_set in grouped.items()
+        ]
+        total_requested = sum(len(v) for v in grouped.values())
+        records, _ = await self._qdrant.scroll(
+            collection_name=self._target,
+            scroll_filter=models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="space_id",
+                        match=models.MatchValue(value=clean_space),
+                    )
+                ],
+                should=should_clauses,
+            ),
+            limit=max(1, min(total_requested + 4, 128)),
+            with_payload=True,
+            with_vectors=False,
+        )
+        hits = [self._payload_to_hit(rec.payload or {}, score=0.0) for rec in records]
+        hits.sort(key=lambda h: (h.source_type, h.source_id, h.chunk_index))
         return hits
 
     async def delete_source(self, *, space_id: str, source_type: str, source_id: str) -> bool:

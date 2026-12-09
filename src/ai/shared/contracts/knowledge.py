@@ -97,3 +97,17 @@ class KnowledgeStore(Protocol):
     async def delete_space(self, *, space_id: str) -> bool:
         """Delete all indexed knowledge chunks belonging to `space_id`."""
         ...
+
+
+@runtime_checkable
+class NeighborChunkProvider(Protocol):
+    """Optional capability protocol for fetching contiguous neighbor chunks within a space."""
+
+    async def fetch_neighbor_chunks(
+        self,
+        *,
+        space_id: str,
+        requests: Sequence[tuple[str, str, tuple[int, ...]]],
+    ) -> list[KnowledgeHit]:
+        """Fetch specific `(source_type, source_id, chunk_indices)` chunks inside `space_id`."""
+        ...

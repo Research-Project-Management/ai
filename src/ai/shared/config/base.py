@@ -12,6 +12,7 @@ class EnvConfigBase(BaseSettings):
         extra="ignore",
         frozen=True,
         case_sensitive=False,
+        populate_by_name=True,
     )
 
 

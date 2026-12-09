@@ -34,11 +34,10 @@ services:
       REDIS_CACHE_URL: "redis://ai-redis-cache:6379"
       QDRANT_URL: "http://ai-qdrant:6333"
       QDRANT_PREFER_GRPC: "${QDRANT_PREFER_GRPC:-true}"
+      QDRANT_GRPC_PORT: "6334"
       INGESTION_WORKER_MODE: "${INGESTION_WORKER_MODE:-worker}"
       INGESTION_SPOOL_DIR: "/tmp/ai-ingest-spool"
-      LIBRARY_BACKEND_URL: "${LIBRARY_BACKEND_URL:-https://api.example.com}"
-      EDITOR_BACKEND_URL: "${EDITOR_BACKEND_URL:-${LIBRARY_BACKEND_URL:-https://api.example.com}}"
-      PROJECT_BACKEND_URL: "${PROJECT_BACKEND_URL:-${LIBRARY_BACKEND_URL:-https://api.example.com}}"
+      BACKEND_URL: "${BACKEND_URL:-https://api.example.com}"
     expose:
       - "18420"
     volumes:
@@ -79,11 +78,10 @@ services:
       REDIS_CACHE_URL: "redis://ai-redis-cache:6379"
       QDRANT_URL: "http://ai-qdrant:6333"
       QDRANT_PREFER_GRPC: "${QDRANT_PREFER_GRPC:-true}"
+      QDRANT_GRPC_PORT: "6334"
       INGESTION_WORKER_MODE: "worker"
       INGESTION_SPOOL_DIR: "/tmp/ai-ingest-spool"
-      LIBRARY_BACKEND_URL: "${LIBRARY_BACKEND_URL:-https://api.example.com}"
-      EDITOR_BACKEND_URL: "${EDITOR_BACKEND_URL:-${LIBRARY_BACKEND_URL:-https://api.example.com}}"
-      PROJECT_BACKEND_URL: "${PROJECT_BACKEND_URL:-${LIBRARY_BACKEND_URL:-https://api.example.com}}"
+      BACKEND_URL: "${BACKEND_URL:-https://api.example.com}"
     volumes:
       - ai_ingest_spool:/tmp/ai-ingest-spool
     depends_on:

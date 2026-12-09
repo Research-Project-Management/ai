@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from functools import lru_cache
 from typing import Literal
 
@@ -97,8 +96,9 @@ def _parse_catalog_json(raw: str) -> tuple[ModelCatalogEntry, ...]:
         return DEFAULT_CATALOG
 
 
-def _load_active_catalog() -> tuple[ModelCatalogEntry, ...]:
-    raw = (os.getenv("LLM_MODEL_CATALOG_JSON") or "").strip()
+def _load_active_catalog(config: LLMConfig | None = None) -> tuple[ModelCatalogEntry, ...]:
+    active_cfg = config if config is not None else LLMConfig()
+    raw = active_cfg.model_catalog_json.strip()
     if not raw:
         return DEFAULT_CATALOG
     return _parse_catalog_json(raw)

@@ -11,7 +11,7 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.llm.output import extract_text, strip_reasoning
+from ai.shared.llm.output import extract_text, is_unexpected_tool_call_error, strip_reasoning
 
 
 def format_conversation_tail(tail: Sequence[str] | None) -> str:
@@ -115,7 +115,7 @@ async def run_synthesize_step(
     try:
         response = await llm.ainvoke(synth_messages, config=config)
     except Exception as exc:
-        if "tool choice is none" not in str(exc).lower():
+        if not is_unexpected_tool_call_error(exc):
             raise
         retry_messages = [
             SystemMessage(
