@@ -80,20 +80,24 @@ def build_query_transform_prompt(
 
 
 def build_grade_prompt(*, max_queries: int) -> str:
-    """Build prompt for semantic evidence sufficiency and multi-hop gap grading."""
+    """Build prompt for semantic evidence sufficiency, 3-band CRAG confidence, and gap grading."""
     return build_json_system_prompt(
-        role="You are a strict evidence sufficiency grader for Retrieval-Augmented Generation.",
-        schema='{"sufficient": true, "missing": "", "follow_up_queries": []}',
+        role="You are a strict evidence sufficiency grader for Corrective RAG (CRAG).",
+        schema=(
+            '{"sufficient": true, "confidence": "correct", '
+            '"missing": "", "follow_up_queries": []}'
+        ),
         rules=(
             (
                 "Evaluate whether the retrieved passages contain enough factual evidence to answer "
-                "the Question accurately without guessing."
+                "the Question accurately without guessing. Set `confidence` to `\"correct\"` when "
+                "fully supported, `\"ambiguous\"` when partially relevant or missing details, or "
+                "`\"incorrect\"` when the passages are completely unrelated/off-topic."
             ),
             (
                 "If 'Missing attached sources (0 passages)' are listed under Scoped source coverage "
-                "or evidence is partial/missing an entity, metric, or link needed for a multi-hop "
-                f"answer, set `sufficient` to false, explain what is missing in `missing`, and "
-                f"propose 1 to {max_queries} targeted `follow_up_queries` rescuing those sources."
+                "or evidence is partial/off-topic, set `sufficient` to false, explain what is "
+                f"missing in `missing`, and propose 1 to {max_queries} targeted `follow_up_queries`."
             ),
         ),
     )

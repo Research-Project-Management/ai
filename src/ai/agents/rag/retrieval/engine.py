@@ -26,10 +26,15 @@ from ai.agents.rag.retrieval.temporal import (
     _is_overview_query,
     _is_timeline_query,
 )
+from ai.agents.rag.retrieval.window_expansion import expand_neighbor_windows
 from ai.shared.contracts.knowledge import KnowledgeHit, KnowledgeStore
 from ai.shared.contracts.session import estimate_tokens
 from ai.shared.resilience.tool_runner import execute_tool_safely
-from ai.shared.retrieval.ordering import DEFAULT_RELATIVE_CUTOFF, pack_evidence
+from ai.shared.retrieval.ordering import (
+    DEFAULT_RELATIVE_CUTOFF,
+    edge_priority_reorder,
+    pack_evidence,
+)
 
 
 def filter_and_repack(
@@ -63,6 +68,9 @@ class RetrievalEngine:
         min_chunks_per_scoped_doc: int = _MIN_CHUNKS_PER_SCOPED_DOC,
         max_multi_doc_top_k: int = _MAX_MULTI_DOC_TOP_K,
         full_context_max_tokens: int = 0,
+        neighbor_window: int = 1,
+        neighbor_max_anchors: int = 4,
+        neighbor_max_tokens: int = 900,
     ) -> None:
         self._knowledge_store = knowledge_store
         self._reranker = reranker
@@ -72,6 +80,9 @@ class RetrievalEngine:
         self._min_chunks_per_scoped_doc = max(1, min_chunks_per_scoped_doc)
         self._max_multi_doc_top_k = max(2, max_multi_doc_top_k)
         self._full_context_max_tokens = max(0, full_context_max_tokens)
+        self._neighbor_window = max(0, neighbor_window)
+        self._neighbor_max_anchors = max(0, neighbor_max_anchors)
+        self._neighbor_max_tokens = max(256, neighbor_max_tokens)
 
     @property
     def min_chunks_per_scoped_doc(self) -> int:
@@ -142,6 +153,7 @@ class RetrievalEngine:
             )
 
         return await self._rerank_and_pack(
+            space_id=query.space_id,
             primary_query=query.primary_query,
             combined_query=combined_query,
             sub_queries=queries,
@@ -238,6 +250,7 @@ class RetrievalEngine:
     async def _rerank_and_pack(
         self,
         *,
+        space_id: str,
         primary_query: str,
         combined_query: str,
         sub_queries: Sequence[str],
@@ -294,6 +307,18 @@ class RetrievalEngine:
             top_k=top_k,
             relative_ratio=0.0 if len(distinct_sources) > 1 else DEFAULT_RELATIVE_CUTOFF,
         )
+        if ranked_desc and self._neighbor_window > 0 and self._neighbor_max_anchors > 0:
+            expanded_desc = await expand_neighbor_windows(
+                ranked_desc,
+                knowledge_store=self._knowledge_store,
+                space_id=space_id,
+                window=self._neighbor_window,
+                max_anchors=self._neighbor_max_anchors,
+                max_tokens=self._neighbor_max_tokens,
+            )
+            if expanded_desc != ranked_desc:
+                ranked_desc = expanded_desc
+                repacked = edge_priority_reorder(ranked_desc)
         return RetrievalBatch(
             passages=repacked,
             ranked_desc=ranked_desc,

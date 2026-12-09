@@ -46,6 +46,8 @@ def build_rag_module(
     chunker: MarkdownStructureChunker | None = None,
     reranker: Reranker | None = None,
     allow_remote_rerank: bool = True,
+    embedding_base_url: str = "",
+    embedding_api_key: str = "",
     backend_url: str = "",
     internal_api_key: str = "",
     file_fetcher: FileContentFetcher | None = None,
@@ -76,6 +78,8 @@ def build_rag_module(
         rnk_cfg,
         allow_remote=allow_remote_rerank,
         http_client=http_client,
+        embedding_base_url=embedding_base_url,
+        embedding_api_key=embedding_api_key,
     )
     retrieval_engine = RetrievalEngine(
         knowledge_store=knowledge_store,
@@ -86,6 +90,9 @@ def build_rag_module(
         min_chunks_per_scoped_doc=rnk_cfg.min_chunks_per_scoped_doc,
         max_multi_doc_top_k=rnk_cfg.max_multi_doc_top_k,
         full_context_max_tokens=rnk_cfg.full_context_max_tokens,
+        neighbor_window=rnk_cfg.neighbor_window,
+        neighbor_max_anchors=rnk_cfg.neighbor_max_anchors,
+        neighbor_max_tokens=rnk_cfg.neighbor_max_tokens,
     )
     active_lazy_indexer = lazy_indexer
     if active_lazy_indexer is None and (file_fetcher is not None or backend_url.strip()):

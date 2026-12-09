@@ -249,6 +249,7 @@ class HttpCrossEncoderReranker:
 
             ranked: list[RankedPassage] = []
             seen_indices: set[int] = set()
+            wants_refs = bool(_REF_QUERY_RE.search(query))
             for entry in raw_results:
                 if not isinstance(entry, dict):
                     continue
@@ -258,6 +259,8 @@ class HttpCrossEncoderReranker:
                 seen_indices.add(idx)
                 hit = candidates[idx]
                 score = float(entry.get("relevance_score", entry.get("score", 0.0)))
+                if not wants_refs and _is_bibliography_chunk(hit):
+                    score = round(score * _BIBLIOGRAPHY_PENALTY_FACTOR, 6)
                 ranked.append(RankedPassage.from_hit(hit, rerank_score=score))
 
             if not ranked:
@@ -278,15 +281,24 @@ def build_reranker(
     *,
     allow_remote: bool = True,
     http_client: httpx.AsyncClient | None = None,
+    embedding_base_url: str = "",
+    embedding_api_key: str = "",
 ) -> Reranker:
-    """Build remote HTTP cross-encoder reranker or local lexical hybrid reranker."""
+    """Build remote HTTP cross-encoder reranker (explicit or auto-Jina) or local lexical fallback."""
     local = LexicalHybridReranker()
-    if not allow_remote or not config.is_remote_configured:
+    if not allow_remote:
         return local
+    target = config.resolve_remote_target(
+        embedding_base_url=embedding_base_url,
+        embedding_api_key=embedding_api_key,
+    )
+    if target is None:
+        return local
+    resolved_url, resolved_key, resolved_model = target
     return HttpCrossEncoderReranker(
-        base_url=config.base_url,
-        api_key=config.api_key.get_secret_value(),
-        model=config.model,
+        base_url=resolved_url,
+        api_key=resolved_key,
+        model=resolved_model,
         timeout_seconds=config.timeout_seconds,
         fallback=local,
         http_client=http_client,

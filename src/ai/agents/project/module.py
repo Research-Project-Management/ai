@@ -39,6 +39,7 @@ def build_project_module(
     gateway: ProjectGateway | None = None,
     tool_registry: ProjectToolRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
+    backend_url: str = "http://127.0.0.1:18300",
     internal_api_key: str = "",
     circuit_breaker: CircuitBreaker | None = None,
     hooks: Sequence[ToolHook] = (),
@@ -47,7 +48,7 @@ def build_project_module(
     """Assemble Project gateway facade, tool registry, and `project_agent` AgentSpec."""
     cfg = config or ProjectConfig()
     active_gateway: ProjectGateway = gateway or HttpProjectGateway(
-        base_url=cfg.backend_url,
+        base_url=backend_url,
         timeout_seconds=cfg.timeout_seconds,
         http_client=http_client,
         internal_api_key=internal_api_key,

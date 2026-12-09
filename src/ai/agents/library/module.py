@@ -40,6 +40,7 @@ def build_library_module(
     gateway: LibraryGateway | None = None,
     tool_registry: LibraryToolRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
+    backend_url: str = "http://127.0.0.1:18300",
     internal_api_key: str = "",
     circuit_breaker: CircuitBreaker | None = None,
     event_publisher: ToolEventPublisher | None = None,
@@ -54,7 +55,7 @@ def build_library_module(
         else max(cfg.max_items_per_call, 25)
     )
     active_gateway: LibraryGateway = gateway or HttpLibraryGateway(
-        base_url=cfg.backend_url,
+        base_url=backend_url,
         timeout_seconds=cfg.timeout_seconds,
         max_items_per_call=effective_max_items,
         http_client=http_client,

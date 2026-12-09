@@ -71,7 +71,7 @@ class HttpFileContentFetcher:
         if not clean_id:
             raise ValueError("file_id must not be empty")
         if not self._backend_url:
-            raise RuntimeError("LIBRARY_BACKEND_URL is not configured for file download")
+            raise RuntimeError("BACKEND_URL is not configured for file download")
 
         token = get_delegation_token()
         if not token:
