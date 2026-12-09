@@ -39,9 +39,13 @@ def test_llm_config_fast_role_inherits_router_and_scopes_reasoning_effort() -> N
         base_url="https://primary.example/v1",
         api_key=SecretStr("primary-key"),
         model="gemini-2.5-flash",
+        fast_model="",
+        fast_base_url="",
+        fast_api_key=SecretStr(""),
         router_model="openai/gpt-oss-20b",
         router_base_url="https://api.groq.com/openai/v1",
         router_api_key=SecretStr("groq-key"),
+        reasoning_effort="",
     )
     assert cfg.effective_fast_model == "openai/gpt-oss-20b"
     assert cfg.effective_base_url("fast") == "https://api.groq.com/openai/v1"

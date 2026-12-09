@@ -55,3 +55,18 @@ PYTHONPATH=src python evals/longmemeval/runner.py --base-url http://127.0.0.1:18
 # Stress test with 60 distractor notes alongside the golden corpus:
 PYTHONPATH=src python evals/longmemeval/runner.py --base-url http://127.0.0.1:18420 --noise-docs 60
 ```
+
+---
+
+## 5. Multi-Agent L4 Dataset & Topology Experiments (`evals.datasets`)
+
+Compares `single_flat` (1 monolithic all-tools agent) vs `sequential_chain` (1 specialist/round) vs `hub_spoke_l4` (parallel `Send` + Typed `planned_stages` DAG + subagent `clarify` escalation + conflict-aware synthesis) **with `HarnessProfile` defaulting to `bare`** (isolating pure Multi-Agent design before enabling Harness), reporting `pass@1`, `pass^k`, `Milestone Score`, `Collateral Damage`, `Coverage`, `Selective Precision`, Pareto frontier, and 14-code MAST trace diagnostics:
+
+```bash
+# Offline head-to-head topology comparison across Stateful Multi-Domain API & Scientific QA
+python -m evals.datasets --dataset all --architecture compare --offline
+
+# Live LLM evaluation on built-in seed or custom tau2-bench / AppWorld / LitQA2 / GAIA JSONL
+python -m evals.datasets --dataset stateful_api --live --trials 3 -k 3 --mast-audit
+python -m evals.datasets --dataset scientific_qa --live --hf-dataset futurehouse/lab-bench --hf-config LitQA2 --limit 25
+```

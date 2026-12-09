@@ -64,8 +64,10 @@ def _make_threads_app(
         root_graph=graph,
         thread_leases=thread_leases,
         settings=SimpleNamespace(
-            project=SimpleNamespace(backend_url="http://backend.local"),
-            server=SimpleNamespace(internal_api_key=SecretStr("test-key")),
+            server=SimpleNamespace(
+                backend_url="http://backend.local",
+                internal_api_key=SecretStr("test-key"),
+            ),
         ),
         shared_http_client=None,
     )

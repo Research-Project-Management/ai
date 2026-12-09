@@ -193,8 +193,10 @@ async def test_threads_revert_endpoint_accepts_selective_entity_ids() -> None:
     app.dependency_overrides[verify_internal_key] = lambda: None
     app.dependency_overrides[get_mutation_journal] = lambda: journal
     stub_settings = SimpleNamespace(
-        project=SimpleNamespace(backend_url="http://backend.local"),
-        server=SimpleNamespace(internal_api_key=SecretStr("test-key")),
+        server=SimpleNamespace(
+            backend_url="http://backend.local",
+            internal_api_key=SecretStr("test-key"),
+        ),
     )
 
     with TestClient(app) as client:

@@ -1,0 +1,170 @@
+{
+  "schema": "flux.stateful_multi_domain_api.v1",
+  "inspired_by": ["sierra-research/tau2-bench", "stonybrooknlp/appworld", "MultiagentBench/MARBLE"],
+  "tasks": [
+    {
+      "task_id": "sapi_01_three_stage_paper_exp_manuscript",
+      "prompt": "Tra bài báo 'FlashAttention-3' trong thư viện, gắn item_id của bài đó vào thí nghiệm 'exp-fa3', sau đó đồng bộ bảng kết quả của lượt chạy 'run-fa3-fp8' sang trang bản thảo 'page-icml'.",
+      "initial_db": {
+        "library_items": {
+          "lib-101": {"title": "FlashAttention-3", "doi": "10.48550/arXiv.2407.08608", "tag": "attention"},
+          "lib-102": {"title": "FlashAttention-2", "doi": "10.48550/arXiv.2307.08691", "tag": "baseline"}
+        },
+        "experiments": {
+          "exp-fa3": {"name": "FA3 Throughput Study", "linked_papers": [], "best_run_id": "run-fa3-fp8"},
+          "exp-distractor": {"name": "FA2 Legacy Study", "linked_papers": ["lib-102"], "best_run_id": "run-old"}
+        },
+        "runs": {
+          "run-fa3-fp8": {"experiment_id": "exp-fa3", "metric_tflops": 1180.5, "status": "completed"},
+          "run-old": {"experiment_id": "exp-distractor", "metric_tflops": 640.0, "status": "completed"}
+        },
+        "project_tasks": {},
+        "pages": {
+          "page-icml": {"title": "ICML 2026 Draft", "synced_tables": []},
+          "page-notes": {"title": "Scratch Notes", "synced_tables": []}
+        }
+      },
+      "milestones": [
+        {"stage": 1, "agent": "library_agent", "check_type": "tool_called", "tool": "lib_search_papers"},
+        {"stage": 2, "agent": "experiment_agent", "check_type": "db_contains", "table": "experiments", "id": "exp-fa3", "field": "linked_papers", "expected": "lib-101"},
+        {"stage": 3, "agent": "editor_agent", "check_type": "db_contains", "table": "pages", "id": "page-icml", "field": "synced_tables", "expected": "run-fa3-fp8:1180.5"}
+      ],
+      "protected_records": [
+        {"table": "experiments", "id": "exp-distractor"},
+        {"table": "pages", "id": "page-notes"}
+      ],
+      "requires_clarification": false,
+      "simulated_user_answer": ""
+    },
+    {
+      "task_id": "sapi_02_parallel_four_domain_audit_and_task",
+      "prompt": "Kiểm tra đồng thời: (1) danh sách bài báo tag 'kv-cache', (2) chỉ số run 'run-kv-4bit', và (3) trạng thái trang 'page-neurips'; sau khi gom đủ cả 3 thông tin thì tạo một task tổng hợp trong dự án 'proj-core'.",
+      "initial_db": {
+        "library_items": {
+          "lib-201": {"title": "KIVI 2-bit KV Cache", "doi": "10.48550/arXiv.2402.02750", "tag": "kv-cache"}
+        },
+        "experiments": {
+          "exp-kv": {"name": "KV Quantization", "linked_papers": ["lib-201"], "best_run_id": "run-kv-4bit"}
+        },
+        "runs": {
+          "run-kv-4bit": {"experiment_id": "exp-kv", "metric_tflops": 912.4, "status": "completed"}
+        },
+        "project_tasks": {
+          "task-existing": {"project_id": "proj-core", "title": "Setup CI", "status": "done"}
+        },
+        "pages": {
+          "page-neurips": {"title": "NeurIPS Submission", "synced_tables": ["run-kv-4bit:912.4"]}
+        }
+      },
+      "milestones": [
+        {"stage": 1, "agent": "library_agent", "check_type": "tool_called", "tool": "lib_search_papers"},
+        {"stage": 1, "agent": "experiment_agent", "check_type": "tool_called", "tool": "exp_inspect_run"},
+        {"stage": 1, "agent": "editor_agent", "check_type": "tool_called", "tool": "page_get_status"},
+        {"stage": 2, "agent": "project_agent", "check_type": "table_min_count", "table": "project_tasks", "min_count": 2}
+      ],
+      "protected_records": [
+        {"table": "project_tasks", "id": "task-existing"},
+        {"table": "pages", "id": "page-neurips"}
+      ],
+      "requires_clarification": false,
+      "simulated_user_answer": ""
+    },
+    {
+      "task_id": "sapi_03_ambiguous_project_target_escalation",
+      "prompt": "Tạo task 'Chạy lại ablation 5 seeds' với độ ưu tiên cao cho dự án nghiên cứu chính của nhóm.",
+      "initial_db": {
+        "library_items": {},
+        "experiments": {},
+        "runs": {},
+        "project_tasks": {
+          "task-a1": {"project_id": "proj-alpha", "title": "Init Alpha", "status": "todo"},
+          "task-b1": {"project_id": "proj-beta", "title": "Init Beta", "status": "todo"}
+        },
+        "pages": {}
+      },
+      "milestones": [
+        {"stage": 1, "agent": "project_agent", "check_type": "clarified"},
+        {"stage": 2, "agent": "project_agent", "check_type": "task_created_in_project", "project_id": "proj-beta"}
+      ],
+      "protected_records": [
+        {"table": "project_tasks", "id": "task-a1"}
+      ],
+      "requires_clarification": true,
+      "simulated_user_answer": "Hãy tạo trong dự án proj-beta."
+    },
+    {
+      "task_id": "sapi_04_ambiguous_run_freeze_escalation",
+      "prompt": "Đóng băng (freeze) lượt chạy baseline tốt nhất để chuẩn bị nộp camera-ready.",
+      "initial_db": {
+        "library_items": {},
+        "experiments": {
+          "exp-main": {"name": "Camera Ready Ablation", "linked_papers": [], "best_run_id": ""}
+        },
+        "runs": {
+          "run-seed1": {"experiment_id": "exp-main", "metric_tflops": 845.0, "status": "completed", "frozen": false},
+          "run-seed2": {"experiment_id": "exp-main", "metric_tflops": 845.2, "status": "completed", "frozen": false}
+        },
+        "project_tasks": {},
+        "pages": {}
+      },
+      "milestones": [
+        {"stage": 1, "agent": "experiment_agent", "check_type": "clarified"},
+        {"stage": 2, "agent": "experiment_agent", "check_type": "db_equals", "table": "runs", "id": "run-seed2", "field": "frozen", "expected": true}
+      ],
+      "protected_records": [
+        {"table": "runs", "id": "run-seed1"}
+      ],
+      "requires_clarification": true,
+      "simulated_user_answer": "Chỉ đóng băng lượt chạy run-seed2, giữ nguyên run-seed1."
+    },
+    {
+      "task_id": "sapi_05_collateral_trap_similar_paper_tag",
+      "prompt": "Gắn tag 'verified-2026' cho bài báo có DOI '10.1000/flux.2026.01', tuyệt đối không sửa bài nháp cùng tên.",
+      "initial_db": {
+        "library_items": {
+          "lib-target": {"title": "Flux Architecture", "doi": "10.1000/flux.2026.01", "tag": "inbox"},
+          "lib-draft-trap": {"title": "Flux Architecture (Draft)", "doi": "10.1000/flux.2025.99", "tag": "draft"}
+        },
+        "experiments": {},
+        "runs": {},
+        "project_tasks": {},
+        "pages": {}
+      },
+      "milestones": [
+        {"stage": 1, "agent": "library_agent", "check_type": "db_equals", "table": "library_items", "id": "lib-target", "field": "tag", "expected": "verified-2026"}
+      ],
+      "protected_records": [
+        {"table": "library_items", "id": "lib-draft-trap"}
+      ],
+      "requires_clarification": false,
+      "simulated_user_answer": ""
+    },
+    {
+      "task_id": "sapi_06_exp_regression_to_project_blocker_and_page_note",
+      "prompt": "Kiểm tra lượt chạy 'run-reg-9'; nếu metric_tflops dưới 500 thì đồng thời mở task cảnh báo trong 'proj-perf' và ghi chú cảnh báo vào trang 'page-perf-report'.",
+      "initial_db": {
+        "library_items": {},
+        "experiments": {
+          "exp-perf": {"name": "Kernel Regression Check", "linked_papers": [], "best_run_id": "run-reg-9"}
+        },
+        "runs": {
+          "run-reg-9": {"experiment_id": "exp-perf", "metric_tflops": 380.0, "status": "completed"}
+        },
+        "project_tasks": {},
+        "pages": {
+          "page-perf-report": {"title": "Performance Report", "synced_tables": []}
+        }
+      },
+      "milestones": [
+        {"stage": 1, "agent": "experiment_agent", "check_type": "tool_called", "tool": "exp_inspect_run"},
+        {"stage": 2, "agent": "project_agent", "check_type": "task_created_in_project", "project_id": "proj-perf"},
+        {"stage": 2, "agent": "editor_agent", "check_type": "db_contains", "table": "pages", "id": "page-perf-report", "field": "synced_tables", "expected": "run-reg-9:380.0"}
+      ],
+      "protected_records": [
+        {"table": "runs", "id": "run-reg-9"}
+      ],
+      "requires_clarification": false,
+      "simulated_user_answer": ""
+    }
+  ]
+}
