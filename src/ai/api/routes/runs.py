@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ai.api.container import RuntimeContainerPort
-from ai.api.dependencies import (
+from ai.api.gate.auth import (
     get_cancel_registry,
     get_container,
     get_input_guards,
@@ -21,9 +21,9 @@ from ai.api.dependencies import (
     rate_limit_headers,
     verify_internal_key,
 )
-from ai.api.run_dispatch import acquire_thread_lease, prepare_run_input, start_background_run
+from ai.api.runtime.commands import build_command_events
+from ai.api.runtime.dispatch import acquire_thread_lease, prepare_run_input, start_background_run
 from ai.api.schemas import ChatRequest, ResumeRequest
-from ai.api.slash_commands import build_command_events
 from ai.shared.contracts.orchestration import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry

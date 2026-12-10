@@ -9,7 +9,9 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from ai.api.sse import RunSpec, iter_graph_events
+from ai.api.stream.sse import RunSpec, iter_graph_events
+from ai.harness.governance.signals import ControlSignal, RunControlBus
+from ai.harness.verification.trace import RunTraceRecorder
 from ai.shared.contracts.stream import (
     RunLifecycleStatus,
     RunStreamHub,
@@ -72,18 +74,34 @@ class BackgroundRunRunner:
 
     async def _execute(self, *, run_id: str, hub: RunStreamHub, spec: RunSpec) -> None:
         final_status: RunLifecycleStatus = "completed"
+        control_bus = RunControlBus()
+        trace = RunTraceRecorder(run_id=run_id)
         try:
             async for ev_type, data in iter_graph_events(spec):
                 if ev_type in _TERMINAL_STATUS_MAP:
                     final_status = _TERMINAL_STATUS_MAP[ev_type]
+                if ev_type == "run.cancelled" and not control_bus.is_halted:
+                    control_bus.emit(
+                        ControlSignal(kind="cancel", reason="run cancelled", source="runner")
+                    )
+                    trace.record_halt("run.cancelled")
+                elif ev_type == "run.error" and not trace.halt_reason:
+                    trace.record_halt(str(data.get("message") or "run.error"))
                 await hub.publish(spec.space_id, spec.chat_id, run_id, ev_type, data)
         except asyncio.CancelledError:
+            if not control_bus.is_halted:
+                control_bus.emit(
+                    ControlSignal(kind="cancel", reason="task cancelled", source="runner")
+                )
+                trace.record_halt("asyncio.CancelledError")
             final_status = "cancelled"
             raise
         except Exception as exc:
             logger.exception("Detached run %s failed unexpectedly: %s", run_id, exc)
+            trace.record_halt(str(exc))
             final_status = "error"
         finally:
+            logger.debug("Run trace summary: %s", trace.summary())
             await hub.close(spec.space_id, spec.chat_id, run_id, status=final_status)
 
     async def shutdown(self) -> None:

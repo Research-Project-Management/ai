@@ -3,67 +3,17 @@
 from __future__ import annotations
 
 import logging
-import math
-import os
-from pathlib import Path
 
 import uvicorn
 
 from ai.shared.config.server import ServerConfig
 from ai.shared.resilience.concurrency import detect_ram_gb
 from ai.shared.resilience.logging import configure_logging
+from ai.shared.resilience.resource_profile import compute_worker_count, detect_cpu_count
 
 logger = logging.getLogger(__name__)
 
-_CPU_MAX_PATH = Path("/sys/fs/cgroup/cpu.max")
-_WORKER_RAM_BUDGET_GB = 0.75
-_DEFAULT_MAX_WORKERS = 64
-
-
-def _read_cgroup_cpu_quota(cpu_max_path: Path) -> int | None:
-    if not cpu_max_path.is_file():
-        return None
-    try:
-        parts = cpu_max_path.read_text(encoding="utf-8").strip().split()
-    except OSError:
-        # Unreadable cgroup cpu.max; fall back to host CPU count.
-        return None
-    if len(parts) < 2 or parts[0] == "max":
-        return None
-    if not (parts[0].isdigit() and parts[1].isdigit()):
-        return None
-    quota = int(parts[0])
-    period = int(parts[1])
-    if quota <= 0 or period <= 0:
-        return None
-    return max(1, math.floor(quota / period))
-
-
-def detect_cpu_count(cpu_max_path: Path = _CPU_MAX_PATH) -> int:
-    """Detect effective CPU count, honoring Linux cgroup v2 CPU quotas when set."""
-    host_cpus = max(1, os.cpu_count() or 1)
-    cgroup_cpus = _read_cgroup_cpu_quota(cpu_max_path)
-    if cgroup_cpus is None:
-        return host_cpus
-    return max(1, min(host_cpus, cgroup_cpus))
-
-
-def compute_worker_count(
-    *,
-    cpu_count: int,
-    ram_gb: float | None,
-    env_override: int | None = None,
-    max_workers: int = _DEFAULT_MAX_WORKERS,
-) -> int:
-    """Choose safe uvicorn worker count bounded by CPU, RAM (~750 MB/worker), and `max_workers`."""
-    if env_override is not None and env_override > 0:
-        return env_override
-
-    workers = max(1, cpu_count)
-    if ram_gb is not None:
-        ram_cap = max(1, int(ram_gb // _WORKER_RAM_BUDGET_GB))
-        workers = min(workers, ram_cap)
-    return max(1, min(workers, max_workers))
+__all__ = ["compute_worker_count", "detect_cpu_count", "detect_ram_gb", "main"]
 
 
 def main() -> None:

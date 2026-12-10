@@ -13,12 +13,12 @@ from pydantic import SecretStr
 from ai.api.container import RuntimeContainerPort
 from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.shared.config.server import ServerConfig
-from ai.shared.contracts.audit import RunAuditStore, bind_run_audit
+from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.health import HealthProbe
 from ai.shared.contracts.knowledge import KnowledgeStore
-from ai.shared.contracts.knowledge_ops import (
+from ai.shared.contracts.knowledge_ports import (
     IngestionJobPort,
     KnowledgeIngestionPort,
     KnowledgeRetrievalPort,
@@ -27,6 +27,7 @@ from ai.shared.contracts.orchestration import AgentRegistry, InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.llm.override import LLMOverride, bind_llm_override
+from ai.shared.resilience.audit_context import bind_run_audit
 from ai.shared.resilience.logging import bind_log_context
 from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, bind_turn_journal

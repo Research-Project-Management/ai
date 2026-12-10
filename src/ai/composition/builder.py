@@ -49,6 +49,7 @@ from ai.shared.persistence.store import create_memory_store
 from ai.shared.resilience.cache import create_tool_cache
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
 from ai.shared.resilience.metrics import LLMCallMetrics
+from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.workflow.spill import SpillConfig, spill_hook
 from ai.shared.workflow.tools import (
     load_skill_tool,
@@ -234,6 +235,7 @@ def build_agents(
     mcp_registry: McpWorkspaceRegistry | None = None,
     space_memory: SpaceMemory | None = None,
     context_budget: ContextBudget | None = None,
+    task_tracker: BackgroundTaskTracker | None = None,
 ) -> AgentBundle:
     """Assemble all enabled specialist agent modules and shared services."""
     allow_remote = settings.server.app_env != AppEnvironment.TEST
@@ -246,7 +248,7 @@ def build_agents(
         knowledge_store=infra.knowledge_store,
         ingestion_config=settings.ingestion,
         rerank_config=settings.rerank,
-        workflow_config=settings.rag,
+        rag_config=settings.rag,
         parser_registry=parser_registry,
         reranker=reranker,
         allow_remote_rerank=allow_remote,
@@ -257,6 +259,7 @@ def build_agents(
         http_client=infra.http,
         redis_client=cache_redis,
         lock_redis_client=infra.redis,
+        task_tracker=task_tracker,
     )
     web_search = build_web_search_module(
         llm=models.agent,

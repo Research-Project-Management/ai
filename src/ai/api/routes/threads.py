@@ -9,7 +9,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver, CheckpointTuple
 
 from ai.api.container import RuntimeContainerPort
-from ai.api.dependencies import (
+from ai.api.gate.auth import (
     bind_run_context,
     extract_bearer_token,
     get_cancel_registry,
@@ -18,7 +18,7 @@ from ai.api.dependencies import (
     get_mutation_journal,
     verify_internal_key,
 )
-from ai.api.run_dispatch import acquire_thread_lease
+from ai.api.runtime.dispatch import acquire_thread_lease
 from ai.api.schemas import (
     SpaceThreadsDeleteResponse,
     ThreadCancelResponse,

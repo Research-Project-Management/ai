@@ -1,4 +1,4 @@
-"""Structural runtime container protocol decoupling FastAPI routers from `ai.bootstrap`."""
+"""Structural runtime container protocol decoupling FastAPI routers from `ai.composition.bootstrap`."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from ai.shared.config.settings import Settings
 from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.health import HealthProbe
 from ai.shared.contracts.knowledge import KnowledgeStore
-from ai.shared.contracts.knowledge_ops import (
+from ai.shared.contracts.knowledge_ports import (
     IngestionJobPort,
     KnowledgeIngestionPort,
     KnowledgeRetrievalPort,

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, ValidationError
 
 from ai.api.container import RuntimeContainerPort
-from ai.api.dependencies import get_container, verify_internal_key
+from ai.api.gate.auth import get_container, verify_internal_key
 from ai.shared.extensions.commands import SlashCommandInfo
 from ai.shared.extensions.mcp import (
     McpServerConfig,

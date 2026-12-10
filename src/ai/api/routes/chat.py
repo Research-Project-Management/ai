@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
 from ai.api.container import RuntimeContainerPort
-from ai.api.dependencies import (
+from ai.api.gate.auth import (
     bind_run_context,
     get_cancel_registry,
     get_container,
@@ -21,9 +21,10 @@ from ai.api.dependencies import (
     rate_limit_headers,
     verify_internal_key,
 )
-from ai.api.errors import translate_upstream_errors
+from ai.api.gate.errors import translate_upstream_errors
 from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
-from ai.api.run_dispatch import (
+from ai.api.runtime.commands import build_command_events
+from ai.api.runtime.dispatch import (
     PreparedRun,
     acquire_run_slots,
     build_run_spec,
@@ -32,8 +33,7 @@ from ai.api.run_dispatch import (
     start_background_run,
 )
 from ai.api.schemas import ChatRequest, ChatResponse, ResumeRequest
-from ai.api.slash_commands import build_command_events
-from ai.api.sse import (
+from ai.api.stream.sse import (
     format_sse,
     serialize_artifacts,
     serialize_citations,

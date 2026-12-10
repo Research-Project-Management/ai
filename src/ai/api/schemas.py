@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.health import ComponentStatus
 from ai.shared.contracts.knowledge import KnowledgeHit
-from ai.shared.contracts.knowledge_ops import IngestionJobStatus, TimelineEventInput
+from ai.shared.contracts.knowledge_ports import IngestionJobStatus, TimelineEventInput
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.catalog import ModelCatalogEntry
 from ai.shared.resilience.mutations import RevertStepResult

@@ -28,15 +28,15 @@ from ai.agents.rag.retrieval.contracts import Reranker
 from ai.agents.rag.retrieval.engine import RetrievalEngine
 from ai.agents.web_search.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.search.registry import SearchProviderRegistry
-from ai.orchestrator.compaction import NullCompactor, RollingSummaryCompactor
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
+from ai.composition.builder import InfraBundle, build_agents, build_models, enter_infra
+from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.guards import (
     CitationIntegrityGuard,
     DefaultInputGuard,
     GroundednessIntegrityGuard,
 )
-from ai.runtime_builder import InfraBundle, build_agents, build_models, enter_infra
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.audit import RunAuditStore
@@ -254,6 +254,7 @@ def build_lifespan(
             context_budget = ContextBudget.for_context_window(
                 resolve_context_window(settings.llm.model)
             )
+            background_tasks = BackgroundTaskTracker()
             agents = build_agents(
                 settings,
                 infra,
@@ -270,6 +271,7 @@ def build_lifespan(
                 mcp_registry=mcp_registry,
                 space_memory=space_memory,
                 context_budget=context_budget,
+                task_tracker=background_tasks,
             )
             active_registry = (
                 ov.registry if ov.registry is not None else AgentRegistry(agents.specs)
@@ -294,6 +296,8 @@ def build_lifespan(
                 max_queue_size=settings.ingestion.max_queue_size,
                 external_queue=external_ingest_queue,
                 spool_dir=settings.ingestion.spool_dir,
+                write_behind=settings.ingestion.lazy_write_behind,
+                task_tracker=background_tasks,
             )
             stack.push_async_callback(ingestion_job_runner.aclose)
 
@@ -401,6 +405,7 @@ def build_lifespan(
                 preset_registry=preset_registry,
                 skill_registry=skill_registry,
                 mcp_registry=mcp_registry,
+                background_tasks=background_tasks,
                 user_rate_limiter=user_rate_limiter,
                 concurrency_gate=concurrency_gate,
             )
