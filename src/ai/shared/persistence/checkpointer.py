@@ -16,8 +16,8 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.agents.rag.retrieval.contracts", "RankedPassage"),
     ("ai.shared.contracts.agent_spec", "AgentOutput"),
     ("ai.shared.contracts.agent_spec", "AgentTaskAssignment"),
-    ("ai.shared.contracts.agent_spec", "CitationItem"),
     ("ai.shared.contracts.agent_spec", "RoutingDecision"),
+    ("ai.shared.contracts.citations", "CitationItem"),
     ("ai.shared.contracts.harness", "BlackboardEntry"),
     ("ai.shared.contracts.harness", "HarnessProfile"),
     ("ai.shared.contracts.harness", "HarnessTelemetry"),
@@ -27,7 +27,7 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.shared.contracts.interaction", "PlanState"),
     ("ai.shared.contracts.interaction", "QuestionOption"),
     ("ai.shared.contracts.interaction", "TodoItem"),
-    ("ai.shared.contracts.knowledge_ops", "RankedPassage"),
+    ("ai.shared.contracts.knowledge_ports", "RankedPassage"),
     ("ai.shared.contracts.run_control", "RunUsage"),
     ("ai.shared.contracts.session", "SessionSummary"),
 )

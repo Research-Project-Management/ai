@@ -16,13 +16,6 @@ class RunUsage(BaseModel):
     cached_tokens: int = Field(default=0, ge=0)
     latency_ms: float = Field(default=0.0, ge=0.0)
 
-    @property
-    def cache_hit_ratio(self) -> float:
-        """Fraction of input tokens served from provider prompt cache (0.0 to 1.0)."""
-        if self.input_tokens <= 0:
-            return 0.0
-        return round(min(1.0, self.cached_tokens / self.input_tokens), 4)
-
     @classmethod
     def from_message(cls, message: Any) -> "RunUsage":
         """Extract token usage metadata (including prompt-cache hits) from a LangChain message."""
@@ -110,3 +103,12 @@ class ThreadLeaseStore(Protocol):
     async def acquire(self, space_id: str, thread_id: str) -> ThreadLease:
         """Acquire an exclusive lease for `(space_id, thread_id)` or raise `ThreadBusyError`."""
         ...
+
+__all__ = [
+    "LeaseUnavailableError",
+    "RunCancellationRegistry",
+    "RunUsage",
+    "ThreadBusyError",
+    "ThreadLease",
+    "ThreadLeaseStore",
+]

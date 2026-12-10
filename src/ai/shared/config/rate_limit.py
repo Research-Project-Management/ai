@@ -16,3 +16,5 @@ class RateLimitConfig(EnvConfigBase):
     user_requests_per_window: int = Field(default=30, ge=1, le=100_000)
     window_seconds: int = Field(default=60, ge=1, le=86_400)
     fail_open: bool = True
+
+__all__ = ["RateLimitConfig"]

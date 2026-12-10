@@ -11,6 +11,10 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.harness import (
+    NESTED_ENTITY_CONTAINER_TO_ID_KEY,
+    VERIFIED_ENTITY_ID_KEYS,
+)
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.workflow.turn import build_turn_tail, latest_query
 
@@ -18,38 +22,6 @@ Node = Callable[..., Awaitable[dict[str, Any]]]
 ExtraStateBuilder = Callable[[RootState, dict[str, Any], dict[str, Any]], dict[str, Any]]
 ExtraArtifactsBuilder = Callable[[Mapping[str, Any]], dict[str, Any]]
 
-_DIRECT_ENTITY_ID_KEYS = frozenset(
-    {
-        "item_id",
-        "collection_id",
-        "work_item_id",
-        "project_id",
-        "page_id",
-        "file_id",
-        "experiment_id",
-        "run_id",
-        "sweep_id",
-        "artifact_id",
-        "protocol_id",
-        "capsule_id",
-        "document_id",
-    }
-)
-_NESTED_ENTITY_CONTAINER_TO_ID_KEY: dict[str, str] = {
-    "item": "item_id",
-    "paper": "item_id",
-    "collection": "collection_id",
-    "work_item": "work_item_id",
-    "project": "project_id",
-    "page": "page_id",
-    "file": "file_id",
-    "experiment": "experiment_id",
-    "run": "run_id",
-    "sweep": "sweep_id",
-    "artifact": "artifact_id",
-    "protocol": "protocol_id",
-    "capsule": "capsule_id",
-}
 _AMBIGUITY_MARKERS = ("ambiguous", "multiple ", "specify exact id", "which project")
 
 
@@ -72,7 +44,7 @@ def _record_entity_id(
     if not isinstance(raw_val, str):
         return
     val = raw_val.strip()
-    if not val or sum(len(v) for v in bucket.values()) >= 24:
+    if not val or len(seen) >= 24:
         return
     pair = (key, val)
     if pair not in seen:
@@ -87,21 +59,19 @@ def _walk_observation_data(
     *,
     depth: int = 0,
 ) -> None:
-    if depth > 4 or sum(len(v) for v in bucket.values()) >= 24:
+    if depth > 4 or len(seen) >= 24:
         return
     if isinstance(node, Mapping):
         for k, v in node.items():
             key = str(k)
-            if key in _DIRECT_ENTITY_ID_KEYS:
+            if key in VERIFIED_ENTITY_ID_KEYS:
                 if isinstance(v, str):
                     _record_entity_id(bucket, seen, key, v)
                 elif isinstance(v, list | tuple):
                     for elem in v[:8]:
                         _record_entity_id(bucket, seen, key, elem)
-            elif key in _NESTED_ENTITY_CONTAINER_TO_ID_KEY and isinstance(v, Mapping):
-                _record_entity_id(
-                    bucket, seen, _NESTED_ENTITY_CONTAINER_TO_ID_KEY[key], v.get("id")
-                )
+            elif key in NESTED_ENTITY_CONTAINER_TO_ID_KEY and isinstance(v, Mapping):
+                _record_entity_id(bucket, seen, NESTED_ENTITY_CONTAINER_TO_ID_KEY[key], v.get("id"))
                 _walk_observation_data(v, bucket, seen, depth=depth + 1)
             elif isinstance(v, Mapping | list | tuple):
                 _walk_observation_data(v, bucket, seen, depth=depth + 1)

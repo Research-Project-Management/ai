@@ -42,6 +42,42 @@ _PILLAR_ALIASES: dict[str, HarnessPillar] = {
 
 ArtifactVisibility = Literal["public_safe", "workspace_private"]
 
+VERIFIED_ENTITY_ID_KEYS: frozenset[str] = frozenset(
+    {
+        "item_id",
+        "collection_id",
+        "work_item_id",
+        "project_id",
+        "page_id",
+        "file_id",
+        "experiment_id",
+        "run_id",
+        "sweep_id",
+        "artifact_id",
+        "protocol_id",
+        "capsule_id",
+        "document_id",
+    }
+)
+BLACKBOARD_ENTITY_ID_KEYS: frozenset[str] = VERIFIED_ENTITY_ID_KEYS | frozenset(
+    {"id", "source_id"}
+)
+NESTED_ENTITY_CONTAINER_TO_ID_KEY: dict[str, str] = {
+    "item": "item_id",
+    "paper": "item_id",
+    "collection": "collection_id",
+    "work_item": "work_item_id",
+    "project": "project_id",
+    "page": "page_id",
+    "file": "file_id",
+    "experiment": "experiment_id",
+    "run": "run_id",
+    "sweep": "sweep_id",
+    "artifact": "artifact_id",
+    "protocol": "protocol_id",
+    "capsule": "capsule_id",
+}
+
 
 class HarnessProfile(BaseModel):
     """Immutable toggle profile controlling the five Multi-Agent Harness capabilities."""
@@ -194,6 +230,9 @@ class HarnessTelemetry(BaseModel):
 
 
 __all__ = [
+    "BLACKBOARD_ENTITY_ID_KEYS",
+    "NESTED_ENTITY_CONTAINER_TO_ID_KEY",
+    "VERIFIED_ENTITY_ID_KEYS",
     "ArtifactVisibility",
     "BlackboardEntry",
     "HarnessPillar",

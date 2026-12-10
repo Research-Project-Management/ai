@@ -10,7 +10,7 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-class GuardConfig(BaseModel):
+class RepeatToolGuardConfig(BaseModel):
     """Thresholds and exclusions for consecutive repeat-tool advisories."""
 
     model_config = ConfigDict(frozen=True)
@@ -23,13 +23,13 @@ class GuardConfig(BaseModel):
     @classmethod
     def _validate_thresholds(cls, value: tuple[int, ...]) -> tuple[int, ...]:
         if not value:
-            raise ValueError("GuardConfig.thresholds must not be empty")
+            raise ValueError("RepeatToolGuardConfig.thresholds must not be empty")
         if any(t < 2 for t in value):
-            raise ValueError("GuardConfig.thresholds entries must all be >= 2")
+            raise ValueError("RepeatToolGuardConfig.thresholds entries must all be >= 2")
         if len(set(value)) != len(value):
-            raise ValueError("GuardConfig.thresholds must not contain duplicates")
+            raise ValueError("RepeatToolGuardConfig.thresholds must not contain duplicates")
         if tuple(sorted(value)) != value:
-            raise ValueError("GuardConfig.thresholds must be strictly increasing")
+            raise ValueError("RepeatToolGuardConfig.thresholds must be strictly increasing")
         return value
 
 
@@ -93,3 +93,13 @@ class ToolHook(Protocol):
     """Post-execute hook called after a tool settles."""
 
     async def __call__(self, ctx: HookContext) -> HookPatch | None: ...
+
+
+__all__ = [
+    "HookContext",
+    "HookPatch",
+    "RepeatToolGuardConfig",
+    "SpillMeta",
+    "SpillStore",
+    "ToolHook",
+]

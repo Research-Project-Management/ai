@@ -114,3 +114,11 @@ class RunStreamHub(Protocol):
     ) -> None:
         """Bind `request_id` to `run_id` for idempotent retry deduplication."""
         ...
+
+__all__ = [
+    "RunLifecycleStatus",
+    "RunStreamHub",
+    "RunStreamState",
+    "StreamEnvelope",
+    "StreamUnavailableError",
+]

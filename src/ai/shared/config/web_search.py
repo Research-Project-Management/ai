@@ -63,3 +63,5 @@ class WebSearchConfig(EnvConfigBase):
     @classmethod
     def _validate_http_url(cls, value: str) -> str:
         return validate_http_url(value, strip_trailing_slash=True, label="URL setting")
+
+__all__ = ["WebSearchConfig"]

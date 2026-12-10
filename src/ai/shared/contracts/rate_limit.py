@@ -24,3 +24,5 @@ class RateLimiter(Protocol):
     async def check(self, key: str) -> RateLimitResult:
         """Evaluate and record one request against the quota for `key`."""
         ...
+
+__all__ = ["RateLimitResult", "RateLimiter"]

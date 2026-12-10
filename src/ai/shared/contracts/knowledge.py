@@ -111,3 +111,28 @@ class NeighborChunkProvider(Protocol):
     ) -> list[KnowledgeHit]:
         """Fetch specific `(source_type, source_id, chunk_indices)` chunks inside `space_id`."""
         ...
+
+
+@runtime_checkable
+class SourceDocumentReader(Protocol):
+    """Optional capability protocol for ordered full-source, section, or page chunk reading."""
+
+    async def fetch_source_chunks(
+        self,
+        *,
+        space_id: str,
+        source_ids: Sequence[str],
+        max_chunks: int = 128,
+    ) -> list[KnowledgeHit]:
+        """Fetch indexed chunks for `source_ids` inside `space_id` ordered by `(source_id, chunk_index)`."""
+        ...
+
+
+__all__ = [
+    "Embedder",
+    "KnowledgeChunkInput",
+    "KnowledgeDocumentInput",
+    "KnowledgeHit",
+    "KnowledgeStore",
+    "NeighborChunkProvider",
+]

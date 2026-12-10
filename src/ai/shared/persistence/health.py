@@ -14,8 +14,9 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ai.shared.config.database import DatabaseConfig
-from ai.shared.contracts.health import ComponentStatus, HealthProbe, evaluate_health
+from ai.shared.contracts.health import ComponentStatus, HealthProbe
 from ai.shared.persistence.redis import await_redis
+from ai.shared.resilience.health_runner import evaluate_health
 
 _PROBE_ERRORS = (
     psycopg.Error,

@@ -7,13 +7,8 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.shared.contracts.agent_spec import CitationItem
-from ai.shared.contracts.citations import format_citation_snippet
-from ai.shared.contracts.knowledge import (
-    KnowledgeDocumentInput,
-    KnowledgeHit,
-    KnowledgeStore,
-)
+from ai.shared.contracts.citations import CitationItem, format_citation_snippet
+from ai.shared.contracts.knowledge import KnowledgeHit
 
 IngestionJobStatus = Literal["queued", "running", "completed", "failed"]
 
@@ -141,6 +136,7 @@ class RetrievalQuery(BaseModel):
     candidate_pool_size: int | None = None
     top_k: int | None = None
     min_score: float | None = None
+    escalate_context: bool = False
 
 
 class RetrievalBatch(BaseModel):
@@ -180,82 +176,20 @@ class TimelineDigestResult(BaseModel):
     markdown: str
 
 
-def build_timeline_digest_markdown(
-    period_label: str,
-    events: Sequence[TimelineEventInput],
-    *,
-    already_sorted: bool = False,
-) -> str:
-    """Render events chronologically into a compact episodic timeline digest."""
-    ordered = (
-        events
-        if already_sorted
-        else sorted(events, key=lambda item: (item.effective_at.strip(), item.source_id.strip()))
-    )
-    lines: list[str] = [f"# Project Timeline Digest: {period_label.strip()}"]
-    for event in ordered:
-        line = (
-            f"- [{event.effective_at.strip()}] ({event.source_type.strip()}, "
-            f"{event.lifecycle_status.strip().lower()}) **{event.title.strip()}** "
-            f"[`{event.source_id.strip()}`]: {event.summary.strip()}"
-        )
-        if event.supersedes_source_id and event.supersedes_source_id.strip():
-            line += f" (Supersedes: `{event.supersedes_source_id.strip()}`)"
-        lines.append(line)
-    return "\n".join(lines) + "\n"
-
-
-async def upsert_timeline_digest(
-    store: KnowledgeStore,
-    *,
-    space_id: str,
-    digest_source_id: str,
-    period_label: str,
-    events: Sequence[TimelineEventInput],
-) -> TimelineDigestResult:
-    """Validate events, compile chronological Markdown, and index as `timeline_digest`."""
-    clean_space = space_id.strip()
-    clean_digest_id = digest_source_id.strip()
-    clean_period = period_label.strip()
-    if not clean_space or not clean_digest_id or not clean_period:
-        raise ValueError("space_id, digest_source_id, and period_label must be non-empty")
-    if not events:
-        raise ValueError("At least one TimelineEventInput is required to build a timeline digest")
-
-    ordered = sorted(events, key=lambda item: (item.effective_at.strip(), item.source_id.strip()))
-    latest_effective_at = ordered[-1].effective_at.strip()
-    markdown = build_timeline_digest_markdown(clean_period, ordered, already_sorted=True)
-    chunks_indexed = await store.upsert(
-        KnowledgeDocumentInput(
-            space_id=clean_space,
-            source_type="timeline_digest",
-            source_id=clean_digest_id,
-            title=f"Project Timeline Digest: {clean_period}",
-            content=markdown,
-            metadata={
-                "valid_from": latest_effective_at,
-                "effective_at": latest_effective_at,
-                "lifecycle_status": "active",
-                "period_label": clean_period,
-                "events_count": len(ordered),
-            },
-        )
-    )
-    return TimelineDigestResult(
-        space_id=clean_space,
-        digest_source_id=clean_digest_id,
-        period_label=clean_period,
-        events_included=len(ordered),
-        chunks_indexed=chunks_indexed,
-        markdown=markdown,
-    )
-
-
 @runtime_checkable
 class KnowledgeIngestionPort(Protocol):
-    """Application port for synchronous document parsing, chunking, and indexing."""
+    """Application port for synchronous document parsing, chunking, indexing, and digests."""
 
     async def ingest(self, request: IngestDocumentRequest) -> IngestResult: ...
+
+    async def ingest_timeline_digest(
+        self,
+        *,
+        space_id: str,
+        digest_source_id: str,
+        period_label: str,
+        events: Sequence[TimelineEventInput],
+    ) -> TimelineDigestResult: ...
 
 
 @runtime_checkable
@@ -279,6 +213,15 @@ class KnowledgeRetrievalPort(Protocol):
     async def retrieve(self, query: RetrievalQuery) -> RetrievalBatch: ...
 
 
+@runtime_checkable
+class RetrievalCacheControl(Protocol):
+    """Optional cache invalidation capability exposed by retrieval engines with L1/L2 caches."""
+
+    async def invalidate_space(self, space_id: str) -> None: ...
+
+    async def invalidate_source(self, space_id: str, source_id: str) -> None: ...
+
+
 __all__ = [
     "IngestDocumentRequest",
     "IngestResult",
@@ -290,9 +233,8 @@ __all__ = [
     "KnowledgeRetrievalPort",
     "RankedPassage",
     "RetrievalBatch",
+    "RetrievalCacheControl",
     "RetrievalQuery",
     "TimelineDigestResult",
     "TimelineEventInput",
-    "build_timeline_digest_markdown",
-    "upsert_timeline_digest",
 ]

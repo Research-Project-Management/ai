@@ -4,7 +4,20 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
-from ai.shared.contracts.agent_spec import CitationItem
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class CitationItem(BaseModel):
+    """Structured provenance item returned by specialist agents."""
+
+    model_config = ConfigDict(frozen=True)
+
+    index: int | None = Field(default=None, ge=1)
+    source_id: str = Field(..., min_length=1)
+    title: str = ""
+    url: str | None = None
+    page: int | None = None
+    snippet: str = ""
 
 CITATION_INSTRUCTIONS: Final[str] = (
     "Cite supporting evidence inline right after claims using exact [[cite:N]] markers matching "
@@ -264,3 +277,15 @@ def select_indexed_citations(
         return []
 
     return [candidates[idx - 1].model_copy(update={"index": idx}) for idx in cited_indices]
+
+
+__all__ = [
+    "CITATION_INSTRUCTIONS",
+    "CitationItem",
+    "extract_cited_indices",
+    "format_citation_snippet",
+    "format_evidence_tag",
+    "remap_citation_markers",
+    "sanitize_citation_markers",
+    "select_indexed_citations",
+]

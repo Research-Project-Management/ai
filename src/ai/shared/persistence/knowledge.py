@@ -20,6 +20,7 @@ from ai.shared.contracts.knowledge import (
     KnowledgeStore,
 )
 from ai.shared.llm.embeddings import build_embedder
+from ai.shared.persistence.knowledge_hybrid import build_space_filter, run_hybrid_query
 from ai.shared.persistence.sparse_bm25 import chunk_text, compute_sparse_vector
 
 _UPSERT_BATCH_SIZE = 128
@@ -301,64 +302,23 @@ class QdrantKnowledgeStore:
         source_ids: Sequence[str] = (),
     ) -> list[KnowledgeHit]:
         await self._ensure_collection()
-        must: list[models.Condition] = [
-            models.FieldCondition(
-                key="space_id",
-                match=models.MatchValue(value=space_id),
-            )
-        ]
-        if source_types:
-            must.append(
-                models.FieldCondition(
-                    key="source_type",
-                    match=models.MatchAny(any=list(source_types)),
-                )
-            )
-        if source_ids:
-            must.append(
-                models.FieldCondition(
-                    key="source_id",
-                    match=models.MatchAny(any=list(source_ids)),
-                )
-            )
-
-        q_filter = models.Filter(must=must)
+        q_filter = build_space_filter(
+            space_id=space_id,
+            source_types=source_types,
+            source_ids=source_ids,
+        )
         dense_query = await self._embedder.embed_query(query)
-        sparse_query = compute_sparse_vector(query, is_query=True)
-
-        if sparse_query.indices:
-            res = await self._qdrant.query_points(
-                collection_name=self._target,
-                prefetch=[
-                    models.Prefetch(
-                        query=dense_query,
-                        using="dense",
-                        limit=max(limit * 2, 10),
-                    ),
-                    models.Prefetch(
-                        query=sparse_query,
-                        using="sparse",
-                        limit=max(limit * 2, 10),
-                    ),
-                ],
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                query_filter=q_filter,
-                limit=limit,
-                with_payload=True,
-            )
-        else:
-            res = await self._qdrant.query_points(
-                collection_name=self._target,
-                query=dense_query,
-                using="dense",
-                query_filter=q_filter,
-                limit=limit,
-                with_payload=True,
-            )
-
+        points = await run_hybrid_query(
+            self._qdrant,
+            collection_name=self._target,
+            dense_query=dense_query,
+            query_text=query,
+            query_filter=q_filter,
+            limit=limit,
+        )
         return [
             self._payload_to_hit(point.payload or {}, score=float(point.score))
-            for point in res.points
+            for point in points
         ]
 
     @staticmethod
@@ -447,6 +407,55 @@ class QdrantKnowledgeStore:
         hits.sort(key=lambda h: (h.source_type, h.source_id, h.chunk_index))
         return hits
 
+    async def fetch_source_chunks(
+        self,
+        *,
+        space_id: str,
+        source_ids: Sequence[str],
+        max_chunks: int = 128,
+    ) -> list[KnowledgeHit]:
+        """Fetch indexed chunks for `source_ids` inside `space_id` ordered by `(source_id, chunk_index)`."""
+        clean_space = space_id.strip()
+        clean_sources = tuple(dict.fromkeys(s.strip() for s in source_ids if s.strip()))
+        if not clean_space or not clean_sources or max_chunks <= 0:
+            return []
+
+        await self._ensure_collection()
+        per_source_limit = max(1, min(max_chunks, 128))
+
+        async def _scroll_one(sid: str) -> list[KnowledgeHit]:
+            records, _ = await self._qdrant.scroll(
+                collection_name=self._target,
+                scroll_filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="space_id",
+                            match=models.MatchValue(value=clean_space),
+                        ),
+                        models.FieldCondition(
+                            key="source_id",
+                            match=models.MatchValue(value=sid),
+                        ),
+                        models.FieldCondition(
+                            key="chunk_index",
+                            range=models.Range(gte=0, lt=per_source_limit),
+                        ),
+                    ]
+                ),
+                limit=per_source_limit + 4,
+                with_payload=True,
+                with_vectors=False,
+            )
+            return [self._payload_to_hit(rec.payload or {}, score=0.0) for rec in records]
+
+        batches = await asyncio.gather(*(_scroll_one(sid) for sid in clean_sources))
+        source_rank = {sid: idx for idx, sid in enumerate(clean_sources)}
+        combined = [hit for batch in batches for hit in batch]
+        combined.sort(
+            key=lambda h: (source_rank.get(h.source_id, len(clean_sources)), h.chunk_index)
+        )
+        return combined
+
     async def delete_source(self, *, space_id: str, source_type: str, source_id: str) -> bool:
         await self._ensure_collection()
         await self._qdrant.delete(
@@ -469,24 +478,42 @@ class QdrantKnowledgeStore:
                     ]
                 )
             ),
+            wait=True,
         )
         return True
 
     async def delete_space(self, *, space_id: str) -> bool:
         await self._ensure_collection()
+        space_filter = models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="space_id",
+                    match=models.MatchValue(value=space_id),
+                )
+            ]
+        )
         await self._qdrant.delete(
             collection_name=self._target,
-            points_selector=models.FilterSelector(
-                filter=models.Filter(
-                    must=[
-                        models.FieldCondition(
-                            key="space_id",
-                            match=models.MatchValue(value=space_id),
-                        )
-                    ]
-                )
-            ),
+            points_selector=models.FilterSelector(filter=space_filter),
+            wait=True,
         )
+        # Local Qdrant in-memory mode can retain points under single-field FilterSelector;
+        # sweep any remaining point IDs explicitly.
+        while True:
+            points, _ = await self._qdrant.scroll(
+                collection_name=self._target,
+                scroll_filter=space_filter,
+                limit=256,
+                with_payload=False,
+                with_vectors=False,
+            )
+            if not points:
+                break
+            await self._qdrant.delete(
+                collection_name=self._target,
+                points_selector=models.PointIdsList(points=[p.id for p in points]),
+                wait=True,
+            )
         return True
 
 

@@ -15,7 +15,7 @@ from ai.shared.config.agents import (
 from ai.shared.config.database import DatabaseConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
-from ai.shared.config.rag import IngestionConfig, RagWorkflowConfig, RerankConfig
+from ai.shared.config.rag import IngestionConfig, RagConfig, RerankConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import ServerConfig
 from ai.shared.config.token_budget import TokenBudgetConfig
@@ -47,7 +47,7 @@ class Settings(BaseModel):
     token_budget: TokenBudgetConfig = Field(default_factory=TokenBudgetConfig)
     ingestion: IngestionConfig = Field(default_factory=IngestionConfig)
     rerank: RerankConfig = Field(default_factory=RerankConfig)
-    rag: RagWorkflowConfig = Field(default_factory=RagWorkflowConfig)
+    rag: RagConfig = Field(default_factory=RagConfig)
     web_search: WebSearchConfig = Field(default_factory=WebSearchConfig)
     library: LibraryConfig = Field(default_factory=LibraryConfig)
     editor: EditorConfig = Field(default_factory=EditorConfig)

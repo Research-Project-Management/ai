@@ -8,7 +8,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TodoStatus = Literal["pending", "in_progress", "completed"]
-InterruptKind = Literal["approval", "clarification", "plan_review"]
 
 
 class TodoItem(BaseModel):
@@ -217,3 +216,14 @@ class PlanState(BaseModel):
             else "[Plan Mode Status] INACTIVE — execute normally."
         )
         return f"{_PLAN_POLICY_SECTION}\n\n{status_line}"
+
+__all__ = [
+    "ClarificationAnswer",
+    "ClarificationQuestion",
+    "PlanState",
+    "QuestionOption",
+    "TodoItem",
+    "TodoStatus",
+    "coerce_todo_items",
+    "validate_todo_list",
+]

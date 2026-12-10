@@ -25,3 +25,5 @@ def bind_delegation_token(token: str) -> Iterator[None]:
         yield
     finally:
         safe_reset_contextvar(_DELEGATION_TOKEN, reset_token)
+
+__all__ = ["bind_delegation_token", "get_delegation_token"]

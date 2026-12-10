@@ -5,9 +5,7 @@ and any write tier (`write`, `safe_write`, `destructive`). Policies: `readonly`,
 (confirm only destructive tiers) and `all_writes` (confirm every write tier).
 """
 
-from typing import Any, Literal
-
-AutonomyLevel = Literal["supervised", "balanced", "autonomous"]
+from typing import Any
 
 _NO_CONFIRM_TIERS = frozenset({"read", "propose"})
 _APPROVE_WORDS = frozenset({"approve", "approved", "yes", "true"})
@@ -84,3 +82,10 @@ def parse_hitl_approval(decision: Any, interrupt_id: str | None = None) -> bool:
             return parse_hitl_approval(decision[0], interrupt_id=None)
         return all(parse_hitl_approval(item, interrupt_id=None) for item in decision)
     return False
+
+__all__ = [
+    "is_blocked_by_policy",
+    "parse_hitl_approval",
+    "requires_confirmation",
+    "resolve_hitl_policy",
+]
