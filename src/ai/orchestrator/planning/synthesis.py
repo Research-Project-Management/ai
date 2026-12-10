@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.shared.contracts.agent_spec import AgentOutput, CitationItem
+from ai.shared.contracts.agent_spec import AgentOutput
 from ai.shared.contracts.citations import (
     CITATION_INSTRUCTIONS,
+    CitationItem,
     format_evidence_tag,
     remap_citation_markers,
 )

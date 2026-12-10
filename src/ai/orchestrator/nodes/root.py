@@ -10,29 +10,31 @@ from typing import Any
 import httpx
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool
 from langgraph.store.base import BaseStore
 from langgraph.types import Send
 
 from ai.harness.engine import MultiAgentHarness
-from ai.harness.scope_airgap import (
+from ai.harness.governance.governor import format_round_signature
+from ai.harness.governance.policy import (
     DEFAULT_POLICIES,
     PolicyChain,
     PolicyContext,
 )
-from ai.orchestrator.compaction import NullCompactor
-from ai.orchestrator.context_policy import resolve_turn_budget
-from ai.orchestrator.direct_node import (
+from ai.orchestrator.context.compaction import NullCompactor
+from ai.orchestrator.context.curator import persist_curated_memories
+from ai.orchestrator.context.policy import resolve_turn_budget
+from ai.orchestrator.guards import CitationIntegrityGuard
+from ai.orchestrator.nodes.direct import (
     DirectNodeRunner,
     route_after_direct,
-    should_use_fast_direct,
 )
-from ai.orchestrator.direct_tools import resolve_space_id
-from ai.orchestrator.guards import CitationIntegrityGuard
-from ai.orchestrator.invoker import OverflowResilientInvoker
-from ai.orchestrator.planner import advance_planned_stages, latest_user_query
-from ai.orchestrator.specialist_node import SpecialistNodeRunner
-from ai.orchestrator.synthesis import merge_specialist_artifacts, prepare_synthesis_bundle
+from ai.orchestrator.nodes.direct_tools import resolve_space_id
+from ai.orchestrator.nodes.invoker import OverflowResilientInvoker
+from ai.orchestrator.nodes.specialist import SpecialistNodeRunner
+from ai.orchestrator.planning.conflicts import find_output_conflicts
+from ai.orchestrator.planning.delegation import build_delegation_plan
+from ai.orchestrator.planning.planner import advance_planned_stages, latest_user_query
+from ai.orchestrator.planning.synthesis import merge_specialist_artifacts, prepare_synthesis_bundle
 from ai.shared.contracts.agent_spec import (
     RESET_AGENT_OUTPUTS,
     RESET_BLACKBOARD,
@@ -157,7 +159,6 @@ class RootGraphNodes:
             mcp_registry=self._mcp_registry,
             http_client=self._http_client,
         )
-        self._direct_tools_cache = self._direct.tools_cache
         self._specialist = SpecialistNodeRunner(
             registry=self._registry,
             harness=self._harness,
@@ -168,9 +169,6 @@ class RootGraphNodes:
     @property
     def has_blocking_guards(self) -> bool:
         return self._has_blocking_guards
-
-    def _get_direct_tools(self, state: RootState, config: RunnableConfig) -> list[BaseTool]:
-        return self._direct.get_tools(state, config)
 
     async def turn_init(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
         """Reset transient turn accumulators and optionally enrich workspace preferences & MCP."""
@@ -194,6 +192,7 @@ class RootGraphNodes:
             "round_count": 0,
             "plan_summary": "",
             "remaining_stages": [],
+            "delegation_plan": None,
             "executed_rounds": [],
             "todos": [],
             "direct_tool_round": 0,
@@ -258,6 +257,31 @@ class RootGraphNodes:
         has_token = bool(get_delegation_token())
         router_usage = RunUsage()
 
+        budget_decision = self._harness.check_run_budget(state.get("usage"), config=config)
+        if not budget_decision.allow_continue:
+            prev_rounds = list(state.get("executed_rounds") or [])
+            route = "->".join(prev_rounds) if prev_rounds else "direct"
+            return {
+                "round_count": current_round,
+                "routing_decision": RoutingDecision(
+                    mode="synthesize" if prior_outputs else "direct",
+                    reasoning=f"run budget exceeded: {budget_decision.reason}",
+                ),
+                "plan_summary": state.get("plan_summary", ""),
+                "remaining_stages": (),
+                "executed_rounds": prev_rounds,
+                "route": route,
+                "harness_profile": profile,
+                "peer_findings_enabled": profile.handoff_blackboard,
+                "supervisor_delegated": False,
+                "verification_feedback": "",
+                "harness_telemetry": HarnessTelemetry(
+                    llm_hops=0,
+                    pre_route_bypasses=1,
+                    policy_adjustments=0,
+                ),
+            }
+
         authorized_registry = self._harness.prepare_planner_registry(
             self._registry,
             req_ctx,
@@ -304,45 +328,33 @@ class RootGraphNodes:
         prior_remaining = state.get("remaining_stages") or ()
         prev_decision = state.get("routing_decision")
         if decision.mode == "delegate" and decision.targets:
-            round_sig = ",".join(
-                f"{t.agent}[{t.task_id}]" if t.task_id else t.agent for t in decision.targets
-            )
-            cur_target_sig = tuple(
-                (t.agent, " ".join(t.instruction.lower().split()), t.source_ids, t.target_urls)
-                for t in decision.targets
-            )
-            prev_target_sig = (
-                tuple(
-                    (t.agent, " ".join(t.instruction.lower().split()), t.source_ids, t.target_urls)
-                    for t in prev_decision.targets
-                )
-                if prev_decision is not None and prev_decision.mode == "delegate"
-                else ()
-            )
-            if (
-                prev_target_sig
-                and cur_target_sig == prev_target_sig
-                and not prior_remaining
-                and not str(state.get("verification_feedback") or "").strip()
+            if self._harness.is_duplicate_round(
+                decision,
+                prev_decision,
+                remaining_stages=prior_remaining,
+                verification_feedback=str(state.get("verification_feedback") or ""),
+                config=config,
             ):
                 decision = RoutingDecision(
                     mode="synthesize",
                     reasoning="identical specialist assignment already executed; synthesizing",
                 )
             else:
-                prev_rounds.append(round_sig)
+                prev_rounds.append(format_round_signature(decision.targets))
         route = "->".join(prev_rounds) if prev_rounds else "direct"
         plan_summary = decision.plan_summary or state.get("plan_summary", "")
         remaining_stages = advance_planned_stages(
             decision=decision,
             prior_remaining=state.get("remaining_stages") or (),
         )
+        delegation_plan = build_delegation_plan(decision, objective=latest_query)
 
         updates: dict[str, Any] = {
             "round_count": current_round,
             "routing_decision": decision,
             "plan_summary": plan_summary,
             "remaining_stages": remaining_stages,
+            "delegation_plan": delegation_plan.model_dump(mode="json") if delegation_plan else None,
             "executed_rounds": prev_rounds,
             "route": route,
             "harness_profile": profile,
@@ -375,19 +387,6 @@ class RootGraphNodes:
         """Continue to next supervisor round on planned follow-up or reactive failure/fallback."""
         return self._specialist.route_after_round(state, self._active_profile(state))
 
-    @staticmethod
-    def _should_use_fast_direct(
-        state: RootState,
-        *,
-        current_round: int,
-        prior_tool_msgs: Sequence[Any],
-    ) -> bool:
-        return should_use_fast_direct(
-            state,
-            current_round=current_round,
-            prior_tool_msgs=prior_tool_msgs,
-        )
-
     async def direct_respond(self, state: RootState, config: RunnableConfig) -> dict[str, Any]:
         """Generate a direct chat answer (or emit pending tool calls for `direct_tools`)."""
         return await self._direct.respond(state, config)
@@ -404,6 +403,9 @@ class RootGraphNodes:
         """Aggregate specialist outputs and synthesize the final cited response."""
         outputs = state.get("agent_outputs", [])
         merged_artifacts = merge_specialist_artifacts(outputs)
+        conflicts = find_output_conflicts(outputs)
+        if conflicts:
+            merged_artifacts["output_conflicts"] = list(conflicts)
 
         # Pre-check closed-loop completion verifier before invoking LLM synthesis to avoid streaming
         # an incomplete partial answer when a corrective round will be scheduled.
@@ -509,6 +511,14 @@ class RootGraphNodes:
             draft.artifacts,
             blackboard_enabled=profile.handoff_blackboard,
         )
+        space_id = resolve_space_id(state, config)
+        if self._space_memory is not None and space_id and profile.handoff_blackboard:
+            await persist_curated_memories(
+                self._space_memory,
+                space_id=space_id,
+                blackboard=state.get("blackboard") or (),
+                entity_ledger=consolidated_ledger,
+            )
         out_updates: dict[str, Any] = {
             "messages": [AIMessage(content=draft.content)],
             "final_response": draft.content,

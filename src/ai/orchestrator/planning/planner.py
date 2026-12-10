@@ -8,8 +8,8 @@ from typing import Any, Literal
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.compaction import is_context_overflow_error
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy, resolve_turn_budget
+from ai.orchestrator.context.compaction import is_context_overflow_error
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy, resolve_turn_budget
 from ai.orchestrator.prompts import build_supervisor_prompt
 from ai.shared.contracts.agent_spec import AgentTaskAssignment, RootState, RoutingDecision
 from ai.shared.contracts.harness import HarnessProfile
@@ -312,3 +312,11 @@ class LLMSupervisorPlanner:
             has_unresolved_questions=has_unresolved,
         )
         return decision, router_usage
+
+
+__all__ = [
+    "LLMSupervisorPlanner",
+    "advance_planned_stages",
+    "latest_user_query",
+    "parse_routing_decision",
+]

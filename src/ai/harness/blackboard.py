@@ -7,30 +7,18 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ai.shared.contracts.agent_spec import AgentOutput
-from ai.shared.contracts.harness import ArtifactVisibility, BlackboardEntry
+from ai.shared.contracts.harness import (
+    BLACKBOARD_ENTITY_ID_KEYS,
+    ArtifactVisibility,
+    BlackboardEntry,
+)
+from ai.shared.contracts.orchestration import AgentName
 from ai.shared.contracts.text import prune_head_tail
 
-_ID_KEYS = frozenset(
-    {
-        "id",
-        "item_id",
-        "page_id",
-        "work_item_id",
-        "project_id",
-        "experiment_id",
-        "run_id",
-        "sweep_id",
-        "artifact_id",
-        "protocol_id",
-        "capsule_id",
-        "document_id",
-        "source_id",
-        "file_id",
-        "collection_id",
-    }
-)
 _MAX_SUMMARY_CHARS = 3000
 _MAX_QUESTION_CHARS = 220
+_MAX_BLACKBOARD_IDS = 32
+_MAX_WALK_DEPTH = 5
 
 
 def _clip(text: str, limit: int) -> str:
@@ -57,7 +45,7 @@ def _add_seen_id(
     key: str,
     raw_val: object,
 ) -> None:
-    if not isinstance(raw_val, str) or sum(len(v) for v in bucket.values()) >= 32:
+    if not isinstance(raw_val, str) or len(seen) >= _MAX_BLACKBOARD_IDS:
         return
     clean = raw_val.strip()
     pair = (key, clean)
@@ -66,22 +54,28 @@ def _add_seen_id(
         bucket[key].append(clean)
 
 
-def _walk_ids(node: Any, bucket: dict[str, list[str]], seen: set[tuple[str, str]]) -> None:
-    if sum(len(v) for v in bucket.values()) >= 32:
+def _walk_ids(
+    node: Any,
+    bucket: dict[str, list[str]],
+    seen: set[tuple[str, str]],
+    *,
+    depth: int = 0,
+) -> None:
+    if depth > _MAX_WALK_DEPTH or len(seen) >= _MAX_BLACKBOARD_IDS:
         return
     if isinstance(node, Mapping):
         for k, v in node.items():
-            if k in _ID_KEYS:
+            if k in BLACKBOARD_ENTITY_ID_KEYS:
                 if isinstance(v, str):
                     _add_seen_id(bucket, seen, k, v)
                 elif isinstance(v, list | tuple):
                     for elem in v:
                         _add_seen_id(bucket, seen, k, elem)
             elif isinstance(v, Mapping | list | tuple):
-                _walk_ids(v, bucket, seen)
+                _walk_ids(v, bucket, seen, depth=depth + 1)
     elif isinstance(node, list | tuple):
         for elem in node:
-            _walk_ids(elem, bucket, seen)
+            _walk_ids(elem, bucket, seen, depth=depth + 1)
 
 
 def extract_blackboard_entries(
@@ -102,10 +96,7 @@ def extract_blackboard_entries(
                 sid = cite.source_id.strip()
                 if sid:
                     citation_ids.append(sid)
-                    pair = ("source_id", sid)
-                    if pair not in seen_pairs:
-                        seen_pairs.add(pair)
-                        id_bucket["source_id"].append(sid)
+                    _add_seen_id(id_bucket, seen_pairs, "source_id", sid)
             _walk_ids(out.artifacts, id_bucket, seen_pairs)
 
         questions: list[str] = []
@@ -235,11 +226,11 @@ def update_entity_ledger(
         if isinstance(raw_exported, list | tuple)
         else []
     )
+    exp_prefix = str(AgentName.EXPERIMENT)
 
     for entry in entries:
-        if not entry.verified_ids and not (
-            exported_slice and entry.producer.startswith("experiment_agent")
-        ):
+        is_exp_producer = entry.producer.startswith(exp_prefix)
+        if not entry.verified_ids and not (exported_slice and is_exp_producer):
             continue
         clean_ids = {k: list(v[:6]) for k, v in entry.verified_ids.items() if v}
         record: dict[str, Any] = {
@@ -247,7 +238,7 @@ def update_entity_ledger(
             "visibility": entry.visibility,
             "verified_ids": clean_ids,
         }
-        if exported_slice and entry.producer.startswith("experiment_agent"):
+        if exported_slice and is_exp_producer:
             record["exported_assets"] = exported_slice
         ledger = [
             prev
@@ -281,6 +272,7 @@ def render_entity_ledger_handoff(
         return ""
 
     id_rows: list[str] = []
+    seen_id_rows: set[str] = set()
     asset_rows: list[str] = []
     for item in reversed(visible):
         producer = str(item.get("producer") or "specialist")
@@ -290,7 +282,8 @@ def render_entity_ledger_handoff(
                 if isinstance(vals, list | tuple):
                     for val in vals[:4]:
                         row = f"{key}={val} | agent={producer}"
-                        if row not in id_rows and len(id_rows) < 12:
+                        if row not in seen_id_rows and len(id_rows) < 12:
+                            seen_id_rows.add(row)
                             id_rows.append(row)
         raw_assets = item.get("exported_assets")
         if not target_is_air_gapped and isinstance(raw_assets, list | tuple):

@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from ai.orchestrator.context_sections import render_request_context, render_space_memory
+from ai.orchestrator.context.sections import render_request_context, render_space_memory
 from ai.shared.contracts.agent_spec import AgentOutput
 from ai.shared.contracts.harness import BlackboardEntry
 from ai.shared.contracts.interaction import PlanState
@@ -394,3 +394,14 @@ def build_supervisor_prompt(
         static_sections=static_sections,
         volatile_sections=volatile_parts,
     )
+
+
+__all__ = [
+    "DIRECT_FAST_SYSTEM_PROMPT",
+    "DIRECT_RESPOND_SYSTEM_PROMPT",
+    "build_direct_system_prompt",
+    "build_fast_direct_system_prompt",
+    "build_supervisor_prompt",
+    "format_active_space_line",
+    "format_user_profile_line",
+]

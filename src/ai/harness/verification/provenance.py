@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from ai.shared.contracts.agent_spec import CitationItem
-from ai.shared.contracts.citations import sanitize_citation_markers
+from ai.shared.contracts.citations import CitationItem, sanitize_citation_markers
 from ai.shared.contracts.orchestration import DraftOutput
 
 

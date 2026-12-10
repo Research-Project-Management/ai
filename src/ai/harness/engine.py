@@ -14,17 +14,38 @@ from ai.harness.blackboard import (
     render_entity_ledger_handoff,
     update_entity_ledger,
 )
-from ai.harness.contract_verifier import verify_turn_completion
-from ai.harness.execution_governor import should_reactively_replan
-from ai.harness.provenance_gate import apply_citation_provenance_gate
-from ai.harness.scope_airgap import (
+from ai.harness.budget.governor import (
+    BudgetDecision,
+    BudgetPolicy,
+    evaluate_budget,
+)
+from ai.harness.budget.tracker import RunCostTracker, TokenUsage
+from ai.harness.governance.governor import (
+    is_duplicate_delegation_round,
+    should_reactively_replan,
+)
+from ai.harness.governance.policy import (
     DEFAULT_POLICIES,
     PolicyChain,
     PolicyContext,
-    filter_authorized_registry,
     pre_route_turn,
+)
+from ai.harness.governance.signals import ControlSignal, RunControlBus
+from ai.harness.security.airgap import (
+    filter_authorized_registry,
     scrub_airgap_context,
 )
+from ai.harness.security.approval import (
+    ApprovalVerdict,
+    evaluate_action_approval,
+)
+from ai.harness.security.guardrails import (
+    detect_prompt_injection,
+    redact_secrets,
+)
+from ai.harness.verification.contract import verify_turn_completion
+from ai.harness.verification.provenance import apply_citation_provenance_gate
+from ai.harness.verification.trace import RunTraceRecorder
 from ai.shared.contracts.agent_spec import AgentOutput, RoutingDecision
 from ai.shared.contracts.harness import (
     BlackboardEntry,
@@ -32,6 +53,7 @@ from ai.shared.contracts.harness import (
     VerificationVerdict,
 )
 from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
+from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary
 
 
@@ -43,9 +65,11 @@ class MultiAgentHarness:
         *,
         default_profile: HarnessProfile | None = None,
         policies: PolicyChain = DEFAULT_POLICIES,
+        budget_policy: BudgetPolicy | None = None,
     ) -> None:
         self._default_profile = default_profile or HarnessProfile.full()
         self._policies = policies
+        self._budget_policy = budget_policy
 
     @property
     def default_profile(self) -> HarnessProfile:
@@ -54,6 +78,63 @@ class MultiAgentHarness:
     def resolve_profile(self, config: RunnableConfig | Mapping[str, Any] | None) -> HarnessProfile:
         """Resolve per-run `HarnessProfile` override or fall back to `default_profile`."""
         return HarnessProfile.from_config(config, default=self._default_profile)
+
+    def resolve_budget_policy(
+        self,
+        config: RunnableConfig | Mapping[str, Any] | None,
+    ) -> BudgetPolicy | None:
+        """Resolve per-run `BudgetPolicy` override or fall back to `self._budget_policy`."""
+        if not isinstance(config, Mapping):
+            return self._budget_policy
+        configurable = config.get("configurable")
+        if not isinstance(configurable, Mapping):
+            return self._budget_policy
+        raw = configurable.get("budget_policy")
+        if raw is None:
+            return self._budget_policy
+        if isinstance(raw, BudgetPolicy):
+            return raw
+        if isinstance(raw, Mapping):
+            raw_tokens = raw.get("max_tokens")
+            raw_cost = raw.get("max_cost_usd")
+            raw_warn = raw.get("warn_ratio", 0.8)
+            return BudgetPolicy(
+                max_tokens=int(raw_tokens) if raw_tokens is not None else None,
+                max_cost_usd=float(raw_cost) if raw_cost is not None else None,
+                warn_ratio=float(raw_warn),
+            )
+        return self._budget_policy
+
+    def check_run_budget(
+        self,
+        usage: RunUsage | None,
+        *,
+        cost_usd: float = 0.0,
+        config: RunnableConfig | Mapping[str, Any] | None = None,
+    ) -> BudgetDecision:
+        """Evaluate accumulated run token/USD usage against the active `BudgetPolicy`."""
+        if not self.resolve_profile(config).execution_governor:
+            return BudgetDecision(status="ok", allow_continue=True)
+        policy = self.resolve_budget_policy(config)
+        if policy is None:
+            return BudgetDecision(status="ok", allow_continue=True)
+
+        tracker = RunCostTracker()
+        if usage is not None or cost_usd > 0.0:
+            input_tokens = max(0, usage.input_tokens) if usage is not None else 0
+            output_tokens = max(0, usage.output_tokens) if usage is not None else 0
+            total_tokens = max(0, usage.total_tokens) if usage is not None else 0
+            if total_tokens > input_tokens + output_tokens:
+                input_tokens += total_tokens - (input_tokens + output_tokens)
+            tracker.record(
+                "run",
+                TokenUsage(
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    cost_usd=max(0.0, float(cost_usd)),
+                ),
+            )
+        return evaluate_budget(tracker, policy)
 
     async def compact_turn_history(
         self,
@@ -199,6 +280,25 @@ class MultiAgentHarness:
             enabled=airgap_enabled,
         )
 
+    def is_duplicate_round(
+        self,
+        decision: RoutingDecision,
+        previous_decision: RoutingDecision | None,
+        *,
+        remaining_stages: Sequence[Any] = (),
+        verification_feedback: str = "",
+        config: RunnableConfig | Mapping[str, Any] | None = None,
+    ) -> bool:
+        """Return True when execution governance detects an identical repeated delegation round."""
+        if not self.resolve_profile(config).execution_governor:
+            return False
+        return is_duplicate_delegation_round(
+            decision,
+            previous_decision,
+            remaining_stages=remaining_stages,
+            verification_feedback=verification_feedback,
+        )
+
     def should_replan_after_round(
         self,
         *,
@@ -234,6 +334,10 @@ class MultiAgentHarness:
             draft,
             enabled=profile.provenance_gate,
         )
+        if profile.scope_airgap:
+            scrubbed = redact_secrets(sanitized.content)
+            if scrubbed != sanitized.content:
+                sanitized = sanitized.model_copy(update={"content": scrubbed})
         verdict = verify_turn_completion(
             sanitized,
             state,
@@ -242,6 +346,76 @@ class MultiAgentHarness:
             enabled=profile.completion_verifier,
         )
         return sanitized, verdict, stripped_count
+
+    def screen_input_text(
+        self,
+        text: str,
+        *,
+        config: RunnableConfig | Mapping[str, Any] | None = None,
+    ) -> tuple[str, ...]:
+        """Detect prompt-injection patterns in `text` when the security pillar is active."""
+        if not self.resolve_profile(config).scope_airgap:
+            return ()
+        return detect_prompt_injection(text)
+
+    def scrub_output_secrets(
+        self,
+        text: str,
+        *,
+        config: RunnableConfig | Mapping[str, Any] | None = None,
+    ) -> str:
+        """Redact credential and token patterns from `text` when the security pillar is active."""
+        if not self.resolve_profile(config).scope_airgap:
+            return text
+        return redact_secrets(text)
+
+    def evaluate_action_risk(
+        self,
+        *,
+        risk_tier: str,
+        default_policy: str = "destructive",
+        autonomy_level: str | None = None,
+        config: RunnableConfig | Mapping[str, Any] | None = None,
+    ) -> ApprovalVerdict:
+        """Evaluate whether a tool action may proceed, requires HITL confirmation, or is blocked."""
+        resolved_autonomy = autonomy_level
+        if resolved_autonomy is None and isinstance(config, Mapping):
+            configurable = config.get("configurable")
+            if isinstance(configurable, Mapping):
+                raw_level = configurable.get("autonomy_level")
+                if isinstance(raw_level, str):
+                    resolved_autonomy = raw_level
+        return evaluate_action_approval(
+            risk_tier=risk_tier,
+            default_policy=default_policy,
+            autonomy_level=resolved_autonomy,
+            enabled=self.resolve_profile(config).scope_airgap,
+        )
+
+    def create_control_bus(self) -> RunControlBus:
+        """Create a fresh per-run `RunControlBus` for broadcasting halt/cancel control signals."""
+        return RunControlBus()
+
+    def evaluate_halt_signal(
+        self,
+        bus: RunControlBus | None,
+        *,
+        config: RunnableConfig | Mapping[str, Any] | None = None,
+    ) -> ControlSignal | None:
+        """Return the active halt `ControlSignal` when `bus` is halted and execution governance is active."""
+        if bus is None or not bus.is_halted or not self.resolve_profile(config).execution_governor:
+            return None
+        return bus.latest_signal
+
+    def create_run_trace(
+        self,
+        *,
+        run_id: str = "",
+        config: RunnableConfig | Mapping[str, Any] | None = None,
+    ) -> RunTraceRecorder:
+        """Create a per-run `RunTraceRecorder` bound to the resolved `HarnessProfile`."""
+        profile = self.resolve_profile(config)
+        return RunTraceRecorder(run_id=run_id, profile_name=profile.name)
 
 
 __all__ = ["MultiAgentHarness"]

@@ -11,14 +11,14 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
-from ai.orchestrator.context_policy import resolve_turn_budget
-from ai.orchestrator.direct_tools import (
+from ai.orchestrator.context.policy import resolve_turn_budget
+from ai.orchestrator.nodes.direct_tools import (
     MAX_DIRECT_TOOL_ROUNDS,
     build_direct_tools,
     execute_direct_tool_calls,
     resolve_space_id,
 )
-from ai.orchestrator.invoker import OverflowResilientInvoker
+from ai.orchestrator.nodes.invoker import OverflowResilientInvoker
 from ai.orchestrator.prompts import (
     build_direct_system_prompt,
     build_fast_direct_system_prompt,
