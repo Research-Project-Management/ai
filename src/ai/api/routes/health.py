@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Response, status
 
 from ai.api.container import RuntimeContainerPort
-from ai.api.dependencies import (
+from ai.api.gate.auth import (
     get_container,
     get_health_probes,
     get_server_config,
@@ -16,8 +16,10 @@ from ai.api.dependencies import (
 )
 from ai.api.schemas import HealthResponse
 from ai.shared.config.server import ServerConfig
-from ai.shared.contracts.health import HealthProbe, evaluate_health
+from ai.shared.contracts.health import HealthProbe
+from ai.shared.resilience.health_runner import evaluate_health
 from ai.shared.resilience.prometheus import render_prometheus_metrics
+from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
 from ai.shared.resilience.token_budget import TokenBudget
 
 router = APIRouter(tags=["health"])
@@ -65,12 +67,21 @@ async def resilience_health(
 ) -> dict[str, Any]:
     """Return Circuit Breaker states, tool & LLM metrics, queue depth, and token quotas."""
     breakers, tool_metrics, llm_metrics, ingestion_queue = _collect_runtime_snapshots(container)
+    profile = resolve_adaptive_resource_profile(
+        uvicorn_workers_override=container.settings.server.uvicorn_workers,
+    )
+    cache_snapshot_fn = getattr(container.retrieval_engine, "cache_snapshot", None)
+    cache_stats = cache_snapshot_fn() if callable(cache_snapshot_fn) else {}
     return {
         "circuit_breakers": breakers,
         "tool_metrics": tool_metrics,
         "llm_metrics": llm_metrics,
         "ingestion_queue": ingestion_queue,
         "token_budget": await token_budget.snapshot(),
+        "resource_profile": {
+            **profile.to_telemetry_dict(),
+            **(cache_stats if isinstance(cache_stats, dict) else {}),
+        },
     }
 
 

@@ -9,8 +9,8 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
 from ai.api.container import RuntimeContainerPort
-from ai.api.dependencies import bind_run_context
-from ai.api.errors import translate_upstream_errors
+from ai.api.gate.auth import bind_run_context
+from ai.api.gate.errors import translate_upstream_errors
 from ai.api.schemas import ChatRequest
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.interaction import PlanState

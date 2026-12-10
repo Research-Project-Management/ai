@@ -12,7 +12,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 from redis.exceptions import RedisError
 
 from ai.api.container import RuntimeContainerPort
-from ai.api.dependencies import (
+from ai.api.gate.auth import (
     enforce_space_rate_limit,
     get_container,
     get_ingestion_job_runner,
@@ -37,15 +37,15 @@ from ai.shared.contracts.knowledge import (
     KnowledgeDocumentInput,
     KnowledgeStore,
 )
-from ai.shared.contracts.knowledge_ops import (
+from ai.shared.contracts.knowledge_ports import (
     IngestDocumentRequest,
     IngestionJobPort,
     IngestionJobRecord,
     IngestionQueueFullError,
     KnowledgeIngestionPort,
     KnowledgeRetrievalPort,
+    RetrievalCacheControl,
     RetrievalQuery,
-    upsert_timeline_digest,
 )
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.resilience.cache import bump_space_corpus_version
@@ -181,6 +181,7 @@ async def upsert_knowledge(
     payload: KnowledgeUpsertRequest,
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
     pipeline: Annotated[KnowledgeIngestionPort, Depends(get_ingestion_pipeline)],
+    retrieval_engine: Annotated[KnowledgeRetrievalPort, Depends(get_retrieval_engine)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ) -> KnowledgeUpsertResponse:
     """Embed and idempotently index explicit chunks or structure-chunk plain content."""
@@ -207,6 +208,10 @@ async def upsert_knowledge(
                     metadata=payload.metadata,
                 )
                 chunks_indexed = await store.upsert(doc)
+                if isinstance(retrieval_engine, RetrievalCacheControl):
+                    await retrieval_engine.invalidate_source(
+                        payload.space_id, payload.source_id
+                    )
             else:
                 ingest_res = await pipeline.ingest(
                     IngestDocumentRequest(
@@ -263,6 +268,7 @@ async def delete_knowledge_source(
     source_type: str,
     source_id: str,
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
+    retrieval_engine: Annotated[KnowledgeRetrievalPort, Depends(get_retrieval_engine)],
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
     space_id: Annotated[str, Query(min_length=1)],
 ) -> KnowledgeDeleteResponse:
@@ -273,8 +279,10 @@ async def delete_knowledge_source(
             source_type=source_type,
             source_id=source_id,
         )
-    if deleted > 0:
+    if deleted:
         await bump_space_corpus_version(container.redis_client, space_id)
+        if isinstance(retrieval_engine, RetrievalCacheControl):
+            await retrieval_engine.invalidate_source(space_id, source_id)
     return KnowledgeDeleteResponse(
         space_id=space_id,
         deleted=deleted,
@@ -286,15 +294,14 @@ async def delete_knowledge_source(
 @router.post("/knowledge/timeline-digest", response_model=KnowledgeTimelineDigestResponse)
 async def create_timeline_digest(
     payload: KnowledgeTimelineDigestRequest,
-    store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
+    pipeline: Annotated[KnowledgeIngestionPort, Depends(get_ingestion_pipeline)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ) -> KnowledgeTimelineDigestResponse:
     """Compile chronological project events into an indexed timeline digest."""
     await enforce_space_rate_limit(payload.space_id, limiter)
     try:
         with _guard_knowledge_storage("timeline_digest"):
-            res = await upsert_timeline_digest(
-                store,
+            res = await pipeline.ingest_timeline_digest(
                 space_id=payload.space_id,
                 digest_source_id=payload.digest_source_id,
                 period_label=payload.period_label,
@@ -319,11 +326,14 @@ async def create_timeline_digest(
 async def delete_space_knowledge(
     space_id: str,
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
+    retrieval_engine: Annotated[KnowledgeRetrievalPort, Depends(get_retrieval_engine)],
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> KnowledgeDeleteResponse:
     """Purge all indexed vector knowledge belonging to a Flux space."""
     with _guard_knowledge_storage("delete_space"):
         deleted = await store.delete_space(space_id=space_id)
-    if deleted > 0:
+    if deleted:
         await bump_space_corpus_version(container.redis_client, space_id)
+        if isinstance(retrieval_engine, RetrievalCacheControl):
+            await retrieval_engine.invalidate_space(space_id)
     return KnowledgeDeleteResponse(space_id=space_id, deleted=deleted)

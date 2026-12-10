@@ -4,15 +4,15 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from ai.api.routers.agents import router as agents_router
-from ai.api.routers.chat import router as chat_router
-from ai.api.routers.extensions import router as extensions_router
-from ai.api.routers.health import router as health_router
-from ai.api.routers.knowledge import router as knowledge_router
-from ai.api.routers.memory import router as memory_router
-from ai.api.routers.runs import router as runs_router
-from ai.api.routers.threads import router as threads_router
-from ai.bootstrap import RuntimeOverrides, build_lifespan
+from ai.api.routes.agents import router as agents_router
+from ai.api.routes.chat import router as chat_router
+from ai.api.routes.extensions import router as extensions_router
+from ai.api.routes.health import router as health_router
+from ai.api.routes.knowledge import router as knowledge_router
+from ai.api.routes.memory import router as memory_router
+from ai.api.routes.runs import router as runs_router
+from ai.api.routes.threads import router as threads_router
+from ai.composition.bootstrap import RuntimeOverrides, build_lifespan
 from ai.shared.config.settings import Settings, load_settings
 
 

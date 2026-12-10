@@ -11,17 +11,17 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
-from ai.api.checkpoint_diff import resolve_graph_messages, to_langchain_messages
 from ai.api.container import RuntimeContainerPort
-from ai.api.dependencies import (
+from ai.api.gate.auth import (
     build_space_context,
     enforce_space_rate_limit,
     enforce_space_token_budget,
 )
-from ai.api.run_runner import BackgroundRunRunner
+from ai.api.runtime.commands import execute_slash_command
+from ai.api.runtime.diff import resolve_graph_messages, to_langchain_messages
+from ai.api.runtime.runner import BackgroundRunRunner
 from ai.api.schemas import ChatRequest, ResumeRequest
-from ai.api.slash_commands import execute_slash_command
-from ai.api.sse import RunSpec
+from ai.api.stream.sse import RunSpec
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.orchestration import InputGuard, InputGuardViolation

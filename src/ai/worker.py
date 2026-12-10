@@ -26,7 +26,7 @@ from ai.agents.rag.ingestion.queue import (
     read_spool_bytes,
 )
 from ai.agents.rag.module import build_rag_module
-from ai.runtime_builder import build_models, enter_infra
+from ai.composition.builder import build_models, enter_infra
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
@@ -280,7 +280,7 @@ async def run_worker(settings: Settings | None = None) -> None:
             knowledge_store=infra.knowledge_store,
             ingestion_config=cfg.ingestion,
             rerank_config=cfg.rerank,
-            workflow_config=cfg.rag,
+            rag_config=cfg.rag,
             allow_remote_rerank=allow_remote,
             backend_url=cfg.server.backend_url,
             internal_api_key=cfg.server.internal_api_key.get_secret_value().strip(),
