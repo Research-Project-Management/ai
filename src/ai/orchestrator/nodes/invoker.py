@@ -9,8 +9,8 @@ from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
-from ai.orchestrator.compaction import is_context_overflow_error
-from ai.orchestrator.direct_tools import invoke_direct_model
+from ai.orchestrator.context.compaction import is_context_overflow_error
+from ai.orchestrator.nodes.direct_tools import invoke_direct_model
 from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.orchestration import ContextWindowPolicy
 from ai.shared.contracts.run_control import RunUsage

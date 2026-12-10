@@ -30,8 +30,6 @@ _COMPACTION_SYSTEM_PROMPT = (
     f"2. Rely strictly on the transcript and prior summary; never invent details. {CLEAN_TYPOGRAPHY_RULE}"
 )
 
-_OVERFLOW_MARKERS = CONTEXT_OVERFLOW_MARKERS
-
 
 def is_context_overflow_error(exc: Exception) -> bool:
     """Return True when an LLM provider exception indicates a prompt context-window overflow."""
@@ -41,7 +39,7 @@ def is_context_overflow_error(exc: Exception) -> bool:
         if val:
             parts.append(str(val))
     haystack = " ".join(parts).lower()
-    return any(marker in haystack for marker in _OVERFLOW_MARKERS)
+    return any(marker in haystack for marker in CONTEXT_OVERFLOW_MARKERS)
 
 
 def _msg_role(msg: BaseMessage) -> str:
@@ -195,3 +193,11 @@ class RollingSummaryCompactor:
             summary_text = summary_text[: cfg.max_summary_chars - 1].rstrip() + "…"
 
         return SessionSummary(text=summary_text, compacted_count=cut_index)
+
+
+__all__ = [
+    "NullCompactor",
+    "RollingSummaryCompactor",
+    "find_safe_cut_index",
+    "is_context_overflow_error",
+]

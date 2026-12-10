@@ -1,0 +1,52 @@
+"""Contracts for planning bounded work across specialist departments."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Topology = Literal["single", "sequential", "parallel", "tree", "review_loop"]
+
+
+class DelegationTask(BaseModel):
+    """A bounded unit of work assigned to one business department."""
+
+    model_config = ConfigDict(frozen=True)
+
+    task_id: str = Field(..., min_length=1)
+    department: str = Field(..., min_length=1)
+    instruction: str = Field(..., min_length=1)
+    depends_on: tuple[str, ...] = ()
+    read_scopes: tuple[str, ...] = ()
+    write_scopes: tuple[str, ...] = ()
+    max_steps: int = Field(default=8, ge=1, le=100)
+
+
+class DelegationPlan(BaseModel):
+    """Immutable execution plan shared by executive and runtime orchestration."""
+
+    model_config = ConfigDict(frozen=True)
+
+    objective: str = Field(..., min_length=1)
+    tasks: tuple[DelegationTask, ...] = Field(..., min_length=1)
+    topology: Topology = "single"
+    completion_criteria: tuple[str, ...] = Field(..., min_length=1)
+    max_cost_usd: float | None = Field(default=None, ge=0)
+    max_latency_seconds: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def validate_dependencies(self) -> DelegationPlan:
+        task_ids = {task.task_id for task in self.tasks}
+        missing = {
+            dependency
+            for task in self.tasks
+            for dependency in task.depends_on
+            if dependency not in task_ids
+        }
+        if missing:
+            raise ValueError(f"unknown delegation dependencies: {sorted(missing)}")
+        return self
+
+
+__all__ = ["DelegationPlan", "DelegationTask", "Topology"]

@@ -8,7 +8,9 @@ from typing import Any
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.harness.provenance_gate import apply_citation_provenance_gate
+from ai.harness.security.guardrails import detect_prompt_injection
+from ai.harness.verification.contract import evaluate_groundedness_signals
+from ai.harness.verification.provenance import apply_citation_provenance_gate
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.orchestration import DraftOutput, InputGuardViolation
 
@@ -53,6 +55,20 @@ def _is_non_blank_content(cleaned_content: Any) -> bool:
     return bool(str(cleaned_content).strip())
 
 
+def _extract_text(cleaned_content: Any) -> str:
+    if isinstance(cleaned_content, str):
+        return cleaned_content
+    if isinstance(cleaned_content, list):
+        parts: list[str] = []
+        for block in cleaned_content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and isinstance(block.get("text"), str):
+                parts.append(block["text"])
+        return "\n".join(parts)
+    return str(cleaned_content)
+
+
 class DefaultInputGuard:
     """Reject oversized, empty, or over-length inbound message lists and strip null bytes."""
 
@@ -61,16 +77,18 @@ class DefaultInputGuard:
         *,
         max_messages: int = 100,
         max_message_chars: int = 50_000,
+        block_prompt_injection: bool = True,
     ) -> None:
         self._max_messages = max_messages
         self._max_message_chars = max_message_chars
+        self._block_prompt_injection = block_prompt_injection
 
     async def validate_messages(
         self,
         messages: Sequence[BaseMessage],
         config: RunnableConfig,
     ) -> list[BaseMessage]:
-        del config
+        profile = HarnessProfile.from_config(config)
         if not messages:
             raise InputGuardViolation("At least one message is required")
         if len(messages) > self._max_messages:
@@ -92,6 +110,12 @@ class DefaultInputGuard:
                 has_non_blank = True
             if isinstance(msg, HumanMessage) or getattr(msg, "type", "") == "human":
                 latest_user_non_blank = msg_non_blank
+                if self._block_prompt_injection and profile.scope_airgap:
+                    rules = detect_prompt_injection(_extract_text(cleaned_content))
+                    if rules:
+                        raise InputGuardViolation(
+                            f"Prompt injection detected: {', '.join(rules)}"
+                        )
             sanitized.append(msg.model_copy(update={"content": cleaned_content}))
 
         if not has_non_blank:
@@ -132,19 +156,19 @@ class GroundednessIntegrityGuard:
         profile = HarnessProfile.from_config(config)
         if not profile.completion_verifier:
             return draft
-        low_evidence = bool(draft.artifacts.get("low_evidence")) or (
-            bool(draft.agent_outputs)
-            and all(bool(out.artifacts.get("low_evidence")) for out in draft.agent_outputs)
-        )
-        todos = state.get("todos") if isinstance(state, dict) else ()
-        incomplete_todos = sum(
-            1 for item in (todos or ()) if getattr(item, "status", "") != "completed"
-        )
+        grounded, low_evidence, incomplete_todos = evaluate_groundedness_signals(draft, state)
         verification = {
-            "grounded": (not low_evidence) and (bool(draft.citations) or not draft.agent_outputs),
+            "grounded": grounded,
             "low_evidence": low_evidence,
             "incomplete_todos": incomplete_todos,
         }
         return draft.model_copy(
             update={"artifacts": {**draft.artifacts, "verification": verification}}
         )
+
+
+__all__ = [
+    "CitationIntegrityGuard",
+    "DefaultInputGuard",
+    "GroundednessIntegrityGuard",
+]

@@ -12,14 +12,13 @@ from langgraph.errors import GraphBubbleUp
 from langgraph.types import Send
 
 from ai.harness.engine import MultiAgentHarness
-from ai.shared.contracts.agent_spec import (
-    AgentOutput,
-    AgentSpec,
-    CitationItem,
-    RootState,
-)
+from ai.orchestrator.runtime.completion import state_plan_completion_status
+from ai.orchestrator.runtime.dispatch import planned_targets
+from ai.orchestrator.runtime.round import record_round_updates
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.errors import BackendGatewayError
-from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
+from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.interaction import coerce_todo_items
 from ai.shared.contracts.orchestration import AgentName, AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
@@ -214,7 +213,8 @@ class SpecialistNodeRunner:
     def dispatch(self, state: RootState, profile: HarnessProfile) -> str | list[Send]:
         """Fan out `Send` commands to selected specialist slices, or route to direct/synthesizer."""
         decision = state.get("routing_decision")
-        if decision is None or decision.mode != "delegate" or not decision.targets:
+        targets = planned_targets(state)
+        if decision is None or decision.mode != "delegate" or not targets:
             prior_outputs = state.get("agent_outputs") or ()
             if (
                 decision is not None
@@ -227,8 +227,22 @@ class SpecialistNodeRunner:
         entries = state.get("blackboard") or ()
         ledger = state.get("entity_ledger") or ()
         raw_ctx = state.get("context")
+        airgap_ctx, _ = self._harness.project_worker_context(
+            raw_ctx,
+            target_is_air_gapped=True,
+            airgap_enabled=profile.scope_airgap,
+        )
+        airgap_outputs = (
+            [
+                o
+                for o in (state.get("agent_outputs") or ())
+                if (s := self._registry.get(o.agent)) is not None and s.air_gapped
+            ]
+            if profile.scope_airgap
+            else []
+        )
         dispatched: list[Send] = []
-        for target in decision.targets:
+        for target in targets:
             spec = self._registry.get(target.agent)
             is_air_gapped = bool(spec is not None and spec.air_gapped)
             handoff, _ = self._harness.build_worker_handoff(
@@ -245,11 +259,6 @@ class SpecialistNodeRunner:
                     blackboard_enabled=profile.handoff_blackboard,
                     airgap_enabled=profile.scope_airgap,
                 )
-            projected_ctx, _ = self._harness.project_worker_context(
-                raw_ctx,
-                target_is_air_gapped=is_air_gapped,
-                airgap_enabled=profile.scope_airgap,
-            )
             slice_state: dict[str, Any] = {
                 **state,
                 "active_agent": target.agent,
@@ -262,49 +271,20 @@ class SpecialistNodeRunner:
                 ),
             }
             if is_air_gapped and profile.scope_airgap:
-                slice_state["context"] = projected_ctx
-                slice_state["agent_outputs"] = [
-                    o
-                    for o in (state.get("agent_outputs") or ())
-                    if (s := self._registry.get(o.agent)) is not None and s.air_gapped
-                ]
+                slice_state["context"] = airgap_ctx
+                slice_state["agent_outputs"] = airgap_outputs
             dispatched.append(Send(target.agent, slice_state))
         return dispatched
 
+
     def round_gate(self, state: RootState, profile: HarnessProfile) -> dict[str, Any]:
         """Record structured Blackboard entries and air-gap telemetry after specialist completion."""
-        new_entries = self._harness.record_round_blackboard(
-            state.get("agent_outputs") or (),
-            existing_entries=state.get("blackboard") or (),
-            round_index=int(state.get("round_count", 1)),
+        return record_round_updates(
+            state,
+            profile=profile,
+            harness=self._harness,
             registry=self._registry,
-            blackboard_enabled=profile.handoff_blackboard,
         )
-        decision = state.get("routing_decision")
-        scrubbed_total = 0
-        if decision is not None and profile.scope_airgap:
-            raw_ctx = state.get("context")
-            for target in decision.targets:
-                spec = self._registry.get(target.agent)
-                if spec is not None and spec.air_gapped:
-                    _, scrubbed_cnt = self._harness.project_worker_context(
-                        raw_ctx,
-                        target_is_air_gapped=True,
-                        airgap_enabled=True,
-                    )
-                    scrubbed_total += scrubbed_cnt
-
-        projected_ids = sum(sum(len(v) for v in e.verified_ids.values()) for e in new_entries)
-        updates: dict[str, Any] = {}
-        if new_entries:
-            updates["blackboard"] = new_entries
-        if new_entries or scrubbed_total > 0:
-            updates["harness_telemetry"] = HarnessTelemetry(
-                blackboard_entries_recorded=len(new_entries),
-                blackboard_ids_projected=projected_ids,
-                airgap_keys_scrubbed=scrubbed_total,
-            )
-        return updates
 
     def route_after_round(self, state: RootState, profile: HarnessProfile) -> str:
         """Continue to next supervisor round on planned stages, escalation, or reactive fallback."""
@@ -317,6 +297,9 @@ class SpecialistNodeRunner:
             if isinstance(usage, RunUsage) and usage.total_tokens >= self._max_turn_tokens:
                 return "synthesizer"
         if current_round == 1 and self._latest_round_has_unresolved(state):
+            return "supervisor"
+        plan_status = state_plan_completion_status(state)
+        if profile.execution_governor and plan_status in {"pending", "failed"}:
             return "supervisor"
         if state.get("remaining_stages"):
             return "supervisor"

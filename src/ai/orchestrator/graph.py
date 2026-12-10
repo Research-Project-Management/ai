@@ -11,15 +11,15 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.base import BaseStore
 
 from ai.harness.engine import MultiAgentHarness
-from ai.orchestrator.compaction import NullCompactor
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes import OrchestratorExtensions, RootGraphNodes
-from ai.orchestrator.planner import LLMSupervisorPlanner
-from ai.orchestrator.specialist_node import (
+from ai.orchestrator.context.compaction import NullCompactor
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.nodes.root import OrchestratorExtensions, RootGraphNodes
+from ai.orchestrator.nodes.specialist import (
     SpecialistNode,
     make_specialist_node,
     normalize_agent_output,
 )
+from ai.orchestrator.planning.planner import LLMSupervisorPlanner
 from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.orchestration import (
@@ -33,9 +33,6 @@ from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
-
-_make_specialist_node = make_specialist_node
-_normalize_agent_output = normalize_agent_output
 
 
 def build_root_graph(
