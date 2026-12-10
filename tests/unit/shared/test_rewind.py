@@ -14,8 +14,8 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from pydantic import SecretStr
 
-from ai.api.dependencies import get_checkpointer, get_mutation_journal, verify_internal_key
-from ai.api.routers import threads
+from ai.api.gate.auth import get_checkpointer, get_mutation_journal, verify_internal_key
+from ai.api.routes import threads
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
 from ai.shared.workflow.rewind import list_thread_checkpoints, rewind_thread_state

@@ -17,8 +17,9 @@ from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalBatch, Ret
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_subgraph
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.auth import bind_delegation_token
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.orchestration import AgentRegistry
 
@@ -79,6 +80,8 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
     assert not (src_root / "orchestrator" / "rewind.py").exists()
 
     forbidden_contract_sdks = (
+        "asyncio",
+        "logging",
         "httpx",
         "openai",
         "redis",
@@ -104,6 +107,27 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
             contamination.append(f"{rel}:{line_no} -> {match.group(0)}")
 
         tree = ast.parse(text, filename=rel)
+        if rel.startswith(
+            (
+                "src/ai/shared/config/",
+                "src/ai/shared/contracts/",
+                "src/ai/harness/",
+                "src/ai/orchestrator/",
+            )
+        ):
+            has_all = any(
+                isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "__all__" for t in n.targets)
+                for n in tree.body
+            )
+            if not has_all:
+                violations.append(f"{rel}:1 Ring-0/1/2 module must declare explicit `__all__`")
+        if rel.startswith("src/ai/shared/contracts/"):
+            for top_node in tree.body:
+                if isinstance(top_node, ast.AsyncFunctionDef):
+                    violations.append(
+                        f"{rel}:{top_node.lineno} async runtime function `{top_node.name}` forbidden in shared.contracts"
+                    )
         for node in ast.walk(tree):
             imported_mods: list[str] = []
             if isinstance(node, ast.ImportFrom) and node.module:
@@ -131,8 +155,8 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                     (
                         "ai.agents",
                         "ai.orchestrator",
-                        "ai.bootstrap",
-                        "ai.runtime_builder",
+                        "ai.composition.bootstrap",
+                        "ai.composition.builder",
                         "ai.worker",
                         "ai.main",
                         "ai.shared.persistence",
@@ -143,8 +167,8 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                     (
                         "ai.agents",
                         "ai.api",
-                        "ai.bootstrap",
-                        "ai.runtime_builder",
+                        "ai.composition.bootstrap",
+                        "ai.composition.builder",
                         "ai.worker",
                         "ai.main",
                         "ai.shared.persistence",

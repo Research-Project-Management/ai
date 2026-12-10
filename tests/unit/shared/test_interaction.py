@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from ai.api.sse_translator import SseTranslator
+from ai.api.stream.translator import SseTranslator
 from ai.shared.contracts.interaction import (
     ClarificationAnswer,
     ClarificationQuestion,
@@ -120,7 +120,7 @@ async def test_todo_tool_subagent_clarification_guard_and_sse_translation() -> N
 
 
 def test_reduce_exit_plan_mode_requires_exact_approved_sentinel() -> None:
-    from ai.orchestrator.direct_tools import _reduce_exit_plan_mode
+    from ai.orchestrator.nodes.direct_tools import _reduce_exit_plan_mode
 
     active_plan = PlanState(active=True, entered=True, draft="# Old")
 

@@ -19,9 +19,9 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.types import interrupt
 from pydantic import SecretStr
 
-from ai.api.dependencies import get_mutation_journal, verify_internal_key
-from ai.api.routers import threads
-from ai.api.sse import stream_graph_events
+from ai.api.gate.auth import get_mutation_journal, verify_internal_key
+from ai.api.routes import threads
+from ai.api.stream.sse import stream_graph_events
 from ai.main import create_app
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
@@ -30,6 +30,7 @@ from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.override import get_llm_override
 from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
 from ai.shared.resilience.token_budget import InMemoryTokenBudget
@@ -174,13 +175,7 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
         asyncio.run(
             app.state.container.token_budget.record(
                 "sp-byok",
-                app.state.container.root_graph.get_state(
-                    {"configurable": {"thread_id": "none"}}
-                ).values.get("usage")
-                if False
-                else __import__("ai.shared.contracts.run_control", fromlist=["RunUsage"]).RunUsage(
-                    input_tokens=10, output_tokens=10, total_tokens=20
-                ),
+                RunUsage(input_tokens=10, output_tokens=10, total_tokens=20),
             )
         )
 

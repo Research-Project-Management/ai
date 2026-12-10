@@ -20,15 +20,15 @@ from redis.exceptions import RedisError
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest, IngestResult
 from ai.agents.rag.ingestion.jobs import IngestionJobRecord
 from ai.agents.rag.ingestion.queue import QueuedIngestionPayload
-from ai.api.dependencies import (
+from ai.api.gate.auth import (
     get_checkpointer,
     get_container,
     get_mutation_journal,
     verify_internal_key,
 )
-from ai.api.routers import threads
-from ai.api.run_dispatch import PreparedRun, start_background_run
-from ai.bootstrap import AppContainer
+from ai.api.routes import threads
+from ai.api.runtime.dispatch import PreparedRun, start_background_run
+from ai.composition.bootstrap import AppContainer
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig

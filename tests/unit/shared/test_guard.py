@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from ai.api.sse_translator import SseTranslator
+from ai.api.stream.translator import SseTranslator
 from ai.shared.contracts.agent_spec import AgentOutput
-from ai.shared.contracts.hooks import GuardConfig, HookContext, HookPatch
+from ai.shared.contracts.hooks import HookContext, HookPatch, RepeatToolGuardConfig
 from ai.shared.workflow.events import NullToolEvents
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
@@ -44,13 +44,13 @@ class _DummySpec:
 
 def test_guard_config_rejects_invalid_thresholds() -> None:
     with pytest.raises(ValidationError):
-        GuardConfig(thresholds=())
+        RepeatToolGuardConfig(thresholds=())
     with pytest.raises(ValidationError):
-        GuardConfig(thresholds=(1, 3))
+        RepeatToolGuardConfig(thresholds=(1, 3))
     with pytest.raises(ValidationError):
-        GuardConfig(thresholds=(2, 2))
+        RepeatToolGuardConfig(thresholds=(2, 2))
     with pytest.raises(ValidationError):
-        GuardConfig(thresholds=(4, 2))
+        RepeatToolGuardConfig(thresholds=(4, 2))
 
 
 def test_call_signature_ignores_dict_key_order() -> None:
@@ -60,7 +60,7 @@ def test_call_signature_ignores_dict_key_order() -> None:
 
 
 def test_repeat_guard_thresholds_and_excluded_tools() -> None:
-    cfg = GuardConfig(thresholds=(2, 4), exclude=frozenset({"todo_write"}))
+    cfg = RepeatToolGuardConfig(thresholds=(2, 4), exclude=frozenset({"todo_write"}))
     sig = call_signature("search", {"query": "rag"})
 
     assert (

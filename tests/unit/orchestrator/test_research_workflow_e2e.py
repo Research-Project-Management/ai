@@ -11,8 +11,8 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
-from ai.shared.contracts.citations import format_evidence_tag
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.citations import CitationItem, format_evidence_tag
 from ai.shared.contracts.orchestration import AgentRegistry
 
 

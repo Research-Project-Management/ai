@@ -53,15 +53,7 @@ class InMemoryFakeExperimentGateway:
         return self
 
     @property
-    def runs_port(self) -> RunsPort:
-        return self
-
-    @property
     def analytics(self) -> ExperimentAnalyticsPort:
-        return self
-
-    @property
-    def artifacts_port(self) -> ArtifactsPort:
         return self
 
     @property

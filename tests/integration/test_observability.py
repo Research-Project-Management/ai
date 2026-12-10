@@ -382,6 +382,7 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
             "llm_metrics",
             "ingestion_queue",
             "token_budget",
+            "resource_profile",
         }
         assert body["circuit_breakers"].get("github") == "closed"
         assert body["tool_metrics"]["github_fetch"]["calls"] == 1

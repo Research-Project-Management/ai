@@ -27,14 +27,9 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.planner import LLMSupervisorPlanner
-from ai.shared.contracts.agent_spec import (
-    AgentOutput,
-    AgentSpec,
-    CitationItem,
-    RootState,
-    RoutingDecision,
-)
+from ai.orchestrator.planning.planner import LLMSupervisorPlanner
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState, RoutingDecision
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.orchestration import AgentRegistry, RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable

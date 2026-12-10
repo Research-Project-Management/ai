@@ -7,9 +7,10 @@ from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.workflow.prompts import build_grounded_answer_prompt, format_evidence_block
 from ai.agents.web_search.workflow.prompts import build_web_synthesis_prompt
 from ai.orchestrator.guards import CitationIntegrityGuard
-from ai.orchestrator.synthesis import prepare_synthesis_bundle
-from ai.shared.contracts.agent_spec import AgentOutput, CitationItem
+from ai.orchestrator.planning.synthesis import prepare_synthesis_bundle
+from ai.shared.contracts.agent_spec import AgentOutput
 from ai.shared.contracts.citations import (
+    CitationItem,
     extract_cited_indices,
     format_citation_snippet,
     sanitize_citation_markers,

@@ -5,8 +5,8 @@ from __future__ import annotations
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes import RootGraphNodes
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.nodes.root import RootGraphNodes
 from ai.shared.contracts.agent_spec import (
     AgentSpec,
     AgentTaskAssignment,

@@ -13,9 +13,10 @@ from pydantic import BaseModel
 
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.planner import parse_routing_decision
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
+from ai.orchestrator.planning.planner import parse_routing_decision
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.auth import bind_delegation_token
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput

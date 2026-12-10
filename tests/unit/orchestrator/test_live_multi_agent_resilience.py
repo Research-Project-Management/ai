@@ -10,9 +10,9 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
-from ai.orchestrator.context_sections import render_request_context
-from ai.orchestrator.planner import LLMSupervisorPlanner
-from ai.orchestrator.specialist_node import normalize_agent_output
+from ai.orchestrator.context.sections import render_request_context
+from ai.orchestrator.nodes.specialist import normalize_agent_output
+from ai.orchestrator.planning.planner import LLMSupervisorPlanner
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.interaction import ClarificationQuestion

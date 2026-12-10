@@ -15,14 +15,14 @@ from pydantic import SecretStr
 from qdrant_client.http.exceptions import ResponseHandlingException
 from redis.exceptions import RedisError
 
-from ai.api.dependencies import (
+from ai.api.gate.auth import (
     bind_run_context,
     enforce_space_rate_limit,
     enforce_space_token_budget,
     get_knowledge_store,
 )
-from ai.api.run_runner import BackgroundRunRunner
-from ai.api.sse import RunSpec
+from ai.api.runtime.runner import BackgroundRunRunner
+from ai.api.stream.sse import RunSpec
 from ai.main import create_app
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig

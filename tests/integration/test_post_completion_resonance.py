@@ -14,13 +14,14 @@ from langgraph.checkpoint.memory import MemorySaver
 
 from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
 from ai.harness.blackboard import extract_blackboard_entries
-from ai.harness.contract_verifier import verify_turn_completion
-from ai.harness.execution_governor import should_reactively_replan
+from ai.harness.governance.governor import should_reactively_replan
+from ai.harness.verification.contract import verify_turn_completion
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.guards import GroundednessIntegrityGuard
-from ai.orchestrator.synthesis import merge_specialist_artifacts, prepare_synthesis_bundle
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
+from ai.orchestrator.planning.synthesis import merge_specialist_artifacts, prepare_synthesis_bundle
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.auth import bind_delegation_token
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
 from ai.shared.contracts.session import SessionSummary
 from ai.shared.persistence.lease import MemoryLeaseStore

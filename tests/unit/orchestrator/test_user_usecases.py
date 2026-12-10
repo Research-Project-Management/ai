@@ -15,7 +15,7 @@ from ai.agents.editor.gateway.contracts import (
 from ai.agents.editor.tools.contracts import EditorToolRuntime
 from ai.agents.editor.tools.registry import build_default_editor_tool_registry
 from ai.agents.editor.tools.table import InsertResultsTableArgs, handle_insert_results_table
-from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
+from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.shared.contracts.agent_spec import (
     AgentOutput,
     AgentSpec,

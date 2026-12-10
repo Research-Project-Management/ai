@@ -21,23 +21,18 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
 from pydantic import SecretStr
 
-from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
+from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.main import create_app
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.planner import parse_routing_decision
+from ai.orchestrator.planning.planner import parse_routing_decision
 from ai.orchestrator.prompts import build_supervisor_prompt
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import (
-    AgentOutput,
-    AgentSpec,
-    CitationItem,
-    RootState,
-    RoutingDecision,
-)
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState, RoutingDecision
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
 from ai.shared.llm.factory import ChatRunnable
 

@@ -10,7 +10,8 @@ from pydantic import BaseModel
 
 from ai.harness.blackboard import build_structured_handoff
 from ai.orchestrator.guards import GroundednessIntegrityGuard
-from ai.shared.contracts.agent_spec import AgentOutput, CitationItem
+from ai.shared.contracts.agent_spec import AgentOutput
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.hitl import resolve_hitl_policy
 from ai.shared.contracts.interaction import TodoItem
 from ai.shared.contracts.orchestration import DraftOutput

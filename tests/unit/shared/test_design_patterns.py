@@ -17,18 +17,18 @@ from ai.agents.editor.context.audit_models import (
 )
 from ai.agents.editor.context.audit_rules import DEFAULT_AUDIT_RULES
 from ai.agents.editor.context.structure_audit import StructureAuditor
-from ai.api.sse_translator import SseTranslator
-from ai.harness.scope_airgap import (
+from ai.api.stream.translator import SseTranslator
+from ai.harness.governance.policy import (
     AttachedSourcePolicy,
     PolicyChain,
     PolicyContext,
 )
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.context_sections import (
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.sections import (
     DEFAULT_CONTEXT_SECTIONS,
     render_request_context,
 )
-from ai.orchestrator.nodes import RootGraphNodes
+from ai.orchestrator.nodes.root import RootGraphNodes
 from ai.shared.contracts.agent_spec import (
     AgentSpec,
     AgentTaskAssignment,
