@@ -14,9 +14,9 @@ from ai.shared.contracts.agent_spec import (
     RESERVED_NODE_NAMES,
     AgentOutput,
     AgentSpec,
-    CitationItem,
     RoutingDecision,
 )
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.session import ContextBudget, SessionSummary
 

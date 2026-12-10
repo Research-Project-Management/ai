@@ -42,3 +42,5 @@ class SpaceContext(BaseModel):
             "document_ids": list(self.document_ids),
             "trace_id": self.trace_id,
         }
+
+__all__ = ["SpaceContext", "safe_reset_contextvar"]

@@ -57,7 +57,6 @@ class ContextBudget(BaseModel):
     spill_threshold_chars: int = Field(default=8_192, ge=1_024, le=32_768)
     spill_head_chars: int = Field(default=4_096, ge=256, le=16_384)
     spill_tail_chars: int = Field(default=1_024, ge=128, le=8_192)
-    specialist_tail_chars: int = Field(default=2_400, ge=800, le=8_000)
     compaction: CompactionConfig = Field(default_factory=CompactionConfig)
 
     @classmethod
@@ -73,7 +72,6 @@ class ContextBudget(BaseModel):
                 spill_threshold_chars=6_144,
                 spill_head_chars=3_072,
                 spill_tail_chars=768,
-                specialist_tail_chars=1_800,
                 compaction=CompactionConfig(
                     trigger_messages=10,
                     trigger_chars=12_000,
@@ -91,7 +89,6 @@ class ContextBudget(BaseModel):
                 spill_threshold_chars=12_288,
                 spill_head_chars=6_144,
                 spill_tail_chars=1_536,
-                specialist_tail_chars=3_600,
                 compaction=CompactionConfig(
                     trigger_messages=18,
                     trigger_chars=36_000,
@@ -108,7 +105,6 @@ class ContextBudget(BaseModel):
             spill_threshold_chars=8_192,
             spill_head_chars=4_096,
             spill_tail_chars=1_024,
-            specialist_tail_chars=2_400,
             compaction=CompactionConfig(
                 trigger_messages=14,
                 trigger_chars=20_000,
@@ -131,3 +127,11 @@ class ContextCompactor(Protocol):
         budget: ContextBudget | None = None,
         force: bool = False,
     ) -> SessionSummary | None: ...
+
+__all__ = [
+    "CompactionConfig",
+    "ContextBudget",
+    "ContextCompactor",
+    "SessionSummary",
+    "estimate_tokens",
+]

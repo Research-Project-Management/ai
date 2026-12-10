@@ -104,9 +104,8 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
         name="api",
         src_paths=(
             "src/ai/api",
+            "src/ai/composition",
             "src/ai/main.py",
-            "src/ai/bootstrap.py",
-            "src/ai/runtime_builder.py",
             "src/ai/serve.py",
             "src/ai/worker.py",
         ),

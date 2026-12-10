@@ -55,3 +55,11 @@ class ExperimentConfig(BackendAgentConfig):
     timeout_seconds: float = Field(default=20.0, gt=0.0, le=120.0)
     max_steps: int = Field(default=6, ge=1, le=12)
     hitl_policy: Literal["destructive", "all_writes", "readonly"] = "destructive"
+
+__all__ = [
+    "BackendAgentConfig",
+    "EditorConfig",
+    "ExperimentConfig",
+    "LibraryConfig",
+    "ProjectConfig",
+]

@@ -24,6 +24,7 @@ class IngestionConfig(EnvConfigBase):
     job_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
     lazy_max_per_turn: int = Field(default=5, ge=1, le=32)
     lazy_per_file_timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
+    lazy_write_behind: bool = Field(default=True)
     worker_mode: Literal["inline", "worker"] = Field(default="inline")
     queue_stream_key: str = Field(default="ai:ingest:queue", min_length=1)
     queue_group_name: str = Field(default="ai-ingest-workers", min_length=1)
@@ -56,57 +57,11 @@ class RerankConfig(EnvConfigBase):
     min_score: float = Field(default=0.05, ge=0.0, le=1.0)
     min_chunks_per_scoped_doc: int = Field(default=2, ge=1, le=10)
     max_multi_doc_top_k: int = Field(default=16, ge=2, le=64)
-    full_context_max_tokens: int = Field(default=4_000, ge=500, le=32_000)
+    full_context_max_tokens: int = Field(default=12_000, ge=500, le=32_000)
     neighbor_window: int = Field(default=1, ge=0, le=3)
     neighbor_max_anchors: int = Field(default=4, ge=0, le=12)
     neighbor_max_tokens: int = Field(default=900, ge=256, le=4096)
-
-    @property
-    def is_remote_configured(self) -> bool:
-        return self.provider != "local" and bool(self.base_url.strip())
-
-    def resolve_remote_target(
-        self,
-        *,
-        embedding_base_url: str = "",
-        embedding_api_key: str = "",
-    ) -> tuple[str, str, str] | None:
-        """Resolve `(base_url, api_key, model)` explicitly or auto-derive Jina Reranker v2."""
-        if self.provider == "local":
-            return None
-        explicit_url = self.base_url.strip()
-        explicit_key = self.api_key.get_secret_value().strip()
-        if explicit_url:
-            effective_key = explicit_key
-            if (
-                not effective_key
-                and embedding_api_key.strip()
-                and "api.jina.ai" in explicit_url.lower()
-            ):
-                effective_key = embedding_api_key.strip()
-            effective_model = (
-                "jina-reranker-v2-base-multilingual"
-                if "api.jina.ai" in explicit_url.lower() and self.model == "bge-reranker-v2-m3"
-                else self.model
-            )
-            return explicit_url, effective_key, effective_model
-
-        if (
-            self.provider == "auto"
-            and "api.jina.ai" in embedding_base_url.strip().lower()
-            and (explicit_key or embedding_api_key.strip())
-        ):
-            auto_model = (
-                "jina-reranker-v2-base-multilingual"
-                if self.model == "bge-reranker-v2-m3"
-                else self.model
-            )
-            return (
-                embedding_base_url.strip(),
-                explicit_key or embedding_api_key.strip(),
-                auto_model,
-            )
-        return None
+    self_route_max_tokens: int = Field(default=12_000, ge=1_000, le=64_000)
 
     @field_validator("base_url")
     @classmethod
@@ -114,7 +69,7 @@ class RerankConfig(EnvConfigBase):
         return validate_http_url(value, label="RERANK_BASE_URL")
 
 
-class RagWorkflowConfig(EnvConfigBase):
+class RagConfig(EnvConfigBase):
     """Adaptive & Corrective RAG workflow settings (`RAG_*`)."""
 
     model_config = SettingsConfigDict(env_prefix="RAG_")
@@ -137,3 +92,6 @@ class RagWorkflowConfig(EnvConfigBase):
         if self.crag_incorrect_score > self.crag_correct_score:
             raise ValueError("RAG_CRAG_INCORRECT_SCORE must be <= RAG_CRAG_CORRECT_SCORE")
         return self
+
+
+__all__ = ["IngestionConfig", "RagConfig", "RerankConfig"]

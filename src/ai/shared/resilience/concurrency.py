@@ -237,9 +237,6 @@ class RunConcurrencyGate:
     def active_global(self) -> int:
         return self._active_global
 
-    def active_for_space(self, space_id: str) -> int:
-        return self._active_by_space.get(space_id, 0)
-
     async def acquire(self, space_id: str) -> ConcurrencyPermit:
         """Atomically reserve 1 global + 1 per-space slot, or raise `ConcurrencyLimitError`."""
         clean_space = space_id.strip() or "_default"

@@ -6,7 +6,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.shared.contracts.hooks import GuardConfig, HookContext, HookPatch, ToolHook
+from ai.shared.contracts.hooks import HookContext, HookPatch, RepeatToolGuardConfig, ToolHook
 
 CALL_SIG_KEY = "_call_sig"
 
@@ -55,7 +55,7 @@ def repeat_advisory(
     tool: str,
     args: Mapping[str, Any],
     repeat_count: int,
-    config: GuardConfig,
+    config: RepeatToolGuardConfig,
 ) -> str | None:
     """Build an advisory message when `repeat_count` hits a configured threshold."""
     if repeat_count not in config.thresholds:
@@ -80,10 +80,10 @@ def check_repeat(
     tool: str,
     args: Mapping[str, Any],
     prior_observations: Sequence[Mapping[str, Any]],
-    config: GuardConfig | None = None,
+    config: RepeatToolGuardConfig | None = None,
 ) -> str | None:
     """Check consecutive repeat count and return an advisory if a threshold is reached."""
-    cfg = config or GuardConfig()
+    cfg = config or RepeatToolGuardConfig()
     if tool in cfg.exclude:
         return None
     sig = call_signature(tool, args)
@@ -96,9 +96,9 @@ def check_repeat(
     return repeat_advisory(tool=tool, args=args, repeat_count=repeats, config=cfg)
 
 
-def repeat_guard_hook(config: GuardConfig | None = None) -> ToolHook:
+def repeat_guard_hook(config: RepeatToolGuardConfig | None = None) -> ToolHook:
     """Create a ToolHook that attaches an advisory on repeated identical calls."""
-    cfg = config or GuardConfig()
+    cfg = config or RepeatToolGuardConfig()
 
     async def _hook(ctx: HookContext) -> HookPatch | None:
         advisory = check_repeat(

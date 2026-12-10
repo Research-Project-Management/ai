@@ -9,6 +9,7 @@ from langgraph.graph.message import add_messages
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing_extensions import TypedDict
 
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.harness import BlackboardEntry, HarnessProfile, HarnessTelemetry
 from ai.shared.contracts.interaction import PlanState, TodoItem
 from ai.shared.contracts.run_control import RunUsage
@@ -31,20 +32,6 @@ RESET_AGENT_OUTPUTS: Final[str] = "__RESET__"
 RESET_BLACKBOARD: Final[str] = "__RESET_BLACKBOARD__"
 RESET_HARNESS_TELEMETRY: Final[str] = "__RESET_TELEMETRY__"
 RESET_RUN_USAGE: Final[str] = "__RESET_USAGE__"
-
-
-class CitationItem(BaseModel):
-    """Structured provenance item returned by specialist agents."""
-
-    model_config = ConfigDict(frozen=True)
-
-    index: int | None = Field(default=None, ge=1)
-    source_id: str = Field(..., min_length=1)
-    title: str = ""
-    url: str | None = None
-    page: int | None = None
-    snippet: str = ""
-
 
 AgentStopReason = Literal[
     "completed",
@@ -218,6 +205,7 @@ class RootState(TypedDict, total=False):
     remaining_stages: list[list[str]]
     executed_rounds: list[str]
     routing_decision: RoutingDecision | None
+    delegation_plan: dict[str, Any] | None
     route: str
     active_agent: str
     active_task_id: str
@@ -239,3 +227,23 @@ class RootState(TypedDict, total=False):
     final_response: str
     direct_tool_round: int
     direct_tool_messages: list[BaseMessage]
+
+
+__all__ = [
+    "RESERVED_NODE_NAMES",
+    "RESET_AGENT_OUTPUTS",
+    "RESET_BLACKBOARD",
+    "RESET_HARNESS_TELEMETRY",
+    "RESET_RUN_USAGE",
+    "AgentErrorSource",
+    "AgentOutput",
+    "AgentSpec",
+    "AgentStopReason",
+    "AgentTaskAssignment",
+    "RootState",
+    "RoutingDecision",
+    "reduce_agent_outputs",
+    "reduce_blackboard",
+    "reduce_harness_telemetry",
+    "reduce_run_usage",
+]
