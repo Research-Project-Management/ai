@@ -12,19 +12,13 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.constants import TAG_NOSTREAM
 
-from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
+from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.guards import DefaultInputGuard
+from ai.orchestrator.planning.synthesis import prepare_synthesis_bundle
 from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
-from ai.orchestrator.synthesis import prepare_synthesis_bundle
-from ai.shared.contracts.agent_spec import (
-    AgentOutput,
-    AgentSpec,
-    CitationItem,
-    RootState,
-    RoutingDecision,
-)
-from ai.shared.contracts.citations import sanitize_citation_markers
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState, RoutingDecision
+from ai.shared.contracts.citations import CitationItem, sanitize_citation_markers
 from ai.shared.contracts.orchestration import AgentName, AgentRegistry, InputGuardViolation
 from ai.shared.workflow.rewind import list_thread_checkpoints
 
@@ -265,7 +259,7 @@ def _make_rag_web_registry() -> AgentRegistry:
 
 
 def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
-    from ai.harness.scope_airgap import (
+    from ai.harness.governance.policy import (
         DEFAULT_POLICIES,
         PolicyContext,
         should_fallback_rag_to_web,
@@ -302,7 +296,7 @@ def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
 
 
 def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
-    from ai.harness.scope_airgap import (
+    from ai.harness.governance.policy import (
         DEFAULT_POLICIES,
         PolicyContext,
         should_fallback_rag_to_web,
@@ -331,7 +325,7 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
 
 
 def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
-    from ai.harness.scope_airgap import should_fallback_rag_to_web
+    from ai.harness.governance.policy import should_fallback_rag_to_web
     from ai.shared.contracts.agent_spec import AgentOutput
 
     registry = _make_rag_web_registry()
@@ -344,7 +338,7 @@ def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
 
 
 def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> None:
-    from ai.harness.scope_airgap import DEFAULT_POLICIES, PolicyContext
+    from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
     from ai.shared.contracts.agent_spec import AgentTaskAssignment, RoutingDecision
 
     registry = _make_rag_web_registry()

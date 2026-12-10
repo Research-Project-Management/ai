@@ -16,9 +16,10 @@ from ai.agents.library.gateway.contracts import LibraryGateway
 from ai.agents.library.module import build_library_module
 from ai.agents.web_search.module import build_web_search_module
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.synthesis import prepare_synthesis_bundle
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, CitationItem, RootState
+from ai.orchestrator.planning.synthesis import prepare_synthesis_bundle
+from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
 from ai.shared.contracts.auth import bind_delegation_token
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.extensions.mcp import McpServerConfig, McpTransport, McpWorkspaceRegistry

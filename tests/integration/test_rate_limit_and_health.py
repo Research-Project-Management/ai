@@ -11,9 +11,9 @@ from langgraph.checkpoint.memory import MemorySaver
 from pydantic import SecretStr, ValidationError
 from redis.exceptions import RedisError
 
-from ai.bootstrap import _run_startup_warmup
+from ai.composition.bootstrap import _run_startup_warmup
+from ai.composition.builder import InfraBundle
 from ai.main import create_app
-from ai.runtime_builder import InfraBundle
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
@@ -28,9 +28,9 @@ from ai.shared.persistence.health import (
     PostgresCheckpointerProbe,
     QdrantProbe,
     RedisProbe,
-    evaluate_health,
 )
 from ai.shared.persistence.rate_limiter import RedisSlidingWindowRateLimiter
+from ai.shared.resilience.health_runner import evaluate_health
 
 
 def _stub_llm() -> ChatRunnable:

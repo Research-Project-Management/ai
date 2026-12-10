@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 
 
 def test_context_policy_prunes_middle_preserving_head_tail_and_original_message() -> None:

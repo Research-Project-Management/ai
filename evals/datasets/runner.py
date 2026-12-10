@@ -30,7 +30,7 @@ from evals.datasets.core import (
 from evals.datasets.scientific_qa import load_scientific_qa_tasks, run_scientific_qa_trial
 from evals.datasets.stateful_api import load_stateful_api_tasks, run_stateful_api_trial
 
-from ai.runtime_builder import build_models
+from ai.composition.builder import build_models
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.llm.factory import ChatRunnable

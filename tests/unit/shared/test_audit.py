@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from ai.shared.contracts.audit import bind_run_audit, record_current_model_call
 from ai.shared.llm.proxy import _MeteredProxyRunnable
 from ai.shared.persistence.audit import MemoryAuditStore, RedisAuditStore
+from ai.shared.resilience.audit_context import bind_run_audit, record_current_model_call
 
 
 @pytest.mark.asyncio

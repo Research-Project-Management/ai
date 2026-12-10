@@ -29,8 +29,9 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field, create_model
 
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentSpec, CitationItem, RoutingDecision
+from ai.shared.contracts.agent_spec import AgentSpec, RoutingDecision
 from ai.shared.contracts.auth import bind_delegation_token
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.prompts import (
     CLEAN_TYPOGRAPHY_RULE,

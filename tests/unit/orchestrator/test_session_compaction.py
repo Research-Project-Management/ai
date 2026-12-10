@@ -9,12 +9,12 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 from langgraph.checkpoint.memory import MemorySaver
 from pydantic import SecretStr, ValidationError
 
-from ai.orchestrator.compaction import (
+from ai.orchestrator.context.compaction import (
     RollingSummaryCompactor,
     find_safe_cut_index,
     is_context_overflow_error,
 )
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy, resolve_turn_budget
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy, resolve_turn_budget
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.session import (
     CompactionConfig,

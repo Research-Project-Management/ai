@@ -8,9 +8,9 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import SecretStr
 
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes import RootGraphNodes
-from ai.orchestrator.planner import parse_routing_decision
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.nodes.root import RootGraphNodes
+from ai.orchestrator.planning.planner import parse_routing_decision
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agent_spec import AgentSpec, RoutingDecision
 from ai.shared.contracts.interaction import PlanState

@@ -9,8 +9,8 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 
-from ai.api.run_runner import BackgroundRunRunner
-from ai.api.sse_translator import SseTranslator
+from ai.api.runtime.runner import BackgroundRunRunner
+from ai.api.stream.translator import SseTranslator
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.persistence.stream_memory import MemoryStreamHub

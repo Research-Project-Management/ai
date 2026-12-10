@@ -17,7 +17,7 @@ from ai.agents.editor.github.contracts import GitHubArtifactError
 from ai.agents.editor.workflow.prompts import build_planner_prompt as build_editor_planner_prompt
 from ai.agents.library.workflow.prompts import build_planner_prompt as build_library_planner_prompt
 from ai.agents.project.workflow.prompts import build_planner_prompt as build_project_planner_prompt
-from ai.orchestrator.planner import LLMSupervisorPlanner
+from ai.orchestrator.planning.planner import LLMSupervisorPlanner
 from ai.orchestrator.prompts import build_supervisor_prompt
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agent_spec import AgentSpec, RootState

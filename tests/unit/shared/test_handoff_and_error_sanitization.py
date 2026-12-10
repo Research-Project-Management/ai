@@ -18,21 +18,17 @@ from redis.exceptions import RedisError
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest, IngestResult
 from ai.agents.rag.ingestion.jobs import IngestionJobRecord
 from ai.agents.rag.ingestion.queue import QueuedIngestionPayload
+from ai.composition.builder import enter_infra
 from ai.harness.blackboard import build_structured_handoff
-from ai.orchestrator.context_policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes import RootGraphNodes
-from ai.runtime_builder import enter_infra
+from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.nodes.root import RootGraphNodes
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import (
-    RESERVED_NODE_NAMES,
-    AgentOutput,
-    CitationItem,
-    RoutingDecision,
-)
+from ai.shared.contracts.agent_spec import RESERVED_NODE_NAMES, AgentOutput, RoutingDecision
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.errors import sanitize_error_message
 from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.extensions.mcp import McpServerConfig, McpWorkspaceRegistry
