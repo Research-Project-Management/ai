@@ -84,15 +84,14 @@ def build_grade_prompt(*, max_queries: int) -> str:
     return build_json_system_prompt(
         role="You are a strict evidence sufficiency grader for Corrective RAG (CRAG).",
         schema=(
-            '{"sufficient": true, "confidence": "correct", '
-            '"missing": "", "follow_up_queries": []}'
+            '{"sufficient": true, "confidence": "correct", "missing": "", "follow_up_queries": []}'
         ),
         rules=(
             (
                 "Evaluate whether the retrieved passages contain enough factual evidence to answer "
-                "the Question accurately without guessing. Set `confidence` to `\"correct\"` when "
-                "fully supported, `\"ambiguous\"` when partially relevant or missing details, or "
-                "`\"incorrect\"` when the passages are completely unrelated/off-topic."
+                'the Question accurately without guessing. Set `confidence` to `"correct"` when '
+                'fully supported, `"ambiguous"` when partially relevant or missing details, or '
+                '`"incorrect"` when the passages are completely unrelated/off-topic.'
             ),
             (
                 "If 'Missing attached sources (0 passages)' are listed under Scoped source coverage "

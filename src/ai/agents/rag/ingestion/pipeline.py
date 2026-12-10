@@ -1,7 +1,7 @@
 """Write-side ingestion pipeline orchestrating parsing, chunking, and upsert."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 
 from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
 from ai.agents.rag.ingestion.contracts import (
@@ -10,12 +10,33 @@ from ai.agents.rag.ingestion.contracts import (
     ParsedDocument,
     ParsedPage,
 )
+from ai.agents.rag.ingestion.digest import upsert_timeline_digest
 from ai.agents.rag.ingestion.parsers import ParserRegistry, PdfMarkdownParser
+from ai.agents.rag.retrieval.hot_cache import SourceChunkCache
 from ai.shared.contracts.knowledge import (
     KnowledgeChunkInput,
     KnowledgeDocumentInput,
+    KnowledgeHit,
     KnowledgeStore,
 )
+from ai.shared.contracts.knowledge_ports import TimelineDigestResult, TimelineEventInput
+
+
+def _doc_to_knowledge_hits(doc: KnowledgeDocumentInput) -> list[KnowledgeHit]:
+    return [
+        KnowledgeHit(
+            source_id=doc.source_id,
+            source_type=doc.source_type,
+            title=doc.title,
+            content=chunk.content,
+            score=0.5,
+            chunk_index=chunk.chunk_index,
+            page=chunk.page,
+            url=doc.url,
+            metadata={**doc.metadata, **chunk.metadata},
+        )
+        for chunk in doc.chunks
+    ]
 
 
 class IngestionPipeline:
@@ -30,6 +51,7 @@ class IngestionPipeline:
         max_file_bytes: int = 20 * 1024 * 1024,
         max_pages: int = 300,
         on_space_mutated: Callable[[str], Awaitable[None]] | None = None,
+        source_chunk_cache: SourceChunkCache | None = None,
     ) -> None:
         self._parser_registry = parser_registry
         self._chunker = chunker
@@ -37,6 +59,7 @@ class IngestionPipeline:
         self._max_file_bytes = max_file_bytes
         self._max_pages = max_pages
         self._on_space_mutated = on_space_mutated
+        self._source_chunk_cache = source_chunk_cache
 
     @property
     def max_file_bytes(self) -> int:
@@ -77,8 +100,10 @@ class IngestionPipeline:
         chunks = self._chunker.chunk(parsed, title=resolved_title)
         return resolved_title, len(parsed.pages), chunks
 
-    async def ingest(self, request: IngestDocumentRequest) -> IngestResult:
-        """Parse, structure-chunk in worker thread, and idempotently upsert into KnowledgeStore."""
+    async def _prepare_document(
+        self,
+        request: IngestDocumentRequest,
+    ) -> tuple[KnowledgeDocumentInput, int]:
         if request.raw_bytes is not None:
             if len(request.raw_bytes) == 0:
                 raise ValueError("Uploaded file is empty")
@@ -109,14 +134,79 @@ class IngestionPipeline:
             chunks=tuple(chunks),
             metadata=doc_metadata,
         )
+        return doc, pages_parsed
+
+    async def _warm_hot_cache(self, doc: KnowledgeDocumentInput) -> None:
+        if self._source_chunk_cache is None:
+            return
+        await self._source_chunk_cache.put_source_chunks(
+            space_id=doc.space_id,
+            source_id=doc.source_id,
+            hits=_doc_to_knowledge_hits(doc),
+            ephemeral=bool(doc.metadata.get("ephemeral")),
+        )
+
+    async def parse_to_hot_cache(
+        self,
+        request: IngestDocumentRequest,
+        *,
+        persist_to_vector_store: bool = True,
+    ) -> tuple[IngestResult, KnowledgeDocumentInput | None]:
+        """Parse & chunk in worker thread and populate Hot RAM/Redis immediately without blocking on Qdrant."""
+        doc, pages_parsed = await self._prepare_document(request)
+        await self._warm_hot_cache(doc)
+        result = IngestResult(
+            space_id=doc.space_id,
+            source_type=doc.source_type,
+            source_id=doc.source_id,
+            title=doc.title,
+            pages_parsed=pages_parsed,
+            chunks_indexed=len(doc.chunks),
+        )
+        return result, (doc if persist_to_vector_store else None)
+
+    async def persist_prepared(self, doc: KnowledgeDocumentInput) -> int:
+        """Persist a pre-chunked document to KnowledgeStore, bump corpus epoch, and refresh hot cache."""
         chunks_indexed = await self._knowledge_store.upsert(doc)
         if self._on_space_mutated is not None:
-            await self._on_space_mutated(request.space_id)
+            await self._on_space_mutated(doc.space_id)
+        if self._source_chunk_cache is not None:
+            await self._warm_hot_cache(doc)
+        return chunks_indexed
+
+    async def ingest(self, request: IngestDocumentRequest) -> IngestResult:
+        """Parse, structure-chunk in worker thread, and idempotently upsert into KnowledgeStore."""
+        doc, pages_parsed = await self._prepare_document(request)
+        await self._warm_hot_cache(doc)
+        if bool(doc.metadata.get("ephemeral")):
+            chunks_indexed = len(doc.chunks)
+        else:
+            chunks_indexed = await self.persist_prepared(doc)
         return IngestResult(
             space_id=request.space_id,
             source_type=request.source_type,
             source_id=request.source_id,
-            title=resolved_title,
+            title=doc.title,
             pages_parsed=pages_parsed,
             chunks_indexed=chunks_indexed,
         )
+
+    async def ingest_timeline_digest(
+        self,
+        *,
+        space_id: str,
+        digest_source_id: str,
+        period_label: str,
+        events: Sequence[TimelineEventInput],
+    ) -> TimelineDigestResult:
+        """Compile chronological project events into an indexed `timeline_digest`."""
+        res = await upsert_timeline_digest(
+            self._knowledge_store,
+            space_id=space_id,
+            digest_source_id=digest_source_id,
+            period_label=period_label,
+            events=events,
+        )
+        if self._on_space_mutated is not None:
+            await self._on_space_mutated(res.space_id)
+        return res

@@ -10,7 +10,7 @@ from ai.agents.library.analytics.curation_matrix import build_curation_audit_mat
 from ai.agents.library.gateway.contracts import ItemSummary, LibraryGateway, LibraryScope
 from ai.agents.library.tools.compare import build_compare_tools
 from ai.agents.library.tools.contracts import LibraryToolSpec, ToolResult
-from ai.shared.contracts.agent_spec import CitationItem
+from ai.shared.contracts.citations import CitationItem
 
 
 class SearchItemsArgs(BaseModel):

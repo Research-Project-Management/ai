@@ -25,7 +25,7 @@ from ai.agents.project.resolution.resolver import (
     resolve_project,
     resolve_workflow_state,
 )
-from ai.shared.contracts.agent_spec import CitationItem
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.workflow.registry import ToolRegistry
 
 ProjectRiskTier = Literal["read", "write", "destructive"]

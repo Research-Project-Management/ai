@@ -6,7 +6,7 @@ from typing_extensions import TypedDict
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.workflow.contracts import CragConfidence
-from ai.shared.contracts.agent_spec import CitationItem
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 
 
@@ -30,6 +30,7 @@ class RagState(TypedDict, total=False):
     ranked_desc: list[RankedPassage]
     seen_passages: list[RankedPassage]
     total_candidates: int
+    viewport_passages: list[RankedPassage]
     abstain: bool
     crag_verdict: CragConfidence
     faithfulness_issues: list[str]

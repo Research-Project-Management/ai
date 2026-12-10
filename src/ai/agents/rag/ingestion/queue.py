@@ -81,10 +81,6 @@ class RedisIngestionQueue:
     def group_name(self) -> str:
         return self._group_name
 
-    async def queue_depth(self) -> int:
-        """Return current stream length (bounded upper estimate of pending jobs)."""
-        return int(await await_redis(self._redis.xlen(self._stream_key)))
-
     async def ensure_group(self) -> None:
         """Idempotently create the Redis Streams consumer group."""
         try:

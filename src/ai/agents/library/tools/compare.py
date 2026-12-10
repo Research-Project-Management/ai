@@ -15,7 +15,7 @@ from ai.agents.library.gateway.contracts import (
     LibraryScope,
 )
 from ai.agents.library.tools.contracts import LibraryToolSpec, ToolResult
-from ai.shared.contracts.agent_spec import CitationItem
+from ai.shared.contracts.citations import CitationItem
 
 _COMPARE_CONCURRENCY: Final[int] = 6
 

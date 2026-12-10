@@ -13,6 +13,7 @@ from ai.agents.rag.retrieval.coverage_matrix import (
 )
 from ai.agents.rag.retrieval.engine import RetrievalEngine, filter_and_repack
 from ai.agents.rag.retrieval.fusion import _compute_effective_top_k
+from ai.agents.rag.retrieval.structure_reader import order_preserving_repack
 from ai.agents.rag.workflow.contracts import (
     ABSTENTION_RESPONSE,
     QueryTransformResult,
@@ -36,7 +37,11 @@ from ai.agents.rag.workflow.prompts import (
 )
 from ai.agents.rag.workflow.router import classify_complexity
 from ai.agents.rag.workflow.state import RagState
-from ai.agents.rag.workflow.verifier import AnswerVerifier, build_verifier
+from ai.agents.rag.workflow.verifier import (
+    AdaptiveFaithfulnessVerifier,
+    AnswerVerifier,
+    build_verifier,
+)
 from ai.shared.contracts.citations import select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
@@ -201,8 +206,22 @@ def build_rag_nodes(
         )
         scoped_ids = tuple(state.get("source_ids") or ())
         distinct_scoped = tuple(dict.fromkeys(s.strip() for s in scoped_ids if s.strip()))
+        viewport_passages = list(state.get("viewport_passages") or ())
+        if not distinct_scoped and viewport_passages:
+            sorted_vp = sorted(viewport_passages, key=lambda p: p.rerank_score, reverse=True)
+            return {
+                "passages": sorted_vp,
+                "ranked_desc": sorted_vp,
+                "seen_passages": sorted_vp,
+                "total_candidates": len(sorted_vp),
+            }
         active_queries = dedupe_str_list(
             [standalone, *search_queries], max_items=len(search_queries) + 2
+        )
+        should_escalate = (
+            state.get("attempt", 1) > 1
+            and 1 <= len(distinct_scoped) <= 2
+            and state.get("crag_verdict") == "ambiguous"
         )
         batch = await retrieval_engine.retrieve(
             RetrievalQuery(
@@ -211,6 +230,7 @@ def build_rag_nodes(
                 expanded_queries=tuple(search_queries),
                 source_types=tuple(state.get("source_types") or ()),
                 source_ids=scoped_ids,
+                escalate_context=should_escalate,
             )
         )
         merge_limit = _compute_effective_top_k(
@@ -220,6 +240,26 @@ def build_rag_nodes(
         )
         prior_seen = list(state.get("seen_passages") or ())
         curr_ranked = list(batch.ranked_desc)
+        curr_passages = list(batch.passages)
+        if viewport_passages and (not curr_ranked or state.get("attempt", 1) == 1):
+            seen_keys = {(p.source_type, p.source_id, p.chunk_index) for p in curr_ranked}
+            extra_vp = [
+                vp
+                for vp in viewport_passages
+                if (vp.source_type, vp.source_id, vp.chunk_index) not in seen_keys
+            ]
+            if extra_vp:
+                curr_ranked = sorted(
+                    [*extra_vp, *curr_ranked], key=lambda p: p.rerank_score, reverse=True
+                )
+                curr_passages = [*extra_vp, *curr_passages]
+        if any(bool(p.metadata.get("self_route_mode")) for p in curr_ranked):
+            return {
+                "passages": curr_passages,
+                "ranked_desc": curr_ranked,
+                "seen_passages": curr_ranked,
+                "total_candidates": int(state.get("total_candidates", 0)) + batch.total_candidates,
+            }
         if prior_seen:
             merged_desc = _merge_passages(
                 prior_seen,
@@ -232,6 +272,7 @@ def build_rag_nodes(
             repacked, ranked_desc = filter_and_repack(
                 merged_desc, min_score=0.0, top_k=merge_limit, relative_ratio=0.0
             )
+            repacked = order_preserving_repack(ranked_desc, repacked)
             return {
                 "passages": list(repacked),
                 "ranked_desc": list(ranked_desc),
@@ -240,7 +281,7 @@ def build_rag_nodes(
             }
 
         return {
-            "passages": list(batch.passages),
+            "passages": curr_passages,
             "ranked_desc": curr_ranked,
             "seen_passages": curr_ranked,
             "total_candidates": int(state.get("total_candidates", 0)) + batch.total_candidates,
@@ -305,9 +346,11 @@ def build_rag_nodes(
             )
 
         merged_usage = (state.get("usage") or RunUsage()).merge(verdict.usage)
+        conf = verdict.effective_confidence
         if verdict.sufficient:
             return {
                 "abstain": False,
+                "crag_verdict": "correct",
                 "complexity": complexity,
                 "next_route": "answer",
                 "missing_info": "",
@@ -317,14 +360,17 @@ def build_rag_nodes(
         if attempt < agent_config.max_attempts:
             return {
                 "abstain": False,
+                "crag_verdict": conf,
                 "complexity": complexity,
                 "next_route": "retry",
                 "missing_info": verdict.missing,
                 "follow_up_queries": list(verdict.follow_up_queries),
                 "usage": merged_usage,
             }
+        should_abstain = not bool(ranked_desc) or conf == "incorrect"
         return {
-            "abstain": not bool(ranked_desc),
+            "abstain": should_abstain,
+            "crag_verdict": "incorrect" if should_abstain else conf,
             "complexity": complexity,
             "next_route": "answer",
             "missing_info": verdict.missing,
@@ -340,7 +386,9 @@ def build_rag_nodes(
                 "final_answer": ABSTENTION_RESPONSE,
                 "citations": [],
                 "abstain": True,
+                "crag_verdict": "incorrect",
                 "verified": True,
+                "faithfulness_issues": [],
             }
 
         standalone = str(state.get("standalone_query") or state.get("query") or "")
@@ -359,9 +407,19 @@ def build_rag_nodes(
             config=config,
         )
         draft_text = strip_reasoning(extract_text(response.content))
-        verify_res = await active_verifier.verify(
-            query=standalone, answer=draft_text, passages=ranked_desc, config=config
-        )
+        crag_verdict = state.get("crag_verdict") or "correct"
+        if isinstance(active_verifier, AdaptiveFaithfulnessVerifier):
+            verify_res = await active_verifier.verify_for_context(
+                query=standalone,
+                answer=draft_text,
+                passages=ranked_desc,
+                config=config,
+                crag_verdict=crag_verdict,
+            )
+        else:
+            verify_res = await active_verifier.verify(
+                query=standalone, answer=draft_text, passages=ranked_desc, config=config
+            )
         answer_text = verify_res.answer
         all_citations = [passage.to_citation() for passage in ranked_desc]
         citations = select_indexed_citations(
@@ -390,7 +448,9 @@ def build_rag_nodes(
             "final_answer": answer_text,
             "citations": citations,
             "abstain": False,
+            "crag_verdict": crag_verdict,
             "verified": verify_res.faithful,
+            "faithfulness_issues": list(verify_res.issues),
             "usage": merged_usage,
         }
 

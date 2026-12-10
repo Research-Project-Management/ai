@@ -12,14 +12,19 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Literal
 
+import httpx
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.exceptions import RedisError
 
 from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
 from ai.agents.rag.ingestion.file_fetcher import FileContentFetcher
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.shared.contracts.knowledge import KnowledgeStore
+from ai.agents.rag.retrieval.hot_cache import SourceChunkCache
+from ai.shared.contracts.knowledge import KnowledgeDocumentInput, KnowledgeStore
 from ai.shared.contracts.sources import AttachedSource
 from ai.shared.resilience.contracts import await_redis
+from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
+from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +92,10 @@ class LazyPdfIndexer:
         per_file_timeout_seconds: float = 45.0,
         max_concurrency: int = 3,
         redis_client: Any | None = None,
+        source_chunk_cache: SourceChunkCache | None = None,
+        write_behind: bool = False,
+        write_behind_concurrency: int | None = None,
+        task_tracker: BackgroundTaskTracker | None = None,
     ) -> None:
         self._ingestion_pipeline = ingestion_pipeline
         self._knowledge_store = knowledge_store
@@ -96,6 +105,16 @@ class LazyPdfIndexer:
         self._max_concurrency = max(1, max_concurrency)
         self._redis = redis_client
         self._locks: OrderedDict[tuple[str, str], asyncio.Lock] = OrderedDict()
+        self._source_chunk_cache = source_chunk_cache
+        self._write_behind = bool(write_behind and source_chunk_cache is not None)
+        wb_conc = (
+            write_behind_concurrency
+            if write_behind_concurrency is not None
+            else resolve_adaptive_resource_profile().write_behind_concurrency
+        )
+        self._write_behind_sem = asyncio.Semaphore(max(1, wb_conc))
+        self._task_tracker = task_tracker
+        self._write_behind_tasks: set[asyncio.Task[None]] = set()
 
     @asynccontextmanager
     async def _distributed_lock(self, space_id: str, source_id: str) -> AsyncIterator[None]:
@@ -148,6 +167,49 @@ class LazyPdfIndexer:
                     del self._locks[cand_key]
         return lock
 
+    async def _has_hot_or_stored_source(self, *, space_id: str, source_id: str) -> bool:
+        if self._source_chunk_cache is not None and await self._source_chunk_cache.has_hot_source(
+            space_id=space_id, source_id=source_id
+        ):
+            return True
+        return await self._knowledge_store.has_source(space_id=space_id, source_id=source_id)
+
+    def _schedule_write_behind(self, doc: KnowledgeDocumentInput) -> None:
+        async def _persist() -> None:
+            async with self._write_behind_sem:
+                try:
+                    await self._ingestion_pipeline.persist_prepared(doc)
+                except (
+                    RuntimeError,
+                    OSError,
+                    TimeoutError,
+                    ValueError,
+                    TypeError,
+                    httpx.HTTPError,
+                    RedisError,
+                    ResponseHandlingException,
+                    UnexpectedResponse,
+                ) as exc:
+                    # Background vector sync failure must not crash request path or leak task errors.
+                    logger.warning(
+                        "Background Qdrant write-behind failed for source_id=%s (%s)",
+                        doc.source_id,
+                        type(exc).__name__,
+                    )
+
+        task = asyncio.create_task(_persist())
+        self._write_behind_tasks.add(task)
+        task.add_done_callback(self._write_behind_tasks.discard)
+        if self._task_tracker is not None:
+            self._task_tracker.track(task)
+
+    async def drain_write_behind(self, *, timeout_seconds: float = 5.0) -> None:
+        """Await pending background Qdrant persistence tasks up to `timeout_seconds`."""
+        if not self._write_behind_tasks:
+            return
+        pending = list(self._write_behind_tasks)
+        await asyncio.wait(pending, timeout=max(0.1, timeout_seconds))
+
     async def _run_index_step(
         self,
         *,
@@ -158,15 +220,16 @@ class LazyPdfIndexer:
         semaphore: asyncio.Semaphore,
     ) -> _FileIndexOutcome:
         async with self._lock_for(space_id, source_id), self._distributed_lock(space_id, source_id):
-            if await self._knowledge_store.has_source(space_id=space_id, source_id=source_id):
+            if await self._has_hot_or_stored_source(space_id=space_id, source_id=source_id):
                 return _FileIndexOutcome(status="ready", source_id=source_id)
             async with semaphore:
                 raw_bytes, filename, mime_type = await asyncio.wait_for(
                     self._file_fetcher.fetch_bytes(file_id), timeout=self._per_file_timeout_seconds
                 )
-                meta = {
+                meta: dict[str, Any] = {
                     "file_id": file_id,
                     **({"item_id": source.item_id} if source.item_id else {}),
+                    **({"ephemeral": True} if source.ephemeral else {}),
                 }
                 req = IngestDocumentRequest(
                     space_id=space_id,
@@ -178,6 +241,24 @@ class LazyPdfIndexer:
                     raw_bytes=raw_bytes,
                     metadata=meta,
                 )
+                if source.ephemeral and self._source_chunk_cache is not None:
+                    await asyncio.wait_for(
+                        self._ingestion_pipeline.parse_to_hot_cache(
+                            req, persist_to_vector_store=False
+                        ),
+                        timeout=self._per_file_timeout_seconds,
+                    )
+                    return _FileIndexOutcome(status="indexed", source_id=source_id)
+                if self._write_behind:
+                    _res, prepared_doc = await asyncio.wait_for(
+                        self._ingestion_pipeline.parse_to_hot_cache(
+                            req, persist_to_vector_store=True
+                        ),
+                        timeout=self._per_file_timeout_seconds,
+                    )
+                    if prepared_doc is not None:
+                        self._schedule_write_behind(prepared_doc)
+                    return _FileIndexOutcome(status="indexed", source_id=source_id)
                 await asyncio.wait_for(
                     self._ingestion_pipeline.ingest(req), timeout=self._per_file_timeout_seconds
                 )
@@ -233,7 +314,7 @@ class LazyPdfIndexer:
         async def _check_has_source(sid: str) -> bool | None:
             async with semaphore:
                 try:
-                    return await self._knowledge_store.has_source(space_id=space_id, source_id=sid)
+                    return await self._has_hot_or_stored_source(space_id=space_id, source_id=sid)
                 except (RuntimeError, OSError, TimeoutError, ValueError, TypeError) as exc:
                     logger.warning("has_source check failed for %s: %s", sid, exc)
                     return None

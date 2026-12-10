@@ -9,8 +9,11 @@ from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 
+import httpx
 from pydantic import ValidationError
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.ingestion.queue import (
@@ -18,12 +21,15 @@ from ai.agents.rag.ingestion.queue import (
     RedisIngestionQueue,
     write_spool_bytes,
 )
-from ai.shared.contracts.knowledge_ops import (
+from ai.shared.contracts.knowledge import KnowledgeDocumentInput
+from ai.shared.contracts.knowledge_ports import (
     IngestDocumentRequest,
     IngestionJobRecord,
     IngestionQueueFullError,
 )
 from ai.shared.resilience.contracts import await_redis
+from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
+from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +127,9 @@ class IngestionJobRunner:
         max_queue_size: int = 50,
         external_queue: RedisIngestionQueue | None = None,
         spool_dir: str = "",
+        write_behind: bool = False,
+        write_behind_concurrency: int | None = None,
+        task_tracker: BackgroundTaskTracker | None = None,
     ) -> None:
         self._pipeline = pipeline
         self._store = store
@@ -128,6 +137,15 @@ class IngestionJobRunner:
         self._max_queue_size = max(1, max_queue_size)
         self._external_queue = external_queue
         self._spool_dir = spool_dir
+        self._write_behind = write_behind
+        wb_conc = (
+            write_behind_concurrency
+            if write_behind_concurrency is not None
+            else resolve_adaptive_resource_profile().write_behind_concurrency
+        )
+        self._write_behind_sem = asyncio.Semaphore(max(1, wb_conc))
+        self._write_behind_tasks: set[asyncio.Task[None]] = set()
+        self._task_tracker = task_tracker
         self._tasks: set[asyncio.Task[None]] = set()
 
     @property
@@ -143,6 +161,42 @@ class IngestionJobRunner:
         await self._store.save(updated)
         return updated
 
+    def _schedule_write_behind(self, doc: KnowledgeDocumentInput) -> None:
+        async def _persist() -> None:
+            async with self._write_behind_sem:
+                try:
+                    await self._pipeline.persist_prepared(doc)
+                except (
+                    RuntimeError,
+                    OSError,
+                    TimeoutError,
+                    ValueError,
+                    TypeError,
+                    httpx.HTTPError,
+                    RedisError,
+                    ResponseHandlingException,
+                    UnexpectedResponse,
+                ) as exc:
+                    # Background vector sync failure must not crash request path or leak task errors.
+                    logger.warning(
+                        "Upload write-behind to Qdrant failed for source_id=%s (%s)",
+                        doc.source_id,
+                        type(exc).__name__,
+                    )
+
+        task = asyncio.create_task(_persist())
+        self._write_behind_tasks.add(task)
+        task.add_done_callback(self._write_behind_tasks.discard)
+        if self._task_tracker is not None:
+            self._task_tracker.track(task)
+
+    async def drain_write_behind(self, *, timeout_seconds: float = 5.0) -> None:
+        """Await pending background Qdrant persistence tasks up to `timeout_seconds`."""
+        if not self._write_behind_tasks:
+            return
+        pending = list(self._write_behind_tasks)
+        await asyncio.wait(pending, timeout=max(0.1, timeout_seconds))
+
     async def _execute_job(
         self,
         queued: IngestionJobRecord,
@@ -151,6 +205,34 @@ class IngestionJobRunner:
         active = queued
         async with self._semaphore:
             active = await self._save_update(active, status="running")
+            if self._write_behind and type(self._pipeline) is IngestionPipeline:
+                persist_vectors = not bool(request.metadata.get("ephemeral"))
+                (outcome,) = await asyncio.gather(
+                    self._pipeline.parse_to_hot_cache(
+                        request,
+                        persist_to_vector_store=persist_vectors,
+                    ),
+                    return_exceptions=True,
+                )
+                if isinstance(outcome, BaseException):
+                    if not isinstance(outcome, Exception):
+                        raise outcome
+                    logger.warning("Ingestion job %s failed (%s)", queued.job_id, outcome)
+                    await self._save_update(active, status="failed", error=str(outcome))
+                    return
+                ingest_res, prepared_doc = outcome
+                if prepared_doc is not None:
+                    self._schedule_write_behind(prepared_doc)
+                await self._save_update(
+                    active,
+                    status="completed",
+                    title=ingest_res.title,
+                    pages_parsed=ingest_res.pages_parsed,
+                    chunks_indexed=ingest_res.chunks_indexed,
+                    error="",
+                )
+                return
+
             (outcome,) = await asyncio.gather(
                 self._pipeline.ingest(request),
                 return_exceptions=True,
@@ -234,8 +316,9 @@ class IngestionJobRunner:
         }
 
     async def aclose(self) -> None:
-        """Cancel and await any pending background ingestion tasks during shutdown."""
-        pending = list(self._tasks)
+        """Flush write-behind persistence briefly, then cancel remaining tasks during shutdown."""
+        await self.drain_write_behind(timeout_seconds=5.0)
+        pending = [*self._tasks, *self._write_behind_tasks]
         if not pending:
             return
         for task in pending:

@@ -4,7 +4,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.shared.contracts.knowledge_ops import IngestDocumentRequest, IngestResult
+from ai.shared.contracts.knowledge_ports import IngestDocumentRequest, IngestResult
 
 
 class UnsupportedDocumentFormatError(ValueError):

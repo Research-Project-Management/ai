@@ -12,7 +12,7 @@ from ai.agents.editor.context.contracts import CompileErrorItem
 from ai.agents.editor.context.latex_scanner import normalize_path
 from ai.agents.editor.gateway.contracts import EditorGateway, EditorScope
 from ai.agents.editor.patching.contracts import EditorPatchProposal
-from ai.shared.contracts.agent_spec import CitationItem
+from ai.shared.contracts.citations import CitationItem
 from ai.shared.workflow.registry import ToolRegistry
 
 EditorRiskTier = Literal["read", "propose", "write"]

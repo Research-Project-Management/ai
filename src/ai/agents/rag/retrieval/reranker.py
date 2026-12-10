@@ -276,6 +276,50 @@ class HttpCrossEncoderReranker:
             return await self._fallback.rerank(query, candidates, top_k=top_k)
 
 
+def resolve_remote_rerank_target(
+    config: RerankConfig,
+    *,
+    embedding_base_url: str = "",
+    embedding_api_key: str = "",
+) -> tuple[str, str, str] | None:
+    """Resolve `(base_url, api_key, model)` from `RerankConfig` or auto-derived Jina endpoint."""
+    if config.provider == "local":
+        return None
+    explicit_url = config.base_url.strip()
+    explicit_key = config.api_key.get_secret_value().strip()
+    if explicit_url:
+        effective_key = explicit_key
+        if (
+            not effective_key
+            and embedding_api_key.strip()
+            and "api.jina.ai" in explicit_url.lower()
+        ):
+            effective_key = embedding_api_key.strip()
+        effective_model = (
+            "jina-reranker-v2-base-multilingual"
+            if "api.jina.ai" in explicit_url.lower() and config.model == "bge-reranker-v2-m3"
+            else config.model
+        )
+        return explicit_url, effective_key, effective_model
+
+    if (
+        config.provider == "auto"
+        and "api.jina.ai" in embedding_base_url.strip().lower()
+        and (explicit_key or embedding_api_key.strip())
+    ):
+        auto_model = (
+            "jina-reranker-v2-base-multilingual"
+            if config.model == "bge-reranker-v2-m3"
+            else config.model
+        )
+        return (
+            embedding_base_url.strip(),
+            explicit_key or embedding_api_key.strip(),
+            auto_model,
+        )
+    return None
+
+
 def build_reranker(
     config: RerankConfig,
     *,
@@ -288,7 +332,8 @@ def build_reranker(
     local = LexicalHybridReranker()
     if not allow_remote:
         return local
-    target = config.resolve_remote_target(
+    target = resolve_remote_rerank_target(
+        config,
         embedding_base_url=embedding_base_url,
         embedding_api_key=embedding_api_key,
     )
