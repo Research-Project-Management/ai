@@ -134,6 +134,7 @@ class RagResponseCache:
             output.status != "ok"
             or not output.is_final
             or bool(output.artifacts.get("abstained"))
+            or output.artifacts.get("crag_verdict") in {"ambiguous", "incorrect"}
             or output.artifacts.get("verified") is False
         ):
             return

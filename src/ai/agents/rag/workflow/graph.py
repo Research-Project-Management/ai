@@ -9,6 +9,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.retrieval.engine import RetrievalEngine
+from ai.agents.rag.retrieval.reader_context import hydrate_and_extract_reader_context
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.grader import EvidenceGrader
 from ai.agents.rag.workflow.nodes import build_rag_nodes
@@ -129,6 +130,24 @@ def build_rag_agent_spec(
                 "rag_agent requires a non-empty space_id in RunnableConfig.configurable"
             )
 
+        query = latest_query(state)
+        if not query:
+            return AgentOutput(
+                agent="rag_agent",
+                content="Câu hỏi trống, không thể truy xuất tài liệu.",
+                status="error",
+                error="empty query",
+            )
+
+        attached = parse_attached_sources(context.get("attached_sources"))
+        hydration = await hydrate_and_extract_reader_context(
+            context,
+            space_id=space_id,
+            query=query,
+            attached_sources=attached,
+            source_chunk_cache=retrieval_engine.source_chunk_cache,
+        )
+
         slice_sources = tuple(
             str(s).strip() for s in (state.get("active_source_ids") or ()) if str(s).strip()
         )
@@ -138,10 +157,13 @@ def build_rag_agent_spec(
             configurable=configurable,
             lazy_indexer=lazy_indexer,
         )
+        if hydration.warm_source_ids:
+            source_ids = tuple(dict.fromkeys((*source_ids, *hydration.warm_source_ids)))
+            attached_empty = False
         if slice_sources:
             source_ids = slice_sources
             attached_empty = False
-        if attached_empty:
+        if attached_empty and not hydration.viewport_passages:
             return AgentOutput(
                 agent="rag_agent",
                 content=(
@@ -156,18 +178,9 @@ def build_rag_agent_spec(
         raw_source_types = context.get("source_types") or ()
         source_types = tuple(str(item).strip() for item in raw_source_types if str(item).strip())
 
-        query = latest_query(state)
-        if not query:
-            return AgentOutput(
-                agent="rag_agent",
-                content="Câu hỏi trống, không thể truy xuất tài liệu.",
-                status="error",
-                error="empty query",
-            )
-
         tail = recent_tail(list(state.get("messages") or ()))
         cache_query = _extract_raw_user_query(state, query)
-        if response_cache is not None and not tail:
+        if response_cache is not None and not tail and not hydration.viewport_passages:
             cached = await response_cache.get(
                 space_id=space_id,
                 query=cache_query,
@@ -177,7 +190,6 @@ def build_rag_agent_spec(
             if cached is not None:
                 return cached
 
-        attached = parse_attached_sources(context.get("attached_sources"))
         scoped_source_titles = tuple(
             src.title.strip() for src in attached if src.title and src.title.strip()
         )
@@ -194,14 +206,18 @@ def build_rag_agent_spec(
             "source_types": source_types,
             "scoped_source_titles": scoped_source_titles,
             "source_title_map": source_title_map,
+            "viewport_passages": list(hydration.viewport_passages),
             "supervisor_delegated": bool(state.get("supervisor_delegated")),
             "attempt": 0,
         }
         result = await subgraph.ainvoke(sub_input, config=run_config)
         raw_usage = result.get("usage")
         abstained = bool(result.get("abstain", False))
+        crag_verdict = str(result.get("crag_verdict") or ("incorrect" if abstained else "correct"))
+        faithfulness_issues = list(result.get("faithfulness_issues") or ())
         missing_info = str(result.get("missing_info") or "")
         unresolved = (missing_info,) if (abstained and missing_info) else ()
+        escalate_to_web = abstained or crag_verdict == "incorrect"
         output = AgentOutput(
             agent="rag_agent",
             task_id=str(state.get("active_task_id") or ""),
@@ -210,11 +226,14 @@ def build_rag_agent_spec(
             citations=tuple(result.get("citations") or ()),
             artifacts={
                 "abstained": abstained,
-                "low_evidence": abstained,
+                "crag_verdict": crag_verdict,
+                "escalate_to_web": escalate_to_web,
+                "low_evidence": abstained or crag_verdict == "incorrect",
                 "missing_info": missing_info,
                 "unresolved_questions": unresolved,
                 "complexity": str(result.get("complexity") or "simple"),
                 "verified": bool(result.get("verified", True)),
+                **({"faithfulness_issues": faithfulness_issues} if faithfulness_issues else {}),
                 "attempts": int(result.get("attempt", 1)),
                 "total_candidates": int(result.get("total_candidates", 0)),
                 **lazy_report_artifacts,
@@ -222,7 +241,7 @@ def build_rag_agent_spec(
             usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),
             is_final=not bool(unresolved),
         )
-        if response_cache is not None and not tail:
+        if response_cache is not None and not tail and not hydration.viewport_passages:
             await response_cache.set(
                 space_id=space_id,
                 query=cache_query,

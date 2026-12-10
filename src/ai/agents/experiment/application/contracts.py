@@ -21,8 +21,7 @@ from ai.agents.experiment.domain.resolution import (
     resolve_experiment_ref,
     resolve_run_ref,
 )
-from ai.shared.contracts.agent_spec import CitationItem
-from ai.shared.contracts.citations import format_citation_snippet
+from ai.shared.contracts.citations import CitationItem, format_citation_snippet
 from ai.shared.workflow.registry import ToolRegistry
 
 ExperimentRiskTier = Literal["read", "write", "destructive"]

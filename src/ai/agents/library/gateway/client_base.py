@@ -66,16 +66,6 @@ def item_route(scope: LibraryScope, item_id: str) -> str:
     return library_route(scope, f"items/{_encode_id(item_id)}")
 
 
-def item_relations_route(scope: LibraryScope, item_id: str) -> str:
-    """Build the REST path for a library item's relations."""
-    return library_route(scope, f"items/{_encode_id(item_id)}/relations")
-
-
-def attachment_annotations_route(scope: LibraryScope, attachment_id: str) -> str:
-    """Build the REST path for a library attachment's annotations."""
-    return library_route(scope, f"attachments/{_encode_id(attachment_id)}/annotations")
-
-
 def item_state_route(scope: LibraryScope, item_id: str) -> str:
     """Build the REST path for a library item's reading/starred state."""
     return library_route(scope, f"items/{_encode_id(item_id)}/state")

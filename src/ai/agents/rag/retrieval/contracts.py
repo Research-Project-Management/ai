@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Protocol, runtime_checkable
 
 from ai.shared.contracts.knowledge import KnowledgeHit
-from ai.shared.contracts.knowledge_ops import (
+from ai.shared.contracts.knowledge_ports import (
     RankedPassage,
     RetrievalBatch,
     RetrievalQuery,

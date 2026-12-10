@@ -11,7 +11,8 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.retrieval.contracts import RankedPassage
 from ai.agents.rag.retrieval.coverage_matrix import RetrievalCoverageMatrix
-from ai.agents.rag.workflow.contracts import GradeResult, RagAgentConfig
+from ai.agents.rag.workflow.confidence import assess_passage_confidence
+from ai.agents.rag.workflow.contracts import CragConfidence, GradeResult, RagAgentConfig
 from ai.agents.rag.workflow.coverage_rescue import (
     build_missing_source_queries,
     format_missing_coverage_summary,
@@ -44,11 +45,20 @@ class EvidenceGrader(Protocol):
 
 
 class HeuristicGrader:
-    """O(1) passage-count and multi-source coverage grader."""
+    """O(1) 3-band CRAG confidence (`correct`/`ambiguous`/`incorrect`) and multi-source coverage grader."""
 
-    def __init__(self, *, min_passages: int = 1, max_queries: int = 3) -> None:
+    def __init__(
+        self,
+        *,
+        min_passages: int = 1,
+        max_queries: int = 3,
+        correct_score: float = 0.45,
+        incorrect_score: float = 0.18,
+    ) -> None:
         self._min_passages = max(1, min_passages)
         self._max_queries = max(1, max_queries)
+        self._correct_score = correct_score
+        self._incorrect_score = min(incorrect_score, correct_score)
 
     async def grade(
         self,
@@ -65,7 +75,12 @@ class HeuristicGrader:
     ) -> GradeResult:
         del config
         if len(passages) < self._min_passages:
-            return GradeResult(sufficient=False, missing="Insufficient retrieved passages.")
+            empty_conf: CragConfidence = "incorrect" if not passages else "ambiguous"
+            return GradeResult(
+                sufficient=False,
+                confidence=empty_conf,
+                missing="Insufficient retrieved passages.",
+            )
 
         matrix = coverage_matrix or (
             RetrievalCoverageMatrix.from_passages(
@@ -92,9 +107,34 @@ class HeuristicGrader:
                 title_map=titles,
                 max_queries=self._max_queries,
             )
-            return GradeResult(sufficient=False, missing=missing_msg, follow_up_queries=follow_ups)
+            return GradeResult(
+                sufficient=False,
+                confidence="ambiguous",
+                missing=missing_msg,
+                follow_up_queries=follow_ups,
+            )
 
-        return GradeResult(sufficient=True, missing="")
+        confidence = assess_passage_confidence(
+            query,
+            passages,
+            correct_score=self._correct_score,
+            incorrect_score=self._incorrect_score,
+        )
+        if confidence == "correct":
+            return GradeResult(sufficient=True, confidence="correct", missing="")
+
+        top_score = max(p.rerank_score for p in passages)
+        if confidence == "incorrect":
+            return GradeResult(
+                sufficient=False,
+                confidence="incorrect",
+                missing=f"Retrieved passages are off-topic or below relevance floor (top_score={top_score:.2f}).",
+            )
+        return GradeResult(
+            sufficient=False,
+            confidence="ambiguous",
+            missing=f"Retrieved evidence confidence is ambiguous (top_score={top_score:.2f}); refinement needed.",
+        )
 
 
 def _select_grade_indices(passages: Sequence[RankedPassage], *, max_passages: int) -> list[int]:
@@ -169,15 +209,30 @@ def _format_grade_input(
     return "\n".join(lines)
 
 
-def _parse_grade(raw_text: str, *, max_queries: int) -> GradeResult | None:
+def _parse_grade(
+    raw_text: str,
+    *,
+    max_queries: int,
+    default_insufficient_confidence: CragConfidence = "ambiguous",
+) -> GradeResult | None:
     payload = parse_json_object(raw_text)
     if payload is None or "sufficient" not in payload:
         return None
     sufficient = bool(payload.get("sufficient"))
+    raw_conf = str(payload.get("confidence") or "").strip().lower()
+    if sufficient:
+        confidence: CragConfidence = "correct"
+    elif raw_conf == "incorrect":
+        confidence = "incorrect"
+    elif raw_conf == "ambiguous":
+        confidence = "ambiguous"
+    else:
+        confidence = default_insufficient_confidence
     missing = str(payload.get("missing") or "").strip()
     queries = dedupe_str_list(payload.get("follow_up_queries"), max_items=max_queries)
     return GradeResult(
         sufficient=sufficient,
+        confidence=confidence,
         missing="" if sufficient else missing,
         follow_up_queries=() if sufficient else tuple(queries),
     )
@@ -192,12 +247,20 @@ class LlmEvidenceGrader:
         llm: ChatRunnable,
         max_passages: int = 5,
         max_queries: int = 3,
+        correct_score: float = 0.45,
+        incorrect_score: float = 0.18,
         fallback: EvidenceGrader | None = None,
     ) -> None:
         self._llm = llm
         self._max_passages = max(1, max_passages)
         self._max_queries = max(1, max_queries)
-        self._fallback: EvidenceGrader = fallback or HeuristicGrader(max_queries=self._max_queries)
+        self._correct_score = correct_score
+        self._incorrect_score = min(incorrect_score, correct_score)
+        self._fallback: EvidenceGrader = fallback or HeuristicGrader(
+            max_queries=self._max_queries,
+            correct_score=self._correct_score,
+            incorrect_score=self._incorrect_score,
+        )
 
     async def _call_fallback(
         self,
@@ -238,7 +301,11 @@ class LlmEvidenceGrader:
         source_title_map: Mapping[str, str] | None = None,
     ) -> GradeResult:
         if not passages:
-            return GradeResult(sufficient=False, missing="No passages retrieved.")
+            return GradeResult(
+                sufficient=False,
+                confidence="incorrect",
+                missing="No passages retrieved.",
+            )
 
         matrix = coverage_matrix or (
             RetrievalCoverageMatrix.from_passages(
@@ -274,7 +341,20 @@ class LlmEvidenceGrader:
             )
 
         usage = RunUsage.from_message(response)
-        parsed = _parse_grade(extract_text(response.content), max_queries=self._max_queries)
+        heuristic_conf = assess_passage_confidence(
+            query,
+            passages,
+            correct_score=self._correct_score,
+            incorrect_score=self._incorrect_score,
+        )
+        default_insuff: CragConfidence = (
+            "incorrect" if heuristic_conf == "incorrect" else "ambiguous"
+        )
+        parsed = _parse_grade(
+            extract_text(response.content),
+            max_queries=self._max_queries,
+            default_insufficient_confidence=default_insuff,
+        )
         if parsed is None:
             fb = await self._call_fallback(
                 query=query,
@@ -290,7 +370,7 @@ class LlmEvidenceGrader:
 
 
 class AdaptiveEvidenceGrader:
-    """Routes grading to a fast simple grader or semantic complex grader by query complexity."""
+    """Routes grading to a fast 3-band simple grader, escalating ambiguous/complex turns to LLM."""
 
     def __init__(
         self,
@@ -300,6 +380,34 @@ class AdaptiveEvidenceGrader:
     ) -> None:
         self._simple_grader = simple_grader
         self._complex_grader = complex_grader
+
+    @staticmethod
+    async def _invoke_delegate(
+        delegate: EvidenceGrader,
+        *,
+        query: str,
+        passages: Sequence[RankedPassage],
+        attempt: int,
+        config: RunnableConfig,
+        coverage_matrix: RetrievalCoverageMatrix | None,
+        scoped_source_ids: Sequence[str],
+        sub_queries: Sequence[str],
+        scoped_source_titles: Sequence[str],
+        source_title_map: Mapping[str, str] | None,
+    ) -> GradeResult:
+        if isinstance(delegate, (HeuristicGrader, LlmEvidenceGrader)):
+            return await delegate.grade(
+                query=query,
+                passages=passages,
+                attempt=attempt,
+                config=config,
+                coverage_matrix=coverage_matrix,
+                scoped_source_ids=scoped_source_ids,
+                sub_queries=sub_queries,
+                scoped_source_titles=scoped_source_titles,
+                source_title_map=source_title_map,
+            )
+        return await delegate.grade(query=query, passages=passages, attempt=attempt, config=config)
 
     async def grade_for_complexity(
         self,
@@ -315,9 +423,9 @@ class AdaptiveEvidenceGrader:
         scoped_source_titles: Sequence[str] = (),
         source_title_map: Mapping[str, str] | None = None,
     ) -> GradeResult:
-        delegate = self._complex_grader if complexity == "complex" else self._simple_grader
-        if isinstance(delegate, (HeuristicGrader, LlmEvidenceGrader)):
-            return await delegate.grade(
+        if complexity == "complex":
+            return await self._invoke_delegate(
+                self._complex_grader,
                 query=query,
                 passages=passages,
                 attempt=attempt,
@@ -328,7 +436,34 @@ class AdaptiveEvidenceGrader:
                 scoped_source_titles=scoped_source_titles,
                 source_title_map=source_title_map,
             )
-        return await delegate.grade(query=query, passages=passages, attempt=attempt, config=config)
+
+        fast_verdict = await self._invoke_delegate(
+            self._simple_grader,
+            query=query,
+            passages=passages,
+            attempt=attempt,
+            config=config,
+            coverage_matrix=coverage_matrix,
+            scoped_source_ids=scoped_source_ids,
+            sub_queries=sub_queries,
+            scoped_source_titles=scoped_source_titles,
+            source_title_map=source_title_map,
+        )
+        # Escalate single-hop `ambiguous` band to semantic LLM grader to verify relevance or generate follow-ups
+        if fast_verdict.effective_confidence == "ambiguous" and passages:
+            return await self._invoke_delegate(
+                self._complex_grader,
+                query=query,
+                passages=passages,
+                attempt=attempt,
+                config=config,
+                coverage_matrix=coverage_matrix,
+                scoped_source_ids=scoped_source_ids,
+                sub_queries=sub_queries,
+                scoped_source_titles=scoped_source_titles,
+                source_title_map=source_title_map,
+            )
+        return fast_verdict
 
     async def grade(
         self,
@@ -368,12 +503,19 @@ def build_grader(
     complex_grader: EvidenceGrader | None = None,
 ) -> EvidenceGrader:
     """Factory creating the configured EvidenceGrader strategy."""
-    heuristic = HeuristicGrader(min_passages=cfg.min_passages, max_queries=cfg.max_queries)
+    heuristic = HeuristicGrader(
+        min_passages=cfg.min_passages,
+        max_queries=cfg.max_queries,
+        correct_score=cfg.crag_correct_score,
+        incorrect_score=cfg.crag_incorrect_score,
+    )
     if cfg.enable_adaptive_routing:
         semantic: EvidenceGrader = complex_grader or LlmEvidenceGrader(
             llm=llm,
             max_passages=cfg.max_grade_passages,
             max_queries=cfg.max_queries,
+            correct_score=cfg.crag_correct_score,
+            incorrect_score=cfg.crag_incorrect_score,
             fallback=heuristic,
         )
         return AdaptiveEvidenceGrader(simple_grader=heuristic, complex_grader=semantic)
@@ -385,5 +527,7 @@ def build_grader(
         llm=llm,
         max_passages=cfg.max_grade_passages,
         max_queries=cfg.max_queries,
+        correct_score=cfg.crag_correct_score,
+        incorrect_score=cfg.crag_incorrect_score,
         fallback=heuristic,
     )

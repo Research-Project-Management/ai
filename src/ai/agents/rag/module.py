@@ -11,14 +11,17 @@ from ai.agents.rag.ingestion.parsers import ParserRegistry, build_default_parser
 from ai.agents.rag.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.retrieval.contracts import Reranker
 from ai.agents.rag.retrieval.engine import RetrievalEngine
+from ai.agents.rag.retrieval.hot_cache import SourceChunkCache
 from ai.agents.rag.retrieval.reranker import build_reranker
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_agent_spec
 from ai.agents.rag.workflow.response_cache import RagResponseCache
-from ai.shared.config.rag import IngestionConfig, RagWorkflowConfig, RerankConfig
+from ai.shared.config.rag import IngestionConfig, RagConfig, RerankConfig
 from ai.shared.contracts.agent_spec import AgentSpec
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
+from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
 
 @dataclass(frozen=True)
@@ -40,7 +43,7 @@ def build_rag_module(
     knowledge_store: KnowledgeStore,
     ingestion_config: IngestionConfig | None = None,
     rerank_config: RerankConfig | None = None,
-    workflow_config: RagWorkflowConfig | None = None,
+    rag_config: RagConfig | None = None,
     agent_config: RagAgentConfig | None = None,
     parser_registry: ParserRegistry | None = None,
     chunker: MarkdownStructureChunker | None = None,
@@ -55,10 +58,13 @@ def build_rag_module(
     http_client: httpx.AsyncClient | None = None,
     redis_client: object | None = None,
     lock_redis_client: object | None = None,
+    source_chunk_cache: SourceChunkCache | None = None,
+    task_tracker: BackgroundTaskTracker | None = None,
 ) -> RagModule:
     """Assemble the ingestion pipeline, retrieval engine, and `rag_agent` AgentSpec."""
     ing_cfg = ingestion_config or IngestionConfig()
     rnk_cfg = rerank_config or RerankConfig()
+    profile = resolve_adaptive_resource_profile()
 
     active_parsers = parser_registry or build_default_parser_registry()
     active_chunker = chunker or MarkdownStructureChunker(
@@ -66,6 +72,11 @@ def build_rag_module(
         chunk_overlap_tokens=ing_cfg.chunk_overlap_tokens,
     )
     active_cache = RagResponseCache(redis_client) if redis_client is not None else None
+    active_hot_cache = source_chunk_cache or SourceChunkCache(
+        redis_client,
+        l1_max_bytes=profile.l1_doc_cache_max_bytes,
+        l1_max_docs=profile.l1_doc_cache_max_docs,
+    )
     pipeline = IngestionPipeline(
         parser_registry=active_parsers,
         chunker=active_chunker,
@@ -73,6 +84,7 @@ def build_rag_module(
         max_file_bytes=ing_cfg.max_file_bytes,
         max_pages=ing_cfg.max_pages,
         on_space_mutated=active_cache.invalidate_space if active_cache is not None else None,
+        source_chunk_cache=active_hot_cache,
     )
     active_reranker = reranker or build_reranker(
         rnk_cfg,
@@ -93,6 +105,9 @@ def build_rag_module(
         neighbor_window=rnk_cfg.neighbor_window,
         neighbor_max_anchors=rnk_cfg.neighbor_max_anchors,
         neighbor_max_tokens=rnk_cfg.neighbor_max_tokens,
+        self_route_max_tokens=rnk_cfg.self_route_max_tokens,
+        redis_client=redis_client,
+        source_chunk_cache=active_hot_cache,
     )
     active_lazy_indexer = lazy_indexer
     if active_lazy_indexer is None and (file_fetcher is not None or backend_url.strip()):
@@ -109,13 +124,17 @@ def build_rag_module(
             max_per_turn=ing_cfg.lazy_max_per_turn,
             per_file_timeout_seconds=ing_cfg.lazy_per_file_timeout_seconds,
             redis_client=lock_redis_client or redis_client,
+            source_chunk_cache=active_hot_cache,
+            write_behind=ing_cfg.lazy_write_behind,
+            write_behind_concurrency=profile.write_behind_concurrency,
+            task_tracker=task_tracker,
         )
     resolved_agent_cfg = (
         agent_config
         if agent_config is not None
         else (
-            RagAgentConfig.model_validate(workflow_config.model_dump())
-            if workflow_config is not None
+            RagAgentConfig.model_validate(rag_config.model_dump())
+            if rag_config is not None
             else None
         )
     )

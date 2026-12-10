@@ -76,15 +76,12 @@ async def expand_neighbor_windows(
     window: int = 1,
     max_anchors: int = 4,
     max_tokens: int = 900,
+    hot_hits: Sequence[KnowledgeHit] = (),
 ) -> tuple[RankedPassage, ...]:
     """Expand top anchor passages with contiguous `chunk_index +- window` chunks within section bounds."""
-    if (
-        window <= 0
-        or max_anchors <= 0
-        or not ranked_desc
-        or not space_id.strip()
-        or not isinstance(knowledge_store, NeighborChunkProvider)
-    ):
+    if window <= 0 or max_anchors <= 0 or not ranked_desc or not space_id.strip():
+        return tuple(ranked_desc)
+    if not hot_hits and not isinstance(knowledge_store, NeighborChunkProvider):
         return tuple(ranked_desc)
 
     claimed_keys: set[tuple[str, str, int]] = {
@@ -93,31 +90,39 @@ async def expand_neighbor_windows(
     anchors = list(ranked_desc[: min(len(ranked_desc), max_anchors)])
     deltas = _priority_deltas(window)
 
+    hot_lookup: dict[tuple[str, str, int], KnowledgeHit] = {
+        (h.source_type, h.source_id, h.chunk_index): h for h in hot_hits
+    }
+    neighbor_hits: list[KnowledgeHit] = []
     requested_by_source: dict[tuple[str, str], set[int]] = {}
     for anchor in anchors:
         for delta in deltas:
             cand_idx = anchor.chunk_index + delta
             key = (anchor.source_type, anchor.source_id, cand_idx)
-            if cand_idx >= 0 and key not in claimed_keys:
+            if cand_idx < 0 or key in claimed_keys:
+                continue
+            if (hot_hit := hot_lookup.get(key)) is not None:
+                neighbor_hits.append(hot_hit)
+            elif not hot_hits:
                 requested_by_source.setdefault((anchor.source_type, anchor.source_id), set()).add(
                     cand_idx
                 )
 
-    if not requested_by_source:
-        return tuple(ranked_desc)
-
-    fetch_requests = [
-        (st, sid, tuple(sorted(indices))) for (st, sid), indices in requested_by_source.items()
-    ]
-    try:
-        neighbor_hits: list[KnowledgeHit] = await execute_tool_safely(
-            knowledge_store.fetch_neighbor_chunks,
-            space_id=space_id,
-            requests=fetch_requests,
-        )
-    except (RuntimeError, OSError, TimeoutError, ValueError, TypeError) as exc:
-        logger.warning("Neighbor chunk expansion skipped (%s)", type(exc).__name__)
-        return tuple(ranked_desc)
+    if requested_by_source and isinstance(knowledge_store, NeighborChunkProvider):
+        fetch_requests = [
+            (st, sid, tuple(sorted(indices))) for (st, sid), indices in requested_by_source.items()
+        ]
+        try:
+            fetched = await execute_tool_safely(
+                knowledge_store.fetch_neighbor_chunks,
+                space_id=space_id,
+                requests=fetch_requests,
+            )
+            neighbor_hits.extend(fetched)
+        except (RuntimeError, OSError, TimeoutError, ValueError, TypeError) as exc:
+            logger.warning("Neighbor chunk expansion skipped (%s)", type(exc).__name__)
+            if not neighbor_hits:
+                return tuple(ranked_desc)
 
     if not neighbor_hits:
         return tuple(ranked_desc)
