@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
 from pydantic import SecretStr
 
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
@@ -16,6 +17,8 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
 class _StubChatModel:
@@ -98,25 +101,36 @@ def test_parse_routing_decision_parses_fast_tier_only_for_direct() -> None:
     assert delegated.response_tier == "standard"
 
 
+class _NullPlanner:
+    async def plan(
+        self, state: Any, registry: AgentRegistry, config: RunnableConfig
+    ) -> tuple[RouteDecision, RunUsage]:
+        del state, registry, config
+        return RouteDecision(mode="direct"), RunUsage()
+
+
 @pytest.mark.asyncio
 async def test_direct_executor_uses_utility_llm_without_tools_for_fast_tier() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
-        llm=primary,  # type: ignore[arg-type]
-        utility_llm=fast,  # type: ignore[arg-type]
+        llm=cast(Any, primary),
+        utility_llm=cast(Any, fast),
         registry=AgentRegistry(),
-        planner=None,  # type: ignore[arg-type]
+        planner=_NullPlanner(),
         context_policy=SlidingWindowContextPolicy(),
         output_guards=(),
         max_rounds=2,
     )
-    state: dict[str, Any] = {
-        "messages": [HumanMessage(content="hi bro")],
-        "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
-        "context": {},
-    }
-    out = await nodes.direct_executor(state, {})  # type: ignore[arg-type]
+    state = cast(
+        WorkflowState,
+        {
+            "messages": [HumanMessage(content="hi bro")],
+            "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
+            "context": {},
+        },
+    )
+    out = await nodes.direct_executor(state, {})
     assert out["final_response"] == "fast-reply"
     assert len(fast.calls) == 1
     assert fast.bound_tools == []
@@ -128,32 +142,38 @@ async def test_direct_executor_falls_back_to_primary_when_plan_or_preset_active(
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
-        llm=primary,  # type: ignore[arg-type]
-        utility_llm=fast,  # type: ignore[arg-type]
+        llm=cast(Any, primary),
+        utility_llm=cast(Any, fast),
         registry=AgentRegistry(),
-        planner=None,  # type: ignore[arg-type]
+        planner=_NullPlanner(),
         context_policy=SlidingWindowContextPolicy(),
         output_guards=(),
         max_rounds=2,
     )
-    plan_state_turn: dict[str, Any] = {
-        "messages": [HumanMessage(content="hi")],
-        "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
-        "plan_state": PlanState(active=True, entered=True),
-        "context": {},
-    }
-    out_plan = await nodes.direct_executor(plan_state_turn, {})  # type: ignore[arg-type]
+    plan_state_turn = cast(
+        WorkflowState,
+        {
+            "messages": [HumanMessage(content="hi")],
+            "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
+            "plan_state": PlanState(active=True, entered=True),
+            "context": {},
+        },
+    )
+    out_plan = await nodes.direct_executor(plan_state_turn, {})
     assert out_plan["final_response"] == "primary-reply"
     assert fast.calls == []
     assert len(primary.calls) == 1
     assert len(primary.bound_tools) == 1
 
-    preset_turn: dict[str, Any] = {
-        "messages": [HumanMessage(content="hi")],
-        "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
-        "context": {"preset_id": "review"},
-    }
-    out_preset = await nodes.direct_executor(preset_turn, {})  # type: ignore[arg-type]
+    preset_turn = cast(
+        WorkflowState,
+        {
+            "messages": [HumanMessage(content="hi")],
+            "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
+            "context": {"preset_id": "review"},
+        },
+    )
+    out_preset = await nodes.direct_executor(preset_turn, {})
     assert out_preset["final_response"] == "primary-reply"
     assert fast.calls == []
     assert len(primary.calls) == 2

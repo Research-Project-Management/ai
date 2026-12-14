@@ -23,9 +23,7 @@ def test_evaluate_action_approval_policies_and_autonomy_levels() -> None:
     assert blocked.requires_human is False
     assert blocked.effective_policy == "readonly"
 
-    assert (
-        evaluate_action_approval(risk_tier="read", default_policy="readonly").status == "allow"
-    )
+    assert evaluate_action_approval(risk_tier="read", default_policy="readonly").status == "allow"
 
     # Destructive policy confirms only destructive actions; supervised escalates to all_writes.
     assert (
@@ -48,7 +46,9 @@ def test_evaluate_action_approval_policies_and_autonomy_levels() -> None:
     assert supervised_write.effective_policy == "all_writes"
 
     # Unrecognized policies fail closed on non-read/non-propose tiers.
-    unknown_write = evaluate_action_approval(risk_tier="safe_write", default_policy="custom_unknown")
+    unknown_write = evaluate_action_approval(
+        risk_tier="safe_write", default_policy="custom_unknown"
+    )
     assert unknown_write.status == "confirm"
 
     # Disabled gate bypasses confirmation/block.

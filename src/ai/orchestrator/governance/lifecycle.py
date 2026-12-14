@@ -27,7 +27,9 @@ def _status_for_classification(classification: ClassificationResult) -> Governan
     return "allow"
 
 
-def admission_event(state: WorkflowState, classification: ClassificationResult) -> GovernanceAuditEvent:
+def admission_event(
+    state: WorkflowState, classification: ClassificationResult
+) -> GovernanceAuditEvent:
     """Create the authoritative admission decision after classification policy."""
     execution = classification.execution
     return GovernanceAuditEvent(
@@ -115,7 +117,9 @@ def execution_event(state: WorkflowState) -> GovernanceAuditEvent:
         metadata={
             "coordination_status": coordination_status,
             "mode": decision.mode if decision is not None else "direct",
-            "targets": [target.agent for target in decision.targets] if decision is not None else [],
+            "targets": [target.agent for target in decision.targets]
+            if decision is not None
+            else [],
         },
     )
 

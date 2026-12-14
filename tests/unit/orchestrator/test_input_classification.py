@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from ai.orchestrator.governance.admission import apply_input_policy
-from ai.orchestrator.governance.routing import (
+from ai.orchestrator.governance.admission import (
     apply_classification_to_routing,
+    apply_input_policy,
 )
 from ai.orchestrator.pipeline.classifier.calibration import (
     calibrate_rule_confidence,
@@ -12,7 +12,7 @@ from ai.orchestrator.pipeline.classifier.classifier import classify_input
 from ai.orchestrator.pipeline.classifier.telemetry import build_classification_observation
 from ai.orchestrator.prompting.prompts import build_supervisor_prompt
 from ai.shared.contracts.classification import ClassificationContext, ContextFact
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.resilience.metrics import ClassificationMetrics
 
@@ -26,7 +26,7 @@ def _envelope(content: str, *, intent_hint: str | None = None) -> InputEnvelope:
         received_at="2026-12-11T00:00:00Z",
         channel="chat",
         stateless=False,
-        workspace=EnvelopeWorkspace(space_id="space-1"),
+        space=EnvelopeSpace(space_id="space-1"),
         raw_messages=(message,),
         messages=(message,),
         request_context={"intent_hint": intent_hint} if intent_hint else {},
@@ -60,6 +60,16 @@ def test_classifier_requires_topic_before_generic_research_search() -> None:
     assert result.execution.disposition == "clarify"
     assert result.task.missing_slots == ("research_topic",)
     assert result.execution.clarification_reason
+
+
+def test_classifier_routes_paper_outline_and_citation_format_without_missing_topic() -> None:
+    outline = classify_input(_envelope("Outline my paper"))
+    assert outline.task.intent == "paper_writing"
+    assert outline.task.missing_slots == ()
+
+    fmt = classify_input(_envelope("Format my paper citations"))
+    assert fmt.task.intent == "multi_intent"
+    assert fmt.task.missing_slots == ()
 
 
 def test_classifier_marks_explicitly_unsafe_domain_as_out_of_scope() -> None:
@@ -114,9 +124,7 @@ def test_classifier_routes_explanatory_question_to_direct_answer() -> None:
 
 
 def test_classifier_keeps_research_synthesis_in_research_workflow() -> None:
-    result = classify_input(
-        _envelope("Đọc các nguồn đã tìm và viết bản tổng hợp có trích dẫn")
-    )
+    result = classify_input(_envelope("Đọc các nguồn đã tìm và viết bản tổng hợp có trích dẫn"))
 
     assert result.task.intent == "research"
     assert result.execution.disposition == "workflow"
@@ -139,9 +147,7 @@ def test_classifier_uses_context_for_follow_up_when_rules_are_fallback() -> None
             active_topic=ContextFact(
                 value="RAG literature review", source="user_explicit", scope="thread"
             ),
-            current_artifact=ContextFact(
-                value="review.md", source="workspace", scope="workspace"
-            ),
+            current_artifact=ContextFact(value="review.md", source="space", scope="space"),
         ),
     )
 
@@ -168,7 +174,9 @@ def test_classifier_honors_explicit_intent_hint() -> None:
 
 def test_supervisor_prompt_receives_classification_facts() -> None:
     classification = classify_input(_envelope("Tìm paper về multi-agent"))
-    prompt = build_supervisor_prompt("- library_agent: research", classification_result=classification)
+    prompt = build_supervisor_prompt(
+        "- library_agent: research", classification_result=classification
+    )
 
     assert "## Input Classification" in prompt
     assert "Intent: research" in prompt
@@ -181,7 +189,9 @@ def test_input_policy_requires_approval_for_write_risk() -> None:
     classification = classify_input(_envelope("Tạo task mới trong project"))
     safe = apply_input_policy(
         classification.model_copy(
-            update={"execution": classification.execution.model_copy(update={"risk_level": "write"})}
+            update={
+                "execution": classification.execution.model_copy(update={"risk_level": "write"})
+            }
         )
     )
 
@@ -189,13 +199,31 @@ def test_input_policy_requires_approval_for_write_risk() -> None:
     assert safe.execution.disposition == "human_approval"
 
 
+def test_input_policy_clarifies_ambiguous_write_before_approval() -> None:
+    classification = classify_input(_envelope("Tạo task trong dự án chính"))
+    ambiguous_write = classification.model_copy(
+        update={
+            "task": classification.task.model_copy(
+                update={"ambiguity": "high", "missing_slots": ("project_id",)}
+            ),
+            "execution": classification.execution.model_copy(update={"risk_level": "write"}),
+        }
+    )
+
+    safe = apply_input_policy(ambiguous_write)
+
+    assert safe.execution.requires_approval is True
+    assert safe.execution.execution_mode == "synthesize"
+    assert safe.execution.disposition == "clarify"
+
+
 def test_policy_carries_approval_into_routing_and_delegation_plan() -> None:
     classification = apply_input_policy(
         classify_input(_envelope("Tạo task mới trong project")).model_copy(
             update={
-                "execution": classify_input(_envelope("Tạo task mới trong project")).execution.model_copy(
-                    update={"risk_level": "write"}
-                )
+                "execution": classify_input(
+                    _envelope("Tạo task mới trong project")
+                ).execution.model_copy(update={"risk_level": "write"})
             }
         )
     )

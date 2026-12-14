@@ -4,7 +4,7 @@ import pytest
 
 from ai.orchestrator.pipeline.classifier.service import classify_input
 from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
 def _envelope() -> InputEnvelope:
@@ -16,7 +16,7 @@ def _envelope() -> InputEnvelope:
         received_at="2026-12-12T00:00:00Z",
         channel="chat",
         stateless=True,
-        workspace=EnvelopeWorkspace(space_id="test"),
+        space=EnvelopeSpace(space_id="test"),
         raw_messages=(message,),
         messages=(message,),
     )

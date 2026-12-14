@@ -115,7 +115,7 @@ def extract_blackboard_entries(
                 questions.append(missing)
 
         visibility: ArtifactVisibility = (
-            "public_safe" if out.agent in air_gapped_agents else "workspace_private"
+            "public_safe" if out.agent in air_gapped_agents else "space_private"
         )
         summary = (
             f"[ERROR] {(out.error_detail.message if out.error_detail else out.error) or 'Specialist failed'}"

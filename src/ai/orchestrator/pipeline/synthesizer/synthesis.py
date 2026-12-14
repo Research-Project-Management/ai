@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.orchestrator.prompting.synthesis import build_synthesis_prompt
+from ai.orchestrator.prompting.synthesis_prompt import build_synthesis_prompt
 from ai.shared.citations.markers import (
     CITATION_INSTRUCTIONS,
     format_evidence_tag,
@@ -236,4 +237,28 @@ def prepare_synthesis_bundle(
     return prompt, global_citations
 
 
-__all__ = ["merge_specialist_artifacts", "prepare_synthesis_bundle"]
+def find_output_conflicts(outputs: Sequence[AgentResult]) -> tuple[dict[str, object], ...]:
+    """Return task-level disagreements without asking an LLM to judge them."""
+    grouped: dict[str, list[AgentResult]] = defaultdict(list)
+    for output in outputs:
+        if output.task_id:
+            grouped[output.task_id].append(output)
+
+    conflicts: list[dict[str, object]] = []
+    for task_id, task_outputs in grouped.items():
+        signatures = {
+            (output.status, " ".join(output.content.split()).lower()) for output in task_outputs
+        }
+        if len(signatures) <= 1:
+            continue
+        conflicts.append(
+            {
+                "task_id": task_id,
+                "agents": [output.agent for output in task_outputs],
+                "statuses": [output.status for output in task_outputs],
+            }
+        )
+    return tuple(conflicts)
+
+
+__all__ = ["find_output_conflicts", "merge_specialist_artifacts", "prepare_synthesis_bundle"]

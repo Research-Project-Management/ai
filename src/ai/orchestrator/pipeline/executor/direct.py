@@ -12,6 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
 from ai.orchestrator.context.policy import resolve_turn_budget
+from ai.orchestrator.governance.admission import is_blocking_clarification
 from ai.orchestrator.pipeline.executor.direct_tool_executor import (
     MAX_DIRECT_TOOL_ROUNDS,
     build_direct_toolset,
@@ -24,8 +25,9 @@ from ai.orchestrator.prompting.prompts import (
     build_fast_direct_system_prompt,
 )
 from ai.shared.contracts.memory import SpaceMemory
+from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.mcp import McpSpaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream, without_nostream
@@ -101,6 +103,11 @@ def route_after_direct(state: WorkflowState) -> str:
     return "validator"
 
 
+def visible_tool_names(tools: Sequence[BaseTool]) -> tuple[str, ...]:
+    """Return stable, unique names for tools exposed in the current direct turn."""
+    return tuple(dict.fromkeys(name for name in (str(tool.name).strip() for tool in tools) if name))
+
+
 class DirectNodeRunner:
     """Encapsulates cached direct response and direct tool execution."""
 
@@ -113,7 +120,7 @@ class DirectNodeRunner:
         space_memory: SpaceMemory | None,
         skill_registry: SkillRegistry,
         preset_registry: PresetRegistry,
-        mcp_registry: McpWorkspaceRegistry,
+        mcp_registry: McpSpaceRegistry,
         http_client: httpx.AsyncClient | None,
     ) -> None:
         self._invoker = invoker
@@ -158,6 +165,22 @@ class DirectNodeRunner:
         call_cfg = with_nostream(config) if self._has_blocking_guards else without_nostream(config)
         current_round = int(state.get("direct_tool_round") or 0)
         prior_tool_msgs = list(state.get("direct_tool_messages") or ())
+        classification = state.get("classification_result")
+        if (
+            is_blocking_clarification(classification)
+            and classification is not None
+            and not prior_tool_msgs
+        ):
+            missing = ", ".join(classification.task.missing_slots) or "the missing scope"
+            reason = classification.execution.clarification_reason or (
+                "Additional task details are required before execution"
+            )
+            return {
+                "final_response": f"{reason}. Please provide {missing}?",
+                "direct_tool_messages": [],
+                "route": "direct",
+                "usage": RunUsage(),
+            }
         if should_use_fast_direct(
             state,
             current_round=current_round,
@@ -166,7 +189,10 @@ class DirectNodeRunner:
             response, usage, forced_summary = await self._fast_invoker.invoke(
                 state=state,
                 config=config,
-                system_prompt=build_fast_direct_system_prompt(state.get("context")),
+                system_prompt=build_fast_direct_system_prompt(
+                    state.get("context"),
+                    visible_tools=(),
+                ),
                 call_cfg=call_cfg,
                 budget=resolve_turn_budget(state),
                 tools=(),
@@ -191,6 +217,7 @@ class DirectNodeRunner:
             plan_state=state.get("plan_state"),
             skill_catalog=skill_catalog,
             preset_registry=self._preset_registry,
+            visible_tools=visible_tool_names(direct_toolset),
         )
         escalated_questions: list[str] = []
         for out in state.get("agent_outputs") or ():
@@ -205,7 +232,7 @@ class DirectNodeRunner:
             direct_prompt = (
                 f"{direct_prompt}\n\n"
                 "## Escalated Ambiguity Requiring Clarification\n"
-                "Workspace inspection detected ambiguity that must be clarified with the user "
+                "Space inspection detected ambiguity that must be clarified with the user "
                 "before proceeding (call `ask_user_question` when concrete choices exist, or ask "
                 f"concisely in the user's language):\n{joined_q}"
             )

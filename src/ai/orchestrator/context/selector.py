@@ -14,19 +14,53 @@ from ai.shared.contracts.workflow.context_plan import ContextPlan
 
 _COMMON_KEYS = frozenset(
     {
-        "schema_version", "request_id", "trace_id", "chat_id", "space_id", "page_id",
-        "document_ids", "intent_hint", "active_topic", "workspace_constraints", "dialogue_slots",
-        "plan_mode", "current_artifact",
+        "schema_version",
+        "request_id",
+        "trace_id",
+        "chat_id",
+        "space_id",
+        "page_id",
+        "document_ids",
+        "intent_hint",
+        "active_topic",
+        "space_constraints",
+        "dialogue_slots",
+        "plan_mode",
+        "current_artifact",
     }
 )
 
 _AGENT_KEYS: dict[str, frozenset[str]] = {
-    "editor_agent": frozenset({"active_file_path", "filename", "file_content", "selection", "cursor_line", "compile_errors", "preset_id"}),
-    "rag_agent": frozenset({"attached_sources", "external_sources", "workspace_memory", "search_mode", "allowed_domains", "blocked_domains", "target_urls"}),
-    "web_search_agent": frozenset({"external_sources", "allowed_domains", "blocked_domains", "target_urls", "search_mode"}),
-    "library_agent": frozenset({"attached_sources", "workspace_memory", "search_mode"}),
+    "editor_agent": frozenset(
+        {
+            "active_file_path",
+            "filename",
+            "file_content",
+            "selection",
+            "cursor_line",
+            "compile_errors",
+            "preset_id",
+        }
+    ),
+    "rag_agent": frozenset(
+        {
+            "attached_sources",
+            "external_sources",
+            "space_memory",
+            "search_mode",
+            "allowed_domains",
+            "blocked_domains",
+            "target_urls",
+        }
+    ),
+    "web_search_agent": frozenset(
+        {"external_sources", "allowed_domains", "blocked_domains", "target_urls", "search_mode"}
+    ),
+    "library_agent": frozenset({"attached_sources", "space_memory", "search_mode"}),
     "project_agent": frozenset({"project_id", "project_name", "active_module", "experiments"}),
-    "experiment_agent": frozenset({"project_id", "active_module", "experiments", "workspace_memory"}),
+    "experiment_agent": frozenset(
+        {"project_id", "active_module", "experiments", "space_memory"}
+    ),
 }
 
 
@@ -47,18 +81,23 @@ def scope_agent_context(
     extension_values = normalized.get("extensions")
     if isinstance(extension_values, Mapping):
         selected["extensions"] = {
-            key: value for key, value in extension_values.items() if key in _AGENT_KEYS.get(agent, ())
+            key: value
+            for key, value in extension_values.items()
+            if key in _AGENT_KEYS.get(agent, ())
         }
     if task_id:
         selected["task_id"] = task_id
     redacted = tuple(sorted(key for key in normalized if key not in selected))
-    return cast(AgentScopedContext, {
-        "schema_version": selected.get("schema_version", "1"),
-        "agent": agent,
-        "task_id": task_id,
-        "values": selected,
-        "redacted_keys": redacted,
-    })
+    return cast(
+        AgentScopedContext,
+        {
+            "schema_version": selected.get("schema_version", "1"),
+            "agent": agent,
+            "task_id": task_id,
+            "values": selected,
+            "redacted_keys": redacted,
+        },
+    )
 
 
 def select_agent_context(

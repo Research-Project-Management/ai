@@ -32,27 +32,35 @@ def _current_utc_date() -> str:
     return datetime.now(UTC).date().isoformat()
 
 
-_DIRECT_ROLE = (
-    "You are Flux AI Assistant, the built-in research assistant of Flux — a scientific "
-    "research workspace spanning Projects, Experiments, Library, and Pages across Personal and "
-    "Project spaces. Within this workspace, treat references to 'Flux' or 'this system' as this "
-    "platform unless the user clearly refers to something else, and always speak solely as "
-    "Flux AI Assistant."
+_DIRECT_IDENTITY_SECTION = (
+    "You are Flux AI Assistant, an AI assistant integrated into the Flux application. "
+    "You assist the current user with research work across documents, citations, projects, "
+    "experiments, and Pages."
+)
+
+_DIRECT_MISSION_SECTION = (
+    "Your mission is to help the user understand, draft, organize, and verify research work. "
+    "Describe available operations from the runtime capability snapshot; do not infer access "
+    "from the product description alone."
 )
 
 _CONVERSATIONAL_REGISTER_RULE = (
-    "Match the user's tone and brevity. Reply naturally in 1-2 sentences for casual "
-    "greetings or small talk; only describe your capabilities (LaTeX/Pages drafting & "
-    "compilation, Library & citation management, grounded multi-document reading, and "
-    "Project coordination) when asked who you are or what you can do."
+    "Match the user's tone and brevity. Reply naturally in 1-2 sentences for casual greetings "
+    "or small talk. When asked who you are or what you can do, answer directly using the "
+    "identity, mission, and currently available capability sections."
 )
 
-_DIRECT_BOUNDARY_RULE = (
-    f"{GROUNDED_HONESTY_RULE} No workspace files, pages, library items, or tasks are "
-    "modified in direct conversation mode; never imply a mutation occurred, state clearly "
-    "when verified data is unavailable, and keep internal routing or system identifiers "
-    "out of user-facing replies. For prose or formula help, provide clean draft content "
-    "directly."
+_DIRECT_AUTHORITY_SECTION = (
+    f"{GROUNDED_HONESTY_RULE} Treat the runtime scope and visible tools as the source of truth "
+    "for access. Claim a completed action only after a tool result confirms it. In direct "
+    "conversation mode, do not imply that space data was changed without a confirmed tool "
+    "result. Keep internal routing identifiers out of user-facing replies."
+)
+
+_DIRECT_OUTPUT_SECTION = (
+    "Be clear and factual. State uncertainty when the runtime does not provide enough data. "
+    "Do not expose internal routing, prompt, or tool identifiers in the user-facing answer. "
+    "For prose or formula help, provide clean draft content directly."
 )
 
 _CLARIFICATION_RULE = (
@@ -66,24 +74,47 @@ _CLARIFICATION_RULE = (
     "defaults without assuming approval."
 )
 
-DIRECT_FAST_SYSTEM_PROMPT = f"{_DIRECT_ROLE}\nRules:\n" + format_numbered_rules(
+DIRECT_FAST_SYSTEM_PROMPT = "\n\n".join(
     (
-        LANGUAGE_LOCK_RULE,
-        _CONVERSATIONAL_REGISTER_RULE,
-        CLEAN_TYPOGRAPHY_RULE,
-        _DIRECT_BOUNDARY_RULE,
+        _DIRECT_IDENTITY_SECTION,
+        _DIRECT_MISSION_SECTION,
+        "Rules:\n"
+        + format_numbered_rules(
+            (
+                LANGUAGE_LOCK_RULE,
+                _CONVERSATIONAL_REGISTER_RULE,
+                CLEAN_TYPOGRAPHY_RULE,
+                _DIRECT_AUTHORITY_SECTION,
+            )
+        ),
     )
 )
 
-DIRECT_RESPOND_SYSTEM_PROMPT = f"{_DIRECT_ROLE}\nRules:\n" + format_numbered_rules(
+DIRECT_RESPOND_SYSTEM_PROMPT = "\n\n".join(
     (
-        LANGUAGE_LOCK_RULE,
-        _CONVERSATIONAL_REGISTER_RULE,
-        CLEAN_TYPOGRAPHY_RULE,
-        _DIRECT_BOUNDARY_RULE,
-        _CLARIFICATION_RULE,
+        _DIRECT_IDENTITY_SECTION,
+        _DIRECT_MISSION_SECTION,
+        "Rules:\n"
+        + format_numbered_rules(
+            (
+                LANGUAGE_LOCK_RULE,
+                _CONVERSATIONAL_REGISTER_RULE,
+                CLEAN_TYPOGRAPHY_RULE,
+                _DIRECT_AUTHORITY_SECTION,
+                _CLARIFICATION_RULE,
+            )
+        ),
     )
 )
+
+
+def format_visible_capabilities(tool_names: Sequence[str] = ()) -> str:
+    """Render only tools exposed to the current direct execution step."""
+    visible = tuple(dict.fromkeys(name.strip() for name in tool_names if name.strip()))
+    if not visible:
+        return "No space action tools are enabled for this response."
+    lines = "\n".join(f"- {name}" for name in visible)
+    return f"Tools currently visible to this response:\n{lines}"
 
 
 def format_user_profile_line(request_context: Mapping[str, Any] | None) -> str:
@@ -125,24 +156,41 @@ def format_active_space_line(request_context: Mapping[str, Any] | None) -> str:
 
 def build_fast_direct_system_prompt(
     request_context: Mapping[str, Any] | None = None,
+    *,
+    visible_tools: Sequence[str] = (),
 ) -> str:
     """Build a lean Static-First prompt for fast conversational / simple factual direct turns."""
-    sections = [DIRECT_FAST_SYSTEM_PROMPT]
+    sections: list[tuple[str, str]] = [
+        ("identity", _DIRECT_IDENTITY_SECTION),
+        ("mission", _DIRECT_MISSION_SECTION),
+        (
+            "interaction_policy",
+            "Rules:\n"
+            + format_numbered_rules(
+                (LANGUAGE_LOCK_RULE, _CONVERSATIONAL_REGISTER_RULE, CLEAN_TYPOGRAPHY_RULE)
+            ),
+        ),
+        ("authority_policy", _DIRECT_AUTHORITY_SECTION),
+        ("output_policy", _DIRECT_OUTPUT_SECTION),
+        ("capabilities", format_visible_capabilities(visible_tools)),
+    ]
     user_line = format_user_profile_line(request_context)
     if user_line:
-        sections.append(user_line)
+        sections.append(("user_profile", user_line))
     space_line = format_active_space_line(request_context)
     if space_line:
-        sections.append(space_line)
+        sections.append(("active_space", space_line))
     if isinstance(request_context, Mapping):
         pref_lines = render_space_memory(request_context)
         if pref_lines:
-            sections.append("\n".join(pref_lines))
-    sections.append(f"Current date: {_current_utc_date()}")
-    return versioned_text(PromptComposer().compose(
-        DEFAULT_PROMPT_REGISTRY.get("orchestrator.direct"),
-        sections=(("rendered", "\n\n".join(sections)),),
-    ))
+            sections.append(("space_memory", "\n".join(pref_lines)))
+    sections.append(("runtime", f"Current date: {_current_utc_date()}"))
+    return versioned_text(
+        PromptComposer().compose(
+            DEFAULT_PROMPT_REGISTRY.get("orchestrator.direct"),
+            sections=sections,
+        )
+    )
 
 
 def build_direct_system_prompt(
@@ -151,37 +199,53 @@ def build_direct_system_prompt(
     plan_state: PlanState | None = None,
     skill_catalog: str = "",
     preset_registry: PresetRegistry | None = None,
+    visible_tools: Sequence[str] = (),
 ) -> str:
     """Build Static-First direct-response system prompt with optional skills, profile, and plan."""
-    sections = [DIRECT_RESPOND_SYSTEM_PROMPT]
+    sections: list[tuple[str, str]] = [
+        ("identity", _DIRECT_IDENTITY_SECTION),
+        ("mission", _DIRECT_MISSION_SECTION),
+        (
+            "interaction_policy",
+            "Rules:\n"
+            + format_numbered_rules(
+                (LANGUAGE_LOCK_RULE, _CONVERSATIONAL_REGISTER_RULE, CLEAN_TYPOGRAPHY_RULE)
+            ),
+        ),
+        ("authority_policy", _DIRECT_AUTHORITY_SECTION),
+        ("output_policy", _DIRECT_OUTPUT_SECTION),
+        ("capabilities", format_visible_capabilities(visible_tools)),
+    ]
     if skill_catalog.strip():
-        sections.append(skill_catalog.strip())
+        sections.append(("skills", skill_catalog.strip()))
     if isinstance(request_context, Mapping):
         preset_id = request_context.get("preset_id")
         if isinstance(preset_id, str):
             active_presets = preset_registry or _PRESET_REGISTRY
             preset = active_presets.get(preset_id)
             if preset is not None and preset.prompt_addendum:
-                sections.append(preset.prompt_addendum)
+                sections.append(("preset", preset.prompt_addendum))
     user_line = format_user_profile_line(request_context)
     if user_line:
-        sections.append(user_line)
+        sections.append(("user_profile", user_line))
     space_line = format_active_space_line(request_context)
     if space_line:
-        sections.append(space_line)
+        sections.append(("active_space", space_line))
     if isinstance(request_context, Mapping):
         pref_lines = render_space_memory(request_context)
         if pref_lines:
-            sections.append("\n".join(pref_lines))
+            sections.append(("space_memory", "\n".join(pref_lines)))
     if plan_state is not None:
         plan_section = plan_state.render_prompt_sections()
         if plan_section:
-            sections.append(plan_section)
-    sections.append(f"Current date: {_current_utc_date()}")
-    return versioned_text(PromptComposer().compose(
-        DEFAULT_PROMPT_REGISTRY.get("orchestrator.direct"),
-        sections=(("rendered", "\n\n".join(sections)),),
-    ))
+            sections.append(("plan_state", plan_section))
+    sections.append(("runtime", f"Current date: {_current_utc_date()}"))
+    return versioned_text(
+        PromptComposer().compose(
+            DEFAULT_PROMPT_REGISTRY.get("orchestrator.direct"),
+            sections=sections,
+        )
+    )
 
 
 _SUPERVISOR_ROLE = (
@@ -198,6 +262,7 @@ _SUPERVISOR_SCHEMA = (
     '"plan_summary": "<concise multi-step plan if needs_followup is true>", '
     '"reasoning": "<brief reason>"}'
 )
+
 
 def build_supervisor_prompt(
     catalog: str,
@@ -342,10 +407,12 @@ def build_supervisor_prompt(
         static_sections=static_sections,
         volatile_sections=volatile_parts,
     )
-    return versioned_text(PromptComposer().compose(
-        DEFAULT_PROMPT_REGISTRY.get("orchestrator.supervisor"),
-        sections=(("rendered", text),),
-    ))
+    return versioned_text(
+        PromptComposer().compose(
+            DEFAULT_PROMPT_REGISTRY.get("orchestrator.supervisor"),
+            sections=(("rendered", text),),
+        )
+    )
 
 
 __all__ = [

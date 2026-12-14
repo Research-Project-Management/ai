@@ -9,7 +9,7 @@ import httpx
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.prompting.compaction import build_compaction_messages
+from ai.orchestrator.prompting.compaction_prompt import build_compaction_messages
 from ai.shared.contracts.errors import CONTEXT_OVERFLOW_MARKERS
 from ai.shared.contracts.session import (
     CompactionConfig,
@@ -22,6 +22,7 @@ from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
 
 logger = logging.getLogger(__name__)
+
 
 def is_context_overflow_error(exc: Exception) -> bool:
     """Return True when an LLM provider exception indicates a prompt context-window overflow."""

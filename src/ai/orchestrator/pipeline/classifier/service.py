@@ -14,6 +14,64 @@ from .semantic import SemanticClassifier
 
 logger = logging.getLogger(__name__)
 
+_DOMAIN_MARKERS = (
+    ("library", "paper", "bài báo", "thư viện"),
+    ("experiment", "thí nghiệm", "run", "benchmark"),
+    ("project", "dự án", "project", "task"),
+    ("editor", "trang", "bản thảo", "bài viết", "page", "latex"),
+)
+_MULTI_STEP_MARKERS = (
+    "sau đó",
+    "đồng thời",
+    "then",
+    "after",
+    "followed by",
+    "nếu",
+    "and then",
+)
+
+
+def _latest_user_text(envelope: InputEnvelope) -> str:
+    return next(
+        (
+            message.content.strip().lower()
+            for message in reversed(envelope.messages)
+            if message.role == "user" and message.content.strip()
+        ),
+        "",
+    )
+
+
+def _apply_routing_guards(
+    envelope: InputEnvelope,
+    classification: ClassificationResult,
+) -> ClassificationResult:
+    """Prevent a direct route when the request visibly spans domains and steps."""
+    text = _latest_user_text(envelope)
+    domain_count = sum(any(marker in text for marker in markers) for markers in _DOMAIN_MARKERS)
+    multi_step = any(marker in text for marker in _MULTI_STEP_MARKERS)
+    execution = classification.execution
+    if domain_count < 2 or not multi_step or execution.disposition not in {"direct", "tool_use"}:
+        return classification
+    execution = execution.model_copy(
+        update={
+            "execution_mode": "delegate",
+            "disposition": "multi_agent",
+            "topology": "sequential" if "sau đó" in text or "then" in text else "parallel",
+            "complexity": "complex",
+            "requires_evidence": True,
+        }
+    )
+    evidence = tuple(classification.task.classification_evidence)
+    return classification.model_copy(
+        update={
+            "execution": execution,
+            "task": classification.task.model_copy(
+                update={"classification_evidence": (*evidence, "routing_policy_multi_domain")}
+            ),
+        }
+    )
+
 
 async def classify_input(
     envelope: InputEnvelope,
@@ -29,11 +87,12 @@ async def classify_input(
         return classify_rules(envelope, classification_context)
     if semantic_classifier is not None:
         try:
-            return await semantic_classifier.classify(
+            classification = await semantic_classifier.classify(
                 envelope,
                 config,
                 classification_context,
             )
+            return _apply_routing_guards(envelope, classification)
         except (RuntimeError, TypeError, ValueError) as exc:
             logger.warning("LLM classification failed; using rule fallback: %s", exc)
     return classify_rules(envelope, classification_context)

@@ -27,15 +27,26 @@ async def plan_context(
     available_keys: Sequence[str] = tuple((state.get("context") or {}).keys())
     classification = state.get("classification_result")
     intent_hint = envelope.request_context.get("intent_hint")
-    explicit_direct = isinstance(intent_hint, str) and intent_hint.strip().lower() in {"direct", "answer"}
+    explicit_direct = isinstance(intent_hint, str) and intent_hint.strip().lower() in {
+        "direct",
+        "answer",
+    }
     if explicit_direct or (
         classification is not None
         and classification.execution.execution_mode == "direct"
         and classification.execution.disposition == "direct"
     ):
-        return {"context_plan": default_context_plan(available_keys=available_keys, classification=classification)}
+        return {
+            "context_plan": default_context_plan(
+                available_keys=available_keys, classification=classification
+            )
+        }
     if planner is None:
-        return {"context_plan": default_context_plan(available_keys=available_keys, classification=classification)}
+        return {
+            "context_plan": default_context_plan(
+                available_keys=available_keys, classification=classification
+            )
+        }
     try:
         plan = await planner.plan(
             envelope,

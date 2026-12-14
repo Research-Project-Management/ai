@@ -279,7 +279,7 @@ class MultiAgentHarness:
         target_is_air_gapped: bool,
         airgap_enabled: bool,
     ) -> tuple[dict[str, Any], int]:
-        """Scrub private workspace context for air-gapped workers; return `(ctx, scrubbed_count)`."""
+        """Scrub private space context for air-gapped workers; return `(ctx, scrubbed_count)`."""
         return scrub_airgap_context(
             raw_context,
             target_is_air_gapped=target_is_air_gapped,

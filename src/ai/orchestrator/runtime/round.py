@@ -1,15 +1,116 @@
-"""Round completion bookkeeping for specialist execution."""
+"""Round lifecycle, delegation plan materialization, target dispatch, and completion tracking."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
+
+from langchain_core.runnables import RunnableConfig
 
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.context.updates import apply_context_updates
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.delegation import DelegationPlan, DelegationTask
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.runtime import advance_runtime, coerce_runtime_snapshot
+
+CompletionStatus = Literal["complete", "pending", "failed"]
+
+
+def resolve_active_profile(
+    harness: MultiAgentHarness,
+    state: WorkflowState,
+    config: RunnableConfig | None = None,
+) -> HarnessProfile:
+    """Resolve the effective harness profile from runtime config or persisted state."""
+    if config is not None:
+        return harness.resolve_profile(config)
+    stored = state.get("harness_profile")
+    if isinstance(stored, HarnessProfile):
+        return stored
+    if isinstance(stored, dict):
+        return HarnessProfile.model_validate(stored)
+    return harness.default_profile
+
+
+def build_delegation_plan(
+    decision: RouteDecision,
+    *,
+    objective: str,
+) -> DelegationPlan | None:
+    """Build a validated plan from a delegate decision, or return none for direct turns."""
+    if decision.mode != "delegate" or not decision.targets:
+        return None
+
+    tasks = tuple(
+        DelegationTask(
+            task_id=target.task_id or f"{target.agent}-task-{index}",
+            department=target.agent,
+            instruction=target.instruction,
+            read_scopes=target.source_ids,
+            write_scopes=target.target_urls,
+        )
+        for index, target in enumerate(decision.targets, start=1)
+    )
+    topology = "sequential" if len(decision.planned_stages) > 1 else "parallel"
+    return DelegationPlan(
+        objective=objective,
+        tasks=tasks,
+        topology=topology,
+        completion_criteria=(decision.plan_summary or "Complete the delegated tasks",),
+        risk_level=decision.risk_level,
+        requires_approval=decision.requires_approval,
+    )
+
+
+def planned_targets(state: WorkflowState) -> tuple[AgentTaskAssignment, ...]:
+    """Return validated specialist assignments from the active delegation plan."""
+    raw_plan = state.get("delegation_plan")
+    if raw_plan:
+        plan = DelegationPlan.model_validate(raw_plan)
+        return tuple(
+            AgentTaskAssignment(
+                agent=task.department,
+                instruction=task.instruction,
+                task_id=task.task_id,
+                source_ids=task.read_scopes,
+                target_urls=task.write_scopes,
+            )
+            for task in plan.tasks
+        )
+
+    decision = state.get("routing_decision")
+    if decision is None or decision.mode != "delegate":
+        return ()
+    return decision.targets
+
+
+def plan_completion_status(
+    plan: DelegationPlan,
+    outputs: tuple[AgentResult, ...] | list[AgentResult],
+) -> CompletionStatus:
+    """Classify a plan from task-level outputs without invoking an LLM or tools."""
+    by_task = {output.task_id: output for output in outputs if output.task_id}
+    if any(
+        by_task.get(task.task_id, None) is not None and by_task[task.task_id].status == "error"
+        for task in plan.tasks
+    ):
+        return "failed"
+    if all(task.task_id in by_task and by_task[task.task_id].status == "ok" for task in plan.tasks):
+        return "complete"
+    return "pending"
+
+
+def state_plan_completion_status(state: WorkflowState) -> CompletionStatus | None:
+    """Classify the active serialized plan, returning none when no plan is active."""
+    raw_plan = state.get("delegation_plan")
+    if not raw_plan:
+        return None
+    plan = DelegationPlan.model_validate(raw_plan)
+    return plan_completion_status(plan, state.get("agent_outputs") or ())
 
 
 def record_round_updates(
@@ -73,13 +174,25 @@ def record_round_updates(
                 current,
                 run_id=current.run_id,
                 phase=phase,
-                sequence=len(state.get("runtime_events") or ()) + len(updates.get("runtime_events", ())) + 1,
+                sequence=len(state.get("runtime_events") or ())
+                + len(updates.get("runtime_events", ()))
+                + 1,
                 round_index=int(state.get("round_count", 1)),
-                reason="specialist round synchronized" if phase == "round_completed" else "specialist round progressed",
+                reason="specialist round synchronized"
+                if phase == "round_completed"
+                else "specialist round progressed",
             )
             updates.setdefault("runtime_events", []).append(event)
         updates["runtime_snapshot"] = current
     return updates
 
 
-__all__ = ["record_round_updates"]
+__all__ = [
+    "CompletionStatus",
+    "build_delegation_plan",
+    "plan_completion_status",
+    "planned_targets",
+    "record_round_updates",
+    "resolve_active_profile",
+    "state_plan_completion_status",
+]

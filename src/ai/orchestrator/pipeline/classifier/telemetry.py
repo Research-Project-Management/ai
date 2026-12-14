@@ -38,9 +38,16 @@ def build_classification_observation(
             len(context.recent_turns)
             + len(context.unresolved_questions)
             + len(context.previous_decisions)
-            + len(context.workspace_constraints)
+            + len(context.space_constraints)
             + len(context.dialogue_slots)
-            + sum(value is not None for value in (context.active_topic, context.conversation_summary, context.current_artifact))
+            + sum(
+                value is not None
+                for value in (
+                    context.active_topic,
+                    context.conversation_summary,
+                    context.current_artifact,
+                )
+            )
             if context is not None
             else 0
         ),

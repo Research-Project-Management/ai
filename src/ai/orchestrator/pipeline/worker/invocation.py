@@ -11,8 +11,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphBubbleUp
 
 from ai.orchestrator.pipeline.worker.normalization import normalize_agent_output
-from ai.orchestrator.runtime.idempotency import task_attempt_key
-from ai.orchestrator.runtime.retry import RetryPolicy
+from ai.orchestrator.runtime.policies import RetryPolicy, task_attempt_key
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.errors import BackendGatewayError
@@ -78,12 +77,13 @@ def make_specialist_node(
                     stop_reason="timed_out",
                     error_source="upstream_llm",
                     error=(
-                        f"TimeoutError: specialist exceeded "
-                        f"{agent_definition.timeout_seconds}s"
+                        f"TimeoutError: specialist exceeded {agent_definition.timeout_seconds}s"
                     ),
                 )
             except Exception as exc:
-                logger.warning("Specialist '%s' failed: %s", agent_definition.name, exc, exc_info=True)
+                logger.warning(
+                    "Specialist '%s' failed: %s", agent_definition.name, exc, exc_info=True
+                )
                 source = (
                     "backend_api"
                     if isinstance(exc, (httpx.HTTPError, BackendGatewayError))

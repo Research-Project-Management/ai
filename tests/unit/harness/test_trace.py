@@ -39,7 +39,9 @@ def test_run_trace_recorder_captures_spans_verdicts_and_halt() -> None:
     assert s1.attempt == 1
     assert s2.status == "error"
 
-    verdict = VerificationVerdict(approved=False, should_replan=True, failure_codes=("incomplete_todos",))
+    verdict = VerificationVerdict(
+        approved=False, should_replan=True, failure_codes=("incomplete_todos",)
+    )
     recorder.record_verdict(verdict)
     recorder.record_halt("budget_exceeded")
 

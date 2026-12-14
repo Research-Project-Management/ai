@@ -123,7 +123,9 @@ async def test_dynamic_sharded_parallel_fanout_for_same_specialist() -> None:
             is_final=True,
         )
 
-    registry = AgentRegistry([AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler)])
+    registry = AgentRegistry(
+        [AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler)]
+    )
     decision = parse_routing_decision(raw_plan, registry)
     assert len(decision.targets) == 2
     assert decision.targets[0].task_id == "rag_agent#1"
@@ -192,7 +194,9 @@ async def test_blackboard_preserves_verified_ids_when_enabled_vs_ablated() -> No
             registry=AgentRegistry(
                 [
                     AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
-                    AgentDefinition(name="editor_agent", description="Editor", handler=editor_handler),
+                    AgentDefinition(
+                        name="editor_agent", description="Editor", handler=editor_handler
+                    ),
                 ]
             ),
         )
@@ -453,7 +457,9 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
             registry=AgentRegistry(
                 [
                     AgentDefinition(name="rag_agent", description="RAG", handler=flaky_rag),
-                    AgentDefinition(name="library_agent", description="Library", handler=fallback_lib),
+                    AgentDefinition(
+                        name="library_agent", description="Library", handler=fallback_lib
+                    ),
                 ]
             ),
         )
@@ -532,7 +538,9 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
             registry=AgentRegistry(
                 [
                     AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
-                    AgentDefinition(name="project_agent", description="Project", handler=project_handler),
+                    AgentDefinition(
+                        name="project_agent", description="Project", handler=project_handler
+                    ),
                 ]
             ),
         )

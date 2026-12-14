@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from ai.orchestrator.context.builder import build_workflow_context
 from ai.orchestrator.context.selector import scope_agent_context, select_agent_context
 from ai.orchestrator.context.updates import apply_context_updates
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
 def _envelope() -> InputEnvelope:
@@ -17,7 +17,7 @@ def _envelope() -> InputEnvelope:
         received_at=datetime.now(UTC),
         channel="chat",
         stateless=False,
-        workspace=EnvelopeWorkspace(space_id="space-1", page_id="page-1", document_ids=("doc-1",)),
+        space=EnvelopeSpace(space_id="space-1", page_id="page-1", document_ids=("doc-1",)),
         raw_messages=(message,),
         messages=(message,),
         request_context={"active_file_path": "main.tex", "locale": "vi"},
@@ -36,10 +36,10 @@ def test_builder_uses_envelope_scope_as_authoritative() -> None:
     assert context["locale"] == "vi"
 
 
-def test_builder_preserves_context_page_when_workspace_scope_is_empty() -> None:
+def test_builder_preserves_context_page_when_space_scope_is_empty() -> None:
     envelope = _envelope().model_copy(
         update={
-            "workspace": EnvelopeWorkspace(
+            "space": EnvelopeSpace(
                 space_id="space-1",
                 page_id=None,
                 document_ids=(),

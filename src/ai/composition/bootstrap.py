@@ -53,7 +53,7 @@ from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLease
 from ai.shared.contracts.session import ContextBudget, ContextCompactor
 from ai.shared.contracts.stream import RunStreamHub
 from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.mcp import McpSpaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
@@ -78,6 +78,7 @@ from ai.shared.resilience.concurrency import (
 from ai.shared.resilience.metrics import (
     ClassificationMetrics,
     LLMCallMetrics,
+    StageExecutionMetrics,
     ToolExecutionMetrics,
 )
 from ai.shared.resilience.mutations import JournalStore, build_journal
@@ -106,6 +107,7 @@ class AppContainer:
     rate_limiter: RateLimiter
     token_budget: TokenBudget
     llm_metrics: LLMCallMetrics
+    stage_metrics: StageExecutionMetrics
     llm_lifecycle: LLMLifecycle
     byok_budget: TokenBudget
     tool_metrics: ToolExecutionMetrics
@@ -117,6 +119,7 @@ class AppContainer:
     output_guards: tuple[OutputGuard, ...]
     health_probes: tuple[HealthProbe, ...]
     redis_client: Redis | None = None
+    cache_redis_client: Redis | None = None
     thread_leases: ThreadLeaseStore = field(default_factory=MemoryLeaseStore)
     space_memory: SpaceMemory | None = None
     audit_store: RunAuditStore = field(default_factory=MemoryAuditStore)
@@ -126,7 +129,7 @@ class AppContainer:
     command_registry: CommandRegistry = field(default_factory=CommandRegistry)
     preset_registry: PresetRegistry = field(default_factory=PresetRegistry)
     skill_registry: SkillRegistry = field(default_factory=SkillRegistry)
-    mcp_registry: McpWorkspaceRegistry = field(default_factory=McpWorkspaceRegistry)
+    mcp_registry: McpSpaceRegistry = field(default_factory=McpSpaceRegistry)
     user_rate_limiter: RateLimiter | None = None
     concurrency_gate: ConcurrencyGate = field(default_factory=RunConcurrencyGate)
 
@@ -225,6 +228,7 @@ def build_lifespan(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         llm_metrics = LLMCallMetrics()
+        stage_metrics = StageExecutionMetrics()
         classification_metrics = ClassificationMetrics()
         llm_lifecycle = LLMLifecycle(settings.llm, llm_metrics)
         models = build_models(
@@ -260,7 +264,7 @@ def build_lifespan(
             command_registry = CommandRegistry()
             preset_registry = PresetRegistry()
             skill_registry = SkillRegistry()
-            mcp_registry = McpWorkspaceRegistry(store=infra.memory_store)
+            mcp_registry = McpSpaceRegistry(store=infra.memory_store)
             space_memory = StoreSpaceMemory(infra.memory_store)
             context_budget = ContextBudget.for_context_window(
                 resolve_context_window(settings.llm.model)
@@ -347,6 +351,7 @@ def build_lifespan(
                     infra.checkpointer,
                     infra.redis,
                     infra.qdrant,
+                    redis_cache_client=infra.redis_cache,
                 )
             )
 
@@ -385,23 +390,17 @@ def build_lifespan(
                     classifier_llm=(
                         ov.classifier_llm
                         if ov.classifier_llm is not None
-                        else (
-                            models.control
-                            if ov.llm is None and ov.control_llm is None
-                            else None
-                        )
+                        else (models.control if ov.llm is None and ov.control_llm is None else None)
                     ),
                     enable_semantic_classification=(
-                        ov.classifier_llm is not None
-                        or (ov.llm is None and ov.control_llm is None)
+                        ov.classifier_llm is not None or (ov.llm is None and ov.control_llm is None)
                     ),
                     # Context planning is another control-plane LLM call.  Do
                     # not silently multiplex it onto a caller's custom
                     # supervisor stub; production wiring still enables it for
                     # the managed control model.
-                    enable_semantic_context_planning=(
-                        ov.llm is None and ov.control_llm is None
-                    ),
+                    enable_semantic_context_planning=(ov.llm is None and ov.control_llm is None),
+                    stage_metrics=stage_metrics,
                 )
 
             session_compactor: ContextCompactor = (
@@ -424,6 +423,7 @@ def build_lifespan(
                 rate_limiter=rate_limiter,
                 token_budget=create_token_budget(infra.redis, config=settings.token_budget),
                 llm_metrics=llm_metrics,
+                stage_metrics=stage_metrics,
                 llm_lifecycle=llm_lifecycle,
                 byok_budget=create_token_budget(infra.redis, config=settings.byok_budget),
                 tool_metrics=ToolExecutionMetrics(),
@@ -435,6 +435,7 @@ def build_lifespan(
                 output_guards=output_guards,
                 health_probes=health_probes,
                 redis_client=infra.redis,
+                cache_redis_client=infra.redis_cache or infra.redis,
                 thread_leases=thread_leases,
                 space_memory=space_memory,
                 audit_store=create_audit_store(infra.redis),

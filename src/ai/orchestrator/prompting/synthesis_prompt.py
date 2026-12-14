@@ -54,10 +54,12 @@ def build_synthesis_prompt(
         ),
         extra_sections=(f"## Specialist Findings\n{findings}",),
     )
-    return versioned_text(PromptComposer().compose(
-        DEFAULT_PROMPT_REGISTRY.get("orchestrator.synthesis"),
-        sections=(("rendered", text),),
-    ))
+    return versioned_text(
+        PromptComposer().compose(
+            DEFAULT_PROMPT_REGISTRY.get("orchestrator.synthesis"),
+            sections=(("rendered", text),),
+        )
+    )
 
 
 __all__ = ["build_synthesis_prompt"]

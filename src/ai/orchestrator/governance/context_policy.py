@@ -18,7 +18,7 @@ def render_context_policy(request_context: Mapping[str, Any] | None) -> str:
     has_documents = bool(attached or (isinstance(document_ids, (list, tuple)) and document_ids))
     if has_documents:
         rules.append(
-            "Attached workspace evidence: use `rag_agent` for indexed/uploaded content and "
+            "Attached space evidence: use `rag_agent` for indexed/uploaded content and "
             "`library_agent` for metadata, citations, notes, or tags. Resolve deictic references "
             "only against the currently attached sources."
         )
@@ -47,7 +47,13 @@ def render_context_policy(request_context: Mapping[str, Any] | None) -> str:
         )
     external = any(
         request_context.get(key)
-        for key in ("allowed_domains", "blocked_domains", "target_urls", "external_sources", "search_mode")
+        for key in (
+            "allowed_domains",
+            "blocked_domains",
+            "target_urls",
+            "external_sources",
+            "search_mode",
+        )
     )
     if external and has_documents:
         rules.append(
@@ -55,7 +61,9 @@ def render_context_policy(request_context: Mapping[str, Any] | None) -> str:
             "or multi-hop questions so internal and external evidence are cross-checked."
         )
     elif external:
-        rules.append("External evidence scope: use `web_search_agent` for factual or entity lookup.")
+        rules.append(
+            "External evidence scope: use `web_search_agent` for factual or entity lookup."
+        )
     return "## Context Policy\n" + "\n".join(f"- {rule}" for rule in rules)
 
 

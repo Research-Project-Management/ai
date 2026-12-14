@@ -25,7 +25,7 @@ from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.mcp import (
-    McpWorkspaceRegistry,
+    McpSpaceRegistry,
     StreamableHttpMcpTransport,
     build_mcp_langchain_tools,
 )
@@ -116,7 +116,7 @@ DEFAULT_DIRECT_TOOL_REDUCERS: Mapping[str, DirectToolStateReducer] = {
 
 
 def resolve_space_id(state: WorkflowState, config: RunnableConfig) -> str:
-    """Resolve active workspace/space ID from RunnableConfig or workflow context."""
+    """Resolve active space ID from RunnableConfig or workflow context."""
     configurable = config.get("configurable") or {}
     ctx = state.get("context") or {}
     raw = configurable.get("space_id") or (ctx.get("space_id") if isinstance(ctx, dict) else "")
@@ -129,7 +129,7 @@ def build_direct_toolset(
     config: RunnableConfig,
     space_memory: SpaceMemory | None = None,
     skill_registry: SkillRegistry,
-    mcp_registry: McpWorkspaceRegistry,
+    mcp_registry: McpSpaceRegistry,
     http_client: httpx.AsyncClient | None = None,
 ) -> list[BaseTool]:
     """Assemble the live L3/L4 toolset for the direct tool executor."""

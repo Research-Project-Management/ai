@@ -25,7 +25,13 @@ def test_governance_lifecycle_records_admission_routing_and_output() -> None:
     events = [
         admission_event(state, classification),
         routing_event(state, RouteDecision(mode="direct")),
-        execution_event({**state, "coordination_status": "bypass", "routing_decision": RouteDecision(mode="direct")}),
+        execution_event(
+            {
+                **state,
+                "coordination_status": "bypass",
+                "routing_decision": RouteDecision(mode="direct"),
+            }
+        ),
         output_event(state, status="allow", reason="validated"),
     ]
 

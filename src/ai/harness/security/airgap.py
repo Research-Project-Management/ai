@@ -14,7 +14,7 @@ _PRIVATE_CONTEXT_KEYS: Final[frozenset[str]] = frozenset(
         "attached_sources",
         "document_ids",
         "compile_errors",
-        "workspace_memory",
+        "space_memory",
         "experiments",
     }
 )
@@ -84,7 +84,7 @@ def scrub_airgap_context(
     target_is_air_gapped: bool,
     enabled: bool = True,
 ) -> tuple[dict[str, Any], int]:
-    """Strip private workspace payloads before air-gapped external calls; return `(ctx, scrubbed_count)`."""
+    """Strip private space payloads before air-gapped external calls; return `(ctx, scrubbed_count)`."""
     if not isinstance(raw_context, Mapping):
         return {}, 0
     if not enabled or not target_is_air_gapped:

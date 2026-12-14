@@ -7,7 +7,7 @@ from typing import Protocol
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.prompting.context_planner import build_context_planning_messages
+from ai.orchestrator.prompting.context_planner_prompt import build_context_planning_messages
 from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.workflow.context_plan import ContextPlan
@@ -45,7 +45,11 @@ class LLMContextPlanner:
         available_keys: Sequence[str],
     ) -> ContextPlan:
         latest_request = next(
-            (message.content.strip() for message in reversed(envelope.messages) if message.role == "user"),
+            (
+                message.content.strip()
+                for message in reversed(envelope.messages)
+                if message.role == "user"
+            ),
             "",
         )
         response = await self._llm.ainvoke(
@@ -60,7 +64,9 @@ class LLMContextPlanner:
         payload = parse_json_object(extract_text(response.content))
         if payload is None:
             raise ValueError("context planner returned no JSON object")
-        return bound_context_plan(ContextPlan.model_validate(payload), available_keys=available_keys)
+        return bound_context_plan(
+            ContextPlan.model_validate(payload), available_keys=available_keys
+        )
 
 
 def default_context_plan(
@@ -71,8 +77,16 @@ def default_context_plan(
     """Build a safe minimum plan when semantic planning is unavailable."""
 
     available = set(available_keys)
-    required = tuple(key for key in ("active_topic", "current_artifact", "workspace_constraints") if key in available)
-    optional = tuple(key for key in ("workspace_memory", "attached_sources", "external_sources", "target_urls") if key in available)
+    required = tuple(
+        key
+        for key in ("active_topic", "current_artifact", "space_constraints")
+        if key in available
+    )
+    optional = tuple(
+        key
+        for key in ("space_memory", "attached_sources", "external_sources", "target_urls")
+        if key in available
+    )
     evidence = ("deterministic_context_plan",)
     if classification is not None:
         evidence = (*evidence, f"intent:{classification.task.intent}")
@@ -96,6 +110,9 @@ def bound_context_plan(plan: ContextPlan, *, available_keys: Sequence[str]) -> C
         agent: tuple(dict.fromkeys(key for key in keys if key in available))
         for agent, keys in plan.agent_keys.items()
     }
-    return plan.model_copy(update={"required_keys": required, "optional_keys": optional, "agent_keys": agent_keys})
+    return plan.model_copy(
+        update={"required_keys": required, "optional_keys": optional, "agent_keys": agent_keys}
+    )
+
 
 __all__ = ["ContextPlanner", "LLMContextPlanner", "bound_context_plan", "default_context_plan"]

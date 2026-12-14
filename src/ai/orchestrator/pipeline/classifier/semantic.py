@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Mapping
+from typing import Any, Protocol
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.prompting.classifier import build_classification_messages
+from ai.orchestrator.prompting.classifier_prompt import build_classification_messages
 from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.llm.factory import ChatRunnable
@@ -29,6 +30,51 @@ class LLMSemanticClassifier:
 
     def __init__(self, llm: ChatRunnable) -> None:
         self._llm = llm
+
+    @staticmethod
+    def _normalize_enum_aliases(payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Normalize common provider synonyms before validating the strict contract."""
+        normalized = dict(payload)
+        execution = dict(normalized.get("execution") or {})
+        aliases = {
+            "execution_mode": {
+                "direct_response": "direct",
+                "single_step": "direct",
+                "multi_agent": "delegate",
+                "workflow": "delegate",
+            },
+            "disposition": {
+                "execute": "direct",
+                "direct_response": "direct",
+                "single_agent": "direct",
+            },
+            "topology": {
+                "single_agent": "single",
+                "multi_agent": "parallel",
+                "tree": "hierarchical",
+                "review_loop": "iterative",
+            },
+            "complexity": {"low": "simple", "medium": "moderate", "high": "complex"},
+            "risk_level": {
+                "low": "read",
+                "medium": "propose",
+                "high": "write",
+                "critical": "destructive",
+            },
+        }
+        for field, field_aliases in aliases.items():
+            value = execution.get(field)
+            if isinstance(value, str):
+                execution[field] = field_aliases.get(value.strip().lower(), value)
+        normalized["execution"] = execution
+        task = dict(normalized.get("task") or {})
+        evidence = task.get("classification_evidence")
+        if isinstance(evidence, list):
+            task["classification_evidence"] = tuple(evidence)
+        elif isinstance(evidence, str) and evidence.strip():
+            task["classification_evidence"] = (evidence.strip(),)
+        normalized["task"] = task
+        return normalized
 
     async def classify(
         self,
@@ -54,7 +100,7 @@ class LLMSemanticClassifier:
         payload = parse_json_object(extract_text(response.content))
         if payload is None:
             raise ValueError("semantic classifier returned no JSON object")
-        classification = ClassificationResult.model_validate(payload)
+        classification = ClassificationResult.model_validate(self._normalize_enum_aliases(payload))
         return classification.model_copy(
             update={
                 "task": classification.task.model_copy(
@@ -67,5 +113,6 @@ class LLMSemanticClassifier:
                 )
             }
         )
+
 
 __all__ = ["LLMSemanticClassifier", "SemanticClassifier"]

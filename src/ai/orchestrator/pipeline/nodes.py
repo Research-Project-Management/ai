@@ -19,22 +19,21 @@ from ai.orchestrator.composition import OrchestratorExtensions
 from ai.orchestrator.context.compaction import NullCompactor
 from ai.orchestrator.context.planner import ContextPlanner
 from ai.orchestrator.governance.lifecycle import execution_event
-from ai.orchestrator.pipeline.classifier.node import classify as classify_pipeline
+from ai.orchestrator.pipeline.classifier.classify_node import classify as classify_pipeline
 from ai.orchestrator.pipeline.classifier.semantic import SemanticClassifier
 from ai.orchestrator.pipeline.context_node import plan_context as plan_context_node
-from ai.orchestrator.pipeline.coordinator.coordinator import coordinate
+from ai.orchestrator.pipeline.coordinator import coordinate
 from ai.orchestrator.pipeline.executor.direct import (
     DirectNodeRunner,
     route_after_direct,
 )
 from ai.orchestrator.pipeline.executor.invoker import OverflowResilientInvoker
 from ai.orchestrator.pipeline.initializer import initialize
-from ai.orchestrator.pipeline.planner.node import supervise
-from ai.orchestrator.pipeline.profile import resolve_active_profile
-from ai.orchestrator.pipeline.selector.node import materialize_plan
-from ai.orchestrator.pipeline.selector.node import select as select_pipeline
+from ai.orchestrator.pipeline.planner.plan_node import supervise
+from ai.orchestrator.pipeline.selector.select_node import materialize_plan
+from ai.orchestrator.pipeline.selector.select_node import select as select_pipeline
 from ai.orchestrator.pipeline.specialist import SpecialistNodeRunner
-from ai.orchestrator.pipeline.synthesizer.node import synthesize as synthesize_output
+from ai.orchestrator.pipeline.synthesizer.synthesize_node import synthesize as synthesize_output
 from ai.orchestrator.pipeline.termination import (
     dispatch_from_coordinator,
     route_after_validation,
@@ -45,7 +44,8 @@ from ai.orchestrator.pipeline.termination import (
 from ai.orchestrator.pipeline.termination import (
     terminate as terminate_node,
 )
-from ai.orchestrator.pipeline.validator.node import validate as validate_output
+from ai.orchestrator.pipeline.validator import validate as validate_output
+from ai.orchestrator.runtime.round import resolve_active_profile
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.harness import HarnessProfile
@@ -54,7 +54,7 @@ from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.mcp import McpSpaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
@@ -91,7 +91,7 @@ class RootGraphNodes:
         space_memory: SpaceMemory | None = None,
         skill_registry: SkillRegistry | None = None,
         preset_registry: PresetRegistry | None = None,
-        mcp_registry: McpWorkspaceRegistry | None = None,
+        mcp_registry: McpSpaceRegistry | None = None,
         http_client: httpx.AsyncClient | None = None,
         classification_metrics: ClassificationMetrics | None = None,
         semantic_classifier: SemanticClassifier | None = None,
@@ -162,7 +162,6 @@ class RootGraphNodes:
     async def initialize(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         return await initialize(self, state, config)
 
-
     async def classify(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         return await classify_pipeline(
             state,
@@ -173,6 +172,7 @@ class RootGraphNodes:
 
     async def plan_context(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         return await plan_context_node(state, config, planner=self._context_planner)
+
     def _active_profile(
         self,
         state: WorkflowState,
@@ -211,9 +211,7 @@ class RootGraphNodes:
 
     def dispatch_from_coordinator(self, state: WorkflowState) -> str | list[Send]:
         """Dispatch validated specialist slices or route to direct/synthesizer."""
-        return dispatch_from_coordinator(
-            state, specialist=self._specialist, harness=self._harness
-        )
+        return dispatch_from_coordinator(state, specialist=self._specialist, harness=self._harness)
 
     async def terminate(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Synchronization barrier recording structured Blackboard entries and worker telemetry."""
@@ -223,13 +221,9 @@ class RootGraphNodes:
 
     def route_after_round(self, state: WorkflowState) -> str:
         """Continue to next supervisor round on planned follow-up or reactive failure/fallback."""
-        return route_after_round_node(
-            state, specialist=self._specialist, harness=self._harness
-        )
+        return route_after_round_node(state, specialist=self._specialist, harness=self._harness)
 
-    async def direct_executor(
-        self, state: WorkflowState, config: RunnableConfig
-    ) -> dict[str, Any]:
+    async def direct_executor(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Generate a direct chat answer or emit pending direct tool calls."""
         return await self._direct.respond(state, config)
 
@@ -246,10 +240,8 @@ class RootGraphNodes:
     async def synthesizer(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         return await synthesize_output(self, state, config)
 
-
     async def validate(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         return await validate_output(self, state, config)
-
 
     def route_after_validation(self, state: WorkflowState) -> str:
         """Route back to the planner when validation requests self-correction."""

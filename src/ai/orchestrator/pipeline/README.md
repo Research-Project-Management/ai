@@ -8,16 +8,16 @@ does not contain specialist-agent internals.
 | Graph node | Single responsibility | Implementation |
 |---|---|---|
 | `initializer` | Reset and hydrate one turn's root state | `initializer.py` |
-| `classifier` | Produce task understanding and execution policy | `classifier/` |
-| `selector` | Apply deterministic admission and select direct/delegated mode | `selector/` |
-| `selection_plan` | Materialize the selected route into the shared state | `selector/node.py` |
-| `planner` | Plan delegated specialist stages when selection requires it | `planner/` |
-| `coordinator` | Validate the planner's delegation plan before dispatch | `coordinator/` |
+| `classifier` | Produce task understanding and execution policy | `classifier/classify_node.py` |
+| `selector` | Apply deterministic admission and select direct/delegated mode | `selector/select_node.py` |
+| `selection_plan` | Materialize the selected route into the shared state | `selector/select_node.py` |
+| `planner` | Plan delegated specialist stages when selection requires it | `planner/plan_node.py` |
+| `coordinator` | Validate the planner's delegation plan before dispatch | `coordinator.py` |
 | `direct_executor` | Generate a direct response or pending direct tool calls | `executor/direct.py` |
 | `direct_tool_executor` | Execute approved direct tool calls | `executor/direct_tool_executor.py` |
 | `termination` | Synchronize specialist results and decide next round | `termination.py` |
-| `synthesizer` | Combine direct or specialist outputs into a draft | `synthesizer/` |
-| `validator` | Apply output guards and request re-planning or finish | `validator/` |
+| `synthesizer` | Combine direct or specialist outputs into a draft | `synthesizer/synthesize_node.py` |
+| `validator` | Apply output guards and request re-planning or finish | `validator.py` |
 
 The graph order is:
 

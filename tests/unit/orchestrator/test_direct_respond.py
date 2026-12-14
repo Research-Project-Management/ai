@@ -9,9 +9,10 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
-from ai.orchestrator.prompting.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
+from ai.orchestrator.prompting.prompts import build_direct_system_prompt
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
+from ai.shared.contracts.classification import ClassificationResult
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
@@ -62,11 +63,25 @@ async def test_direct_executor_prepends_flux_identity_and_language_system_prompt
     sent = captured[0]
     assert isinstance(sent[0], SystemMessage)
     assert isinstance(sent[0].content, str)
-    assert sent[0].content.startswith(DIRECT_RESPOND_SYSTEM_PROMPT)
     assert "Flux AI Assistant" in sent[0].content
     assert "same language" in sent[0].content
+    assert "Tools currently visible to this response" in sent[0].content
     assert isinstance(sent[1], HumanMessage)
     assert sent[1].content == "xin chào"
+
+
+def test_direct_prompt_has_explicit_runtime_sections() -> None:
+    prompt = build_direct_system_prompt(visible_tools=("search_library", "search_library"))
+
+    assert prompt.metadata.section_names[:6] == (
+        "identity",
+        "mission",
+        "interaction_policy",
+        "authority_policy",
+        "output_policy",
+        "capabilities",
+    )
+    assert prompt.count("- search_library") == 1
 
 
 def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() -> None:
@@ -106,3 +121,64 @@ def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() ->
         ),
     )
     assert greeting.mode == "direct"
+
+
+async def test_direct_executor_runs_llm_for_non_blocking_clarify_and_blocks_missing_slots() -> None:
+    """Only blocking clarifications short-circuit before calling the direct LLM."""
+    calls: list[list[BaseMessage]] = []
+
+    def _fake_chat(inp: LanguageModelInput) -> AIMessage:
+        assert isinstance(inp, list)
+        calls.append([m for m in inp if isinstance(m, BaseMessage)])
+        return AIMessage(content="LLM handled non-blocking request.")
+
+    nodes = RootGraphNodes(
+        llm=RunnableLambda(_fake_chat),
+        registry=AgentRegistry(),
+        planner=_NoopPlanner(),
+        context_policy=SlidingWindowContextPolicy(),
+        output_guards=(),
+        has_blocking_guards=False,
+        max_rounds=2,
+    )
+
+    non_blocking = ClassificationResult.from_flat(
+        intent="general_request",
+        ambiguity="medium",
+        confidence=0.7,
+        execution_mode="synthesize",
+        disposition="clarify",
+        risk_level="read",
+        clarification_reason="Additional task details are required before execution",
+    )
+    res_ok = await nodes.direct_executor(
+        {
+            "messages": [HumanMessage(content="Outline my paper")],
+            "classification_result": non_blocking,
+            "round_count": 0,
+        },
+        {},
+    )
+    assert res_ok["final_response"] == "LLM handled non-blocking request."
+    assert len(calls) == 1
+
+    blocking = ClassificationResult.from_flat(
+        intent="manage_project",
+        ambiguity="high",
+        missing_slots=("project_id",),
+        confidence=0.8,
+        execution_mode="synthesize",
+        disposition="clarify",
+        risk_level="write",
+        clarification_reason="Target project is required",
+    )
+    res_blocked = await nodes.direct_executor(
+        {
+            "messages": [HumanMessage(content="Tạo task trong dự án")],
+            "classification_result": blocking,
+            "round_count": 0,
+        },
+        {},
+    )
+    assert res_blocked["final_response"] == "Target project is required. Please provide project_id?"
+    assert len(calls) == 1

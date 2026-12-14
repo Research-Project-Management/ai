@@ -8,7 +8,7 @@ import httpx
 from langgraph.store.base import BaseStore
 
 from ai.shared.contracts.memory import SpaceMemory
-from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.mcp import McpSpaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 
@@ -21,7 +21,7 @@ class OrchestratorExtensions:
     space_memory: SpaceMemory | None = None
     skill_registry: SkillRegistry = field(default_factory=SkillRegistry)
     preset_registry: PresetRegistry = field(default_factory=PresetRegistry)
-    mcp_registry: McpWorkspaceRegistry = field(default_factory=McpWorkspaceRegistry)
+    mcp_registry: McpSpaceRegistry = field(default_factory=McpSpaceRegistry)
     http_client: httpx.AsyncClient | None = None
 
 

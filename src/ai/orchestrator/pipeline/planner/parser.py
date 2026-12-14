@@ -31,7 +31,13 @@ def _parse_planned_stages(raw: Any, registry: AgentRegistry) -> tuple[tuple[str,
         return ()
     stages: list[tuple[str, ...]] = []
     for item in raw[:_MAX_PLANNED_STAGES]:
-        candidates = [item] if isinstance(item, str) else list(item) if isinstance(item, (list, tuple)) else []
+        candidates = (
+            [item]
+            if isinstance(item, str)
+            else list(item)
+            if isinstance(item, (list, tuple))
+            else []
+        )
         agents = tuple(dict.fromkeys(str(candidate or "").strip() for candidate in candidates))
         valid = tuple(agent for agent in agents if agent in registry.names)
         if valid:
@@ -53,18 +59,32 @@ def parse_routing_decision(
         return RouteDecision(mode=fallback_mode, reasoning=f"fallback to {fallback_mode}")
     mode = payload.get("mode")
     raw_tier = str(payload.get("tier") or payload.get("response_tier") or "").strip().lower()
-    response_tier: Literal["fast", "standard"] = "fast" if raw_tier == "fast" and not has_prior_outputs else "standard"
+    response_tier: Literal["fast", "standard"] = (
+        "fast" if raw_tier == "fast" and not has_prior_outputs else "standard"
+    )
     reasoning = str(payload.get("reasoning") or "")
     plan_summary = str(payload.get("plan_summary") or "").strip()
     planned_stages = _parse_planned_stages(payload.get("planned_stages"), registry)
     needs_followup = bool(payload.get("needs_followup", False))
     if mode == "direct" and has_unresolved_questions:
-        return RouteDecision(mode="direct", response_tier="standard", reasoning=reasoning or "clarify escalated ambiguity")
+        return RouteDecision(
+            mode="direct",
+            response_tier="standard",
+            reasoning=reasoning or "clarify escalated ambiguity",
+        )
     if mode == "synthesize":
-        return RouteDecision(mode="synthesize" if has_prior_outputs else "direct", response_tier=response_tier, reasoning=reasoning or "synthesize")
+        return RouteDecision(
+            mode="synthesize" if has_prior_outputs else "direct",
+            response_tier=response_tier,
+            reasoning=reasoning or "synthesize",
+        )
     raw_targets = payload.get("targets")
     if mode != "delegate" or not isinstance(raw_targets, list):
-        return RouteDecision(mode=fallback_mode, response_tier=response_tier if fallback_mode == "direct" else "standard", reasoning=reasoning or fallback_mode)
+        return RouteDecision(
+            mode=fallback_mode,
+            response_tier=response_tier if fallback_mode == "direct" else "standard",
+            reasoning=reasoning or fallback_mode,
+        )
     seen: set[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = set()
     counts: dict[str, int] = {}
     valid: list[tuple[str, str, str, tuple[str, ...], tuple[str, ...]]] = []
@@ -82,7 +102,9 @@ def parse_routing_decision(
             continue
         seen.add(key)
         counts[agent] = counts.get(agent, 0) + 1
-        valid.append((agent, instruction, str(item.get("task_id") or "").strip(), source_ids, target_urls))
+        valid.append(
+            (agent, instruction, str(item.get("task_id") or "").strip(), source_ids, target_urls)
+        )
     if not valid:
         return RouteDecision(mode=fallback_mode, reasoning=f"fallback to {fallback_mode}")
     sequence: dict[str, int] = {}
@@ -90,10 +112,25 @@ def parse_routing_decision(
     for agent, instruction, explicit_id, source_ids, target_urls in valid:
         sequence[agent] = sequence.get(agent, 0) + 1
         task_id = explicit_id or (f"{agent}#{sequence[agent]}" if counts[agent] > 1 else "")
-        targets.append(AgentTaskAssignment(agent=agent, instruction=instruction, task_id=task_id, source_ids=source_ids, target_urls=target_urls))
+        targets.append(
+            AgentTaskAssignment(
+                agent=agent,
+                instruction=instruction,
+                task_id=task_id,
+                source_ids=source_ids,
+                target_urls=target_urls,
+            )
+        )
     dispatched = {target.agent for target in targets}
     future_stage = any(any(agent not in dispatched for agent in stage) for stage in planned_stages)
-    return RouteDecision(mode="delegate", targets=tuple(targets), needs_followup=needs_followup or future_stage, planned_stages=planned_stages, plan_summary=plan_summary, reasoning=reasoning)
+    return RouteDecision(
+        mode="delegate",
+        targets=tuple(targets),
+        needs_followup=needs_followup or future_stage,
+        planned_stages=planned_stages,
+        plan_summary=plan_summary,
+        reasoning=reasoning,
+    )
 
 
 __all__ = ["parse_routing_decision"]

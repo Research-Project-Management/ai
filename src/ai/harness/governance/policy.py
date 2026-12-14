@@ -103,7 +103,7 @@ def should_fallback_rag_to_web(
     request_context: Mapping[str, Any] | None,
     registry: AgentRegistry,
 ) -> bool:
-    """Return True when workspace retrieval abstained/failed CRAG, web scope is active, and web has not run."""
+    """Return True when space retrieval abstained/failed CRAG, web scope is active, and web has not run."""
     if not prior_outputs or AgentName.WEB_SEARCH not in registry.names:
         return False
     if not has_external_web_scope(request_context):
@@ -161,7 +161,7 @@ def pre_route_turn(
                 ),
             ),
             needs_followup=False,
-            reasoning="deterministic web fallback after workspace retrieval abstention",
+            reasoning="deterministic web fallback after space retrieval abstention",
         )
     return None
 
@@ -216,7 +216,7 @@ class ActiveExperimentsContextPolicy:
             mode="delegate",
             targets=(AgentTaskAssignment(agent=AgentName.EXPERIMENT, instruction=query),),
             needs_followup=False,
-            reasoning="enforced experiment_agent for active Experiments workspace context",
+            reasoning="enforced experiment_agent for active Experiments space context",
         )
 
 
@@ -382,7 +382,7 @@ class NoRedundantRetrievalPolicy:
 
 
 class RagAbstainWebFallbackPolicy:
-    """Web fallback: when workspace retrieval abstains and web scope is enabled, route once to `web_search_agent`."""
+    """Web fallback: when space retrieval abstains and web scope is enabled, route once to `web_search_agent`."""
 
     def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if not should_fallback_rag_to_web(ctx.prior_outputs, ctx.request_context, ctx.registry):
@@ -401,7 +401,7 @@ class RagAbstainWebFallbackPolicy:
                 ),
             ),
             needs_followup=False,
-            reasoning="web fallback: workspace retrieval abstained with external web scope enabled",
+            reasoning="web fallback: space retrieval abstained with external web scope enabled",
         )
 
 

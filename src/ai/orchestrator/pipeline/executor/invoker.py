@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
+from langgraph.errors import GraphBubbleUp
 
 from ai.orchestrator.context.compaction import is_context_overflow_error
 from ai.orchestrator.pipeline.executor.direct_tool_executor import invoke_direct_model
@@ -63,6 +64,8 @@ class OverflowResilientInvoker:
                 config=call_cfg,
             )
             return response, usage, None
+        except GraphBubbleUp:
+            raise
         except Exception as exc:
             if not tools and is_unexpected_tool_call_error(exc):
                 retry_no_tool: list[BaseMessage] = [

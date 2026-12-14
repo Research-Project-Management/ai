@@ -110,13 +110,20 @@ def test_harness_check_run_budget_honors_policy_overrides_and_governor_flag() ->
     full_cfg: RunnableConfig = {"configurable": {"harness_profile": "full"}}
     no_gov_cfg: RunnableConfig = {"configurable": {"harness_profile": "without_governor"}}
 
-    assert harness.check_run_budget(RunUsage(input_tokens=300, output_tokens=200), config=full_cfg).status == "ok"
+    assert (
+        harness.check_run_budget(
+            RunUsage(input_tokens=300, output_tokens=200), config=full_cfg
+        ).status
+        == "ok"
+    )
 
     warn = harness.check_run_budget(RunUsage(input_tokens=500, output_tokens=350), config=full_cfg)
     assert warn.status == "warn"
     assert warn.allow_continue is True
 
-    exceeded = harness.check_run_budget(RunUsage(input_tokens=600, output_tokens=500), config=full_cfg)
+    exceeded = harness.check_run_budget(
+        RunUsage(input_tokens=600, output_tokens=500), config=full_cfg
+    )
     assert exceeded.status == "exceeded"
     assert exceeded.allow_continue is False
 

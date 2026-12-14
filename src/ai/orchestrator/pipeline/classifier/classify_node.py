@@ -40,9 +40,7 @@ async def classify(
         classification_context=classification_context,
     )
     classification = apply_input_policy(classification)
-    observation = build_classification_observation(
-        envelope, classification, classification_context
-    )
+    observation = build_classification_observation(envelope, classification, classification_context)
     if metrics is not None:
         metrics.record(
             confidence=classification.task.confidence,

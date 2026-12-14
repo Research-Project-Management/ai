@@ -6,8 +6,8 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import Send
 
 from ai.harness.engine import MultiAgentHarness
-from ai.orchestrator.pipeline.profile import resolve_active_profile
 from ai.orchestrator.pipeline.specialist import SpecialistNodeRunner
+from ai.orchestrator.runtime.round import resolve_active_profile
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.workflow.state import WorkflowState
 

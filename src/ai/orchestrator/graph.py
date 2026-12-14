@@ -29,11 +29,11 @@ from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.mcp import McpSpaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.resilience.metrics import ClassificationMetrics
+from ai.shared.resilience.metrics import ClassificationMetrics, StageExecutionMetrics, measure_stage
 
 
 def build_root_graph(
@@ -55,7 +55,7 @@ def build_root_graph(
     space_memory: SpaceMemory | None = None,
     skill_registry: SkillRegistry | None = None,
     preset_registry: PresetRegistry | None = None,
-    mcp_registry: McpWorkspaceRegistry | None = None,
+    mcp_registry: McpSpaceRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
     classification_metrics: ClassificationMetrics | None = None,
     classifier_llm: ChatRunnable | None = None,
@@ -63,6 +63,7 @@ def build_root_graph(
     enable_semantic_classification: bool = False,
     context_planner: ContextPlanner | None = None,
     enable_semantic_context_planning: bool = False,
+    stage_metrics: StageExecutionMetrics | None = None,
 ) -> CompiledStateGraph:
     """Build and compile the root orchestration StateGraph."""
     if max_rounds < 1:
@@ -112,26 +113,27 @@ def build_root_graph(
         ),
         context_planner=(
             context_planner
-            or (
-                LLMContextPlanner(control_llm or llm)
-                if enable_semantic_context_planning
-                else None
-            )
+            or (LLMContextPlanner(control_llm or llm) if enable_semantic_context_planning else None)
         ),
     )
 
+    def _timed(stage: str, node):
+        return measure_stage(stage_metrics, stage)(node) if stage_metrics is not None else node
+
     builder = StateGraph(WorkflowState)
-    builder.add_node("initializer", nodes.initialize)
-    builder.add_node("classifier", nodes.classify)
-    builder.add_node("context_planner", nodes.plan_context)
-    builder.add_node("selector", nodes.selector)
-    builder.add_node("selection_plan", nodes.finalize_selection)
-    builder.add_node("planner", nodes.plan)
-    builder.add_node("coordinator", nodes.coordinator)
-    builder.add_node("direct_executor", nodes.direct_executor)
-    builder.add_node("direct_tool_executor", nodes.direct_tool_executor)
-    builder.add_node("synthesizer", nodes.synthesizer)
-    builder.add_node("validator", nodes.validate)
+    builder.add_node("initializer", _timed("initializer", nodes.initialize))
+    builder.add_node("classifier", _timed("classifier", nodes.classify))
+    builder.add_node("context_planner", _timed("context_planner", nodes.plan_context))
+    builder.add_node("selector", _timed("selector", nodes.selector))
+    builder.add_node("selection_plan", _timed("selection_plan", nodes.finalize_selection))
+    builder.add_node("planner", _timed("planner", nodes.plan))
+    builder.add_node("coordinator", _timed("coordinator", nodes.coordinator))
+    builder.add_node("direct_executor", _timed("direct_executor", nodes.direct_executor))
+    builder.add_node(
+        "direct_tool_executor", _timed("direct_tool_executor", nodes.direct_tool_executor)
+    )
+    builder.add_node("synthesizer", _timed("synthesizer", nodes.synthesizer))
+    builder.add_node("validator", _timed("validator", nodes.validate))
 
     builder.add_edge(START, "initializer")
     builder.add_edge("initializer", "classifier")
@@ -158,13 +160,16 @@ def build_root_graph(
     )
 
     if not active_registry.is_empty:
-        builder.add_node("termination", nodes.terminate)
+        builder.add_node("termination", _timed("termination", nodes.terminate))
         for agent_definition in active_registry.definitions:
             builder.add_node(
                 agent_definition.name,
-                make_specialist_node(
-                    agent_definition,
-                    has_guards=nodes.has_blocking_guards,
+                _timed(
+                    agent_definition.name,
+                    make_specialist_node(
+                        agent_definition,
+                        has_guards=nodes.has_blocking_guards,
+                    ),
                 ),
             )
             builder.add_edge(agent_definition.name, "termination")

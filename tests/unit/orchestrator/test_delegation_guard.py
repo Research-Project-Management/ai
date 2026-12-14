@@ -42,7 +42,10 @@ def _build_nodes(
 
     stub_llm = RunnableLambda(lambda _inp: AIMessage(content="ok"))
     registry = AgentRegistry(
-        [AgentDefinition(name=name, description=f"Spec {name}", handler=_noop) for name in agent_names]
+        [
+            AgentDefinition(name=name, description=f"Spec {name}", handler=_noop)
+            for name in agent_names
+        ]
     )
     return RootGraphNodes(
         llm=stub_llm,

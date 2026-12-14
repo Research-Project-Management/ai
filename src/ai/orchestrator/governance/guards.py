@@ -114,9 +114,7 @@ class DefaultInputGuard:
                 if self._block_prompt_injection and profile.scope_airgap:
                     rules = detect_prompt_injection(_extract_text(cleaned_content))
                     if rules:
-                        raise InputGuardViolation(
-                            f"Prompt injection detected: {', '.join(rules)}"
-                        )
+                        raise InputGuardViolation(f"Prompt injection detected: {', '.join(rules)}")
             sanitized.append(msg.model_copy(update={"content": cleaned_content}))
 
         if not has_non_blank:

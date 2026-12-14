@@ -1,21 +1,130 @@
 """Planner node implementation for the orchestration pipeline."""
 
+from collections.abc import Sequence
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
 from ai.harness.governance.governor import format_round_signature
 from ai.harness.governance.policy import PolicyContext
-from ai.orchestrator.governance.routing import apply_classification_to_routing
-from ai.orchestrator.pipeline.planner.delegation import build_delegation_plan
-from ai.orchestrator.pipeline.planner.query import latest_user_query
-from ai.orchestrator.pipeline.planner.stages import advance_planned_stages
+from ai.orchestrator.context.builder import latest_user_query
+from ai.orchestrator.governance.admission import apply_classification_to_routing
+from ai.orchestrator.runtime.round import build_delegation_plan
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.runtime import advance_runtime
+
+_DOMAIN_AGENT_ALIASES: dict[str, tuple[str, ...]] = {
+    "library": ("library", "rag", "web_search"),
+    "literature": ("library", "rag", "web_search"),
+    "experiment": ("experiment",),
+    "manuscript": ("editor",),
+    "editor": ("editor",),
+    "project": ("project",),
+    "project_management": ("project",),
+}
+
+
+def advance_planned_stages(
+    *, decision: RouteDecision, prior_remaining: Sequence[Sequence[str]] = ()
+) -> list[list[str]]:
+    """Compute remaining stages after dispatching the current route targets."""
+    if decision.mode != "delegate" or not decision.targets:
+        return []
+    dispatched = {target.agent for target in decision.targets}
+    source = [list(stage) for stage in (decision.planned_stages or prior_remaining) if stage]
+    remaining: list[list[str]] = []
+    consuming_head = True
+    for stage in source:
+        if consuming_head:
+            leftover = [agent for agent in stage if agent not in dispatched]
+            if not leftover:
+                continue
+            consuming_head = False
+            remaining.append(leftover)
+            continue
+        remaining.append(stage)
+    return remaining
+
+
+def _required_domain_stages(
+    domains: tuple[str, ...], registry: AgentRegistry
+) -> tuple[tuple[str, ...], ...]:
+    """Materialize a conservative domain-to-agent stage plan from the registry."""
+    stages: list[tuple[str, ...]] = []
+    used: set[str] = set()
+    for domain in domains:
+        aliases = _DOMAIN_AGENT_ALIASES.get(domain.lower(), (domain.lower(),))
+        match = next(
+            (
+                definition.name
+                for definition in registry.definitions
+                if definition.name not in used
+                and any(
+                    alias in definition.name.lower() or alias in definition.description.lower()
+                    for alias in aliases
+                )
+            ),
+            None,
+        )
+        if match is not None:
+            stages.append((match,))
+            used.add(match)
+    return tuple(stages)
+
+
+def _enforce_classified_stage_plan(
+    decision: RouteDecision,
+    *,
+    classification: object,
+    registry: AgentRegistry,
+    prior_outputs: list[Any],
+    remaining_stages: Any,
+) -> RouteDecision:
+    """Keep multi-domain execution from synthesizing before required agents finish."""
+    if classification is None:
+        return decision
+    task = getattr(classification, "task", None)
+    execution = getattr(classification, "execution", None)
+    domains = tuple(getattr(task, "domains", ()) or ())
+    if execution is None or execution.execution_mode != "delegate" or len(domains) < 2:
+        return decision
+    planned = tuple(tuple(stage) for stage in (remaining_stages or ()))
+    if not planned and not prior_outputs:
+        planned = _required_domain_stages(domains, registry)
+    if not planned:
+        return decision
+    head = planned[0]
+    if decision.mode == "delegate" and {target.agent for target in decision.targets} == set(head):
+        return decision.model_copy(update={"planned_stages": planned, "needs_followup": True})
+    targets = tuple(
+        AgentTaskAssignment(
+            agent=agent,
+            instruction=(
+                f"Complete the requested {domains[index] if index < len(domains) else 'workflow'} "
+                "stage using only verified context and return structured evidence."
+            ),
+        )
+        for index, agent in enumerate(head)
+    )
+    return RouteDecision(
+        mode="delegate",
+        disposition=execution.disposition,
+        topology=execution.topology,
+        response_tier="standard",
+        targets=targets,
+        needs_followup=True,
+        planned_stages=planned,
+        plan_summary="Execute every classified domain stage before synthesis.",
+        reasoning="deterministic classified-domain stage guard",
+        risk_level=execution.risk_level,
+        requires_approval=execution.requires_approval,
+    )
 
 
 async def supervise(owner: Any, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
@@ -98,6 +207,13 @@ async def supervise(owner: Any, state: WorkflowState, config: RunnableConfig) ->
         decision,
         classification.execution if classification else None,
     )
+    decision = _enforce_classified_stage_plan(
+        decision,
+        classification=classification,
+        registry=authorized_registry,
+        prior_outputs=prior_outputs,
+        remaining_stages=state.get("remaining_stages"),
+    )
     if was_adjusted:
         policy_adjusted = 1
 
@@ -146,11 +262,18 @@ async def supervise(owner: Any, state: WorkflowState, config: RunnableConfig) ->
     }
     runtime_snapshot = state.get("runtime_snapshot")
     runtime_events = []
-    runtime_phase = "dispatched" if decision.mode == "delegate" and decision.targets else "synthesizing"
-    if runtime_snapshot is not None and runtime_phase == "dispatched" and runtime_snapshot.phase in {
-        "round_completed",
-        "synthesizing",
-    }:
+    runtime_phase = (
+        "dispatched" if decision.mode == "delegate" and decision.targets else "synthesizing"
+    )
+    if (
+        runtime_snapshot is not None
+        and runtime_phase == "dispatched"
+        and runtime_snapshot.phase
+        in {
+            "round_completed",
+            "synthesizing",
+        }
+    ):
         runtime_snapshot, planning_event = advance_runtime(
             runtime_snapshot,
             run_id=runtime_snapshot.run_id,
@@ -177,7 +300,6 @@ async def supervise(owner: Any, state: WorkflowState, config: RunnableConfig) ->
     ):
         updates["usage"] = router_usage
     return updates
-
 
 
 __all__ = ["supervise"]

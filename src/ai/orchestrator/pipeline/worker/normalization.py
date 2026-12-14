@@ -33,16 +33,29 @@ def normalize_agent_output(agent_name: str, raw: Any) -> AgentResult:
             messages = raw.get("messages")
             if isinstance(messages, list) and messages:
                 last = messages[-1]
-                content = last.get("content", "") if isinstance(last, dict) else getattr(last, "content", "")
+                content = (
+                    last.get("content", "")
+                    if isinstance(last, dict)
+                    else getattr(last, "content", "")
+                )
             else:
                 content = ""
         if not isinstance(content, str):
             content = extract_text(content)
         status = "error" if raw.get("status") == "error" else "ok"
         raw_stop = raw.get("stop_reason")
-        stop_reason = raw_stop if raw_stop in {"completed", "timed_out", "cancelled", "max_steps", "interrupted", "error"} else ("error" if status == "error" else "completed")
+        stop_reason = (
+            raw_stop
+            if raw_stop
+            in {"completed", "timed_out", "cancelled", "max_steps", "interrupted", "error"}
+            else ("error" if status == "error" else "completed")
+        )
         raw_source = raw.get("error_source")
-        error_source = raw_source if raw_source in {"upstream_llm", "backend_api", "tool", "internal"} else None
+        error_source = (
+            raw_source
+            if raw_source in {"upstream_llm", "backend_api", "tool", "internal"}
+            else None
+        )
         usage = raw.get("usage")
         return AgentResult(
             agent=agent_name,

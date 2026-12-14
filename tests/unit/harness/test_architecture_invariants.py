@@ -82,8 +82,27 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
     assert [p.name for p in (src_root / "shared").glob("*.py")] == []
     assert not (src_root / "orchestrator" / "handoff.py").exists()
     assert not (src_root / "orchestrator" / "policies").exists()
+    assert not (src_root / "orchestrator" / "contracts").exists()
     assert not (src_root / "orchestrator" / "contracts.py").exists()
     assert not (src_root / "orchestrator" / "rewind.py").exists()
+
+    delegation_path = src_root / "shared" / "contracts" / "routing" / "delegation.py"
+    assert delegation_path.is_file()
+    delegation_tree = ast.parse(
+        delegation_path.read_text(encoding="utf-8"),
+        filename=delegation_path.as_posix(),
+    )
+    defined_delegation: set[str] = set()
+    for stmt in delegation_tree.body:
+        if isinstance(stmt, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            defined_delegation.add(stmt.name)
+        elif isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                if isinstance(target, ast.Name) and target.id != "__all__":
+                    defined_delegation.add(target.id)
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            defined_delegation.add(stmt.target.id)
+    assert defined_delegation == {"DelegationPlan", "DelegationTask", "DelegationTopology"}
 
     forbidden_contract_sdks = (
         "asyncio",
@@ -96,7 +115,10 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
         "langgraph.store",
     )
     tool_agent_workflow_allowed: dict[str, tuple[str, ...]] = {
-        "experiment": ("ai.agents.experiment.workflow", "ai.agents.experiment.capabilities.application"),
+        "experiment": (
+            "ai.agents.experiment.workflow",
+            "ai.agents.experiment.capabilities.application",
+        ),
         "library": ("ai.agents.library.workflow", "ai.agents.library.capabilities.tools"),
         "project": ("ai.agents.project.workflow", "ai.agents.project.capabilities.tools"),
         "editor": ("ai.agents.editor.workflow", "ai.agents.editor.capabilities.tools"),
@@ -212,7 +234,9 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                             violations.append(
                                 f"{rel}:{node.lineno} Ring-0 experiment.domain must have Ce=0 (`{mod}`)"
                             )
-                    elif rel.startswith("src/ai/agents/experiment/capabilities/application/") and mod.startswith(
+                    elif rel.startswith(
+                        "src/ai/agents/experiment/capabilities/application/"
+                    ) and mod.startswith(
                         (
                             "ai.agents.experiment.workflow",
                             "ai.agents.experiment.adapters",

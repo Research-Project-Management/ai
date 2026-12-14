@@ -54,9 +54,7 @@ def evaluate_budget(tracker: RunCostTracker, policy: BudgetPolicy) -> BudgetDeci
     if policy.max_tokens is not None and used_tokens >= policy.max_tokens:
         exceeded_reasons.append(f"token limit reached ({used_tokens}/{policy.max_tokens})")
     if policy.max_cost_usd is not None and used_cost >= policy.max_cost_usd:
-        exceeded_reasons.append(
-            f"USD budget reached (${used_cost:.4f}/${policy.max_cost_usd:.4f})"
-        )
+        exceeded_reasons.append(f"USD budget reached (${used_cost:.4f}/${policy.max_cost_usd:.4f})")
     if exceeded_reasons:
         return BudgetDecision(
             status="exceeded",
@@ -70,9 +68,7 @@ def evaluate_budget(tracker: RunCostTracker, policy: BudgetPolicy) -> BudgetDeci
     if policy.max_tokens is not None and used_tokens >= policy.max_tokens * policy.warn_ratio:
         warn_reasons.append(f"token usage near ceiling ({used_tokens}/{policy.max_tokens})")
     if policy.max_cost_usd is not None and used_cost >= policy.max_cost_usd * policy.warn_ratio:
-        warn_reasons.append(
-            f"USD spend near ceiling (${used_cost:.4f}/${policy.max_cost_usd:.4f})"
-        )
+        warn_reasons.append(f"USD spend near ceiling (${used_cost:.4f}/${policy.max_cost_usd:.4f})")
     if warn_reasons:
         return BudgetDecision(
             status="warn",

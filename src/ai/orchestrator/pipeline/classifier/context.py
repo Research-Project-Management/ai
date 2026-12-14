@@ -101,9 +101,7 @@ def build_classification_context(state: WorkflowState) -> ClassificationContext:
     unresolved = [
         question
         for output in outputs
-        for question in _bounded_items(
-            output.artifacts.get("unresolved_questions"), limit=8
-        )
+        for question in _bounded_items(output.artifacts.get("unresolved_questions"), limit=8)
     ]
     route = state.get("routing_decision")
     previous_decisions = _bounded_items(
@@ -130,8 +128,8 @@ def build_classification_context(state: WorkflowState) -> ClassificationContext:
         ),
         current_artifact=_fact(
             request_context.get("current_artifact"),
-            source="workspace",
-            scope="workspace",
+            source="space",
+            scope="space",
             updated_at=updated_at,
         ),
         recent_turns=_fact_items(
@@ -155,10 +153,10 @@ def build_classification_context(state: WorkflowState) -> ClassificationContext:
             limit=6,
             updated_at=updated_at,
         ),
-        workspace_constraints=_fact_items(
-            request_context.get("workspace_constraints"),
-            source="workspace",
-            scope="workspace",
+        space_constraints=_fact_items(
+            request_context.get("space_constraints"),
+            source="space",
+            scope="space",
             limit=8,
             updated_at=updated_at,
         ),

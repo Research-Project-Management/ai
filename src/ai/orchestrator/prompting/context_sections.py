@@ -34,7 +34,7 @@ def _as_seq(value: Any) -> Sequence[Any] | None:
 
 
 def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
-    """Render attached Library papers, uploaded PDFs, and extra workspace document IDs."""
+    """Render attached Library papers, uploaded PDFs, and extra space document IDs."""
     lines: list[str] = []
     attached = parse_attached_sources(request_context.get("attached_sources"))
     if attached:
@@ -93,7 +93,7 @@ def render_editor_context(request_context: Mapping[str, Any]) -> list[str]:
 
 
 def render_experiments_context(request_context: Mapping[str, Any]) -> list[str]:
-    """Render active Experiments workspace module, group, and run selection cues."""
+    """Render active Experiments module, group, and run selection cues."""
     active_mod = str(request_context.get("active_module") or "").strip().lower()
     exp_raw = request_context.get("experiments")
     exp_map = exp_raw if isinstance(exp_raw, Mapping) else {}
@@ -110,7 +110,7 @@ def render_experiments_context(request_context: Mapping[str, Any]) -> list[str]:
     if active_mod not in {"experiment", "experiments"} and not cues:
         return []
     cue_summary = ", ".join(cues) if cues else "active_module=experiments"
-    return [f"- Active Experiments workspace context ({cue_summary})"]
+    return [f"- Active Experiments space context ({cue_summary})"]
 
 
 def render_external_scope(request_context: Mapping[str, Any]) -> list[str]:
@@ -141,21 +141,21 @@ def render_external_scope(request_context: Mapping[str, Any]) -> list[str]:
 
     if not ext_signals:
         return []
-    has_workspace_docs = bool(
+    has_space_docs = bool(
         parse_attached_sources(request_context.get("attached_sources"))
         or _as_seq(request_context.get("document_ids"))
     )
-    scope = "; ".join(ext_signals) + f"; workspace_docs={has_workspace_docs}"
+    scope = "; ".join(ext_signals) + f"; space_docs={has_space_docs}"
     return [f"- External search/fetch scope ({scope})"]
 
 
 def render_space_memory(request_context: Mapping[str, Any]) -> list[str]:
     """Render persistent per-space user preferences sorted by key for KV-cache stability."""
-    ws_memory = request_context.get("workspace_memory")
-    if not (isinstance(ws_memory, Mapping) and ws_memory):
+    space_memory = request_context.get("space_memory")
+    if not (isinstance(space_memory, Mapping) and space_memory):
         return []
     mem_parts: list[str] = []
-    for k, v in sorted(ws_memory.items(), key=lambda kv: str(kv[0]))[:12]:
+    for k, v in sorted(space_memory.items(), key=lambda kv: str(kv[0]))[:12]:
         if isinstance(v, Mapping):
             ordered = {sk: v[sk] for sk in sorted(v, key=str)}
             mem_parts.append(f"{k}={ordered}")

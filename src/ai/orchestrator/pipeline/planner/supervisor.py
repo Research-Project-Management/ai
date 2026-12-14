@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphBubbleUp
 
+from ai.orchestrator.context.builder import latest_user_query
 from ai.orchestrator.context.compaction import is_context_overflow_error
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy, resolve_turn_budget
 from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
-from ai.orchestrator.pipeline.planner.query import latest_user_query
 from ai.orchestrator.prompting.prompts import build_supervisor_prompt
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
@@ -53,7 +54,9 @@ class LLMSupervisorPlanner:
         messages = state.get("messages", [])
         prior_outputs = state.get("agent_outputs", [])
         if not latest_user_query(messages):
-            return RouteDecision(mode="synthesize" if prior_outputs else "direct", reasoning="empty query"), RunUsage()
+            return RouteDecision(
+                mode="synthesize" if prior_outputs else "direct", reasoning="empty query"
+            ), RunUsage()
         recent = self._context_policy.select_messages(
             messages,
             summary=state.get("session_summary"),
@@ -82,6 +85,8 @@ class LLMSupervisorPlanner:
         prompt_messages: list[BaseMessage] = [build_prompt_message(system_prompt), *recent]
         try:
             response = await self._control_llm.ainvoke(prompt_messages, config=call_cfg)
+        except GraphBubbleUp:
+            raise
         except Exception as exc:
             if is_unexpected_tool_call_error(exc):
                 retry_prompt = (

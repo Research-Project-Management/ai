@@ -1,6 +1,6 @@
-from ai.orchestrator.contracts.delegation_plan import DelegationPlan, DelegationTask
-from ai.orchestrator.pipeline.coordinator.coordinator import coordinate
+from ai.orchestrator.pipeline.coordinator import coordinate
 from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.delegation import DelegationPlan, DelegationTask
 
 
 def test_coordinator_bypasses_non_delegated_route() -> None:
@@ -27,6 +27,6 @@ def test_coordinator_accepts_a_schema_validated_plan() -> None:
         ),
         completion_criteria=("sources found",),
     )
-    assert coordinate({"routing_decision": RouteDecision(mode="delegate"), "delegation_plan": plan.model_dump()}) == {
-        "coordination_status": "ready"
-    }
+    assert coordinate(
+        {"routing_decision": RouteDecision(mode="delegate"), "delegation_plan": plan.model_dump()}
+    ) == {"coordination_status": "ready"}

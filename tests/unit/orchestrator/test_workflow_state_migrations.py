@@ -19,4 +19,6 @@ def test_existing_workflow_schema_version_is_preserved_for_migration() -> None:
 
 
 def test_existing_coordination_status_is_preserved() -> None:
-    assert workflow_state_defaults({"coordination_status": "ready"})["coordination_status"] == "ready"
+    assert (
+        workflow_state_defaults({"coordination_status": "ready"})["coordination_status"] == "ready"
+    )

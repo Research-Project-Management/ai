@@ -8,9 +8,11 @@ from langgraph.types import Send
 
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.context.selector import scope_agent_context
-from ai.orchestrator.runtime.completion import state_plan_completion_status
-from ai.orchestrator.runtime.dispatch import planned_targets
-from ai.orchestrator.runtime.round import record_round_updates
+from ai.orchestrator.runtime.round import (
+    planned_targets,
+    record_round_updates,
+    state_plan_completion_status,
+)
 from ai.shared.contracts.agents.handoff import AgentHandoff
 from ai.shared.contracts.agents.invocation import project_agent_state
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
@@ -147,7 +149,6 @@ class SpecialistNodeRunner:
             }
             dispatched.append(Send(target.agent, slice_state))
         return dispatched
-
 
     def terminate_round(self, state: WorkflowState, profile: HarnessProfile) -> dict[str, Any]:
         """Record structured Blackboard entries and air-gap telemetry after specialist completion."""

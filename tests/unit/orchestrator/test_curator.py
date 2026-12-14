@@ -43,7 +43,7 @@ def test_curate_turn_memories_filters_private_and_bounds_entries() -> None:
             entry_id="e2",
             producer="editor_agent",
             round_index=1,
-            visibility="workspace_private",
+            visibility="space_private",
             summary="Private draft text should not be curated.",
         ),
         BlackboardEntry(

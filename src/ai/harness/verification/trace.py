@@ -99,9 +99,7 @@ class RunTraceRecorder:
             attempt=max(0, attempt),
             status=status.strip() or "ok",
             latency_ms=(
-                usage.latency_ms
-                if usage is not None
-                else max(0.0, float(latency_ms or 0.0))
+                usage.latency_ms if usage is not None else max(0.0, float(latency_ms or 0.0))
             ),
             input_tokens=usage.input_tokens if usage is not None else 0,
             output_tokens=usage.output_tokens if usage is not None else 0,

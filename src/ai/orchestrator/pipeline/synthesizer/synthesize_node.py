@@ -5,8 +5,8 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.context.policy import resolve_turn_budget
-from ai.orchestrator.pipeline.planner.conflicts import find_output_conflicts
 from ai.orchestrator.pipeline.synthesizer.synthesis import (
+    find_output_conflicts,
     merge_specialist_artifacts,
     prepare_synthesis_bundle,
 )
@@ -104,5 +104,6 @@ async def synthesize(owner: Any, state: WorkflowState, config: RunnableConfig) -
     if forced_summary is not None:
         updates["session_summary"] = forced_summary
     return updates
+
 
 __all__ = ["synthesize"]

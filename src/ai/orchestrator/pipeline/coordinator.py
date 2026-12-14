@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ai.orchestrator.contracts.delegation_plan import DelegationPlan
+from ai.shared.contracts.routing.delegation import DelegationPlan
 from ai.shared.contracts.workflow.state import CoordinationStatus, WorkflowState
 
 

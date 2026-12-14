@@ -62,9 +62,7 @@ def calibrate_rule_confidence(classification: ClassificationResult) -> Classific
     else:
         calibrated = classification.task.confidence
     return classification.model_copy(
-        update={
-            "task": classification.task.model_copy(update={"confidence": calibrated})
-        }
+        update={"task": classification.task.model_copy(update={"confidence": calibrated})}
     )
 
 

@@ -3,15 +3,17 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from ai.orchestrator.contracts.delegation_plan import DelegationPlan, DelegationTask
-from ai.orchestrator.pipeline.planner.conflicts import find_output_conflicts
-from ai.orchestrator.pipeline.planner.delegation import build_delegation_plan
-from ai.orchestrator.runtime.completion import plan_completion_status
-from ai.orchestrator.runtime.dispatch import planned_targets
+from ai.orchestrator.pipeline.synthesizer.synthesis import find_output_conflicts
+from ai.orchestrator.runtime.round import (
+    build_delegation_plan,
+    plan_completion_status,
+    planned_targets,
+)
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.handoff import AgentHandoff, EvidenceItem
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.delegation import DelegationPlan, DelegationTask
 
 
 def test_delegation_plan_describes_bounded_execution() -> None:

@@ -9,7 +9,7 @@ from langchain_core.runnables import RunnableLambda
 from ai.orchestrator.pipeline.classifier.context import build_classification_context
 from ai.orchestrator.pipeline.classifier.semantic import LLMSemanticClassifier
 from ai.shared.contracts.classification import ClassificationContext, ContextFact
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 from ai.shared.contracts.session import SessionSummary
 
 
@@ -26,7 +26,7 @@ def test_classification_context_is_bounded_and_relevant() -> None:
         "context": {
             "active_topic": "RAG",
             "current_artifact": "literature-review.md",
-            "workspace_constraints": ["citation_required"],
+            "space_constraints": ["citation_required"],
         },
         "plan_summary": "Research then edit",
     }
@@ -40,7 +40,7 @@ def test_classification_context_is_bounded_and_relevant() -> None:
     assert projected.conversation_summary is not None
     assert projected.conversation_summary.value == "Đang viết literature review về RAG."
     assert projected.recent_turns[0].value == "human: Chúng ta đang nghiên cứu RAG"
-    assert projected.workspace_constraints[0].value == "citation_required"
+    assert projected.space_constraints[0].value == "citation_required"
     assert len(projected.model_dump_json()) < 5_000
 
 
@@ -67,7 +67,7 @@ def _envelope() -> InputEnvelope:
         received_at="2026-12-12T00:00:00Z",
         channel="chat",
         stateless=False,
-        workspace=EnvelopeWorkspace(space_id="research"),
+        space=EnvelopeSpace(space_id="research"),
         raw_messages=(message,),
         messages=(message,),
     )
@@ -112,23 +112,53 @@ async def test_llm_classifier_receives_context_for_ambiguous_follow_up() -> None
         {},
         ClassificationContext(
             active_topic=ContextFact(value="RAG", source="user_explicit", scope="thread"),
-            current_artifact=ContextFact(
-                value="review.md", source="workspace", scope="workspace"
-            ),
+            current_artifact=ContextFact(value="review.md", source="space", scope="space"),
         ),
     )
     await classifier.classify(
         _envelope(),
         {},
         ClassificationContext(
-            active_topic=ContextFact(
-                value="multi-agent", source="user_explicit", scope="thread"
-            ),
-            current_artifact=ContextFact(
-                value="paper.tex", source="workspace", scope="workspace"
-            ),
+            active_topic=ContextFact(value="multi-agent", source="user_explicit", scope="thread"),
+            current_artifact=ContextFact(value="paper.tex", source="space", scope="space"),
         ),
     )
 
     assert '"active_topic": {"value": "RAG"' in prompts[0]
     assert '"active_topic": {"value": "multi-agent"' in prompts[1]
+
+
+@pytest.mark.asyncio
+async def test_llm_classifier_normalizes_provider_aliases_at_contract_boundary() -> None:
+    def respond(messages: LanguageModelInput) -> AIMessage:
+        del messages
+        return AIMessage(
+            content=json.dumps(
+                {
+                    "task": {
+                        "intent": "conversation",
+                        "classification_evidence": "The request is conversational.",
+                        "confidence": 0.8,
+                    },
+                    "execution": {
+                        "execution_mode": "direct_response",
+                        "disposition": "execute",
+                        "topology": "single_agent",
+                        "complexity": "low",
+                        "risk_level": "low",
+                    },
+                }
+            )
+        )
+
+    result = await LLMSemanticClassifier(RunnableLambda(respond)).classify(_envelope(), {})
+
+    assert result.execution.execution_mode == "direct"
+    assert result.execution.disposition == "direct"
+    assert result.execution.topology == "single"
+    assert result.execution.complexity == "simple"
+    assert result.execution.risk_level == "read"
+    assert result.task.classification_evidence == (
+        "The request is conversational.",
+        "semantic_llm",
+    )

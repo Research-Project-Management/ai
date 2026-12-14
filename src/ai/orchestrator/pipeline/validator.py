@@ -49,7 +49,9 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
                     state,
                     status="modify",
                     reason="output validation requested a corrective round",
-                    metadata={"verification_retries": int(state.get("verification_retries", 0)) + 1},
+                    metadata={
+                        "verification_retries": int(state.get("verification_retries", 0)) + 1
+                    },
                 )
             ],
         }

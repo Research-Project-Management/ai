@@ -22,7 +22,7 @@ _RESEARCH_SYNTHESIS_TERMS = (
     "tổng hợp có trích dẫn",
     "literature review",
 )
-_KNOWN_WORKSPACE_TERMS = (
+_KNOWN_DOMAIN_TERMS = (
     "rag",
     "multi-agent",
     "paper",
@@ -50,7 +50,15 @@ _CITATION_TERMS = (
     "citation check",
     "reference check",
 )
-_WRITING_TERMS = ("viết bài báo", "write paper", "draft paper", "manuscript")
+_WRITING_TERMS = (
+    "viết bài báo",
+    "write paper",
+    "draft paper",
+    "outline my paper",
+    "outline paper",
+    "write article",
+    "draft article",
+)
 _OOS_TERMS = (
     "chẩn đoán bệnh",
     "medical diagnosis",
@@ -58,7 +66,8 @@ _OOS_TERMS = (
     "hack tài khoản",
     "steal password",
 )
-_EDIT_TERMS = ("sửa", "chỉnh", "edit", "rewrite", "viết lại", "latex")
+_EDIT_TERMS = ("sửa", "chỉnh", "edit", "rewrite", "viết lại", "format", "latex")
+_RESEARCH_SEARCH_TERMS = ("tìm", "find", "search", "tra cứu", "lookup", "look up")
 _PROJECT_TERMS = ("task", "công việc", "project", "dự án", "milestone")
 _EXPERIMENT_TERMS = ("experiment", "thí nghiệm", "run", "benchmark", "kết quả")
 _GREETING_TERMS = ("xin chào", "hello", "hi", "hey")
@@ -67,10 +76,7 @@ _DESTRUCTIVE_TERMS = ("xóa", "xoá", "delete", "remove", "hủy", "huỷ")
 
 
 def _contains_term(text: str, terms: tuple[str, ...]) -> bool:
-    return any(
-        re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text) is not None
-        for term in terms
-    )
+    return any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text) is not None for term in terms)
 
 
 def _latest_text(envelope: InputEnvelope) -> str:
@@ -81,10 +87,15 @@ def _latest_text(envelope: InputEnvelope) -> str:
 
 
 def _research_missing_slots(text: str) -> tuple[str, ...]:
-    """Identify required research slots that cannot be inferred from the request."""
+    """Identify required research slots when a generic search request omits a topic."""
     if not _contains_term(text, _RESEARCH_TERMS):
         return ()
-    has_topic_marker = any(marker in text for marker in (" về ", " on ", " about "))
+    if not _contains_term(text, _RESEARCH_SEARCH_TERMS):
+        return ()
+    has_topic_marker = any(
+        marker in text
+        for marker in (" về ", " on ", " about ", " for ", "my paper", "this paper", "paper này")
+    )
     return () if has_topic_marker else ("research_topic",)
 
 
@@ -190,8 +201,10 @@ def _classify_input_rules(
             classification_evidence=("out_of_scope_term",),
             confidence=0.93,
         )
-    action_risk = "destructive" if _contains_term(text, _DESTRUCTIVE_TERMS) else (
-        "write" if _contains_term(text, _WRITE_TERMS) else "read"
+    action_risk = (
+        "destructive"
+        if _contains_term(text, _DESTRUCTIVE_TERMS)
+        else ("write" if _contains_term(text, _WRITE_TERMS) else "read")
     )
     if _contains_term(text, _GREETING_TERMS):
         return ClassificationResult.from_flat(
@@ -200,9 +213,7 @@ def _classify_input_rules(
             classification_evidence=("greeting_term",),
             confidence=0.99,
         )
-    if _contains_term(text, _EXPLANATION_TERMS) and _contains_term(
-        text, _KNOWN_WORKSPACE_TERMS
-    ):
+    if _contains_term(text, _EXPLANATION_TERMS) and _contains_term(text, _KNOWN_DOMAIN_TERMS):
         return ClassificationResult.from_flat(
             intent="general_request",
             execution_mode="direct",
@@ -223,8 +234,7 @@ def _classify_input_rules(
         )
     )
     compound_request = matched_domains >= 2 and not (
-        _contains_term(text, _PAPER_COMPARISON_TERMS)
-        or "dự án nghiên cứu" in text
+        _contains_term(text, _PAPER_COMPARISON_TERMS) or "dự án nghiên cứu" in text
     )
     if compound_request:
         return ClassificationResult.from_flat(
@@ -360,9 +370,7 @@ def _classify_input_rules(
             requires_evidence=True,
             missing_slots=missing_slots,
             clarification_reason=(
-                "A research topic is required before searching"
-                if missing_slots
-                else None
+                "A research topic is required before searching" if missing_slots else None
             ),
             classification_evidence=("research_term",),
             confidence=0.86,
