@@ -13,11 +13,16 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from ai.shared.config.database import PostgresConfig
 
 _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
-    ("ai.agents.rag.retrieval.contracts", "RankedPassage"),
-    ("ai.shared.contracts.agent_spec", "AgentOutput"),
-    ("ai.shared.contracts.agent_spec", "AgentTaskAssignment"),
-    ("ai.shared.contracts.agent_spec", "RoutingDecision"),
-    ("ai.shared.contracts.citations", "CitationItem"),
+    ("ai.agents.rag.capabilities.retrieval.contracts", "RankedPassage"),
+    ("ai.shared.contracts.agents.result", "AgentResult"),
+    ("ai.shared.contracts.agents.assignment", "AgentTaskAssignment"),
+    ("ai.shared.contracts.routing.decision", "RouteDecision"),
+    ("ai.shared.contracts.reception", "InputEnvelope"),
+    ("ai.shared.contracts.classification", "ClassificationResult"),
+    ("ai.shared.contracts.classification", "ClassificationContext"),
+    ("ai.shared.contracts.classification", "TaskUnderstanding"),
+    ("ai.shared.contracts.classification", "ExecutionDecision"),
+    ("ai.shared.contracts.citation", "CitationItem"),
     ("ai.shared.contracts.harness", "BlackboardEntry"),
     ("ai.shared.contracts.harness", "HarnessProfile"),
     ("ai.shared.contracts.harness", "HarnessTelemetry"),
@@ -30,6 +35,10 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.shared.contracts.knowledge_ports", "RankedPassage"),
     ("ai.shared.contracts.run_control", "RunUsage"),
     ("ai.shared.contracts.session", "SessionSummary"),
+    ("ai.shared.contracts.workflow.context_plan", "ContextPlan"),
+    ("ai.shared.contracts.runtime", "RuntimeEvent"),
+    ("ai.shared.contracts.runtime", "RuntimeSnapshot"),
+    ("ai.shared.contracts.governance", "GovernanceAuditEvent"),
 )
 
 

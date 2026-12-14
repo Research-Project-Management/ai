@@ -233,3 +233,9 @@ def with_nostream(config: RunnableConfig) -> RunnableConfig:
     if TAG_NOSTREAM not in tags:
         tags.append(TAG_NOSTREAM)
     return {**config, "tags": tags}
+
+
+def without_nostream(config: RunnableConfig) -> RunnableConfig:
+    """Return a copy that permits streaming after an upstream planning step suppressed it."""
+    tags = [tag for tag in (config.get("tags") or ()) if tag != TAG_NOSTREAM]
+    return {**config, "tags": tags}

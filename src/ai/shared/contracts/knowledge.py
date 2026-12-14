@@ -100,6 +100,22 @@ class KnowledgeStore(Protocol):
 
 
 @runtime_checkable
+class SnapshotAwareKnowledgeStore(Protocol):
+    """Optional store capability for checking an indexed source snapshot."""
+
+    async def has_source_snapshot(
+        self,
+        *,
+        space_id: str,
+        source_id: str,
+        source_revision: str | None = None,
+        content_hash: str | None = None,
+    ) -> bool:
+        """Return True only when the requested source snapshot is indexed in the space."""
+        ...
+
+
+@runtime_checkable
 class NeighborChunkProvider(Protocol):
     """Optional capability protocol for fetching contiguous neighbor chunks within a space."""
 
@@ -135,4 +151,5 @@ __all__ = [
     "KnowledgeHit",
     "KnowledgeStore",
     "NeighborChunkProvider",
+    "SnapshotAwareKnowledgeStore",
 ]

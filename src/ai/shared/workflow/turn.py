@@ -90,7 +90,7 @@ def extract_peer_findings(
     include_citations: bool = False,
     max_chars: int = 2500,
 ) -> list[dict[str, Any]]:
-    """Collect successful peer agent outputs from `RootState` for cross-agent grounding."""
+    """Collect successful peer agent results from workflow state for cross-agent grounding."""
     if state.get("peer_findings_enabled") is False:
         return []
     active_task_id = str(state.get("active_task_id") or "").strip()

@@ -26,6 +26,9 @@ class ModelCallRecord(BaseModel):
     space_id: str = Field(..., min_length=1)
     model: str = ""
     role: str = ""
+    prompt_id: str | None = None
+    prompt_version: str | None = None
+    prompt_hash: str | None = None
     messages: tuple[AuditMessage, ...] = ()
     output_preview: str = ""
     input_tokens: int = Field(default=0, ge=0)

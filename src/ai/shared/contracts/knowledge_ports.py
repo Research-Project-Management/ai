@@ -7,10 +7,12 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.shared.contracts.citations import CitationItem, format_citation_snippet
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.citation_snippets import format_citation_snippet
 from ai.shared.contracts.knowledge import KnowledgeHit
 
 IngestionJobStatus = Literal["queued", "running", "completed", "failed"]
+IngestionJobStage = Literal["queued", "processing", "completed", "failed"]
 
 
 class IngestionQueueFullError(RuntimeError):
@@ -61,6 +63,10 @@ class IngestionJobRecord(BaseModel):
     pages_parsed: int = 0
     chunks_indexed: int = 0
     error: str = ""
+    stage: IngestionJobStage = "queued"
+    progress_percent: int = Field(default=0, ge=0, le=100)
+    attempts: int = Field(default=0, ge=0)
+    dead_lettered: bool = False
     created_at: str
     updated_at: str
 
@@ -227,6 +233,7 @@ __all__ = [
     "IngestResult",
     "IngestionJobPort",
     "IngestionJobRecord",
+    "IngestionJobStage",
     "IngestionJobStatus",
     "IngestionQueueFullError",
     "KnowledgeIngestionPort",

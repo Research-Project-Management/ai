@@ -10,13 +10,13 @@ import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.agents.editor.context.audit_models import (
+from ai.agents.editor.capabilities.context.audit_models import (
     AuditAccumulator,
     AuditContext,
     AuditOptions,
 )
-from ai.agents.editor.context.audit_rules import DEFAULT_AUDIT_RULES
-from ai.agents.editor.context.structure_audit import StructureAuditor
+from ai.agents.editor.capabilities.context.audit_rules import DEFAULT_AUDIT_RULES
+from ai.agents.editor.capabilities.context.structure_audit import StructureAuditor
 from ai.api.stream.translator import SseTranslator
 from ai.harness.governance.policy import (
     AttachedSourcePolicy,
@@ -24,19 +24,18 @@ from ai.harness.governance.policy import (
     PolicyContext,
 )
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.context.sections import (
+from ai.orchestrator.pipeline.nodes import RootGraphNodes
+from ai.orchestrator.prompting.context_sections import (
     DEFAULT_CONTEXT_SECTIONS,
     render_request_context,
 )
-from ai.orchestrator.nodes.root import RootGraphNodes
-from ai.shared.contracts.agent_spec import (
-    AgentSpec,
-    AgentTaskAssignment,
-    RootState,
-    RoutingDecision,
-)
-from ai.shared.contracts.orchestration import AgentRegistry, RoutePlanner
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.events import PATCH_PREVIEW, TOOL_COMPLETED, TOOL_STARTED
 
 
@@ -53,18 +52,18 @@ def test_policy_chain_composes_custom_and_attached_source_policies() -> None:
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="rag_agent", description="RAG", handler=_noop),
-            AgentSpec(name="project_agent", description="Projects", handler=_noop),
+            AgentDefinition(name="rag_agent", description="RAG", handler=_noop),
+            AgentDefinition(name="project_agent", description="Projects", handler=_noop),
         ]
     )
 
     class _UppercaseReasoningPolicy:
-        def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+        def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
             del ctx
             return decision.model_copy(update={"reasoning": decision.reasoning.upper()})
 
     chain = PolicyChain((AttachedSourcePolicy(), _UppercaseReasoningPolicy()))
-    initial = RoutingDecision(
+    initial = RouteDecision(
         mode="delegate",
         targets=(AgentTaskAssignment(agent="project_agent", instruction="create tasks"),),
         reasoning="init",
@@ -102,8 +101,8 @@ def test_sse_translator_dispatches_agents_tools_channels_and_patch_preview() -> 
         translator.translate(
             {
                 "event": "on_chain_start",
-                "name": "supervisor",
-                "metadata": {"langgraph_node": "supervisor"},
+                "name": "planner",
+                "metadata": {"langgraph_node": "planner"},
             }
         )
     )
@@ -111,12 +110,12 @@ def test_sse_translator_dispatches_agents_tools_channels_and_patch_preview() -> 
         translator.translate(
             {
                 "event": "on_chain_end",
-                "name": "supervisor",
-                "metadata": {"langgraph_node": "supervisor"},
+                "name": "planner",
+                "metadata": {"langgraph_node": "planner"},
                 "data": {
                     "output": {
                         "route": "editor_agent",
-                        "routing_decision": RoutingDecision(
+                        "routing_decision": RouteDecision(
                             mode="delegate",
                             targets=(
                                 AgentTaskAssignment(agent="editor_agent", instruction="edit"),
@@ -234,12 +233,12 @@ def test_render_request_context_composes_custom_section() -> None:
 
 
 @pytest.mark.asyncio
-async def test_root_graph_nodes_turn_init_and_route_after_round() -> None:
+async def test_root_graph_nodes_initialize_and_route_after_round() -> None:
     class _StubPlanner:
         async def plan(
-            self, _state: RootState, _registry: AgentRegistry, _config: RunnableConfig
-        ) -> tuple[RoutingDecision, RunUsage]:
-            return RoutingDecision(mode="direct"), RunUsage()
+            self, _state: WorkflowState, _registry: AgentRegistry, _config: RunnableConfig
+        ) -> tuple[RouteDecision, RunUsage]:
+            return RouteDecision(mode="direct"), RunUsage()
 
     nodes = RootGraphNodes(
         llm=RunnableLambda(lambda _x: AIMessage(content="ok")),
@@ -251,24 +250,24 @@ async def test_root_graph_nodes_turn_init_and_route_after_round() -> None:
         max_rounds=3,
     )
 
-    init_state = cast(RootState, {"messages": [], "round_count": 2})
-    reset = await nodes.turn_init(init_state, cast(RunnableConfig, {}))
+    init_state = cast(WorkflowState, {"messages": [], "round_count": 2})
+    reset = await nodes.initialize(init_state, cast(RunnableConfig, {}))
     assert reset["round_count"] == 0
     assert reset["final_response"] == ""
 
     followup_state = cast(
-        RootState,
+        WorkflowState,
         {
             "round_count": 1,
-            "routing_decision": RoutingDecision(mode="delegate", needs_followup=True),
+            "routing_decision": RouteDecision(mode="delegate", needs_followup=True),
         },
     )
-    assert nodes.route_after_round(followup_state) == "supervisor"
+    assert nodes.route_after_round(followup_state) == "planner"
     capped_state = cast(
-        RootState,
+        WorkflowState,
         {
             "round_count": 3,
-            "routing_decision": RoutingDecision(mode="delegate", needs_followup=True),
+            "routing_decision": RouteDecision(mode="delegate", needs_followup=True),
         },
     )
     assert nodes.route_after_round(capped_state) == "synthesizer"

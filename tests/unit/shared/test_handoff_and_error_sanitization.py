@@ -15,22 +15,27 @@ from langgraph.store.memory import InMemoryStore
 from pydantic import SecretStr, ValidationError
 from redis.exceptions import RedisError
 
-from ai.agents.rag.ingestion.contracts import IngestDocumentRequest, IngestResult
-from ai.agents.rag.ingestion.jobs import IngestionJobRecord
-from ai.agents.rag.ingestion.queue import QueuedIngestionPayload
+from ai.agents.rag.capabilities.ingestion.queue import QueuedIngestionPayload
 from ai.composition.builder import enter_infra
 from ai.harness.blackboard import build_structured_handoff
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes.root import RootGraphNodes
+from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import RESERVED_NODE_NAMES, AgentOutput, RoutingDecision
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.agents.definition import RESERVED_NODE_NAMES
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.errors import sanitize_error_message
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.knowledge_ports import (
+    IngestDocumentRequest,
+    IngestionJobRecord,
+    IngestResult,
+)
+from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.extensions.mcp import McpServerConfig, McpWorkspaceRegistry
 from ai.shared.llm.catalog import resolve_catalog_override
 from ai.shared.llm.factory import build_chat_model
@@ -47,7 +52,7 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
         extra_api_keys=SecretStr("key-2, key-3"),
         fallback_api_key=SecretStr(""),
         model="gemini-2.5-flash",
-        fast_model="gemini-2.5-flash-lite",
+        utility_model="gemini-2.5-flash-lite",
         reasoning_effort="medium",
         max_retries=3,
     )
@@ -56,14 +61,14 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
     assert override.is_byok is False
 
     default_proxy = ContextAwareChatRunnable(
-        build_chat_model(cfg, role="default"),
+        build_chat_model(cfg, role="response"),
         config=cfg,
-        role="default",
+        role="response",
     )
     fast_proxy = ContextAwareChatRunnable(
-        build_chat_model(cfg, role="fast"),
+        build_chat_model(cfg, role="utility"),
         config=cfg,
-        role="fast",
+        role="utility",
     )
 
     seen_keys: list[str] = []
@@ -78,7 +83,7 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
             seen_retries.append(primary.max_retries)
             seen_keys.append(primary.openai_api_key.get_secret_value())
 
-        # `fast` role stays on `fast_model` when platform catalog override (`is_byok=False`) is active
+        # `fast` role stays on `utility_model` when platform catalog override (`is_byok=False`) is active
         fast_target = fast_proxy._active_target()
         fast_primary = getattr(fast_target, "runnable", fast_target)
         assert fast_primary.model_name == "gemini-2.5-flash-lite"
@@ -110,13 +115,13 @@ async def test_mcp_forbidden_headers_and_multi_worker_tool_hydration() -> None:
     await worker_1.aupsert("space-mcp", cfg)
     await worker_1.refresh("space-mcp", "zotero", _FakeTransport())
 
-    # Worker 2 starts with an empty local cache and hydrates via RootGraphNodes.turn_init
+    # Worker 2 starts with an empty local cache and hydrates via RootGraphNodes.initialize
     worker_2 = McpWorkspaceRegistry(store=shared_store)
     assert worker_2.list_tools("space-mcp", "zotero") == []
 
     class _StubPlanner:
         async def plan(self, *_args: Any) -> Any:
-            return RoutingDecision(mode="direct"), None
+            return RouteDecision(mode="direct"), None
 
     nodes = RootGraphNodes(
         llm=RunnableLambda(lambda _: AIMessage(content="ok")),
@@ -128,7 +133,7 @@ async def test_mcp_forbidden_headers_and_multi_worker_tool_hydration() -> None:
         store=shared_store,
         mcp_registry=worker_2,
     )
-    await nodes.turn_init(
+    await nodes.initialize(
         {"messages": [HumanMessage(content="hi")]},
         {"configurable": {"space_id": "space-mcp", "thread_id": "th-1"}},
     )
@@ -292,12 +297,12 @@ async def test_redis_stream_close_retries_once_and_drains_over_100_tail_events()
 
 
 def test_handoff_bounds_and_sanitize_error_message_and_reserved_node_names() -> None:
-    assert "direct_tools" in RESERVED_NODE_NAMES
+    assert "direct_tool_executor" in RESERVED_NODE_NAMES
     sanitized = sanitize_error_message("Failure {'detail': '<script>'} " + ("x" * 200))
     assert len(sanitized) <= 150
     assert "{" not in sanitized and "<" not in sanitized
 
-    huge_output = AgentOutput(
+    huge_output = AgentResult(
         agent="rag_agent",
         content=("HEAD_FACT " * 80) + ("MIDDLE " * 500) + ("TAIL_FACT " * 40),
         citations=(CitationItem(source_id="doc-1", title="Flux Paper", page=7),),

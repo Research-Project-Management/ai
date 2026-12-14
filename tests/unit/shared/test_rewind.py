@@ -32,7 +32,7 @@ def _build_test_graph() -> tuple[Any, MemorySaver]:
 
     graph = build_root_graph(
         llm=RunnableLambda(_reply),
-        router_llm=RunnableLambda(_route),
+        control_llm=RunnableLambda(_route),
         checkpointer=saver,
     )
     return graph, saver

@@ -26,7 +26,7 @@ from ai.shared.resilience.metrics import LLMCallMetrics
 _BYOK_CLIENT_CACHE_CAPACITY = 64
 _CATALOG_POOL_CACHE_CAPACITY = 16
 _BOUND_CACHE_CAPACITY = 64
-_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
+_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"response", "specialist"})
 
 
 def _iter_close_targets(root: Any) -> list[Any]:
@@ -292,7 +292,7 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         return list(getattr(self._platform, "fallbacks", ()))
 
     def _active_override(self) -> LLMOverride | None:
-        if self._role == "router":
+        if self._role == "control":
             return None
         override = get_llm_override()
         if override is None:

@@ -184,7 +184,7 @@ _PLAN_POLICY_SECTION = (
 
 
 class PlanState(BaseModel):
-    """KV-cache-preserving Plan Mode state stored on RootState.
+    """KV-cache-preserving Plan Mode state stored on workflow state.
 
     `entered` stays True after first activation so `plan:policy` remains stably registered
     in the prompt prefix; toggling `active` only flips the tiny trailing `plan:status` line.

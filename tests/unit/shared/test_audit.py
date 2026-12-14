@@ -24,7 +24,7 @@ async def test_memory_audit_store_records_per_trace_and_isolates_spaces() -> Non
                 HumanMessage(content="Explain compaction"),
             ],
             model="deepseek-v3.2",
-            role="default",
+            role="response",
             output_text="Compaction summarizes older turns.",
             input_tokens=40,
             output_tokens=15,
@@ -36,7 +36,7 @@ async def test_memory_audit_store_records_per_trace_and_isolates_spaces() -> Non
     await record_current_model_call(
         raw_input="ignored",
         model="m",
-        role="router",
+        role="control",
         output_text="",
         input_tokens=0,
         output_tokens=0,
@@ -91,7 +91,7 @@ async def test_redis_audit_store_round_trips_and_fails_soft() -> None:
         await record_current_model_call(
             raw_input=[HumanMessage(content="hi")],
             model="gpt-5-mini",
-            role="router",
+            role="control",
             output_text='{"mode":"direct"}',
             input_tokens=10,
             output_tokens=5,
@@ -101,7 +101,7 @@ async def test_redis_audit_store_round_trips_and_fails_soft() -> None:
 
     rows = await store.list_by_trace("s1", "t1")
     assert len(rows) == 1
-    assert rows[0].role == "router"
+    assert rows[0].role == "control"
     assert rows[0].output_preview == '{"mode":"direct"}'
 
     broken_redis: Any = _FakeRedisList(fail=True)
@@ -110,7 +110,7 @@ async def test_redis_audit_store_round_trips_and_fails_soft() -> None:
         await record_current_model_call(
             raw_input="test",
             model="m",
-            role="default",
+            role="response",
             output_text="",
             input_tokens=0,
             output_tokens=0,

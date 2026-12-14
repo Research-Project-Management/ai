@@ -26,14 +26,14 @@ def test_context_aware_runnable_rotates_prebuilt_key_pool_per_request() -> None:
     cfg = LLMConfig(
         api_key=SecretStr("key-1"),
         extra_api_keys=SecretStr("key-2, key-3"),
-        agent_api_key=SecretStr(""),
-        router_api_key=SecretStr(""),
+        specialist_api_key=SecretStr(""),
+        control_api_key=SecretStr(""),
         model="gpt-4o-mini",
-        agent_model="gpt-4o-mini",
-        router_model="gpt-4o-mini",
+        specialist_model="gpt-4o-mini",
+        control_model="gpt-4o-mini",
     )
-    r0 = build_chat_model(cfg, role="agent", key_index=0)
-    proxy = ContextAwareChatRunnable(r0, config=cfg, role="agent")
+    r0 = build_chat_model(cfg, role="specialist", key_index=0)
+    proxy = ContextAwareChatRunnable(r0, config=cfg, role="specialist")
 
     # 6 consecutive requests cycle cleanly across key-1 -> key-2 -> key-3 -> key-1 -> key-2 -> key-3
     keys_seen = [_extract_primary_key(proxy._active_target()) for _ in range(6)]
@@ -44,11 +44,11 @@ async def test_context_aware_runnable_rotates_platform_pool_on_ainvoke_and_respe
     cfg = LLMConfig(
         api_key=SecretStr("key-1"),
         extra_api_keys=SecretStr("key-2, key-3"),
-        agent_api_key=SecretStr(""),
-        router_api_key=SecretStr(""),
+        specialist_api_key=SecretStr(""),
+        control_api_key=SecretStr(""),
         model="gpt-4o-mini",
-        agent_model="gpt-4o-mini",
-        router_model="gpt-4o-mini",
+        specialist_model="gpt-4o-mini",
+        control_model="gpt-4o-mini",
     )
     hits: list[str] = []
 
@@ -63,7 +63,7 @@ async def test_context_aware_runnable_rotates_platform_pool_on_ainvoke_and_respe
     proxy = ContextAwareChatRunnable(
         pool[0],
         config=cfg,
-        role="agent",
+        role="specialist",
         platform_pool=pool,
     )
 

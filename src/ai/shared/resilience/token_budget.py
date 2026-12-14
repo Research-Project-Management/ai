@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from ai.shared.config.token_budget import TokenBudgetConfig
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.resilience.contracts import await_redis
 
@@ -314,10 +313,18 @@ class RedisTokenBudget:
             }
 
 
+class TokenBudgetConfigLike(Protocol):
+    """Structural configuration contract shared by regular and BYOK budgets."""
+
+    enabled: bool
+    max_tokens_per_window: int
+    window_seconds: int
+
+
 def create_token_budget(
     redis: Redis | None,
     *,
-    config: TokenBudgetConfig | None = None,
+    config: TokenBudgetConfigLike | None = None,
     max_tokens: int | None = None,
     window_seconds: int | None = None,
 ) -> TokenBudget:
@@ -354,5 +361,6 @@ __all__ = [
     "RedisTokenBudget",
     "TokenBudget",
     "TokenQuotaStatus",
+    "TokenBudgetConfigLike",
     "create_token_budget",
 ]

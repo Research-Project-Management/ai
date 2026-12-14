@@ -28,7 +28,7 @@ async def test_key_pool_skips_rate_limited_slot_during_cooldown() -> None:
     proxy = ContextAwareChatRunnable(
         RunnableLambda(_slot0),
         config=LLMConfig(max_concurrent_requests=4),
-        role="agent",
+        role="specialist",
         platform_pool=(RunnableLambda(_slot0), RunnableLambda(_slot1)),
     )
 

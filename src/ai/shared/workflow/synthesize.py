@@ -6,12 +6,19 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.llm.output import extract_text, is_unexpected_tool_call_error, strip_reasoning
+from ai.shared.llm.output import (
+    extract_text,
+    is_unexpected_tool_call_error,
+    strip_reasoning,
+    with_nostream,
+    without_nostream,
+)
+from ai.shared.prompting.composer import build_prompt_message
 
 
 def format_conversation_tail(tail: Sequence[str] | None) -> str:
@@ -101,6 +108,7 @@ async def run_synthesize_step(
     conversation_tail: Sequence[str] | None = None,
     prior_usage: RunUsage | None = None,
     config: RunnableConfig,
+    allow_streaming: bool = True,
 ) -> dict[str, Any]:
     """Run final response synthesis with optional draft fast-path and RunUsage merge."""
     draft = str(draft_answer or "").strip()
@@ -109,22 +117,23 @@ async def run_synthesize_step(
 
     full_user_content = format_conversation_tail(conversation_tail) + user_content
     synth_messages = [
-        SystemMessage(content=system_prompt),
+        build_prompt_message(system_prompt),
         HumanMessage(content=full_user_content),
     ]
+    call_config = without_nostream(config) if allow_streaming else with_nostream(config)
     try:
-        response = await llm.ainvoke(synth_messages, config=config)
+        response = await llm.ainvoke(synth_messages, config=call_config)
     except Exception as exc:
         if not is_unexpected_tool_call_error(exc):
             raise
         retry_messages = [
-            SystemMessage(
-                content=system_prompt
+            build_prompt_message(
+                system_prompt
                 + "\n\nCRITICAL: Respond in plain text only. Do NOT invoke any function or tool."
             ),
             HumanMessage(content=full_user_content),
         ]
-        response = await llm.ainvoke(retry_messages, config=config)
+        response = await llm.ainvoke(retry_messages, config=call_config)
     base_usage = prior_usage or RunUsage()
     return {
         "final_answer": strip_reasoning(extract_text(response.content)),

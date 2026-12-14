@@ -11,29 +11,29 @@ from ai.shared.config.llm import LLMConfig, supports_reasoning_effort
 from ai.shared.llm.override import LLMOverride
 from ai.shared.llm.proxy import ChatRunnable
 
-ModelRole = Literal["default", "fast", "router", "agent"]
+ModelRole = Literal["response", "utility", "control", "specialist"]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
-_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
+_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"response", "specialist"})
 
 
 def resolve_role_model(config: LLMConfig, role: ModelRole, model: str | None) -> str:
     """Resolve effective model identifier for `role` when `model` is not explicitly set."""
     if model is not None and model.strip():
         return model.strip()
-    if role == "router":
-        return config.effective_router_model
-    if role == "fast":
-        return config.effective_fast_model
-    if role == "agent":
-        return config.effective_agent_model
+    if role == "control":
+        return config.effective_control_model
+    if role == "utility":
+        return config.effective_utility_model
+    if role == "specialist":
+        return config.effective_specialist_model
     return config.model
 
 
 def _resolve_temperature(config: LLMConfig, role: ModelRole, temperature: float | None) -> float:
     if temperature is not None:
         return temperature
-    if role == "router":
+    if role == "control":
         return 0.0
     return config.temperature
 
@@ -41,9 +41,9 @@ def _resolve_temperature(config: LLMConfig, role: ModelRole, temperature: float 
 def _resolve_max_tokens(config: LLMConfig, role: ModelRole, model_name: str) -> int | None:
     """Resolve `max_completion_tokens`, capping reasoning-role models below strict OTPM tiers."""
     if config.max_tokens > 0:
-        return min(config.max_tokens, 600) if role == "router" else config.max_tokens
+        return min(config.max_tokens, 600) if role == "control" else config.max_tokens
     if (
-        role in {"router", "agent", "fast"}
+        role in {"control", "specialist", "utility"}
         and config.reasoning_max_tokens > 0
         and supports_reasoning_effort(model_name)
     ):
@@ -118,23 +118,23 @@ def build_primary_platform_fallback(
     temperature: float | None = None,
     timeout: float | None = None,
 ) -> ChatRunnable | None:
-    """Build cross-provider fallback to primary `default` model when a role endpoint is distinct."""
-    if role == "default":
+    """Build cross-provider fallback to the primary response model when a role endpoint is distinct."""
+    if role == "response":
         return None
     primary_raw_key = config.api_key.get_secret_value().strip()
     if not primary_raw_key:
         return None
     role_model = resolve_role_model(config, role, None)
     role_base = config.effective_base_url(role)
-    default_base = config.base_url.strip()
-    if (role_model, role_base) == (config.model, default_base):
+    response_base = config.base_url.strip()
+    if (role_model, role_base) == (config.model, response_base):
         return None
     active_temp = _resolve_temperature(config, role, temperature)
     active_timeout = config.timeout_seconds if timeout is None else timeout
     return _make_chat_openai(
         model=config.model,
         api_key=config.api_key_pool[0],
-        base_url=default_base or None,
+        base_url=response_base or None,
         temperature=active_temp,
         timeout=active_timeout,
         max_retries=config.fallback_max_retries,
@@ -146,7 +146,7 @@ def build_primary_platform_fallback(
 def build_chat_model(
     config: LLMConfig,
     *,
-    role: ModelRole = "default",
+    role: ModelRole = "response",
     model: str | None = None,
     temperature: float | None = None,
     timeout: float | None = None,

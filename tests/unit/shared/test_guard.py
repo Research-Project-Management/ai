@@ -1,4 +1,4 @@
-"""Unit tests for the repeat-tool guard, ToolHook pipeline, and AgentOutput telemetry."""
+"""Unit tests for the repeat-tool guard, ToolHook pipeline, and AgentResult telemetry."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from ai.api.stream.translator import SseTranslator
-from ai.shared.contracts.agent_spec import AgentOutput
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.hooks import HookContext, HookPatch, RepeatToolGuardConfig
 from ai.shared.workflow.events import NullToolEvents
 from ai.shared.workflow.execute import run_tool_batch
@@ -153,7 +153,7 @@ async def test_run_tool_batch_applies_hooks_and_repeat_guard() -> None:
 
 def test_sse_translator_emits_agent_finished_stop_fields() -> None:
     translator = SseTranslator(specialist_names=frozenset({"editor"}))
-    out = AgentOutput(
+    out = AgentResult(
         agent="editor",
         status="error",
         stop_reason="timed_out",
@@ -175,7 +175,7 @@ def test_sse_translator_emits_agent_finished_stop_fields() -> None:
 
 def test_sse_translator_sanitizes_secrets_and_urls_in_error_frames() -> None:
     translator = SseTranslator(specialist_names=frozenset({"editor"}))
-    out = AgentOutput(
+    out = AgentResult(
         agent="editor",
         status="error",
         stop_reason="error",

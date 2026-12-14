@@ -82,7 +82,7 @@ def _append_llm_metrics(
     llm_tokens: list[tuple[dict[str, str], int | float]] = []
     llm_latency: list[tuple[dict[str, str], int | float]] = []
     for _key, stat in sorted(llm_metrics.items()):
-        role = str(stat.get("role", "default"))
+        role = str(stat.get("role", "response"))
         model = str(stat.get("model", "unknown"))
         base_lbl = {"role": role, "model": model}
         llm_calls.append((base_lbl, int(stat.get("calls", 0))))
@@ -172,6 +172,7 @@ def render_prometheus_metrics(
     ingestion_queue: Mapping[str, int],
     active_background_runs: int = 0,
     worker_pid: int | None = None,
+    classification_metrics: Mapping[str, int] | None = None,
 ) -> str:
     """Render tool, LLM, circuit breaker, and ingestion queue stats in Prometheus 0.0.4 format."""
     lines: list[str] = []
@@ -183,5 +184,12 @@ def render_prometheus_metrics(
         ingestion_queue,
         active_background_runs=active_background_runs,
         worker_pid=worker_pid,
+    )
+    _append_metric_family(
+        lines,
+        "ai_classification_events_total",
+        "counter",
+        "Input classification events by internal counter key",
+        [({"kind": key}, int(value)) for key, value in sorted((classification_metrics or {}).items())],
     )
     return "\n".join(lines) + "\n"

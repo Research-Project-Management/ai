@@ -28,6 +28,11 @@ class ModelCatalogEntry(BaseModel):
     tier: ModelTier
     context_window: int = 128_000
     is_default: bool = False
+    user_selectable: bool = True
+    allowed_roles: tuple[str, ...] = ("response", "specialist")
+    capabilities: tuple[str, ...] = ()
+    supports_tools: bool = True
+    supports_reasoning: bool = False
 
 
 DEFAULT_CATALOG: tuple[ModelCatalogEntry, ...] = (
@@ -118,6 +123,27 @@ def _resolve_selectable_id(raw_model_id: str) -> str | None:
         entry.id.lower(): entry.id for entry in _load_active_catalog() if entry.id != "auto"
     }
     return by_lower.get(clean.lower())
+
+
+def resolve_catalog_entry(raw_model_id: str | None) -> ModelCatalogEntry | None:
+    """Return the public catalog entry for a selectable model, excluding `auto`."""
+    resolved = _resolve_selectable_id(raw_model_id or "")
+    if resolved is None:
+        return None
+    return next((entry for entry in _load_active_catalog() if entry.id == resolved), None)
+
+
+def resolve_user_model(raw_model_id: str | None, *, role: str = "response") -> ModelCatalogEntry | None:
+    """Validate a user-selected catalog model and return its public policy metadata."""
+    clean = (raw_model_id or "").strip()
+    if not clean or clean.lower() == "auto":
+        return None
+    entry = resolve_catalog_entry(clean)
+    if entry is None or not entry.user_selectable:
+        raise ValueError(f"Unknown or unavailable model '{clean}'")
+    if role not in entry.allowed_roles:
+        raise ValueError(f"Model '{clean}' is not available for role '{role}'")
+    return entry
 
 
 def resolve_context_window(model_id: str | None, *, default: int = 128_000) -> int:

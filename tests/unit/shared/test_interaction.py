@@ -120,7 +120,7 @@ async def test_todo_tool_subagent_clarification_guard_and_sse_translation() -> N
 
 
 def test_reduce_exit_plan_mode_requires_exact_approved_sentinel() -> None:
-    from ai.orchestrator.nodes.direct_tools import _reduce_exit_plan_mode
+    from ai.orchestrator.pipeline.executor.direct_tool_executor import _reduce_exit_plan_mode
 
     active_plan = PlanState(active=True, entered=True, draft="# Old")
 

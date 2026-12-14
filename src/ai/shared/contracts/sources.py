@@ -19,11 +19,21 @@ class AttachedSource(BaseModel):
     source_type: Literal["upload", "file"] | None = None
     item_id: str | None = None
     file_id: str | None = None
+    source_revision: str | None = None
+    content_hash: str | None = None
     has_pdf: bool = False
     indexed: bool = False
     ephemeral: bool = False
 
-    @field_validator("source_id", "item_id", "file_id", "source_type", mode="before")
+    @field_validator(
+        "source_id",
+        "item_id",
+        "file_id",
+        "source_revision",
+        "content_hash",
+        "source_type",
+        mode="before",
+    )
     @classmethod
     def _clean_optional_text(cls, value: Any) -> str | None:
         if value is None:

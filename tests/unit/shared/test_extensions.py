@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ai.orchestrator.prompts import build_direct_system_prompt
+from ai.orchestrator.prompting.prompts import build_direct_system_prompt
 from ai.shared.extensions.commands import CommandRegistry, parse_slash_command
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool

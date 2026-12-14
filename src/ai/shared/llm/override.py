@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from hashlib import sha256
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, SecretStr
@@ -19,9 +20,17 @@ class LLMOverride(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     api_key: SecretStr
+    credential_id: str = ""
     model: str = ""
     base_url: str = ""
     is_byok: bool = True
+
+    def key_fingerprint(self) -> str:
+        """Return a non-reversible identifier suitable for quota keys and telemetry."""
+        if self.credential_id.strip():
+            return sha256(self.credential_id.strip().encode("utf-8")).hexdigest()[:24]
+        digest = sha256(self.api_key.get_secret_value().encode("utf-8")).hexdigest()
+        return digest[:24]
 
 
 _ACTIVE_LLM_OVERRIDE: ContextVar[LLMOverride | None] = ContextVar(
@@ -51,11 +60,13 @@ def parse_llm_override(raw_context: dict[str, Any] | None) -> LLMOverride | None
     if not api_key:
         return None
     model = str(raw.get("model") or "").strip()
+    credential_id = str(raw.get("credential_id") or "").strip()
     base_url = str(raw.get("base_url") or "").strip()
     if base_url and not is_safe_llm_base_url(base_url):
         raise ValueError("BYOK llm_override.base_url must target a safe public HTTP(S) origin")
     return LLMOverride(
         api_key=SecretStr(api_key),
+        credential_id=credential_id,
         model=model,
         base_url=base_url,
     )

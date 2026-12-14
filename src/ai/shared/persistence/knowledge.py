@@ -21,6 +21,7 @@ from ai.shared.contracts.knowledge import (
 )
 from ai.shared.llm.embeddings import build_embedder
 from ai.shared.persistence.knowledge_hybrid import build_space_filter, run_hybrid_query
+from ai.shared.persistence.knowledge_snapshot import has_source_snapshot
 from ai.shared.persistence.sparse_bm25 import chunk_text, compute_sparse_vector
 
 _UPSERT_BATCH_SIZE = 128
@@ -110,6 +111,8 @@ class QdrantKnowledgeStore:
             ),
             ("source_id", models.PayloadSchemaType.KEYWORD),
             ("source_type", models.PayloadSchemaType.KEYWORD),
+            ("source_revision", models.PayloadSchemaType.KEYWORD),
+            ("content_hash", models.PayloadSchemaType.KEYWORD),
             ("ingestion_version", models.PayloadSchemaType.KEYWORD),
             ("chunk_index", models.PayloadSchemaType.INTEGER),
         )
@@ -200,6 +203,8 @@ class QdrantKnowledgeStore:
                 "source_type": doc.source_type,
                 "source_id": doc.source_id,
                 "ingestion_version": ingestion_version,
+                "source_revision": merged_meta.get("source_revision"),
+                "content_hash": merged_meta.get("content_hash"),
                 "title": doc.title,
                 "url": doc.url,
                 "page": chunk.page,
@@ -292,6 +297,27 @@ class QdrantKnowledgeStore:
         )
         return res.count > 0
 
+    async def has_source_snapshot(
+        self,
+        *,
+        space_id: str,
+        source_id: str,
+        source_revision: str | None = None,
+        content_hash: str | None = None,
+    ) -> bool:
+        """Return whether an indexed source matches the requested immutable snapshot."""
+        if not source_revision and not content_hash:
+            return await self.has_source(space_id=space_id, source_id=source_id)
+        return await has_source_snapshot(
+            self._qdrant,
+            collection_name=self._target,
+            ensure_collection=self._ensure_collection,
+            space_id=space_id,
+            source_id=source_id,
+            source_revision=source_revision,
+            content_hash=content_hash,
+        )
+
     async def search(
         self,
         *,
@@ -325,7 +351,12 @@ class QdrantKnowledgeStore:
     def _payload_to_hit(payload: Mapping[str, Any], *, score: float) -> KnowledgeHit:
         raw_meta = payload.get("metadata")
         hit_meta = dict(raw_meta) if isinstance(raw_meta, Mapping) else {}
-        for field_name in _BI_TEMPORAL_FIELDS:
+        for field_name in (
+            *_BI_TEMPORAL_FIELDS,
+            "ingestion_version",
+            "source_revision",
+            "content_hash",
+        ):
             if field_name in payload:
                 hit_meta[field_name] = payload[field_name]
         raw_page = payload.get("page")

@@ -38,7 +38,7 @@ def _entry_from_item(key: str, raw: Any) -> MemoryEntry | None:
     try:
         return MemoryEntry(key=key, value=val_str[:500], source=src, updated_at=updated_at)
     except ValueError:
-        # Skip malformed legacy store entries rather than failing workspace prompt load.
+        # Skip malformed persisted entries rather than failing workspace prompt load.
         return None
 
 

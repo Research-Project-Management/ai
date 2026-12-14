@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Literal, cast
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.shared.contracts.prompts import PLAIN_JSON_SENTINEL
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import (
@@ -19,6 +18,8 @@ from ai.shared.llm.output import (
     strip_reasoning,
     with_nostream,
 )
+from ai.shared.prompting.composer import build_prompt_message
+from ai.shared.prompting.primitives import PLAIN_JSON_SENTINEL
 
 ToolHitlPolicy = Literal["destructive", "all_writes", "readonly"]
 
@@ -179,7 +180,7 @@ async def run_plan_step(
     call_cfg = with_nostream(config)
     try:
         response = await runnable.ainvoke(
-            [SystemMessage(content=system_prompt), HumanMessage(content=user_content)],
+            [build_prompt_message(system_prompt), HumanMessage(content=user_content)],
             config=call_cfg,
         )
     except Exception as exc:
@@ -190,7 +191,7 @@ async def run_plan_step(
             "Respond ONLY with the raw JSON action object as plain text."
         )
         response = await runnable.ainvoke(
-            [SystemMessage(content=retry_sys), HumanMessage(content=user_content)],
+            [build_prompt_message(retry_sys), HumanMessage(content=user_content)],
             config=call_cfg,
         )
     usage = (prior_usage or RunUsage()).merge(RunUsage.from_message(response))

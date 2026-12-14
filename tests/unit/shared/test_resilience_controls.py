@@ -10,9 +10,9 @@ from typing import Any
 from langchain_core.runnables import RunnableLambda, RunnableWithFallbacks
 from pydantic import SecretStr
 
-from ai.agents.rag.workflow.response_cache import RagResponseCache
+from ai.agents.rag.cache.service import RagResponseCache
 from ai.shared.config.llm import LLMConfig
-from ai.shared.contracts.agent_spec import AgentOutput
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.llm.pool_router import (
     ContextAwareChatRunnable,
     _schedule_close_chat_runnable,
@@ -44,7 +44,7 @@ class _InMemoryCacheRedis:
 async def test_rag_response_cache_invalidates_space_on_corpus_version_bump() -> None:
     redis = _InMemoryCacheRedis()
     cache = RagResponseCache(redis)
-    out = AgentOutput(
+    out = AgentResult(
         agent="rag_agent",
         content="Verified answer",
         is_final=True,
@@ -173,7 +173,7 @@ async def test_schedule_close_unwraps_fallbacks_and_context_aware_aclose_drains_
     proxy = ContextAwareChatRunnable(
         pool_0,
         config=LLMConfig(api_key=SecretStr("sk-plat")),
-        role="agent",
+        role="specialist",
         platform_pool=(pool_0, pool_1),
     )
     byok_stub = _make_stub("byok0")

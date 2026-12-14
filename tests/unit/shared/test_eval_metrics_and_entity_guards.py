@@ -9,12 +9,12 @@ import pytest
 from pydantic import BaseModel
 
 from ai.harness.blackboard import build_structured_handoff
-from ai.orchestrator.guards import GroundednessIntegrityGuard
-from ai.shared.contracts.agent_spec import AgentOutput
-from ai.shared.contracts.citations import CitationItem
+from ai.orchestrator.governance.guards import GroundednessIntegrityGuard
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.hitl import resolve_hitl_policy
 from ai.shared.contracts.interaction import TodoItem
-from ai.shared.contracts.orchestration import DraftOutput
+from ai.shared.contracts.output import DraftOutput
 from ai.shared.retrieval.ordering import edge_priority_reorder, filter_distractors, pack_evidence
 from ai.shared.workflow.gate import extract_known_entity_ids, run_policy_gate
 
@@ -80,7 +80,7 @@ def test_distractor_gate_and_edge_priority_reordering() -> None:
 
 
 def test_structured_handoff_preserves_verified_ids_and_findings() -> None:
-    out = AgentOutput(
+    out = AgentResult(
         agent="rag_agent",
         content="Paper A reports 94.2% F1 on benchmark X.",
         citations=(CitationItem(source_id="doc-uuid-1", title="Paper A", page=3),),
@@ -153,7 +153,7 @@ async def test_groundedness_integrity_guard_flags_low_evidence_and_incomplete_to
         citations=(),
         artifacts={"low_evidence": True},
         agent_outputs=(
-            AgentOutput(agent="rag_agent", content="No info", artifacts={"low_evidence": True}),
+            AgentResult(agent="rag_agent", content="No info", artifacts={"low_evidence": True}),
         ),
     )
     state = {"todos": [TodoItem(content="Verify citations", status="in_progress")]}

@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class SessionSummary(BaseModel):
-    """Immutable compaction snapshot persisted in RootState alongside full messages."""
+    """Immutable compaction snapshot persisted in workflow state alongside full messages."""
 
     model_config = ConfigDict(frozen=True)
 

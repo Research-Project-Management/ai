@@ -64,6 +64,25 @@ def _extract_audit_messages(raw_input: Any) -> tuple[AuditMessage, ...]:
     return tuple(items)
 
 
+def _extract_prompt_metadata(raw_input: Any) -> tuple[str | None, str | None, str | None]:
+    if not isinstance(raw_input, list | tuple):
+        return None, None, None
+    for msg in raw_input:
+        raw = getattr(msg, "additional_kwargs", None)
+        if not isinstance(raw, dict):
+            continue
+        prompt_id = raw.get("prompt_id")
+        prompt_version = raw.get("prompt_version") or raw.get("version")
+        prompt_hash = raw.get("prompt_hash")
+        if prompt_id or prompt_version or prompt_hash:
+            return (
+                str(prompt_id) if prompt_id else None,
+                str(prompt_version) if prompt_version else None,
+                str(prompt_hash) if prompt_hash else None,
+            )
+    return None, None, None
+
+
 async def record_current_model_call(
     *,
     raw_input: Any,
@@ -81,11 +100,15 @@ async def record_current_model_call(
     if bound is None:
         return
     store, space_id, trace_id = bound
+    prompt_id, prompt_version, prompt_hash = _extract_prompt_metadata(raw_input)
     entry = ModelCallRecord(
         trace_id=trace_id,
         space_id=space_id,
         model=model,
         role=role,
+        prompt_id=prompt_id,
+        prompt_version=prompt_version,
+        prompt_hash=prompt_hash,
         messages=_extract_audit_messages(raw_input),
         output_preview=_clip(output_text, limit=1_500),
         input_tokens=max(0, input_tokens),

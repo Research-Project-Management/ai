@@ -28,6 +28,7 @@ class IngestionConfig(EnvConfigBase):
     worker_mode: Literal["inline", "worker"] = Field(default="inline")
     queue_stream_key: str = Field(default="ai:ingest:queue", min_length=1)
     queue_group_name: str = Field(default="ai-ingest-workers", min_length=1)
+    queue_dead_letter_stream_key: str = Field(default="ai:ingest:queue:dlq", min_length=1)
     spool_dir: str = Field(
         default_factory=lambda: str(Path(tempfile.gettempdir()) / "ai-ingest-spool"),
         min_length=1,
@@ -82,6 +83,9 @@ class RagConfig(EnvConfigBase):
     enable_semantic_grading: bool = Field(default=False)
     enable_faithfulness_check: bool = Field(default=False)
     enable_adaptive_faithfulness: bool = Field(default=True)
+    response_cache_enabled: bool = Field(default=True)
+    response_cache_ttl_seconds: int = Field(default=300, ge=10, le=86400)
+    response_cache_key_prefix: str = Field(default="ai:rag:resp", min_length=1)
     crag_correct_score: float = Field(default=0.45, ge=0.0, le=1.0)
     crag_incorrect_score: float = Field(default=0.18, ge=0.0, le=1.0)
     max_grade_passages: int = Field(default=5, ge=1, le=10)
