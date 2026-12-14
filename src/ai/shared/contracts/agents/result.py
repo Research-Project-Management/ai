@@ -10,7 +10,9 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION, ContractSchemaVersion
 from ai.shared.contracts.workflow.artifacts import ArtifactEnvelope
 
-AgentStopReason = Literal["completed", "timed_out", "cancelled", "max_steps", "interrupted", "error"]
+AgentStopReason = Literal[
+    "completed", "timed_out", "cancelled", "max_steps", "interrupted", "error"
+]
 AgentErrorSource = Literal["upstream_llm", "backend_api", "tool", "internal"]
 
 
@@ -55,7 +57,9 @@ class AgentResult(BaseModel):
                     artifact_id=f"{agent}:{task_id}",
                     kind="agent_result_artifacts",
                     producer=agent,
-                    payload=dict(artifacts) if isinstance(artifacts, dict) else {"value": artifacts},
+                    payload=dict(artifacts)
+                    if isinstance(artifacts, dict)
+                    else {"value": artifacts},
                     metadata={"task_id": task_id},
                 ),
             )

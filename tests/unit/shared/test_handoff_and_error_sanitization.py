@@ -36,7 +36,7 @@ from ai.shared.contracts.knowledge_ports import (
     IngestResult,
 )
 from ai.shared.contracts.routing.decision import RouteDecision
-from ai.shared.extensions.mcp import McpServerConfig, McpWorkspaceRegistry
+from ai.shared.extensions.mcp import McpServerConfig, McpSpaceRegistry
 from ai.shared.llm.catalog import resolve_catalog_override
 from ai.shared.llm.factory import build_chat_model
 from ai.shared.llm.override import bind_llm_override
@@ -110,13 +110,13 @@ async def test_mcp_forbidden_headers_and_multi_worker_tool_hydration() -> None:
             return {"tool": raw_name, "args": arguments}
 
     shared_store = InMemoryStore()
-    worker_1 = McpWorkspaceRegistry(store=shared_store)
+    worker_1 = McpSpaceRegistry(store=shared_store)
     cfg = McpServerConfig(slug="zotero", url="https://mcp.example.com/zotero")
     await worker_1.aupsert("space-mcp", cfg)
     await worker_1.refresh("space-mcp", "zotero", _FakeTransport())
 
     # Worker 2 starts with an empty local cache and hydrates via RootGraphNodes.initialize
-    worker_2 = McpWorkspaceRegistry(store=shared_store)
+    worker_2 = McpSpaceRegistry(store=shared_store)
     assert worker_2.list_tools("space-mcp", "zotero") == []
 
     class _StubPlanner:

@@ -25,4 +25,5 @@ class RateLimiter(Protocol):
         """Evaluate and record one request against the quota for `key`."""
         ...
 
+
 __all__ = ["RateLimitResult", "RateLimiter"]

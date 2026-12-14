@@ -20,8 +20,8 @@ class EnvelopeMessage(BaseModel):
     sequence: int = Field(..., ge=0)
 
 
-class EnvelopeWorkspace(BaseModel):
-    """Workspace scope attached to an inbound AI request."""
+class EnvelopeSpace(BaseModel):
+    """Space scope attached to an inbound AI request."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -42,10 +42,10 @@ class InputEnvelope(BaseModel):
     received_at: datetime
     channel: Literal["chat", "chat_sync", "resume"]
     stateless: bool
-    workspace: EnvelopeWorkspace
+    space: EnvelopeSpace
     raw_messages: tuple[EnvelopeMessage, ...] = Field(..., min_length=1)
     messages: tuple[EnvelopeMessage, ...] = Field(..., min_length=1)
     request_context: dict[str, Any] = Field(default_factory=dict)
 
 
-__all__ = ["EnvelopeMessage", "EnvelopeWorkspace", "InputEnvelope"]
+__all__ = ["EnvelopeMessage", "EnvelopeSpace", "InputEnvelope"]

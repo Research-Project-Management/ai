@@ -89,16 +89,22 @@ class AgentError(BaseModel):
         stop_reason: str = "error",
     ) -> AgentError:
         normalized_message = message.strip().lower()
-        code = cast(ErrorCode, {
-            "timed_out": "timeout",
-            "cancelled": "cancelled",
-            "max_steps": "max_steps",
-            "empty_query": "empty_query",
-        }.get(stop_reason, {
-            "upstream_llm": "upstream_failure",
-            "backend_api": "backend_failure",
-            "tool": "tool_failure",
-        }.get(source, "internal_failure")))
+        code = cast(
+            ErrorCode,
+            {
+                "timed_out": "timeout",
+                "cancelled": "cancelled",
+                "max_steps": "max_steps",
+                "empty_query": "empty_query",
+            }.get(
+                stop_reason,
+                {
+                    "upstream_llm": "upstream_failure",
+                    "backend_api": "backend_failure",
+                    "tool": "tool_failure",
+                }.get(source, "internal_failure"),
+            ),
+        )
         if "empty query" in normalized_message:
             code = "empty_query"
         retryable = code in {"timeout", "upstream_failure", "backend_failure", "tool_failure"}

@@ -63,6 +63,9 @@ def test_pass_hat_k_and_convex_pareto_frontier() -> None:
     )
     assert summary.pass_at_1 == 0.75
     assert summary.pass_hat_k == 0.5
+    assert summary.p50_latency_ms == 20.0
+    assert summary.p95_latency_ms == 40.0
+    assert summary.max_latency_ms == 40.0
     assert summary.mast_counts == {"FM-2.4": 1, "FM-3.2": 1}
 
 
@@ -77,6 +80,16 @@ def test_distractor_gate_and_edge_priority_reordering() -> None:
     packed, desc = pack_evidence(scored, score_fn=lambda x: x[1], min_score=0.1, max_items=4)
     assert [x[0] for x in desc] == ["p1", "p2", "p3", "p4"]
     assert [x[0] for x in packed] == ["p1", "p3", "p4", "p2"]
+
+    kept_with_floor = filter_distractors(
+        scored,
+        score_fn=lambda x: x[1],
+        min_score=0.1,
+        relative_ratio=0.9,
+        max_items=4,
+        min_keep=3,
+    )
+    assert [x[0] for x in kept_with_floor] == ["p1", "p2", "p3"]
 
 
 def test_structured_handoff_preserves_verified_ids_and_findings() -> None:
@@ -168,17 +181,17 @@ async def test_groundedness_integrity_guard_flags_low_evidence_and_incomplete_to
 async def test_mcp_registry_persists_across_replicas_via_base_store() -> None:
     from langgraph.store.memory import InMemoryStore
 
-    from ai.shared.extensions.mcp import McpServerConfig, McpWorkspaceRegistry
+    from ai.shared.extensions.mcp import McpServerConfig, McpSpaceRegistry
 
     shared_store = InMemoryStore()
-    worker_a = McpWorkspaceRegistry(store=shared_store)
+    worker_a = McpSpaceRegistry(store=shared_store)
     await worker_a.aupsert(
         "space-shared",
         McpServerConfig(slug="zotero", url="https://zotero.example.com/mcp"),
     )
 
     # Fresh worker B with empty local cache hydrates from shared BaseStore
-    worker_b = McpWorkspaceRegistry(store=shared_store)
+    worker_b = McpSpaceRegistry(store=shared_store)
     servers = await worker_b.alist_servers("space-shared")
     assert len(servers) == 1
     assert servers[0].slug == "zotero"

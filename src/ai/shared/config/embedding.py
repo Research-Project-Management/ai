@@ -67,4 +67,5 @@ class EmbeddingConfig(EnvConfigBase):
             return ""
         return llm.api_key.get_secret_value().strip()
 
+
 __all__ = ["EmbeddingConfig"]

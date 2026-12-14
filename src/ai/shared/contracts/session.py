@@ -128,6 +128,7 @@ class ContextCompactor(Protocol):
         force: bool = False,
     ) -> SessionSummary | None: ...
 
+
 __all__ = [
     "CompactionConfig",
     "ContextBudget",

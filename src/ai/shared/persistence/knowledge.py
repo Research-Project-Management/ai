@@ -21,18 +21,17 @@ from ai.shared.contracts.knowledge import (
 )
 from ai.shared.llm.embeddings import build_embedder
 from ai.shared.persistence.knowledge_hybrid import build_space_filter, run_hybrid_query
+from ai.shared.persistence.knowledge_reader import (
+    fetch_neighbor_chunks as _fetch_neighbor_chunks,
+)
+from ai.shared.persistence.knowledge_reader import (
+    fetch_source_chunks as _fetch_source_chunks,
+)
+from ai.shared.persistence.knowledge_reader import payload_to_hit
 from ai.shared.persistence.knowledge_snapshot import has_source_snapshot
 from ai.shared.persistence.sparse_bm25 import chunk_text, compute_sparse_vector
 
 _UPSERT_BATCH_SIZE = 128
-
-_BI_TEMPORAL_FIELDS = (
-    "valid_from",
-    "valid_to",
-    "recorded_at",
-    "lifecycle_status",
-    "supersedes_source_id",
-)
 
 
 def _extract_superseded_ids(doc: KnowledgeDocumentInput) -> list[str]:
@@ -343,39 +342,12 @@ class QdrantKnowledgeStore:
             limit=limit,
         )
         return [
-            self._payload_to_hit(point.payload or {}, score=float(point.score))
-            for point in points
+            self._payload_to_hit(point.payload or {}, score=float(point.score)) for point in points
         ]
 
     @staticmethod
     def _payload_to_hit(payload: Mapping[str, Any], *, score: float) -> KnowledgeHit:
-        raw_meta = payload.get("metadata")
-        hit_meta = dict(raw_meta) if isinstance(raw_meta, Mapping) else {}
-        for field_name in (
-            *_BI_TEMPORAL_FIELDS,
-            "ingestion_version",
-            "source_revision",
-            "content_hash",
-        ):
-            if field_name in payload:
-                hit_meta[field_name] = payload[field_name]
-        raw_page = payload.get("page")
-        page = (
-            int(raw_page) if isinstance(raw_page, int) and not isinstance(raw_page, bool) else None
-        )
-        raw_url = payload.get("url")
-        url = str(raw_url) if isinstance(raw_url, str) else None
-        return KnowledgeHit(
-            source_id=str(payload.get("source_id", "")),
-            source_type=str(payload.get("source_type", "")),
-            title=str(payload.get("title", "")),
-            content=str(payload.get("content", "")),
-            score=score,
-            chunk_index=int(payload.get("chunk_index", 0)),
-            page=page,
-            url=url,
-            metadata=hit_meta,
-        )
+        return payload_to_hit(payload, score=score)
 
     async def fetch_neighbor_chunks(
         self,
@@ -384,59 +356,13 @@ class QdrantKnowledgeStore:
         requests: Sequence[tuple[str, str, tuple[int, ...]]],
     ) -> list[KnowledgeHit]:
         """Fetch requested `(source_type, source_id, chunk_indices)` neighbor chunks in one roundtrip."""
-        clean_space = space_id.strip()
-        if not clean_space or not requests:
-            return []
-
-        grouped: dict[tuple[str, str], set[int]] = {}
-        for source_type, source_id, indices in requests:
-            st = source_type.strip()
-            sid = source_id.strip()
-            valid = [idx for idx in indices if idx >= 0]
-            if st and sid and valid:
-                grouped.setdefault((st, sid), set()).update(valid)
-        if not grouped:
-            return []
-
-        await self._ensure_collection()
-        should_clauses: list[models.Condition] = [
-            models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="source_type",
-                        match=models.MatchValue(value=st),
-                    ),
-                    models.FieldCondition(
-                        key="source_id",
-                        match=models.MatchValue(value=sid),
-                    ),
-                    models.FieldCondition(
-                        key="chunk_index",
-                        match=models.MatchAny(any=sorted(idx_set)),
-                    ),
-                ]
-            )
-            for (st, sid), idx_set in grouped.items()
-        ]
-        total_requested = sum(len(v) for v in grouped.values())
-        records, _ = await self._qdrant.scroll(
+        return await _fetch_neighbor_chunks(
+            self._qdrant,
             collection_name=self._target,
-            scroll_filter=models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="space_id",
-                        match=models.MatchValue(value=clean_space),
-                    )
-                ],
-                should=should_clauses,
-            ),
-            limit=max(1, min(total_requested + 4, 128)),
-            with_payload=True,
-            with_vectors=False,
+            ensure_collection=self._ensure_collection,
+            space_id=space_id,
+            requests=requests,
         )
-        hits = [self._payload_to_hit(rec.payload or {}, score=0.0) for rec in records]
-        hits.sort(key=lambda h: (h.source_type, h.source_id, h.chunk_index))
-        return hits
 
     async def fetch_source_chunks(
         self,
@@ -446,46 +372,14 @@ class QdrantKnowledgeStore:
         max_chunks: int = 128,
     ) -> list[KnowledgeHit]:
         """Fetch indexed chunks for `source_ids` inside `space_id` ordered by `(source_id, chunk_index)`."""
-        clean_space = space_id.strip()
-        clean_sources = tuple(dict.fromkeys(s.strip() for s in source_ids if s.strip()))
-        if not clean_space or not clean_sources or max_chunks <= 0:
-            return []
-
-        await self._ensure_collection()
-        per_source_limit = max(1, min(max_chunks, 128))
-
-        async def _scroll_one(sid: str) -> list[KnowledgeHit]:
-            records, _ = await self._qdrant.scroll(
-                collection_name=self._target,
-                scroll_filter=models.Filter(
-                    must=[
-                        models.FieldCondition(
-                            key="space_id",
-                            match=models.MatchValue(value=clean_space),
-                        ),
-                        models.FieldCondition(
-                            key="source_id",
-                            match=models.MatchValue(value=sid),
-                        ),
-                        models.FieldCondition(
-                            key="chunk_index",
-                            range=models.Range(gte=0, lt=per_source_limit),
-                        ),
-                    ]
-                ),
-                limit=per_source_limit + 4,
-                with_payload=True,
-                with_vectors=False,
-            )
-            return [self._payload_to_hit(rec.payload or {}, score=0.0) for rec in records]
-
-        batches = await asyncio.gather(*(_scroll_one(sid) for sid in clean_sources))
-        source_rank = {sid: idx for idx, sid in enumerate(clean_sources)}
-        combined = [hit for batch in batches for hit in batch]
-        combined.sort(
-            key=lambda h: (source_rank.get(h.source_id, len(clean_sources)), h.chunk_index)
+        return await _fetch_source_chunks(
+            self._qdrant,
+            collection_name=self._target,
+            ensure_collection=self._ensure_collection,
+            space_id=space_id,
+            source_ids=source_ids,
+            max_chunks=max_chunks,
         )
-        return combined
 
     async def delete_source(self, *, space_id: str, source_type: str, source_id: str) -> bool:
         await self._ensure_collection()

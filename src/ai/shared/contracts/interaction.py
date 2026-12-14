@@ -105,9 +105,9 @@ class QuestionOption(BaseModel):
         if isinstance(raw, str):
             return {"label": raw.strip()[:120]}
         if isinstance(raw, dict):
-            label = str(
-                raw.get("label") or raw.get("title") or raw.get("value") or ""
-            ).strip()[:120]
+            label = str(raw.get("label") or raw.get("title") or raw.get("value") or "").strip()[
+                :120
+            ]
             desc = str(raw.get("description") or "").strip()[:300]
             return {"label": label, "description": desc}
         return raw
@@ -211,11 +211,12 @@ class PlanState(BaseModel):
         if not self.entered:
             return ""
         status_line = (
-            "[Plan Mode Status] ACTIVE — draft and validate the plan before mutating workspace state."
+            "[Plan Mode Status] ACTIVE — draft and validate the plan before mutating space state."
             if self.active
             else "[Plan Mode Status] INACTIVE — execute normally."
         )
         return f"{_PLAN_POLICY_SECTION}\n\n{status_line}"
+
 
 __all__ = [
     "ClarificationAnswer",

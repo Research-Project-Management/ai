@@ -13,6 +13,7 @@ from ai.shared.contracts.harness import (
 
 _AMBIGUITY_MARKERS = ("ambiguous", "multiple ", "specify exact id", "which project")
 
+
 @dataclass(frozen=True, slots=True)
 class ToolBatchHarvest:
     """Structured post-execution signals harvested from a specialist's tool observations."""

@@ -95,4 +95,5 @@ class DatabaseConfig(BaseModel):
     redis: RedisConfig = Field(default_factory=RedisConfig)
     qdrant: QdrantConfig = Field(default_factory=QdrantConfig)
 
+
 __all__ = ["DatabaseConfig", "PostgresConfig", "QdrantConfig", "RedisConfig"]

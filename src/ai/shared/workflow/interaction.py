@@ -177,7 +177,7 @@ def create_exit_plan_mode_tool() -> BaseTool:
         reply = _unwrap_resume_payload(raw_reply)
         if not reply or reply.get("dismissed") is True:
             return (
-                "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating workspace."
+                "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating space."
             )
         if reply.get("approved") is True:
             return (

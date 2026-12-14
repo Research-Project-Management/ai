@@ -1,4 +1,4 @@
-"""BaseStore-backed adapter implementing the `SpaceMemory` workspace preference port."""
+"""BaseStore-backed adapter implementing the `SpaceMemory` preference port."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def _entry_from_item(key: str, raw: Any) -> MemoryEntry | None:
     try:
         return MemoryEntry(key=key, value=val_str[:500], source=src, updated_at=updated_at)
     except ValueError:
-        # Skip malformed persisted entries rather than failing workspace prompt load.
+        # Skip malformed persisted entries rather than failing space prompt load.
         return None
 
 
@@ -83,7 +83,7 @@ class StoreSpaceMemory:
             current = await self._store.asearch(ns, limit=self._max_entries + 1)
             if len(current) >= self._max_entries:
                 raise ValueError(
-                    f"Workspace memory limit ({self._max_entries}) reached; delete an entry first."
+                    f"Space memory limit ({self._max_entries}) reached; delete an entry first."
                 )
 
         await self._store.aput(ns, entry.key, entry.model_dump())

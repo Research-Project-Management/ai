@@ -166,4 +166,5 @@ class LLMConfig(EnvConfigBase):
     def _validate_http_url(cls, value: str) -> str:
         return validate_http_url(value, label="LLM base URL")
 
+
 __all__ = ["LLMConfig", "ModelRoleName", "supports_reasoning_effort"]

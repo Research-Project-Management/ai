@@ -50,7 +50,11 @@ class PromptComposer:
         attributes: Mapping[str, object] | None = None,
     ) -> RenderedPrompt:
         ordered = sections.items() if isinstance(sections, Mapping) else sections
-        normalized = [(name.strip(), value.strip()) for name, value in ordered if name.strip() and value.strip()]
+        normalized = [
+            (name.strip(), value.strip())
+            for name, value in ordered
+            if name.strip() and value.strip()
+        ]
         text = "\n\n".join(value for _, value in normalized)
         prompt_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         metadata = PromptMetadata(
@@ -74,6 +78,7 @@ class PromptComposer:
 
 def versioned_prompt(prompt_id: str) -> Callable[[_PromptBuilder], _PromptBuilder]:
     """Decorate a prompt builder so every rendered agent prompt gets registry metadata."""
+
     def decorate(builder: _PromptBuilder) -> _PromptBuilder:
         @wraps(builder)
         def wrapped(*args: Any, **kwargs: Any) -> str:

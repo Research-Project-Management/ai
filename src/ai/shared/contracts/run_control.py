@@ -104,6 +104,7 @@ class ThreadLeaseStore(Protocol):
         """Acquire an exclusive lease for `(space_id, thread_id)` or raise `ThreadBusyError`."""
         ...
 
+
 __all__ = [
     "LeaseUnavailableError",
     "RunCancellationRegistry",

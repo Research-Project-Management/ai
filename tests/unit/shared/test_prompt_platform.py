@@ -85,9 +85,7 @@ def test_agent_prompt_families_are_registered_and_versioned() -> None:
     }
     registered = {definition.prompt_id for definition in DEFAULT_PROMPT_REGISTRY.list()}
     assert expected <= registered
-    assert all(
-        DEFAULT_PROMPT_REGISTRY.get(prompt_id).version == "1" for prompt_id in expected
-    )
+    assert all(DEFAULT_PROMPT_REGISTRY.get(prompt_id).version == "1" for prompt_id in expected)
 
 
 def test_versioned_prompt_preserves_builder_output() -> None:

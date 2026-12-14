@@ -83,6 +83,7 @@ def parse_hitl_approval(decision: Any, interrupt_id: str | None = None) -> bool:
         return all(parse_hitl_approval(item, interrupt_id=None) for item in decision)
     return False
 
+
 __all__ = [
     "is_blocked_by_policy",
     "parse_hitl_approval",

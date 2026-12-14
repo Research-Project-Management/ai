@@ -57,7 +57,7 @@ DEFAULT_COMMANDS: tuple[SlashCommandInfo, ...] = (
     SlashCommandInfo(
         name="plan",
         usage="/plan [on|off|<task>]",
-        description="Toggle Plan Mode or start planning a multi-step workspace task.",
+        description="Toggle Plan Mode or start planning a multi-step space task.",
     ),
     SlashCommandInfo(
         name="compact",
@@ -67,7 +67,7 @@ DEFAULT_COMMANDS: tuple[SlashCommandInfo, ...] = (
     SlashCommandInfo(
         name="remember",
         usage="/remember key=value",
-        description="Save a workspace preference to long-term memory.",
+        description="Save a space preference to long-term memory.",
     ),
     SlashCommandInfo(
         name="review",
@@ -126,7 +126,7 @@ def _handle_remember(args: str) -> CommandDispatch:
         )
     return CommandDispatch(
         handled=True,
-        reply=f"Saved workspace preference `{key_c}`.",
+        reply=f"Saved space preference `{key_c}`.",
         remember_kv=(key_c, val_c),
     )
 

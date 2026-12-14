@@ -134,7 +134,7 @@ def test_reduce_exit_plan_mode_requires_exact_approved_sentinel() -> None:
 
     dismissed = _reduce_exit_plan_mode(
         {"plan": "# Draft"},
-        "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating workspace.",
+        "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating space.",
         active_plan,
     )
     assert dismissed.plan_state is None

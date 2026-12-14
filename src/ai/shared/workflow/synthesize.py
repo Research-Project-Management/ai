@@ -8,6 +8,7 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphBubbleUp
 
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
@@ -123,6 +124,8 @@ async def run_synthesize_step(
     call_config = without_nostream(config) if allow_streaming else with_nostream(config)
     try:
         response = await llm.ainvoke(synth_messages, config=call_config)
+    except GraphBubbleUp:
+        raise
     except Exception as exc:
         if not is_unexpected_tool_call_error(exc):
             raise

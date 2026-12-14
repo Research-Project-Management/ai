@@ -33,20 +33,30 @@ RESET_GOVERNANCE_EVENTS = "__RESET_GOVERNANCE_EVENTS__"
 CoordinationStatus = Literal["ready", "bypass", "blocked"]
 
 
-def reduce_agent_outputs(existing: list[AgentResult] | None, update: list[AgentResult] | str) -> list[AgentResult]:
+def reduce_agent_outputs(
+    existing: list[AgentResult] | None, update: list[AgentResult] | str
+) -> list[AgentResult]:
     if update == RESET_AGENT_OUTPUTS:
         return []
     return [*(existing or []), *update] if isinstance(update, list) else list(existing or [])
 
 
-def reduce_blackboard(existing: list[BlackboardEntry | Mapping[str, Any]] | None, update: list[BlackboardEntry | Mapping[str, Any]] | str) -> list[BlackboardEntry]:
+def reduce_blackboard(
+    existing: list[BlackboardEntry | Mapping[str, Any]] | None,
+    update: list[BlackboardEntry | Mapping[str, Any]] | str,
+) -> list[BlackboardEntry]:
     if update == RESET_BLACKBOARD:
         return []
-    current = [item if isinstance(item, BlackboardEntry) else BlackboardEntry.model_validate(item) for item in (existing or [])]
+    current = [
+        item if isinstance(item, BlackboardEntry) else BlackboardEntry.model_validate(item)
+        for item in (existing or [])
+    ]
     if isinstance(update, list):
         seen = {entry.entry_id for entry in current}
         for item in update:
-            entry = item if isinstance(item, BlackboardEntry) else BlackboardEntry.model_validate(item)
+            entry = (
+                item if isinstance(item, BlackboardEntry) else BlackboardEntry.model_validate(item)
+            )
             if entry.entry_id not in seen:
                 current.append(entry)
                 seen.add(entry.entry_id)
@@ -56,7 +66,11 @@ def reduce_blackboard(existing: list[BlackboardEntry | Mapping[str, Any]] | None
 def reduce_run_usage(existing: RunUsage | None, update: RunUsage | str) -> RunUsage:
     if update == RESET_RUN_USAGE:
         return RunUsage()
-    return (existing or RunUsage()).merge(update) if isinstance(update, RunUsage) else existing or RunUsage()
+    return (
+        (existing or RunUsage()).merge(update)
+        if isinstance(update, RunUsage)
+        else existing or RunUsage()
+    )
 
 
 def reduce_runtime_events(
@@ -85,26 +99,43 @@ def reduce_governance_events(
     if update == RESET_GOVERNANCE_EVENTS:
         return []
     current = [
-        item if isinstance(item, GovernanceAuditEvent) else GovernanceAuditEvent.model_validate(item)
+        item
+        if isinstance(item, GovernanceAuditEvent)
+        else GovernanceAuditEvent.model_validate(item)
         for item in (existing or [])
     ]
     if not isinstance(update, list):
         return current
     seen = {event.event_id for event in current}
     for item in update:
-        event = item if isinstance(item, GovernanceAuditEvent) else GovernanceAuditEvent.model_validate(item)
+        event = (
+            item
+            if isinstance(item, GovernanceAuditEvent)
+            else GovernanceAuditEvent.model_validate(item)
+        )
         if event.event_id not in seen:
             current.append(event)
             seen.add(event.event_id)
     return current
 
 
-def reduce_harness_telemetry(existing: HarnessTelemetry | Mapping[str, Any] | None, update: HarnessTelemetry | Mapping[str, Any] | str | None) -> HarnessTelemetry:
+def reduce_harness_telemetry(
+    existing: HarnessTelemetry | Mapping[str, Any] | None,
+    update: HarnessTelemetry | Mapping[str, Any] | str | None,
+) -> HarnessTelemetry:
     if update == RESET_HARNESS_TELEMETRY:
         return HarnessTelemetry()
-    base = existing if isinstance(existing, HarnessTelemetry) else HarnessTelemetry.model_validate(existing or {})
+    base = (
+        existing
+        if isinstance(existing, HarnessTelemetry)
+        else HarnessTelemetry.model_validate(existing or {})
+    )
     if isinstance(update, (HarnessTelemetry, Mapping)):
-        incoming = update if isinstance(update, HarnessTelemetry) else HarnessTelemetry.model_validate(update)
+        incoming = (
+            update
+            if isinstance(update, HarnessTelemetry)
+            else HarnessTelemetry.model_validate(update)
+        )
         return base.merge(incoming)
     return base
 
@@ -160,7 +191,18 @@ class WorkflowState(TypedDict, total=False):
 
 
 __all__ = [
-    "CoordinationStatus", "RESET_AGENT_OUTPUTS", "RESET_BLACKBOARD", "RESET_HARNESS_TELEMETRY", "RESET_RUN_USAGE",
-    "RESET_RUNTIME_EVENTS", "RESET_GOVERNANCE_EVENTS", "WorkflowState", "reduce_agent_outputs", "reduce_blackboard",
-    "reduce_harness_telemetry", "reduce_run_usage", "reduce_runtime_events", "reduce_governance_events",
+    "CoordinationStatus",
+    "RESET_AGENT_OUTPUTS",
+    "RESET_BLACKBOARD",
+    "RESET_HARNESS_TELEMETRY",
+    "RESET_RUN_USAGE",
+    "RESET_RUNTIME_EVENTS",
+    "RESET_GOVERNANCE_EVENTS",
+    "WorkflowState",
+    "reduce_agent_outputs",
+    "reduce_blackboard",
+    "reduce_harness_telemetry",
+    "reduce_run_usage",
+    "reduce_runtime_events",
+    "reduce_governance_events",
 ]

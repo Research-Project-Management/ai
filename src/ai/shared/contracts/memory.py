@@ -1,4 +1,4 @@
-"""Cross-session workspace memory contracts."""
+"""Cross-session space memory contracts."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ MemorySource = Literal["user", "agent"]
 
 
 class MemoryEntry(BaseModel):
-    """Validated workspace preference entry persisted across sessions."""
+    """Validated space preference entry persisted across sessions."""
 
     model_config = ConfigDict(frozen=True)
 

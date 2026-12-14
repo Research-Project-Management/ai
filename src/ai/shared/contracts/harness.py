@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class HarnessPillar(StrEnum):
@@ -40,7 +40,7 @@ _PILLAR_ALIASES: dict[str, HarnessPillar] = {
     "completion_verifier": HarnessPillar.COMPLETION_VERIFIER,
 }
 
-ArtifactVisibility = Literal["public_safe", "workspace_private"]
+ArtifactVisibility = Literal["public_safe", "space_private"]
 
 VERIFIED_ENTITY_ID_KEYS: frozenset[str] = frozenset(
     {
@@ -59,9 +59,7 @@ VERIFIED_ENTITY_ID_KEYS: frozenset[str] = frozenset(
         "document_id",
     }
 )
-BLACKBOARD_ENTITY_ID_KEYS: frozenset[str] = VERIFIED_ENTITY_ID_KEYS | frozenset(
-    {"id", "source_id"}
-)
+BLACKBOARD_ENTITY_ID_KEYS: frozenset[str] = VERIFIED_ENTITY_ID_KEYS | frozenset({"id", "source_id"})
 NESTED_ENTITY_CONTAINER_TO_ID_KEY: dict[str, str] = {
     "item": "item_id",
     "paper": "item_id",
@@ -175,12 +173,19 @@ class BlackboardEntry(BaseModel):
     producer: str = Field(..., min_length=1)
     task_id: str = ""
     round_index: int = Field(default=1, ge=1)
-    visibility: ArtifactVisibility = "workspace_private"
+    visibility: ArtifactVisibility = "space_private"
     summary: str = ""
     verified_ids: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     citation_ids: tuple[str, ...] = ()
     unresolved_questions: tuple[str, ...] = ()
     abstained: bool = False
+
+    @field_validator("visibility", mode="before")
+    @classmethod
+    def _normalize_legacy_visibility(cls, value: Any) -> Any:
+        if value == "workspace_private":
+            return "space_private"
+        return value
 
 
 class VerificationVerdict(BaseModel):

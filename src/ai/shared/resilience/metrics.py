@@ -3,11 +3,24 @@
 from __future__ import annotations
 
 import threading
-from collections import Counter, defaultdict
-from dataclasses import dataclass
+import time
+from collections import Counter, defaultdict, deque
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from functools import wraps
 from math import log
 
 _MAX_LLM_STATS_ENTRIES = 256
+_MAX_LATENCY_SAMPLES = 512
+
+
+def _quantile(values: Sequence[float], percentile: float) -> float:
+    """Return a bounded nearest-rank quantile for latency diagnostics."""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, max(0, int(percentile * len(ordered) + 0.999999) - 1))
+    return round(ordered[index], 2)
 
 
 @dataclass
@@ -16,6 +29,9 @@ class _ToolStat:
     errors: int = 0
     cache_hits: int = 0
     total_latency_ms: float = 0.0
+    latency_samples: deque[float] = field(
+        default_factory=lambda: deque(maxlen=_MAX_LATENCY_SAMPLES)
+    )
 
 
 class ToolExecutionMetrics:
@@ -47,6 +63,7 @@ class ToolExecutionMetrics:
             if cache_hit:
                 stat.cache_hits += 1
             stat.total_latency_ms += bounded_latency
+            stat.latency_samples.append(bounded_latency)
 
     def snapshot(self) -> dict[str, dict[str, int | float]]:
         """Return a JSON-ready metrics breakdown per tool including computed avg_latency_ms."""
@@ -63,6 +80,21 @@ class ToolExecutionMetrics:
                 }
             return out
 
+    def latency_snapshot(self) -> dict[str, dict[str, int | float]]:
+        """Return percentile diagnostics without changing the stable counter snapshot."""
+        with self._lock:
+            return {
+                name: {
+                    "calls": stat.calls,
+                    "p50_latency_ms": _quantile(stat.latency_samples, 0.50),
+                    "p95_latency_ms": _quantile(stat.latency_samples, 0.95),
+                    "max_latency_ms": round(max(stat.latency_samples), 2)
+                    if stat.latency_samples
+                    else 0.0,
+                }
+                for name, stat in self._stats.items()
+            }
+
 
 @dataclass
 class _LLMStat:
@@ -73,6 +105,9 @@ class _LLMStat:
     input_tokens: int = 0
     output_tokens: int = 0
     total_latency_ms: float = 0.0
+    latency_samples: deque[float] = field(
+        default_factory=lambda: deque(maxlen=_MAX_LATENCY_SAMPLES)
+    )
 
 
 class LLMCallMetrics:
@@ -119,6 +154,7 @@ class LLMCallMetrics:
                         stat.input_tokens = evicted.input_tokens
                         stat.output_tokens = evicted.output_tokens
                         stat.total_latency_ms = evicted.total_latency_ms
+                        stat.latency_samples.extend(evicted.latency_samples)
                     self._stats[key] = stat
             elif stat is None:
                 stat = _LLMStat(role=clean_role, model=clean_model)
@@ -129,6 +165,7 @@ class LLMCallMetrics:
             stat.input_tokens += in_tok
             stat.output_tokens += out_tok
             stat.total_latency_ms += bounded_latency
+            stat.latency_samples.append(bounded_latency)
 
     def snapshot(self) -> dict[str, dict[str, int | float | str]]:
         """Return JSON-ready breakdown keyed by `role:model` including `avg_latency_ms`."""
@@ -147,6 +184,108 @@ class LLMCallMetrics:
                     "avg_latency_ms": round(avg, 2),
                 }
             return out
+
+    def latency_snapshot(self) -> dict[str, dict[str, int | float | str]]:
+        """Return per-role/model percentile diagnostics for latency baselining."""
+        with self._lock:
+            return {
+                key: {
+                    "role": stat.role,
+                    "model": stat.model,
+                    "calls": stat.calls,
+                    "p50_latency_ms": _quantile(stat.latency_samples, 0.50),
+                    "p95_latency_ms": _quantile(stat.latency_samples, 0.95),
+                    "max_latency_ms": round(max(stat.latency_samples), 2)
+                    if stat.latency_samples
+                    else 0.0,
+                }
+                for key, stat in self._stats.items()
+            }
+
+
+@dataclass
+class _StageStat:
+    calls: int = 0
+    errors: int = 0
+    total_latency_ms: float = 0.0
+    latency_samples: deque[float] = field(
+        default_factory=lambda: deque(maxlen=_MAX_LATENCY_SAMPLES)
+    )
+
+
+class StageExecutionMetrics:
+    """Bounded aggregate timing for privacy-safe orchestrator stage diagnostics."""
+
+    def __init__(self, *, max_stages: int = 64) -> None:
+        self._stats: dict[str, _StageStat] = {}
+        self._max_stages = max(8, max_stages)
+        self._lock = threading.Lock()
+
+    def record(self, stage: str, *, latency_ms: float, ok: bool) -> None:
+        """Record one stage execution without retaining request content or identifiers."""
+        clean_stage = stage.strip() or "unknown"
+        bounded_latency = max(0.0, float(latency_ms))
+        with self._lock:
+            if clean_stage not in self._stats and len(self._stats) >= self._max_stages:
+                clean_stage = "other"
+            stat = self._stats.setdefault(clean_stage, _StageStat())
+            stat.calls += 1
+            if not ok:
+                stat.errors += 1
+            stat.total_latency_ms += bounded_latency
+            stat.latency_samples.append(bounded_latency)
+
+    def snapshot(self) -> dict[str, dict[str, int | float]]:
+        """Return stage counts and averages for health/metrics endpoints."""
+        with self._lock:
+            return {
+                stage: {
+                    "calls": stat.calls,
+                    "errors": stat.errors,
+                    "total_latency_ms": round(stat.total_latency_ms, 2),
+                    "avg_latency_ms": round(stat.total_latency_ms / stat.calls, 2)
+                    if stat.calls
+                    else 0.0,
+                }
+                for stage, stat in self._stats.items()
+            }
+
+    def latency_snapshot(self) -> dict[str, dict[str, int | float]]:
+        """Return p50/p95/max stage timings from a bounded in-memory sample window."""
+        with self._lock:
+            return {
+                stage: {
+                    "calls": stat.calls,
+                    "p50_latency_ms": _quantile(stat.latency_samples, 0.50),
+                    "p95_latency_ms": _quantile(stat.latency_samples, 0.95),
+                    "max_latency_ms": round(max(stat.latency_samples), 2)
+                    if stat.latency_samples
+                    else 0.0,
+                }
+                for stage, stat in self._stats.items()
+            }
+
+
+def measure_stage(metrics: StageExecutionMetrics, stage: str):
+    """Return a decorator for async/sync graph nodes with bounded error-safe timing."""
+
+    def decorator(fn):
+        @wraps(fn)
+        async def wrapped(*args, **kwargs):
+            started = time.perf_counter()
+            ok = False
+            try:
+                result = fn(*args, **kwargs)
+                if hasattr(result, "__await__"):
+                    result = await result
+                ok = True
+                return result
+            finally:
+                metrics.record(stage, latency_ms=(time.perf_counter() - started) * 1000.0, ok=ok)
+
+        return wrapped
+
+    return decorator
 
 
 class ClassificationMetrics:

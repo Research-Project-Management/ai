@@ -34,4 +34,5 @@ def validate_http_url(
         raise ValueError(f"{label} must start with http:// or https://")
     return stripped
 
+
 __all__ = ["EnvConfigBase", "validate_http_url"]

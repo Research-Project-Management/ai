@@ -16,6 +16,7 @@ def filter_distractors[T](
     min_score: float = 0.0,
     relative_ratio: float = DEFAULT_RELATIVE_CUTOFF,
     max_items: int = DEFAULT_MAX_EVIDENCE,
+    min_keep: int = 0,
 ) -> tuple[T, ...]:
     """Filter low-relevance distractors in O(N) using both absolute and relative score floors.
 
@@ -39,6 +40,9 @@ def filter_distractors[T](
     else:
         kept = above_abs
 
+    if min_keep > 0 and len(kept) < min_keep:
+        kept_ids = {id(item) for item in kept}
+        kept = [*kept, *(item for item in above_abs if id(item) not in kept_ids)][:min_keep]
     return tuple(kept[:max_items])
 
 
@@ -62,6 +66,7 @@ def pack_evidence[T](
     min_score: float = 0.0,
     relative_ratio: float = DEFAULT_RELATIVE_CUTOFF,
     max_items: int = DEFAULT_MAX_EVIDENCE,
+    min_keep: int = 0,
 ) -> tuple[tuple[T, ...], tuple[T, ...]]:
     """Filter distractors and return `(edge_priority_ordered, filtered_descending)`."""
     filtered_desc = filter_distractors(
@@ -70,5 +75,6 @@ def pack_evidence[T](
         min_score=min_score,
         relative_ratio=relative_ratio,
         max_items=max_items,
+        min_keep=min_keep,
     )
     return edge_priority_reorder(filtered_desc), filtered_desc

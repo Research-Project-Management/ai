@@ -6,8 +6,12 @@ from ai.shared.prompting.registry import PromptRegistry
 def test_prompt_release_manager_can_canary_promote_and_rollback() -> None:
     registry = PromptRegistry(
         (
-            PromptDefinition(prompt_id="p", version="1", use_case="response", model_profile="response"),
-            PromptDefinition(prompt_id="p", version="2", use_case="response", model_profile="response"),
+            PromptDefinition(
+                prompt_id="p", version="1", use_case="response", model_profile="response"
+            ),
+            PromptDefinition(
+                prompt_id="p", version="2", use_case="response", model_profile="response"
+            ),
         )
     )
     manager = PromptReleaseManager(registry)
@@ -20,7 +24,11 @@ def test_prompt_release_manager_can_canary_promote_and_rollback() -> None:
 
 def test_prompt_feedback_is_reviewed_data_only() -> None:
     registry = PromptRegistry(
-        (PromptDefinition(prompt_id="p", version="1", use_case="response", model_profile="response"),)
+        (
+            PromptDefinition(
+                prompt_id="p", version="1", use_case="response", model_profile="response"
+            ),
+        )
     )
     manager = PromptReleaseManager(registry)
     manager.record_feedback(PromptFeedback(prompt_id="p", version="1", score=1.4, source="review"))
@@ -31,11 +39,19 @@ def test_prompt_feedback_is_reviewed_data_only() -> None:
 def test_prompt_canary_selection_is_deterministic() -> None:
     registry = PromptRegistry(
         (
-            PromptDefinition(prompt_id="p", version="1", use_case="response", model_profile="response"),
-            PromptDefinition(prompt_id="p", version="2", use_case="response", model_profile="response"),
+            PromptDefinition(
+                prompt_id="p", version="1", use_case="response", model_profile="response"
+            ),
+            PromptDefinition(
+                prompt_id="p", version="2", use_case="response", model_profile="response"
+            ),
         )
     )
     manager = PromptReleaseManager(registry)
-    first = manager.select_version("p", stable_version="1", canary_version="2", rollout_percent=50, rollout_key="run-1")
-    second = manager.select_version("p", stable_version="1", canary_version="2", rollout_percent=50, rollout_key="run-1")
+    first = manager.select_version(
+        "p", stable_version="1", canary_version="2", rollout_percent=50, rollout_key="run-1"
+    )
+    second = manager.select_version(
+        "p", stable_version="1", canary_version="2", rollout_percent=50, rollout_key="run-1"
+    )
     assert first == second

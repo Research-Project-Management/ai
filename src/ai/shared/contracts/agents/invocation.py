@@ -56,7 +56,9 @@ def project_agent_state(
     return {
         "messages": list(state.get("messages") or ()),
         "session_summary": state.get("session_summary"),
-        "context": normalize_workflow_context(context if context is not None else state.get("context")),
+        "context": normalize_workflow_context(
+            context if context is not None else state.get("context")
+        ),
         "active_agent": active_agent,
         "active_task_id": active_task_id,
         "active_instruction": active_instruction,
@@ -72,9 +74,7 @@ def project_agent_state(
         ),
         "blackboard": list(state.get("blackboard") or ()),
         "entity_ledger": [
-            dict(item)
-            for item in (state.get("entity_ledger") or ())
-            if isinstance(item, Mapping)
+            dict(item) for item in (state.get("entity_ledger") or ()) if isinstance(item, Mapping)
         ],
     }
 

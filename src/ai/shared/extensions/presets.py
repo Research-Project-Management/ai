@@ -25,7 +25,7 @@ DEFAULT_PRESETS: tuple[AgentPreset, ...] = (
     AgentPreset(
         id="default",
         version=1,
-        name="Workspace Assistant",
+        name="Flux Research Assistant",
         description="Balanced assistant across research, library, editor, and project tasks.",
     ),
     AgentPreset(
@@ -55,7 +55,7 @@ DEFAULT_PRESETS: tuple[AgentPreset, ...] = (
     AgentPreset(
         id="editor",
         version=1,
-        name="LaTeX & Manuscript Editor",
+        name="LaTeX & Page Editor",
         description="Focuses on clean LaTeX prose, equations, tables, and surgical patches.",
         prompt_addendum=(
             "[Preset: LaTeX Editor]\n"

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import pytest
 from langchain_core.language_models import LanguageModelInput
@@ -257,14 +257,14 @@ async def test_postgres_probe_executes_select_1_with_timeout() -> None:
             self.conn = conn
 
     ok_probe = PostgresCheckpointerProbe(
-        _Saver(_Pool()), configured=True, query_timeout_seconds=0.2
-    )  # type: ignore[arg-type]
+        cast(Any, _Saver(_Pool())), configured=True, query_timeout_seconds=0.2
+    )
     ok_status = await ok_probe.check()
     assert ok_status.status == "ok"
     assert queries == ["SELECT 1"]
 
     slow_probe = PostgresCheckpointerProbe(
-        _Saver(_SlowConn()),  # type: ignore[arg-type]
+        cast(Any, _Saver(_SlowConn())),
         configured=True,
         query_timeout_seconds=0.03,
     )

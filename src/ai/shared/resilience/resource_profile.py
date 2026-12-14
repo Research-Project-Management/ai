@@ -10,6 +10,8 @@ from pathlib import Path
 from ai.shared.resilience.concurrency import detect_ram_gb
 
 _CPU_MAX_PATH = Path("/sys/fs/cgroup/cpu.max")
+_CGROUP_V1_CPU_QUOTA_PATH = Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us")
+_CGROUP_V1_CPU_PERIOD_PATH = Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
 _BYTES_PER_MIB = 1024 * 1024
 _BYTES_PER_GIB = 1024 * _BYTES_PER_MIB
 _WORKER_RAM_BUDGET_GB = 0.75
@@ -40,10 +42,28 @@ def _read_cgroup_cpu_quota(cpu_max_path: Path) -> int | None:
     return max(1, math.floor(quota / period))
 
 
+def _read_cgroup_v1_cpu_quota(
+    quota_path: Path = _CGROUP_V1_CPU_QUOTA_PATH,
+    period_path: Path = _CGROUP_V1_CPU_PERIOD_PATH,
+) -> int | None:
+    """Read the Docker cgroup v1 CPU quota when cgroup v2 is unavailable."""
+    try:
+        quota = int(quota_path.read_text(encoding="utf-8").strip())
+        period = int(period_path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        # A missing or malformed v1 quota must fall back to host sizing.
+        return None
+    if quota <= 0 or period <= 0:
+        return None
+    return max(1, math.floor(quota / period))
+
+
 def detect_cpu_count(cpu_max_path: Path = _CPU_MAX_PATH) -> int:
     """Detect effective CPU count, honoring Linux cgroup v2 CPU quotas when set."""
     host_cpus = max(1, os.cpu_count() or 1)
     cgroup_cpus = _read_cgroup_cpu_quota(cpu_max_path)
+    if cgroup_cpus is None and cpu_max_path == _CPU_MAX_PATH:
+        cgroup_cpus = _read_cgroup_v1_cpu_quota()
     if cgroup_cpus is None:
         return host_cpus
     return max(1, min(host_cpus, cgroup_cpus))
@@ -105,9 +125,7 @@ def resolve_adaptive_resource_profile(
     """Derive per-worker RAM and concurrency limits dynamically from hardware telemetry."""
     eff_cpus = max(1, cpu_count if cpu_count is not None else detect_cpu_count())
     detected_gb = ram_gb if ram_gb is not None else detect_ram_gb()
-    eff_ram_gb = (
-        detected_gb if (detected_gb is not None and detected_gb > 0) else _FALLBACK_RAM_GB
-    )
+    eff_ram_gb = detected_gb if (detected_gb is not None and detected_gb > 0) else _FALLBACK_RAM_GB
     ram_bytes = int(eff_ram_gb * _BYTES_PER_GIB)
     workers = compute_worker_count(
         cpu_count=eff_cpus,

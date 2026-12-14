@@ -30,11 +30,11 @@ class TaskUnderstanding(BaseModel):
 ContextSource = Literal[
     "user_explicit",
     "conversation",
-    "workspace",
+    "space",
     "agent",
     "system_derived",
 ]
-ContextScope = Literal["turn", "thread", "workspace", "user"]
+ContextScope = Literal["turn", "thread", "space", "user"]
 
 
 class ContextFact(BaseModel):
@@ -65,7 +65,7 @@ class ContextFact(BaseModel):
 
 
 class ClassificationContext(BaseModel):
-    """Bounded conversation and workspace context supplied to the classifier."""
+    """Bounded conversation and space context supplied to the classifier."""
 
     model_config = ConfigDict(frozen=True)
     schema_version: ContractSchemaVersion = CURRENT_CONTRACT_SCHEMA_VERSION
@@ -76,7 +76,7 @@ class ClassificationContext(BaseModel):
     recent_turns: tuple[ContextFact, ...] = Field(default=(), max_length=6)
     unresolved_questions: tuple[ContextFact, ...] = Field(default=(), max_length=8)
     previous_decisions: tuple[ContextFact, ...] = Field(default=(), max_length=6)
-    workspace_constraints: tuple[ContextFact, ...] = Field(default=(), max_length=8)
+    space_constraints: tuple[ContextFact, ...] = Field(default=(), max_length=8)
     dialogue_slots: tuple[ContextFact, ...] = Field(default=(), max_length=12)
 
     def prompt_payload(self, *, max_chars: int = 6_000) -> dict[str, Any]:
@@ -89,7 +89,7 @@ class ClassificationContext(BaseModel):
             "recent_turns",
             "conversation_summary",
             "previous_decisions",
-            "workspace_constraints",
+            "space_constraints",
         )
         payload: dict[str, Any] = {}
         for field_name in fields:

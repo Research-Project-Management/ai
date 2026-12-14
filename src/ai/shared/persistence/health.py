@@ -124,11 +124,20 @@ class PostgresCheckpointerProbe:
 class RedisProbe:
     """Health probe issuing a `PING` to Redis."""
 
-    name = "redis"
-
-    def __init__(self, redis_client: Redis | None, *, configured: bool) -> None:
+    def __init__(
+        self,
+        redis_client: Redis | None,
+        *,
+        configured: bool,
+        name: str = "redis",
+    ) -> None:
         self._redis = redis_client
         self._configured = configured
+        self._name = name
+
+    @property
+    def name(self) -> str:
+        return self._name
 
     @property
     def required(self) -> bool:
@@ -237,9 +246,11 @@ def build_infrastructure_probes(
     checkpointer: BaseCheckpointSaver | None,
     redis_client: Redis | None,
     qdrant_client: AsyncQdrantClient | None,
+    *,
+    redis_cache_client: Redis | None = None,
 ) -> tuple[HealthProbe, ...]:
-    """Assemble the standard PostgreSQL, Redis, and Qdrant health probes."""
-    return (
+    """Assemble PostgreSQL, Redis, optional cache Redis, and Qdrant health probes."""
+    probes: list[HealthProbe] = [
         PostgresCheckpointerProbe(
             checkpointer,
             configured=database_config.postgres.is_configured,
@@ -248,11 +259,22 @@ def build_infrastructure_probes(
             redis_client,
             configured=database_config.redis.is_configured,
         ),
+    ]
+    if redis_cache_client is not None and redis_cache_client is not redis_client:
+        probes.append(
+            RedisProbe(
+                redis_cache_client,
+                configured=True,
+                name="redis_cache",
+            )
+        )
+    probes.append(
         QdrantProbe(
             qdrant_client,
             configured=database_config.qdrant.is_configured,
-        ),
+        )
     )
+    return tuple(probes)
 
 
 __all__ = [

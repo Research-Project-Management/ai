@@ -1,4 +1,4 @@
-"""Unit tests for per-workspace Streamable HTTP MCP client, atomic swap, and secret scrubbing."""
+"""Unit tests for per-space Streamable HTTP MCP client, atomic swap, and secret scrubbing."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from ai.shared.extensions.mcp import (
     McpServerConfig,
-    McpWorkspaceRegistry,
+    McpSpaceRegistry,
     StreamableHttpMcpTransport,
     build_mcp_langchain_tools,
     normalize_mcp_tool_name,
@@ -69,7 +69,7 @@ async def test_mcp_registry_atomic_swap_on_demand_and_tenant_isolation() -> None
             del raw_name, arguments
             return ""
 
-    reg = McpWorkspaceRegistry()
+    reg = McpSpaceRegistry()
     reg.upsert("space-a", McpServerConfig(slug="zotero", url="https://mcp.example.com/z"))
     assert len(reg.list_servers("space-a")) == 1
     assert reg.list_servers("space-b") == []
@@ -116,8 +116,8 @@ async def test_mcp_ahydrate_space_replaces_deleted_servers_atomically() -> None:
     from langgraph.store.memory import InMemoryStore
 
     store = InMemoryStore()
-    worker_a = McpWorkspaceRegistry(store=store)
-    worker_b = McpWorkspaceRegistry(store=store)
+    worker_a = McpSpaceRegistry(store=store)
+    worker_b = McpSpaceRegistry(store=store)
 
     await worker_a.aupsert("sp-1", McpServerConfig(slug="srv1", url="https://s1.example.com/mcp"))
     await worker_a.aupsert("sp-1", McpServerConfig(slug="srv2", url="https://s2.example.com/mcp"))

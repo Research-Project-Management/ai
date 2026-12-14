@@ -10,6 +10,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 Node = Callable[..., Awaitable[dict[str, Any]]]
 
+
 def compile_tool_agent_graph(
     state_schema: type,
     nodes: Mapping[str, Node],

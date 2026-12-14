@@ -65,6 +65,8 @@ _BYTES_PER_GIB = 1024.0**3
 _SLOTS_PER_CPU = 32
 _SLOTS_PER_GIB = 32
 _DEFAULT_MEM_MAX_PATH = Path("/sys/fs/cgroup/memory.max")
+_DEFAULT_CGROUP_V1_MEM_LIMIT_PATH = Path("/sys/fs/cgroup/memory/memory.limit_in_bytes")
+_DEFAULT_CGROUP_V1_MEM_NO_LIMIT = 1 << 60
 _DEFAULT_PROC_MEMINFO_PATH = Path("/proc/meminfo")
 
 
@@ -83,7 +85,14 @@ def _read_cgroup_memory_gb(mem_max_path: Path) -> float | None:
     except ValueError:
         # Unexpected cgroup limit format; ignore cgroup quota.
         return None
-    return (limit_bytes / _BYTES_PER_GIB) if limit_bytes > 0 else None
+    if limit_bytes <= 0 or limit_bytes >= _DEFAULT_CGROUP_V1_MEM_NO_LIMIT:
+        return None
+    return limit_bytes / _BYTES_PER_GIB
+
+
+def _read_cgroup_v1_memory_gb() -> float | None:
+    """Read the Docker cgroup v1 memory ceiling when v2 is unavailable."""
+    return _read_cgroup_memory_gb(_DEFAULT_CGROUP_V1_MEM_LIMIT_PATH)
 
 
 def _read_proc_meminfo_gb(proc_meminfo_path: Path) -> float | None:
@@ -116,6 +125,8 @@ def detect_ram_gb(
 ) -> float | None:
     """Detect effective RAM ceiling in GiB from cgroup v2, `/proc/meminfo`, or Windows API."""
     cgroup_gb = _read_cgroup_memory_gb(mem_max_path)
+    if cgroup_gb is None and mem_max_path == _DEFAULT_MEM_MAX_PATH:
+        cgroup_gb = _read_cgroup_v1_memory_gb()
     host_gb = _read_proc_meminfo_gb(proc_meminfo_path)
     if cgroup_gb is not None and host_gb is not None:
         return min(cgroup_gb, host_gb)

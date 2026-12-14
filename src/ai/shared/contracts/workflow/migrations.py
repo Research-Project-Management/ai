@@ -18,7 +18,8 @@ def workflow_state_defaults(state: Mapping[str, Any]) -> dict[str, Any]:
     raw_version = state.get("workflow_schema_version")
     return {
         "workflow_schema_version": (
-            raw_version if isinstance(raw_version, str) and raw_version.strip()
+            raw_version
+            if isinstance(raw_version, str) and raw_version.strip()
             else CURRENT_CONTRACT_SCHEMA_VERSION
         ),
         "coordination_status": state.get("coordination_status") or "bypass",

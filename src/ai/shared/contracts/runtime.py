@@ -31,10 +31,13 @@ TERMINAL_RUNTIME_PHASES: frozenset[RuntimePhase] = frozenset(
 def _now() -> str:
     return datetime.now(UTC).isoformat()
 
+
 _ALLOWED_TRANSITIONS: dict[RuntimePhase, frozenset[RuntimePhase]] = {
     "created": frozenset({"admitted", "failed", "cancelled"}),
     "admitted": frozenset({"planning", "failed", "timed_out", "cancelled"}),
-    "planning": frozenset({"dispatched", "synthesizing", "completed", "failed", "timed_out", "cancelled"}),
+    "planning": frozenset(
+        {"dispatched", "synthesizing", "completed", "failed", "timed_out", "cancelled"}
+    ),
     "dispatched": frozenset({"running", "failed", "timed_out", "cancelled"}),
     "running": frozenset({"collecting", "failed", "timed_out", "cancelled"}),
     "collecting": frozenset({"round_completed", "failed", "timed_out", "cancelled"}),
@@ -108,6 +111,7 @@ class RuntimeEvent(BaseModel):
     idempotency_key: str | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
     occurred_at: str = Field(default_factory=_now)
+
 
 __all__ = [
     "RuntimeEvent",

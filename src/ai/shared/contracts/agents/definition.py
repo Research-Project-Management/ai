@@ -7,8 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 RESERVED_NODE_NAMES: Final[frozenset[str]] = frozenset(
     {
-        "initializer", "selector", "planner", "termination", "direct_executor",
-        "direct_tool_executor", "synthesizer", "validator",
+        "initializer",
+        "selector",
+        "planner",
+        "termination",
+        "direct_executor",
+        "direct_tool_executor",
+        "synthesizer",
+        "validator",
     }
 )
 _AGENT_NAME_RE: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9_]{1,48}$")

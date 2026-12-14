@@ -117,4 +117,5 @@ def collect_rag_source_ids(
 
     return tuple(ordered)
 
+
 __all__ = ["AttachedSource", "collect_rag_source_ids", "parse_attached_sources"]

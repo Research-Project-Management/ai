@@ -366,4 +366,4 @@ async def test_library_write_tools_record_collection_and_note_undos() -> None:
     assert muts[1].undo_body == {"itemIds": ["it-1", "it-2"]}
     assert muts[2].undo_path == "/api/v1/spaces/sp-99/library/collections/col-7/items"
     assert muts[2].undo_body == {"itemIds": ["it-1"]}
-    assert muts[3].undo_path == "/api/v1/spaces/user/library/notes/note-8"
+    assert muts[3].undo_path == "/api/v1/spaces/personal/library/notes/note-8"

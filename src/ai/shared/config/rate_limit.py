@@ -17,4 +17,5 @@ class RateLimitConfig(EnvConfigBase):
     window_seconds: int = Field(default=60, ge=1, le=86_400)
     fail_open: bool = True
 
+
 __all__ = ["RateLimitConfig"]

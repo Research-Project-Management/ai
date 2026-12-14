@@ -107,7 +107,9 @@ def build_tool_agent_entrypoint(
             citations=tuple(result.get("citations") or ()),
             artifacts=artifacts,
             usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),
-            is_final=status == "ok" and not harvest.all_tools_failed and not bool(combined_unresolved),
+            is_final=status == "ok"
+            and not harvest.all_tools_failed
+            and not bool(combined_unresolved),
         )
 
     return AgentDefinition(

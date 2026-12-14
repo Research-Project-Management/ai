@@ -147,11 +147,15 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         response: AIMessage | None = None
         err_msg: str | None = None
         ok = False
+        closing = False
         target = self._resolve_target()
         try:
             response = await self._ainvoke_with_sem(target, input, config, kwargs)
             ok = True
             return response
+        except (GeneratorExit, asyncio.CancelledError):
+            closing = True
+            raise
         except Exception as exc:
             is_429, can_failover = _classify_upstream_error(exc)
             if can_failover:
@@ -162,6 +166,9 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
                     response = await self._ainvoke_with_sem(alt, input, config, kwargs)
                     ok = True
                     return response
+                except (GeneratorExit, asyncio.CancelledError):
+                    closing = True
+                    raise
                 except Exception as fb_exc:
                     fb_429, fb_fail = _classify_upstream_error(fb_exc)
                     if fb_fail:
@@ -175,15 +182,16 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
             self._record_metric(
                 start=start, ok=ok, response=response, in_tokens=in_tok, out_tokens=out_tok
             )
-            await self._record_audit(
-                raw_input=input,
-                start=start,
-                ok=ok,
-                output_text=extract_text(response.content) if response is not None else "",
-                in_tokens=in_tok,
-                out_tokens=out_tok,
-                error=err_msg,
-            )
+            if not closing:
+                await self._record_audit(
+                    raw_input=input,
+                    start=start,
+                    ok=ok,
+                    output_text=extract_text(response.content) if response is not None else "",
+                    in_tokens=in_tok,
+                    out_tokens=out_tok,
+                    error=err_msg,
+                )
 
     def stream(
         self,

@@ -1,4 +1,4 @@
-"""Verified workspace scope context injected from the backend gateway."""
+"""Verified space scope context injected from the backend gateway."""
 
 from contextvars import ContextVar, Token
 from typing import Any
@@ -42,5 +42,6 @@ class SpaceContext(BaseModel):
             "document_ids": list(self.document_ids),
             "trace_id": self.trace_id,
         }
+
 
 __all__ = ["SpaceContext", "safe_reset_contextvar"]

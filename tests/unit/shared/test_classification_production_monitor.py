@@ -25,14 +25,16 @@ def test_aggregate_window_uses_latest_snapshot_per_worker() -> None:
     )
 
     assert window["sample_count"] == 20
-    assert window["distributions"] == {
-        "intent": {"manage_project": 10, "research": 10}
-    }
+    assert window["distributions"] == {"intent": {"manage_project": 10, "research": 10}}
 
 
 def test_compare_windows_requests_review_on_drift() -> None:
-    baseline = aggregate_window([_snapshot("worker-1", "research", "2026-12-12T00:00:00+00:00")], window_id="baseline")
-    current = aggregate_window([_snapshot("worker-1", "manage_project", "2026-12-12T01:00:00+00:00")], window_id="current")
+    baseline = aggregate_window(
+        [_snapshot("worker-1", "research", "2026-12-12T00:00:00+00:00")], window_id="baseline"
+    )
+    current = aggregate_window(
+        [_snapshot("worker-1", "manage_project", "2026-12-12T01:00:00+00:00")], window_id="current"
+    )
 
     report = compare_windows(baseline, current, 0.1)
 

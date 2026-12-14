@@ -7,6 +7,7 @@ from typing import Any, Literal, cast
 
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphBubbleUp
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai.shared.contracts.run_control import RunUsage
@@ -183,6 +184,8 @@ async def run_plan_step(
             [build_prompt_message(system_prompt), HumanMessage(content=user_content)],
             config=call_cfg,
         )
+    except GraphBubbleUp:
+        raise
     except Exception as exc:
         if used_native_tools or not is_unexpected_tool_call_error(exc):
             raise

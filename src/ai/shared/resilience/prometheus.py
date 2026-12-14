@@ -190,6 +190,9 @@ def render_prometheus_metrics(
         "ai_classification_events_total",
         "counter",
         "Input classification events by internal counter key",
-        [({"kind": key}, int(value)) for key, value in sorted((classification_metrics or {}).items())],
+        [
+            ({"kind": key}, int(value))
+            for key, value in sorted((classification_metrics or {}).items())
+        ],
     )
     return "\n".join(lines) + "\n"

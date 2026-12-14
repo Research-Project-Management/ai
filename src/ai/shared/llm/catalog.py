@@ -133,7 +133,9 @@ def resolve_catalog_entry(raw_model_id: str | None) -> ModelCatalogEntry | None:
     return next((entry for entry in _load_active_catalog() if entry.id == resolved), None)
 
 
-def resolve_user_model(raw_model_id: str | None, *, role: str = "response") -> ModelCatalogEntry | None:
+def resolve_user_model(
+    raw_model_id: str | None, *, role: str = "response"
+) -> ModelCatalogEntry | None:
     """Validate a user-selected catalog model and return its public policy metadata."""
     clean = (raw_model_id or "").strip()
     if not clean or clean.lower() == "auto":

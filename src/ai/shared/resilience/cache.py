@@ -16,6 +16,8 @@ from redis.exceptions import RedisError
 from ai.shared.resilience.contracts import ToolCache, await_redis
 
 logger = logging.getLogger(__name__)
+
+
 async def increment_version(redis_client: Any | None, key: str) -> bool:
     """Atomically increment a caller-owned version key."""
     if redis_client is None or not key.strip():

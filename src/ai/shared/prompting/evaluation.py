@@ -33,7 +33,9 @@ def evaluate_prompt(
     passed = 0
     for case in cases:
         has_sections = all(section in rendered_text for section in case.required_sections)
-        has_no_forbidden = all(fragment not in rendered_text for fragment in case.forbidden_fragments)
+        has_no_forbidden = all(
+            fragment not in rendered_text for fragment in case.forbidden_fragments
+        )
         if has_sections and has_no_forbidden:
             passed += 1
     total = len(cases)

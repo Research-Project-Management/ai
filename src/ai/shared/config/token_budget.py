@@ -15,4 +15,5 @@ class TokenBudgetConfig(EnvConfigBase):
     max_tokens_per_window: int = Field(default=500_000, ge=1)
     window_seconds: int = Field(default=86_400, ge=1, le=2_592_000)
 
+
 __all__ = ["TokenBudgetConfig"]

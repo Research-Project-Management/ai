@@ -1,4 +1,4 @@
-"""Per-workspace Streamable HTTP MCP client with pinned namespacing, atomic swap, and secret scrubbing."""
+"""Per-space Streamable HTTP MCP client with pinned namespacing, atomic swap, and secret scrubbing."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def scrub_mcp_secrets(text: str, secret_values: Sequence[str] = ()) -> str:
 
 
 class McpServerConfig(BaseModel):
-    """Per-workspace Streamable HTTP MCP server registration."""
+    """Per-space Streamable HTTP MCP server registration."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -105,7 +105,7 @@ class McpToolDescriptor(BaseModel):
 
 
 class McpServerStatus(BaseModel):
-    """Public summary of one registered workspace MCP server (headers redacted)."""
+    """Public summary of one registered space MCP server (headers redacted)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -172,7 +172,7 @@ class StreamableHttpMcpTransport:
         return await self._rpc("tools/call", {"name": raw_name, "arguments": arguments})
 
 
-class McpWorkspaceRegistry:
+class McpSpaceRegistry:
     """Tenant-isolated registry with optional BaseStore persistence and atomic two-phase tool refresh."""
 
     def __init__(self, *, store: BaseStore | None = None, max_spaces: int = 512) -> None:
@@ -199,7 +199,7 @@ class McpWorkspaceRegistry:
             try:
                 cfg = McpServerConfig.model_validate(item.value)
             except ValueError:
-                # Skip corrupt persisted entries rather than failing the workspace list.
+                # Skip corrupt persisted entries rather than failing the space list.
                 continue
             hydrated[cfg.slug] = cfg
         if hydrated:

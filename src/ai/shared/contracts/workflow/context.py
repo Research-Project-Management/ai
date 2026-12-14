@@ -36,10 +36,10 @@ class WorkflowContext(TypedDict, total=False):
     target_urls: tuple[str, ...]
     attached_sources: list[dict[str, Any]] | tuple[dict[str, Any], ...]
     external_sources: list[dict[str, Any]] | tuple[dict[str, Any], ...]
-    workspace_memory: dict[str, Any]
+    space_memory: dict[str, Any]
     active_topic: str
     current_artifact: dict[str, Any]
-    workspace_constraints: tuple[str, ...]
+    space_constraints: tuple[str, ...]
     dialogue_slots: dict[str, Any]
     intent_hint: str
     plan_mode: str

@@ -16,9 +16,9 @@ from ai.shared.contracts.interaction import TodoItem, coerce_todo_items, validat
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.extensions.mcp import (
     McpServerConfig,
+    McpSpaceRegistry,
     McpToolDescriptor,
     McpTransport,
-    McpWorkspaceRegistry,
     StreamableHttpMcpTransport,
     scrub_mcp_secrets,
 )
@@ -134,7 +134,7 @@ def read_spill_tool(store: SpillStore) -> SharedToolSpec:
 
 
 class RememberPreferenceArgs(BaseModel):
-    """Arguments for saving a durable workspace preference across sessions."""
+    """Arguments for saving a durable space preference across sessions."""
 
     key: str = Field(
         ...,
@@ -146,12 +146,12 @@ class RememberPreferenceArgs(BaseModel):
         ...,
         min_length=1,
         max_length=500,
-        description="Concise preference value to remember for future turns in this workspace.",
+        description="Concise preference value to remember for future turns in this space.",
     )
 
 
 _REMEMBER_DESCRIPTION = (
-    "Save a durable workspace preference (such as citation style, language, or formatting "
+    "Save a durable space preference (such as citation style, language, or formatting "
     "rules) so future conversations in this space remember it automatically."
 )
 
@@ -165,7 +165,7 @@ def create_remember_preference_tool(memory: SpaceMemory, space_id: str) -> BaseT
         except ValueError as exc:
             # Return validation or quota errors to the model so it can adjust the key/value.
             return f"Could not save preference: {exc}"
-        return f"Saved workspace preference `{saved.key}` = `{saved.value}`."
+        return f"Saved space preference `{saved.key}` = `{saved.value}`."
 
     return StructuredTool.from_function(
         coroutine=_remember,
@@ -339,8 +339,8 @@ def load_skill_tool(registry: SkillRegistry) -> SharedToolSpec:
     )
 
 
-class ListWorkspaceMcpToolsArgs(BaseModel):
-    """Arguments for inspecting enabled workspace MCP servers and their discovered tools."""
+class ListSpaceMcpToolsArgs(BaseModel):
+    """Arguments for inspecting enabled space MCP servers and their discovered tools."""
 
     server_slug: str = Field(
         default="",
@@ -349,8 +349,8 @@ class ListWorkspaceMcpToolsArgs(BaseModel):
     )
 
 
-class CallWorkspaceMcpToolArgs(BaseModel):
-    """Arguments for invoking a registered workspace MCP tool under HITL policy governance."""
+class CallSpaceMcpToolArgs(BaseModel):
+    """Arguments for invoking a registered space MCP tool under HITL policy governance."""
 
     tool_name: str = Field(
         ...,
@@ -370,7 +370,7 @@ class CallWorkspaceMcpToolArgs(BaseModel):
 
 
 def _resolve_mcp_descriptor(
-    mcp_registry: McpWorkspaceRegistry,
+    mcp_registry: McpSpaceRegistry,
     space_id: str,
     *,
     tool_name: str,
@@ -392,20 +392,20 @@ def _resolve_mcp_descriptor(
     return None
 
 
-def workspace_mcp_tools(
-    mcp_registry: McpWorkspaceRegistry,
+def space_mcp_tools(
+    mcp_registry: McpSpaceRegistry,
     *,
     http_client: httpx.AsyncClient | None = None,
     transport_factory: Callable[[McpServerConfig], McpTransport] | None = None,
 ) -> tuple[SharedToolSpec, SharedToolSpec]:
-    """Build `(list_workspace_mcp_tools, call_workspace_mcp_tool)` for non-air-gapped specialists."""
+    """Build `(list_space_mcp_tools, call_space_mcp_tool)` for non-air-gapped specialists."""
 
     async def _list_handle(raw_args: BaseModel, config: RunnableConfig) -> SharedToolResult:
-        args = ListWorkspaceMcpToolsArgs.model_validate(raw_args.model_dump())
+        args = ListSpaceMcpToolsArgs.model_validate(raw_args.model_dump())
         space_id = str((config.get("configurable") or {}).get("space_id") or "").strip()
         if not space_id:
             return SharedToolResult(
-                tool="list_workspace_mcp_tools",
+                tool="list_space_mcp_tools",
                 status="error",
                 error="Missing space_id in run configuration.",
             )
@@ -426,17 +426,17 @@ def workspace_mcp_tools(
                     }
                 )
         return SharedToolResult(
-            tool="list_workspace_mcp_tools",
+            tool="list_space_mcp_tools",
             status="ok",
             data={"space_id": space_id, "count": len(entries), "tools": entries},
         )
 
     async def _call_handle(raw_args: BaseModel, config: RunnableConfig) -> SharedToolResult:
-        args = CallWorkspaceMcpToolArgs.model_validate(raw_args.model_dump())
+        args = CallSpaceMcpToolArgs.model_validate(raw_args.model_dump())
         space_id = str((config.get("configurable") or {}).get("space_id") or "").strip()
         if not space_id:
             return SharedToolResult(
-                tool="call_workspace_mcp_tool",
+                tool="call_space_mcp_tool",
                 status="error",
                 error="Missing space_id in run configuration.",
             )
@@ -449,11 +449,11 @@ def workspace_mcp_tools(
         )
         if resolved is None:
             return SharedToolResult(
-                tool="call_workspace_mcp_tool",
+                tool="call_space_mcp_tool",
                 status="error",
                 error=(
-                    f"Workspace MCP tool '{args.tool_name}' not found or disabled in space "
-                    f"'{space_id}'. Call `list_workspace_mcp_tools` first."
+                    f"Space MCP tool '{args.tool_name}' not found or disabled in space "
+                    f"'{space_id}'. Call `list_space_mcp_tools` first."
                 ),
             )
         cfg, desc = resolved
@@ -468,12 +468,12 @@ def workspace_mcp_tools(
         except (httpx.HTTPError, OSError, RuntimeError, TimeoutError, ValueError) as exc:
             # Return scrubbed MCP errors to the specialist planner instead of crashing the turn.
             return SharedToolResult(
-                tool="call_workspace_mcp_tool",
+                tool="call_space_mcp_tool",
                 status="error",
                 error=f"MCP tool error: {scrub_mcp_secrets(str(exc), secret_vals)}",
             )
         return SharedToolResult(
-            tool="call_workspace_mcp_tool",
+            tool="call_space_mcp_tool",
             status="ok",
             data={
                 "tool": desc.pinned_name,
@@ -486,26 +486,26 @@ def workspace_mcp_tools(
         t_name = str(validated.get("tool_name") or "mcp_tool")
         srv = str(validated.get("server_slug") or "").strip()
         target = f"{srv}/{t_name}" if srv else t_name
-        return f"Invoke external workspace MCP tool `{target}`"
+        return f"Invoke external space MCP tool `{target}`"
 
     list_spec = SharedToolSpec(
-        name="list_workspace_mcp_tools",
+        name="list_space_mcp_tools",
         description=(
-            "List enabled external MCP tools configured for the current workspace (`space_id`) "
+            "List enabled external MCP tools configured for the current space (`space_id`) "
             "along with their pinned names and argument schemas."
         ),
-        args_schema=ListWorkspaceMcpToolsArgs,
+        args_schema=ListSpaceMcpToolsArgs,
         handler=_list_handle,
         risk_tier="read",
         idempotent=True,
     )
     call_spec = SharedToolSpec(
-        name="call_workspace_mcp_tool",
+        name="call_space_mcp_tool",
         description=(
-            "Invoke an enabled external MCP tool registered in the current workspace (`space_id`). "
+            "Invoke an enabled external MCP tool registered in the current space (`space_id`). "
             "Requires confirmation under write-gated HITL policies."
         ),
-        args_schema=CallWorkspaceMcpToolArgs,
+        args_schema=CallSpaceMcpToolArgs,
         handler=_call_handle,
         risk_tier="write",
         idempotent=False,
