@@ -27,3 +27,7 @@ htmlcov/
 infra/searxng/limiter.toml
 infra/searxng/uwsgi.ini
 infra/searxng/*.bak
+
+# Local classification monitoring windows (aggregate-only runtime artifacts)
+ops/classification-*.jsonl
+ops/classification-*.json
