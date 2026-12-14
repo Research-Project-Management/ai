@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.contracts import ParsedDocument, ParsedPage
+from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
+from ai.agents.rag.capabilities.ingestion.contracts import ParsedDocument, ParsedPage
 
 
 def test_chunker_counts_tokens_linearly_without_reencoding_accumulated_buffer(

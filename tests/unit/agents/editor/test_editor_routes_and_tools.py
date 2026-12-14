@@ -8,21 +8,21 @@ from typing import Any
 import httpx
 import pytest
 
-from ai.agents.editor.context.contracts import CompileErrorItem
-from ai.agents.editor.context.project_lint import lint_tex_files
-from ai.agents.editor.gateway.authoring_mapping import project_citation_entries
-from ai.agents.editor.gateway.contracts import EditorGatewayError, EditorScope
-from ai.agents.editor.gateway.doc_mapping import extract_created_page_id
-from ai.agents.editor.gateway.http import HttpEditorGateway
-from ai.agents.editor.gateway.scope_routes import editor_page_route
-from ai.agents.editor.tools.analysis import (
+from ai.agents.editor.adapters.gateway.authoring_mapping import project_citation_entries
+from ai.agents.editor.adapters.gateway.contracts import EditorGatewayError, EditorScope
+from ai.agents.editor.adapters.gateway.doc_mapping import extract_created_page_id
+from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
+from ai.agents.editor.adapters.gateway.scope_routes import editor_page_route
+from ai.agents.editor.capabilities.context.contracts import CompileErrorItem
+from ai.agents.editor.capabilities.context.project_lint import lint_tex_files
+from ai.agents.editor.capabilities.tools.analysis import (
     LintPagesArgs,
     handle_lint_latex,
     handle_validate_citations,
 )
-from ai.agents.editor.tools.contracts import EditorToolRuntime
-from ai.agents.editor.tools.file_ops import EmptyArgs
-from ai.agents.editor.tools.pages import CreatePageArgs, handle_create_page
+from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
+from ai.agents.editor.capabilities.tools.file_ops import EmptyArgs
+from ai.agents.editor.capabilities.tools.pages import CreatePageArgs, handle_create_page
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
 
 

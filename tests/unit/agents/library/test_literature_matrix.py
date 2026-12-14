@@ -9,18 +9,20 @@ from typing import Any, Literal
 
 import pytest
 
-from ai.agents.library.analytics import literature_matrix as literature_matrix_mod
-from ai.agents.library.analytics.curation_matrix import build_curation_audit_matrix
-from ai.agents.library.analytics.facet_extractor import extract_abstract_facets
-from ai.agents.library.analytics.literature_matrix import build_literature_comparison_matrix
-from ai.agents.library.gateway.contracts import (
+from ai.agents.library.adapters.gateway.contracts import (
     ItemDetail,
     LibraryOverview,
     LibraryScope,
     NoteSummary,
 )
-from ai.agents.library.tools.compare import CompareItemsArgs, _handle_compare_items
-from ai.agents.library.tools.read import AuditLibraryArgs, _handle_audit_library
+from ai.agents.library.capabilities.analytics import literature_matrix as literature_matrix_mod
+from ai.agents.library.capabilities.analytics.curation_matrix import build_curation_audit_matrix
+from ai.agents.library.capabilities.analytics.facet_extractor import extract_abstract_facets
+from ai.agents.library.capabilities.analytics.literature_matrix import (
+    build_literature_comparison_matrix,
+)
+from ai.agents.library.capabilities.tools.compare import CompareItemsArgs, _handle_compare_items
+from ai.agents.library.capabilities.tools.read import AuditLibraryArgs, _handle_audit_library
 from ai.agents.library.workflow.prompts import build_planner_prompt
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.persistence.spill import MemorySpillStore
@@ -391,7 +393,7 @@ async def test_curation_audit_matrix_elects_non_retracted_complete_primary_and_f
         "retracted_count": 1,
     }
 
-    # Verify `audit_library` tool enriches report while preserving legacy top-level keys.
+    # Verify `audit_library` tool enriches report while preserving stable top-level keys.
     gw = _BoundedConcurrencyFakeGateway(())
     gw.audit_payload = raw_audit
     res = await _handle_audit_library(

@@ -5,19 +5,19 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from ai.agents.project.analytics.contribution_matrix import (
+from ai.agents.project.adapters.gateway.contracts import ProjectMember, ProjectScope
+from ai.agents.project.adapters.gateway.http import HttpProjectGateway
+from ai.agents.project.capabilities.analytics.contribution_matrix import (
     ContributionRubricWeights,
     evaluate_member_contributions,
 )
-from ai.agents.project.gateway.contracts import ProjectMember, ProjectScope
-from ai.agents.project.gateway.http import HttpProjectGateway
-from ai.agents.project.tools.analytics_commands import (
+from ai.agents.project.capabilities.tools.analytics_commands import (
     MemberContributionsArgs,
     SummarizeMemberArgs,
     handle_get_member_contributions,
     handle_summarize_member_work_items,
 )
-from ai.agents.project.tools.contracts import ProjectToolRuntime
+from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
 
 
 def test_default_mode_reports_five_axes_and_credit_roles_without_hidden_composite_score() -> None:

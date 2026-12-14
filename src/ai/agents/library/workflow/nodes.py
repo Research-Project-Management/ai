@@ -7,8 +7,8 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.library.tools.application import LibraryApplication
-from ai.agents.library.tools.contracts import ToolResult
+from ai.agents.library.capabilities.tools.application import LibraryApplication
+from ai.agents.library.capabilities.tools.contracts import ToolResult
 from ai.agents.library.workflow.prompts import (
     build_planner_prompt,
     build_synthesizer_prompt,

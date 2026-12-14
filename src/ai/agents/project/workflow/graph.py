@@ -1,21 +1,18 @@
-"""Subgraph compiler and Root Orchestrator AgentSpec adapter for `project_agent`."""
+"""Workflow graph for `project_agent`."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Sequence
 
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.agents.project.tools.application import ProjectApplication
+from ai.agents.project.capabilities.tools.application import ProjectApplication
 from ai.agents.project.workflow.nodes import build_project_nodes
 from ai.agents.project.workflow.state import ProjectState
-from ai.shared.contracts.agent_spec import AgentSpec, RootState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.graph import build_tool_agent_spec, compile_tool_agent_graph
+from ai.shared.workflow.graph import compile_tool_agent_graph
 from ai.shared.workflow.plan import ToolAgentConfig
-from ai.shared.workflow.turn import extract_peer_findings
 
 
 def build_project_subgraph(
@@ -35,66 +32,3 @@ def build_project_subgraph(
     )
 
     return compile_tool_agent_graph(ProjectState, nodes, max_steps=cfg.max_steps)
-
-
-def build_project_agent_spec(
-    llm: ChatRunnable,
-    app: ProjectApplication,
-    *,
-    config: ToolAgentConfig | None = None,
-    hooks: Sequence[ToolHook] = (),
-) -> AgentSpec:
-    """Build the pluggable `project_agent` AgentSpec with entity resolution & HITL gates."""
-    cfg = config or ToolAgentConfig()
-    subgraph = build_project_subgraph(
-        llm,
-        app,
-        config=cfg,
-        hooks=hooks,
-    )
-
-    def _extra_state(
-        state: RootState, context: dict[str, Any], configurable: dict[str, Any]
-    ) -> dict[str, Any]:
-        raw_pid = context.get("project_id") or configurable.get("project_id")
-        project_id = str(raw_pid).strip() if isinstance(raw_pid, str) and raw_pid.strip() else None
-        return {
-            "peer_findings": extract_peer_findings(
-                state, exclude_agent="project_agent", include_citations=True
-            ),
-            "project_id": project_id,
-            "raw_context": context,
-            "widgets": [],
-        }
-
-    def _extra_artifacts(result: Mapping[str, Any]) -> dict[str, Any]:
-        extra: dict[str, Any] = {}
-        pid = result.get("project_id")
-        if isinstance(pid, str) and pid.strip():
-            extra["project_id"] = pid.strip()
-        widgets = list(result.get("widgets") or ())
-        if widgets:
-            extra["widgets"] = widgets
-        return extra
-
-    return build_tool_agent_spec(
-        name="project_agent",
-        description=(
-            "Manages Flux research projects, Kanban work items, assignments, labels, comments, "
-            "team members, workload KPIs, overdue tracking, project health audits, milestones, "
-            "status updates, and activity feeds."
-        ),
-        capabilities=(
-            "project_overview",
-            "work_item_crud",
-            "team_management",
-            "workload_analytics",
-            "health_audit",
-            "hitl_actions",
-        ),
-        timeout_seconds=cfg.timeout_seconds,
-        subgraph=subgraph,
-        empty_query_message="Yêu cầu quản lý dự án đang trống.",
-        build_extra_state=_extra_state,
-        build_extra_artifacts=_extra_artifacts,
-    )

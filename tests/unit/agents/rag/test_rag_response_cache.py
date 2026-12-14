@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from ai.agents.rag.workflow.response_cache import (
+from ai.agents.rag.cache.redis import bump_corpus_version
+from ai.agents.rag.cache.service import (
     RagResponseCache,
     build_rag_cache_key,
-    bump_space_corpus_version,
 )
-from ai.shared.contracts.agent_spec import AgentOutput
+from ai.shared.contracts.agents.result import AgentResult
 
 
 class _FakeRedisKv:
@@ -34,7 +34,7 @@ async def test_rag_response_cache_isolates_spaces_and_skips_abstained() -> None:
     assert k1 == k2
     assert k1 != k3
 
-    abstained = AgentOutput(
+    abstained = AgentResult(
         agent="rag_agent",
         content="Không tìm thấy.",
         status="ok",
@@ -44,7 +44,7 @@ async def test_rag_response_cache_isolates_spaces_and_skips_abstained() -> None:
     await cache.set(space_id="sp-a", query="q", output=abstained)
     assert await cache.get(space_id="sp-a", query="q") is None
 
-    good = AgentOutput(
+    good = AgentResult(
         agent="rag_agent",
         content="Kết quả chính xác [1].",
         status="ok",
@@ -75,14 +75,14 @@ async def test_rag_response_cache_fails_open_on_redis_error_and_sync_client() ->
 
     broken = _BrokenRedis()
     cache = RagResponseCache(broken)
-    out = AgentOutput(
+    out = AgentResult(
         agent="rag_agent",
         content="Verified answer",
         status="ok",
         artifacts={"verified": True},
         is_final=True,
     )
-    await bump_space_corpus_version(broken, "sp-err")
+    await bump_corpus_version(broken, "sp-err")
     await cache.invalidate_space("sp-err")
     await cache.set(space_id="sp-err", query="q", output=out)
     assert await cache.get(space_id="sp-err", query="q") is None

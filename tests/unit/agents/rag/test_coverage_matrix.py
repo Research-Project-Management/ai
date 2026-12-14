@@ -8,16 +8,16 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 
-from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.retrieval.coverage_matrix import (
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.coverage_matrix import (
     RetrievalCoverageMatrix,
     select_quota_stratified_passages,
 )
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.fusion import _fuse_rrf
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.fusion import _fuse_rrf
 from ai.agents.rag.workflow.contracts import RagAgentConfig
-from ai.agents.rag.workflow.nodes import _merge_passages, build_rag_nodes
-from ai.agents.rag.workflow.verifier import build_verifier
+from ai.agents.rag.workflow.nodes.retrieve import build_retrieve_node, merge_passages
+from ai.agents.rag.workflow.policies.verification import build_verifier
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput, KnowledgeHit
 
 
@@ -292,7 +292,7 @@ async def test_long_and_short_pdf_stratified_rrf_and_merge_preserve_short_pdf_qu
         )
         for idx in range(10)
     ]
-    merged = _merge_passages(
+    merged = merge_passages(
         list(batch.ranked_desc),
         round2_long,
         limit=8,
@@ -303,13 +303,12 @@ async def test_long_and_short_pdf_stratified_rrf_and_merge_preserve_short_pdf_qu
     assert len(merged) == 8
     assert len([p for p in merged if p.source_id == "short-pdf"]) >= 2
 
-    # Also verify workflow `retrieve_passages` node preserves >= 2 short-pdf chunks on hop 2
-    nodes = build_rag_nodes(
-        llm=RunnableLambda(lambda _: AIMessage(content="{}")),
+    # Also verify workflow `retrieve` node preserves >= 2 short-pdf chunks on hop 2
+    retrieve = build_retrieve_node(
         retrieval_engine=engine,
         agent_config=RagAgentConfig(max_merged_passages=8),
     )
-    hop2_state = await nodes["retrieve_passages"](
+    hop2_state = await retrieve(
         {
             "query": "compare both PDFs",
             "standalone_query": "compare both PDFs",

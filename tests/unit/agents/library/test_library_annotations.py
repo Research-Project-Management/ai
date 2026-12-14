@@ -5,8 +5,8 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from ai.agents.library.gateway.contracts import LibraryGatewayError, LibraryScope
-from ai.agents.library.gateway.reader import LibraryReader
+from ai.agents.library.adapters.gateway.contracts import LibraryGatewayError, LibraryScope
+from ai.agents.library.adapters.gateway.reader import LibraryReader
 from ai.shared.gateway.transport import BackendTransport
 
 

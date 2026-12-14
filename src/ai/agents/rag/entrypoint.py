@@ -1,0 +1,246 @@
+"""External adapter exposing the RAG workflow as a shared agent definition."""
+
+from typing import Any, cast
+
+from langchain_core.messages import HumanMessage
+from langchain_core.runnables import RunnableConfig
+
+from ai.agents.rag.cache.port import ResponseCache
+from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.reader_context import hydrate_and_extract_reader_context
+from ai.agents.rag.grounding.policy import GroundingStatus, resolve_answer_outcome
+from ai.agents.rag.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
+from ai.agents.rag.workflow.contracts import RagAgentConfig
+from ai.agents.rag.workflow.graph import build_rag_graph
+from ai.agents.rag.workflow.policies.grading import EvidenceGrader
+from ai.agents.rag.workflow.policies.verification import AnswerVerifier
+from ai.agents.rag.workflow.state import RagState
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
+from ai.shared.contracts.workflow.state import WorkflowState
+from ai.shared.llm.factory import ChatRunnable
+from ai.shared.workflow.turn import latest_query, recent_tail
+
+
+async def resolve_source_scope(
+    *,
+    space_id: str,
+    context: dict[str, Any],
+    configurable: dict[str, Any],
+    lazy_indexer: LazyPdfIndexer | None,
+) -> tuple[tuple[str, ...], dict[str, Any], bool]:
+    """Resolve scoped source IDs and lazily index attached sources when configured."""
+    raw_doc_ids = tuple(
+        str(item).strip()
+        for item in (configurable.get("document_ids") or context.get("document_ids") or ())
+        if str(item).strip()
+    )
+    attached = parse_attached_sources(context.get("attached_sources"))
+    if not attached:
+        return raw_doc_ids, {}, False
+
+    lazy_report_artifacts: dict[str, Any] = {}
+    if lazy_indexer is not None:
+        report = await lazy_indexer.ensure_indexed(space_id=space_id, sources=attached)
+        source_ids = report.resolve_source_ids(attached, raw_doc_ids)
+        lazy_report_artifacts = report.to_artifacts()
+    else:
+        source_ids = collect_rag_source_ids(attached, raw_doc_ids)
+
+    return source_ids, lazy_report_artifacts, not bool(source_ids)
+
+
+def extract_raw_user_query(state: WorkflowState, fallback: str) -> str:
+    """Extract the raw user query so preparation does not defeat response caching."""
+    for msg in reversed(list(state.get("messages") or ())):
+        if isinstance(msg, HumanMessage):
+            raw = msg.content
+            if isinstance(raw, str) and raw.strip():
+                return raw.strip()
+    return fallback
+
+
+def build_rag_agent_definition(
+    llm: ChatRunnable,
+    retrieval_engine: RetrievalEngine,
+    *,
+    config: RagAgentConfig | None = None,
+    lazy_indexer: LazyPdfIndexer | None = None,
+    grader: EvidenceGrader | None = None,
+    verifier: AnswerVerifier | None = None,
+    response_cache: ResponseCache | None = None,
+) -> AgentDefinition:
+    """Build the shared agent adapter backed by the isolated RAG graph."""
+    cfg = config or RagAgentConfig()
+    graph = build_rag_graph(
+        llm,
+        retrieval_engine,
+        config=cfg,
+        grader=grader,
+        verifier=verifier,
+    )
+
+    async def run_rag_agent(state: WorkflowState, run_config: RunnableConfig) -> AgentResult:
+        configurable: dict[str, Any] = dict(run_config.get("configurable") or {})
+        context: dict[str, Any] = dict(state.get("context") or {})
+        space_id = str(configurable.get("space_id") or context.get("space_id") or "").strip()
+        if not space_id:
+            raise ValueError("rag_agent requires a non-empty space_id")
+
+        query = latest_query(state)
+        if not query:
+            return AgentResult(
+                agent=AGENT_NAME,
+                content="Câu hỏi trống, không thể truy xuất tài liệu.",
+                status="error",
+                stop_reason="error",
+                error_source="internal",
+                error="empty query",
+            )
+
+        attached = parse_attached_sources(context.get("attached_sources"))
+        hydration = await hydrate_and_extract_reader_context(
+            context,
+            space_id=space_id,
+            query=query,
+            attached_sources=attached,
+            source_chunk_cache=retrieval_engine.source_chunk_cache,
+        )
+        source_ids, lazy_report_artifacts, attached_empty = await resolve_source_scope(
+            space_id=space_id,
+            context=context,
+            configurable=configurable,
+            lazy_indexer=lazy_indexer,
+        )
+        if hydration.warm_source_ids:
+            source_ids = tuple(dict.fromkeys((*source_ids, *hydration.warm_source_ids)))
+            attached_empty = False
+        active_source_ids = tuple(
+            str(item).strip() for item in (state.get("active_source_ids") or ()) if str(item).strip()
+        )
+        if active_source_ids:
+            source_ids = active_source_ids
+            attached_empty = False
+        if attached_empty and not hydration.viewport_passages:
+            return AgentResult(
+                agent=AGENT_NAME,
+                content=(
+                    "Các tài liệu được đính kèm hiện chưa có toàn văn PDF được index trong kho tri thức "
+                    "(hoặc chỉ có metadata/ghi chú). Hãy thử hỏi về thông tin thư mục, trích dẫn hoặc ghi chú."
+                ),
+                status="ok",
+                artifacts={
+                    "abstained": True,
+                    "answer_outcome": "insufficient",
+                    **lazy_report_artifacts,
+                },
+                is_final=True,
+            )
+
+        source_types = tuple(
+            str(item).strip()
+            for item in (context.get("source_types") or ())
+            if str(item).strip()
+        )
+        tail = recent_tail(list(state.get("messages") or ()))
+        cache_query = extract_raw_user_query(state, query)
+        if response_cache is not None and not tail and not hydration.viewport_passages:
+            cached = await response_cache.get(
+                space_id=space_id,
+                query=cache_query,
+                source_ids=source_ids,
+                source_types=source_types,
+            )
+            if cached is not None:
+                return cached
+
+        scoped_source_titles = tuple(
+            source.title.strip() for source in attached if source.title and source.title.strip()
+        )
+        source_title_map = {
+            source_id: source.title.strip()
+            for source in attached
+            if (source_id := source.effective_source_id)
+            and source.title
+            and source.title.strip()
+        }
+        graph_input: RagState = {
+            "query": query,
+            "conversation_tail": tail,
+            "space_id": space_id,
+            "source_ids": source_ids,
+            "source_types": source_types,
+            "scoped_source_titles": scoped_source_titles,
+            "source_title_map": source_title_map,
+            "viewport_passages": list(hydration.viewport_passages),
+            "query_prepared": bool(state.get("planner_delegated")),
+            "attempt": 0,
+        }
+        result = await graph.ainvoke(graph_input, config=run_config)
+        raw_usage = result.get("usage")
+        abstained = bool(result.get("abstain", False))
+        evidence_verdict = str(
+            result.get("evidence_verdict") or ("insufficient" if abstained else "sufficient")
+        )
+        missing_info = str(result.get("missing_info") or "")
+        unresolved = (missing_info,) if abstained and missing_info else ()
+        verified = bool(result.get("verified", True))
+        raw_grounding_status = str(result.get("grounding_status") or "not_assessed")
+        grounding_status = cast(
+            GroundingStatus,
+            raw_grounding_status
+            if raw_grounding_status in {"grounded", "partial", "unsupported", "not_assessed"}
+            else "not_assessed",
+        )
+        answer_outcome = resolve_answer_outcome(
+            abstained=abstained,
+            evidence_verdict=evidence_verdict,
+            grounding_status=grounding_status,
+            verified=verified,
+        )
+        output = AgentResult(
+            agent=AGENT_NAME,
+            task_id=str(state.get("active_task_id") or ""),
+            content=str(result.get("final_answer") or ""),
+            status="ok",
+            citations=tuple(result.get("citations") or ()),
+            artifacts={
+                "abstained": abstained,
+                "evidence_verdict": evidence_verdict,
+                "escalate_to_web": abstained or evidence_verdict == "insufficient",
+                "missing_info": missing_info,
+                "unresolved_questions": unresolved,
+                "complexity": str(result.get("complexity") or "simple"),
+                "verified": verified,
+                "grounding_status": grounding_status,
+                "answer_outcome": answer_outcome,
+                "attempts": int(result.get("attempt", 1)),
+                "total_candidates": int(result.get("total_candidates", 0)),
+                **lazy_report_artifacts,
+            },
+            usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),
+            is_final=not bool(unresolved),
+        )
+        if response_cache is not None and not tail and not hydration.viewport_passages:
+            await response_cache.set(
+                space_id=space_id,
+                query=cache_query,
+                source_ids=source_ids,
+                source_types=source_types,
+                output=output,
+            )
+        return output
+
+    return AgentDefinition(
+        name=AGENT_NAME,
+        description=AGENT_DESCRIPTION,
+        handler=run_rag_agent,
+        capabilities=AGENT_CAPABILITIES,
+        timeout_seconds=cfg.timeout_seconds,
+    )
+
+
+__all__ = ["build_rag_agent_definition"]

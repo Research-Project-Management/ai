@@ -8,22 +8,25 @@ import httpx
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from ai.agents.library.gateway.client_base import library_route
-from ai.agents.library.gateway.contracts import (
+from ai.agents.library.adapters.gateway.client_base import library_route
+from ai.agents.library.adapters.gateway.contracts import (
     ItemDetail,
     LibraryGateway,
     LibraryScope,
 )
-from ai.agents.library.gateway.http import HttpLibraryGateway
-from ai.agents.library.tools.application import LibraryApplication
-from ai.agents.library.tools.organization import OrganizeItemArgs, _handle_organize_item
-from ai.agents.library.tools.read import (
+from ai.agents.library.adapters.gateway.http import HttpLibraryGateway
+from ai.agents.library.capabilities.tools.application import LibraryApplication
+from ai.agents.library.capabilities.tools.organization import (
+    OrganizeItemArgs,
+    _handle_organize_item,
+)
+from ai.agents.library.capabilities.tools.read import (
     GetItemArgs,
     SearchItemsArgs,
     _handle_get_item,
     _handle_search_items,
 )
-from ai.agents.library.tools.registry import build_default_tool_registry
+from ai.agents.library.capabilities.tools.registry import build_default_tool_registry
 from ai.agents.library.workflow.nodes import LibraryWorkflowNodes
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.llm.factory import ChatRunnable

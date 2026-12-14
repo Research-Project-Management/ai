@@ -68,7 +68,7 @@ class GradeResult(BaseModel):
         return "correct" if self.sufficient else "ambiguous"
 
 
-class QueryTransformResult(BaseModel):
+class QueryPreparationResult(BaseModel):
     """Structured query rewrite and bilingual expansion plan."""
 
     model_config = ConfigDict(frozen=True)

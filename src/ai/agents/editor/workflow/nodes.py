@@ -7,8 +7,8 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.editor.tools.application import EditorApplication
-from ai.agents.editor.tools.contracts import EditorToolResult
+from ai.agents.editor.capabilities.tools.application import EditorApplication
+from ai.agents.editor.capabilities.tools.contracts import EditorToolResult
 from ai.agents.editor.workflow.contracts import EditorAgentConfig
 from ai.agents.editor.workflow.events import (
     LangGraphEditorEvents,

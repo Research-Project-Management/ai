@@ -4,11 +4,14 @@ from typing import Literal
 
 from typing_extensions import TypedDict
 
-from ai.agents.web_search.fetch.contracts import ClientSourcePayload
-from ai.agents.web_search.ranking.contracts import BlockedSourceReport, RankedWebEvidence
-from ai.agents.web_search.search.contracts import SearchHit
+from ai.agents.web_search.capabilities.fetch.contracts import ClientSourcePayload
+from ai.agents.web_search.capabilities.ranking.contracts import (
+    BlockedSourceReport,
+    RankedWebEvidence,
+)
+from ai.agents.web_search.capabilities.search.contracts import SearchHit
 from ai.agents.web_search.workflow.contracts import SearchMode
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 
 

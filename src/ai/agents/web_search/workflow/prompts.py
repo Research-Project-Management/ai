@@ -3,9 +3,13 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from ai.agents.web_search.ranking.contracts import BlockedSourceReport, RankedWebEvidence
-from ai.shared.contracts.citations import CITATION_INSTRUCTIONS, format_evidence_tag
-from ai.shared.contracts.prompts import (
+from ai.agents.web_search.capabilities.ranking.contracts import (
+    BlockedSourceReport,
+    RankedWebEvidence,
+)
+from ai.shared.citations.markers import CITATION_INSTRUCTIONS, format_evidence_tag
+from ai.shared.prompting.composer import versioned_prompt
+from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
@@ -15,6 +19,7 @@ from ai.shared.contracts.prompts import (
 )
 
 
+@versioned_prompt("agent.web_search.planner")
 def build_search_planner_prompt(
     *,
     round_index: int,
@@ -76,6 +81,7 @@ def build_search_planner_prompt(
     )
 
 
+@versioned_prompt("agent.web_search.coverage")
 def build_coverage_prompt(*, max_queries: int) -> str:
     """Build IPI-hardened strict JSON prompt for semantic web evidence coverage grading."""
     return build_json_system_prompt(
@@ -95,6 +101,7 @@ def build_coverage_prompt(*, max_queries: int) -> str:
     )
 
 
+@versioned_prompt("agent.web_search.synthesis")
 def build_web_synthesis_prompt(
     *,
     has_blocked_sources: bool = False,

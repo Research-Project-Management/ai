@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from ai.agents.editor.gateway.contracts import (
+from ai.agents.editor.adapters.gateway.contracts import (
     EditorCompileDiagnostic,
     EditorCompileResult,
     EditorDocument,
@@ -18,17 +18,17 @@ from ai.agents.editor.gateway.contracts import (
     EditorScope,
     EditorWordCount,
 )
-from ai.agents.editor.gateway.http import HttpEditorGateway
-from ai.agents.editor.patching.validator import lint_latex_syntax
-from ai.agents.editor.tools.clsi import (
+from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
+from ai.agents.editor.capabilities.patching.validator import lint_latex_syntax
+from ai.agents.editor.capabilities.tools.clsi import (
     CompilePageArgs,
     WordCountArgs,
     handle_compile_page,
     handle_word_count,
 )
-from ai.agents.editor.tools.contracts import EditorToolRuntime
-from ai.agents.editor.tools.patch import ProposeEditArgs, handle_propose_edit
-from ai.agents.editor.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
+from ai.agents.editor.capabilities.tools.patch import ProposeEditArgs, handle_propose_edit
+from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
 
 
 class _StubGateway:

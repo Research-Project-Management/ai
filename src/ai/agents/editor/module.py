@@ -7,17 +7,17 @@ from dataclasses import dataclass
 
 import httpx
 
-from ai.agents.editor.gateway.contracts import EditorGateway
-from ai.agents.editor.gateway.http import HttpEditorGateway
-from ai.agents.editor.github.client import HttpGitHubArtifactClient
-from ai.agents.editor.github.contracts import GitHubArtifactGateway
-from ai.agents.editor.tools.application import EditorApplication
-from ai.agents.editor.tools.contracts import EditorToolRegistry
-from ai.agents.editor.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.adapters.gateway.contracts import EditorGateway
+from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
+from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
+from ai.agents.editor.adapters.github.contracts import GitHubArtifactGateway
+from ai.agents.editor.capabilities.tools.application import EditorApplication
+from ai.agents.editor.capabilities.tools.contracts import EditorToolRegistry
+from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.entrypoint import build_editor_agent_definition
 from ai.agents.editor.workflow.contracts import EditorAgentConfig
-from ai.agents.editor.workflow.graph import build_editor_agent_spec
 from ai.shared.config.agents import EditorConfig
-from ai.shared.contracts.agent_spec import AgentSpec
+from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
@@ -30,7 +30,7 @@ class EditorModule:
 
     gateway: EditorGateway
     tool_registry: EditorToolRegistry
-    agent_spec: AgentSpec
+    agent_definition: AgentDefinition
 
 
 def build_editor_module(
@@ -48,7 +48,7 @@ def build_editor_module(
     hooks: Sequence[ToolHook] = (),
     shared_tools: Sequence[ToolSpec] = (),
 ) -> EditorModule:
-    """Assemble Pages gateway adapter, tool registry, and `editor_agent` AgentSpec."""
+    """Assemble Pages gateway adapter, tool registry, and `editor_agent` definition."""
     cfg = config or EditorConfig()
     active_gateway: EditorGateway = gateway or HttpEditorGateway(
         base_url=backend_url,
@@ -73,7 +73,7 @@ def build_editor_module(
         hitl_policy=cfg.hitl_policy,
     )
     app = EditorApplication(gateway=active_gateway, tool_registry=active_tools)
-    spec = build_editor_agent_spec(
+    agent_definition = build_editor_agent_definition(
         llm,
         app,
         config=eff_agent_cfg,
@@ -82,7 +82,7 @@ def build_editor_module(
     return EditorModule(
         gateway=active_gateway,
         tool_registry=active_tools,
-        agent_spec=spec,
+        agent_definition=agent_definition,
     )
 
 

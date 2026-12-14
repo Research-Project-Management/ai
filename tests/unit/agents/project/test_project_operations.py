@@ -10,16 +10,19 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from ai.agents.project.analytics.health_audit import (
+from ai.agents.project.adapters.gateway.contracts import ProjectScope, WorkItemSummary
+from ai.agents.project.adapters.gateway.http import HttpProjectGateway
+from ai.agents.project.adapters.gateway.work_items_client import _compute_is_overdue
+from ai.agents.project.capabilities.analytics.health_audit import (
     HealthAuditContext,
     WorkloadImbalanceRule,
 )
-from ai.agents.project.gateway.contracts import ProjectScope, WorkItemSummary
-from ai.agents.project.gateway.http import HttpProjectGateway
-from ai.agents.project.gateway.work_items_client import _compute_is_overdue
-from ai.agents.project.tools.contracts import ProjectToolRuntime
-from ai.agents.project.tools.destructive_commands import UpdateProjectArgs
-from ai.agents.project.tools.work_items import UpdateWorkItemArgs, handle_update_work_item
+from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
+from ai.agents.project.capabilities.tools.destructive_commands import UpdateProjectArgs
+from ai.agents.project.capabilities.tools.work_items import (
+    UpdateWorkItemArgs,
+    handle_update_work_item,
+)
 
 
 @pytest.mark.asyncio

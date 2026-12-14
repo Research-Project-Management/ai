@@ -2,24 +2,27 @@
 
 from __future__ import annotations
 
+import json
+import re
+
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.workflow.contracts import RagAgentConfig
-from ai.agents.rag.workflow.grader import (
+from ai.agents.rag.workflow.graph import build_rag_graph
+from ai.agents.rag.workflow.policies.complexity import classify_complexity
+from ai.agents.rag.workflow.policies.grading import (
     HeuristicGrader,
     LlmEvidenceGrader,
     _format_grade_input,
     build_grader,
 )
-from ai.agents.rag.workflow.graph import build_rag_subgraph
-from ai.agents.rag.workflow.router import classify_complexity
-from ai.agents.rag.workflow.verifier import (
+from ai.agents.rag.workflow.policies.verification import (
     CitationVerifier,
     LlmFaithfulnessVerifier,
     build_verifier,
@@ -38,6 +41,26 @@ def _passage(source_id: str, chunk_index: int, content: str, score: float = 0.8)
         rerank_score=score,
         retrieval_score=score,
         chunk_index=chunk_index,
+    )
+
+
+def _support_response(user_text: str) -> AIMessage:
+    evidence_ids = re.findall(r"^(\S+) \| source=", user_text, re.MULTILINE)
+    claim_ids = re.findall(r"^(claim-\d+): ", user_text, re.MULTILINE)
+    return AIMessage(
+        content=json.dumps(
+            {
+                "claims": [
+                    {
+                        "claim_id": claim_id,
+                        "status": "supported",
+                        "evidence_ids": evidence_ids,
+                        "confidence": 0.95,
+                    }
+                    for claim_id in claim_ids
+                ]
+            }
+        )
     )
 
 
@@ -152,11 +175,13 @@ async def test_multihop_subgraph_accumulates_evidence_across_hops() -> None:
                         '"follow_up_queries": ["TitanEngine p99 latency H100"]}'
                     )
                 )
+            if "strict scientific claim-to-evidence assessor" in sys_text:
+                return _support_response(user_text)
             return AIMessage(
-                content="Project Helios uses TitanEngine [1], which reaches 4.2ms p99 latency [2]."
+                content="Project Helios uses TitanEngine [[cite:1]], which reaches 4.2ms p99 latency [[cite:2]]."
             )
 
-        subgraph = build_rag_subgraph(
+        subgraph = build_rag_graph(
             RunnableLambda(_multihop_llm),
             engine,
             config=RagAgentConfig(
@@ -268,7 +293,7 @@ async def test_short_doc_overview_bypass_preserves_reading_order() -> None:
 
 
 def test_pdf_parser_rejoins_academic_hyphenated_line_breaks() -> None:
-    from ai.agents.rag.ingestion.parsers import _normalize_academic_markdown
+    from ai.agents.rag.capabilities.ingestion.parsers import _normalize_academic_markdown
 
     raw = "Sparse trans-\nformer architec-\nture cuts latency.\n\n\n\nNext section."
     assert _normalize_academic_markdown(raw) == (
@@ -277,7 +302,7 @@ def test_pdf_parser_rejoins_academic_hyphenated_line_breaks() -> None:
 
 
 async def test_coverage_matrix_rescues_missing_attached_source_in_crag_round_two() -> None:
-    from ai.agents.rag.retrieval.coverage_matrix import RetrievalCoverageMatrix
+    from ai.agents.rag.capabilities.retrieval.coverage_matrix import RetrievalCoverageMatrix
 
     passages_attempt_1 = [
         _passage("doc-a", 0, "Paper Alpha reports 12ms latency."),
@@ -356,6 +381,7 @@ async def test_coverage_matrix_rescues_missing_attached_source_in_crag_round_two
         def _rescue_llm(inp: LanguageModelInput) -> AIMessage:
             msgs: list[BaseMessage] = list(inp)
             sys_text = str(msgs[0].content)
+            user_text = str(msgs[-1].content)
             if "precision query planner" in sys_text:
                 return AIMessage(
                     content=(
@@ -363,13 +389,15 @@ async def test_coverage_matrix_rescues_missing_attached_source_in_crag_round_two
                         '"search_queries": ["Helios sparse routing H100"]}'
                     )
                 )
+            if "strict scientific claim-to-evidence assessor" in sys_text:
+                return _support_response(user_text)
             return AIMessage(
                 content=(
                     "Helios achieves 3.9ms latency [[cite:1]] while Zephyr cuts memory 4.1x [[cite:2]]."
                 )
             )
 
-        subgraph = build_rag_subgraph(
+        subgraph = build_rag_graph(
             RunnableLambda(_rescue_llm),
             engine,
             config=RagAgentConfig(max_attempts=2, min_passages=1, enable_semantic_grading=False),

@@ -8,26 +8,26 @@ import uuid
 import httpx
 import pytest
 
-from ai.agents.project.analytics.health_audit import audit_project_health
-from ai.agents.project.gateway.analytics_client import AnalyticsClient
-from ai.agents.project.gateway.contracts import (
+from ai.agents.project.adapters.gateway.analytics_client import AnalyticsClient
+from ai.agents.project.adapters.gateway.contracts import (
     ProjectAnalytics,
     ProjectGatewayError,
     ProjectScope,
     WorkItemSummary,
 )
-from ai.agents.project.gateway.http import HttpProjectGateway
-from ai.agents.project.gateway.planning_client import PlanningClient
-from ai.agents.project.tools.analytics_commands import (
+from ai.agents.project.adapters.gateway.http import HttpProjectGateway
+from ai.agents.project.adapters.gateway.planning_client import PlanningClient
+from ai.agents.project.capabilities.analytics.health_audit import audit_project_health
+from ai.agents.project.capabilities.tools.analytics_commands import (
     WeeklyReportArgs,
     handle_audit_project_health,
     handle_get_overdue_report,
     handle_get_weekly_report,
     handle_get_workload_distribution,
 )
-from ai.agents.project.tools.contracts import ProjectToolRuntime
-from ai.agents.project.tools.project_reads import ProjectRefArgs
-from ai.agents.project.tools.work_item_reads import (
+from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
+from ai.agents.project.capabilities.tools.project_reads import ProjectRefArgs
+from ai.agents.project.capabilities.tools.work_item_reads import (
     GetMyWorkItemsArgs,
     ListWorkItemsArgs,
     handle_get_my_work_items,

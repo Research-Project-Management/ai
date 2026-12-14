@@ -6,10 +6,10 @@ import logging
 from collections.abc import Sequence
 from typing import Protocol
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.web_search.ranking.contracts import RankedWebEvidence
+from ai.agents.web_search.capabilities.ranking.contracts import RankedWebEvidence
 from ai.agents.web_search.workflow.contracts import (
     CoverageVerdict,
     WebSearchAgentConfig,
@@ -18,6 +18,7 @@ from ai.agents.web_search.workflow.prompts import build_coverage_prompt
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
+from ai.shared.prompting.composer import build_prompt_message
 from ai.shared.workflow.turn import dedupe_str_list
 
 logger = logging.getLogger(__name__)
@@ -128,7 +129,7 @@ class LlmCoverageGrader:
         try:
             response = await self._llm.ainvoke(
                 [
-                    SystemMessage(content=build_coverage_prompt(max_queries=self._max_queries)),
+                    build_prompt_message(build_coverage_prompt(max_queries=self._max_queries)),
                     HumanMessage(
                         content=_format_evidence_input(query, evidence, max_items=self._max_items)
                     ),

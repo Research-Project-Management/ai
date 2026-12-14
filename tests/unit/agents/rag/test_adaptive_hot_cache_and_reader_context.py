@@ -13,24 +13,25 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
-from ai.agents.rag.ingestion.jobs import IngestionJobRunner, InMemoryIngestionJobStore
-from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
-from ai.agents.rag.ingestion.parsers import build_default_parser_registry
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
+from ai.agents.rag.capabilities.ingestion.job_runner import IngestionJobRunner
+from ai.agents.rag.capabilities.ingestion.job_store import InMemoryIngestionJobStore
+from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
+from ai.agents.rag.capabilities.ingestion.parsers import build_default_parser_registry
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.retrieval.contracts import RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.hot_cache import SourceChunkCache, score_hot_chunks_bm25
+from ai.agents.rag.capabilities.retrieval.reader_context import hydrate_and_extract_reader_context
+from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.module import build_rag_module
-from ai.agents.rag.retrieval.contracts import RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.hot_cache import SourceChunkCache, score_hot_chunks_bm25
-from ai.agents.rag.retrieval.reader_context import hydrate_and_extract_reader_context
-from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
-from ai.shared.contracts.agent_spec import RootState
 from ai.shared.contracts.knowledge import (
     KnowledgeDocumentInput,
     KnowledgeHit,
 )
+from ai.shared.contracts.knowledge_ports import IngestDocumentRequest
 from ai.shared.contracts.sources import AttachedSource
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore
 from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
@@ -342,11 +343,11 @@ async def test_reader_context_hydrates_offline_pages_and_grounds_viewport_highli
         assert len(hydration.viewport_passages) == 1
         assert "Chú ý hệ số này" in hydration.viewport_passages[0].content
 
-        state: RootState = {
+        state: WorkflowState = {
             "messages": [HumanMessage(content="Trang đang mở và chỗ highlight nói gì?")],
             "context": client_ctx,
         }
-        out = await rag_mod.agent_spec.handler(state, {"configurable": {"space_id": "sp-vp"}})
+        out = await rag_mod.agent_definition.handler(state, {"configurable": {"space_id": "sp-vp"}})
         assert out.status == "ok"
         assert "0.85" in out.content
         assert any("Equation (4)" in p and "Chú ý hệ số này" in p for p in prompts_seen)

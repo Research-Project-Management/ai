@@ -10,13 +10,17 @@ import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
-from ai.agents.web_search.fetch.ladder import UrlFetchLadder
-from ai.agents.web_search.ranking.deduplicator import deduplicate_hits
-from ai.agents.web_search.ranking.scorer import score_search_hit, score_search_hits
-from ai.agents.web_search.ranking.triage import curate_evidence_batch
-from ai.agents.web_search.search.contracts import ProviderCategory, SearchHit, SearchQuery
-from ai.agents.web_search.search.registry import SearchProviderRegistry
-from ai.agents.web_search.search.scholar import OpenAlexSearchProvider
+from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
+from ai.agents.web_search.capabilities.ranking.deduplicator import deduplicate_hits
+from ai.agents.web_search.capabilities.ranking.scorer import score_search_hit, score_search_hits
+from ai.agents.web_search.capabilities.ranking.triage import curate_evidence_batch
+from ai.agents.web_search.capabilities.search.contracts import (
+    ProviderCategory,
+    SearchHit,
+    SearchQuery,
+)
+from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
+from ai.agents.web_search.capabilities.search.scholar import OpenAlexSearchProvider
 from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
 from ai.agents.web_search.workflow.nodes import WebSearchNodes
 

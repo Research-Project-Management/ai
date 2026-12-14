@@ -7,9 +7,14 @@ from typing import Any
 import pytest
 from tests.unit.agents.experiment.fake_gateway import FakeExperimentGateway
 
-from ai.agents.experiment.application.contracts import ExperimentToolResult, ExperimentToolRuntime
-from ai.agents.experiment.application.hydration import ExperimentApplication
-from ai.agents.experiment.application.registry import build_default_experiment_tool_registry
+from ai.agents.experiment.capabilities.application.contracts import (
+    ExperimentToolResult,
+    ExperimentToolRuntime,
+)
+from ai.agents.experiment.capabilities.application.hydration import ExperimentApplication
+from ai.agents.experiment.capabilities.application.registry import (
+    build_default_experiment_tool_registry,
+)
 from ai.agents.experiment.domain.models import ExperimentSummary, RunSummaryRecord
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
 

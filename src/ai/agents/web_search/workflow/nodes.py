@@ -5,18 +5,21 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.web_search.fetch.contracts import TERMINAL_SECURITY_BLOCKS
-from ai.agents.web_search.fetch.ladder import UrlFetchLadder
-from ai.agents.web_search.ranking.contracts import BlockedSourceReport
-from ai.agents.web_search.ranking.deduplicator import deduplicate_hits
-from ai.agents.web_search.ranking.scorer import score_search_hits, select_urls_for_deep_fetch
-from ai.agents.web_search.ranking.triage import curate_evidence_batch
-from ai.agents.web_search.search.contracts import SearchHit, SearchQuery
-from ai.agents.web_search.search.registry import SearchProviderRegistry
-from ai.agents.web_search.search.scope import is_url_in_scope
+from ai.agents.web_search.capabilities.fetch.contracts import TERMINAL_SECURITY_BLOCKS
+from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
+from ai.agents.web_search.capabilities.ranking.contracts import BlockedSourceReport
+from ai.agents.web_search.capabilities.ranking.deduplicator import deduplicate_hits
+from ai.agents.web_search.capabilities.ranking.scorer import (
+    score_search_hits,
+    select_urls_for_deep_fetch,
+)
+from ai.agents.web_search.capabilities.ranking.triage import curate_evidence_batch
+from ai.agents.web_search.capabilities.search.contracts import SearchHit, SearchQuery
+from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
+from ai.agents.web_search.capabilities.search.scope import is_url_in_scope
 from ai.agents.web_search.workflow.contracts import (
     WEB_ABSTENTION_RESPONSE,
     SearchMode,
@@ -30,10 +33,11 @@ from ai.agents.web_search.workflow.prompts import (
     format_web_evidence_block,
 )
 from ai.agents.web_search.workflow.state import WebSearchState
-from ai.shared.contracts.citations import sanitize_citation_markers, select_indexed_citations
+from ai.shared.citations.markers import sanitize_citation_markers, select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream
+from ai.shared.prompting.composer import build_prompt_message
 from ai.shared.workflow.synthesize import format_conversation_tail
 from ai.shared.workflow.turn import dedupe_str_list
 
@@ -105,7 +109,7 @@ class WebSearchNodes:
         )
         response = await self._llm.ainvoke(
             [
-                SystemMessage(content=sys_prompt),
+                build_prompt_message(sys_prompt),
                 HumanMessage(content=f"{tail_block}Current request: {query}"),
             ],
             config=with_nostream(config),
@@ -295,7 +299,7 @@ class WebSearchNodes:
             has_partial_coverage=bool(missing_info),
         )
         response = await self._llm.ainvoke(
-            [SystemMessage(content=sys_prompt), HumanMessage(content=user_prompt)],
+            [build_prompt_message(sys_prompt), HumanMessage(content=user_prompt)],
             config=config,
         )
         raw_answer = strip_reasoning(extract_text(response.content))
@@ -305,7 +309,6 @@ class WebSearchNodes:
         citations = select_indexed_citations(
             answer_text,
             [item.to_citation() for item in ranked_desc],
-            allow_legacy_fallback=False,
         )
         prior_usage = state.get("usage") or RunUsage()
         return {

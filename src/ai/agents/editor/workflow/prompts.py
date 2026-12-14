@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from ai.shared.contracts.citations import CITATION_INSTRUCTIONS
-from ai.shared.contracts.prompts import (
+from ai.shared.citations.markers import CITATION_INSTRUCTIONS
+from ai.shared.prompting.composer import versioned_prompt
+from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
@@ -107,6 +108,7 @@ _EDITOR_SYNTH_RULES: tuple[str, ...] = (
 )
 
 
+@versioned_prompt("agent.editor.planner")
 def build_planner_prompt(
     tool_catalog: str,
     *,
@@ -124,6 +126,7 @@ def build_planner_prompt(
     )
 
 
+@versioned_prompt("agent.editor.synthesis")
 def build_synthesizer_prompt(*, has_patches: bool, has_citations: bool) -> str:
     """Build Static-First synthesis prompt without renumbering optional trailing sections."""
     extra_sections: list[str] = []

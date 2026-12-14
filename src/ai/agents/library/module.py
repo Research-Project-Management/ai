@@ -7,14 +7,14 @@ from dataclasses import dataclass
 
 import httpx
 
-from ai.agents.library.gateway.contracts import LibraryGateway
-from ai.agents.library.gateway.http import HttpLibraryGateway
-from ai.agents.library.tools.application import LibraryApplication
-from ai.agents.library.tools.contracts import LibraryToolRegistry
-from ai.agents.library.tools.registry import build_default_tool_registry
-from ai.agents.library.workflow.graph import build_library_agent_spec
+from ai.agents.library.adapters.gateway.contracts import LibraryGateway
+from ai.agents.library.adapters.gateway.http import HttpLibraryGateway
+from ai.agents.library.capabilities.tools.application import LibraryApplication
+from ai.agents.library.capabilities.tools.contracts import LibraryToolRegistry
+from ai.agents.library.capabilities.tools.registry import build_default_tool_registry
+from ai.agents.library.entrypoint import build_library_agent_definition
 from ai.shared.config.agents import LibraryConfig
-from ai.shared.contracts.agent_spec import AgentSpec
+from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
@@ -29,7 +29,7 @@ class LibraryModule:
 
     gateway: LibraryGateway
     tool_registry: LibraryToolRegistry
-    agent_spec: AgentSpec
+    agent_definition: AgentDefinition
 
 
 def build_library_module(
@@ -47,7 +47,7 @@ def build_library_module(
     hooks: Sequence[ToolHook] = (),
     shared_tools: Sequence[ToolSpec] = (),
 ) -> LibraryModule:
-    """Assemble Library gateway adapter, tool registry, and `library_agent` AgentSpec."""
+    """Assemble Library gateway adapter, tool registry, and `library_agent` definition."""
     cfg = config or LibraryConfig()
     effective_max_items = (
         cfg.max_items_per_call
@@ -70,7 +70,7 @@ def build_library_module(
         hitl_policy=cfg.hitl_policy,
     )
     app = LibraryApplication(gateway=active_gateway, tool_registry=active_tools)
-    spec = build_library_agent_spec(
+    agent_definition = build_library_agent_definition(
         llm,
         app,
         config=eff_agent_cfg,
@@ -80,7 +80,7 @@ def build_library_module(
     return LibraryModule(
         gateway=active_gateway,
         tool_registry=active_tools,
-        agent_spec=spec,
+        agent_definition=agent_definition,
     )
 
 

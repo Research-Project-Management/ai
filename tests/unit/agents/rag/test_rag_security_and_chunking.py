@@ -2,23 +2,78 @@
 
 from __future__ import annotations
 
+import hashlib
+
 import httpx
 import pytest
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.contracts import ParsedDocument, ParsedPage
-from ai.agents.rag.ingestion.file_fetcher import HttpFileContentFetcher
-from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
-from ai.agents.rag.ingestion.parsers import build_default_parser_registry
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
-from ai.agents.rag.retrieval.temporal import _is_current_state_query
+from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
+from ai.agents.rag.capabilities.ingestion.contracts import ParsedDocument, ParsedPage
+from ai.agents.rag.capabilities.ingestion.file_fetcher import HttpFileContentFetcher
+from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
+from ai.agents.rag.capabilities.ingestion.parsers import (
+    ParserRegistry,
+    build_default_parser_registry,
+)
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
+from ai.agents.rag.capabilities.retrieval.temporal import _is_current_state_query
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.knowledge import KnowledgeHit
+from ai.shared.contracts.knowledge import KnowledgeDocumentInput, KnowledgeHit
+from ai.shared.contracts.knowledge_ports import IngestDocumentRequest
 from ai.shared.contracts.sources import AttachedSource
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore
+
+
+@pytest.mark.asyncio
+async def test_ingestion_preserves_parser_metadata_and_binds_content_hash() -> None:
+    class _Parser:
+        supported_extensions = frozenset({".fixture"})
+        supported_mime_types = frozenset({"application/x-fixture"})
+
+        def parse_bytes(self, data: bytes, *, filename: str = "") -> ParsedDocument:
+            del data, filename
+            return ParsedDocument(
+                title="Parsed title",
+                pages=(ParsedPage(page_number=1, markdown="# Results\nA measured result."),),
+                metadata={"source_revision": "rev-1", "extraction_engine": "fixture"},
+            )
+
+    class _Store:
+        def __init__(self) -> None:
+            self.documents: list[KnowledgeDocumentInput] = []
+
+        async def upsert(self, doc: KnowledgeDocumentInput) -> int:
+            self.documents.append(doc)
+            return len(doc.chunks)
+
+    payload = b"fixture-source-bytes"
+    store = _Store()
+    pipeline = IngestionPipeline(
+        parser_registry=ParserRegistry((_Parser(),)),
+        chunker=MarkdownStructureChunker(),
+        knowledge_store=store,
+    )
+
+    result = await pipeline.ingest(
+        IngestDocumentRequest(
+            space_id="space-1",
+            source_type="file",
+            source_id="source-1",
+            filename="paper.fixture",
+            mime_type="application/x-fixture",
+            raw_bytes=payload,
+        )
+    )
+
+    assert result.title == "Parsed title"
+    assert store.documents[0].metadata["source_revision"] == "rev-1"
+    assert store.documents[0].metadata["extraction_engine"] == "fixture"
+    assert store.documents[0].metadata["content_hash"] == (
+        f"sha256:{hashlib.sha256(payload).hexdigest()}"
+    )
 
 
 def test_chunker_accounts_for_header_tokens_and_splits_oversized_fences() -> None:
@@ -149,11 +204,9 @@ async def test_reranker_prefers_expanded_query_protocol_and_async_dns_offload() 
     import asyncio
     from collections.abc import Sequence
 
-    from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
-    from ai.agents.rag.retrieval.engine import RetrievalEngine
-    from ai.agents.rag.retrieval.reranker import HttpCrossEncoderReranker
-    from ai.shared.contracts.knowledge import KnowledgeDocumentInput
-
+    from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+    from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+    from ai.agents.rag.capabilities.retrieval.reranker import HttpCrossEncoderReranker
     assert LexicalHybridReranker().prefers_expanded_query is True
     assert (
         HttpCrossEncoderReranker(base_url="http://rerank.invalid").prefers_expanded_query is False

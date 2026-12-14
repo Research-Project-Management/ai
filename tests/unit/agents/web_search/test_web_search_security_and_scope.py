@@ -7,19 +7,22 @@ import asyncio
 import httpx
 import pytest
 
-from ai.agents.web_search.fetch.client_stage import ClientSuppliedFetchStage
-from ai.agents.web_search.fetch.contracts import (
+from ai.agents.web_search.capabilities.fetch.client_stage import ClientSuppliedFetchStage
+from ai.agents.web_search.capabilities.fetch.contracts import (
     AcademicIdentifiers,
     ClientSourcePayload,
     FetchRequest,
 )
-from ai.agents.web_search.fetch.ladder import UrlFetchLadder, _fetch_cache_key
-from ai.agents.web_search.fetch.mirror_stage import OpenAcademicMirrorStage
-from ai.agents.web_search.fetch.security import SsrfBlockedError, validate_safe_public_url
-from ai.agents.web_search.ranking.sanitizer import sanitize_untrusted_web_text
-from ai.agents.web_search.search.contracts import SearchHit, SearchQuery
-from ai.agents.web_search.search.registry import SearchProviderRegistry
-from ai.agents.web_search.search.scholar import OpenAlexSearchProvider
+from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder, _fetch_cache_key
+from ai.agents.web_search.capabilities.fetch.mirror_stage import OpenAcademicMirrorStage
+from ai.agents.web_search.capabilities.fetch.security import (
+    SsrfBlockedError,
+    validate_safe_public_url,
+)
+from ai.agents.web_search.capabilities.ranking.sanitizer import sanitize_untrusted_web_text
+from ai.agents.web_search.capabilities.search.contracts import SearchHit, SearchQuery
+from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
+from ai.agents.web_search.capabilities.search.scholar import OpenAlexSearchProvider
 
 
 @pytest.mark.asyncio
@@ -172,8 +175,8 @@ def test_sanitize_untrusted_web_text_catches_midline_markdown_and_vietnamese_ipi
 
 @pytest.mark.asyncio
 async def test_fetch_ladder_per_url_timeout_and_http_request_follows_redirects() -> None:
-    from ai.agents.web_search.fetch.contracts import FetchResult
-    from ai.agents.web_search.search.http import http_request
+    from ai.agents.web_search.capabilities.fetch.contracts import FetchResult
+    from ai.agents.web_search.capabilities.search.http import http_request
 
     class _MixedSpeedStage:
         @property
@@ -230,8 +233,8 @@ async def test_triage_uses_edge_priority_reorder_and_plan_search_clears_followup
     from langchain_core.messages import AIMessage
     from langchain_core.runnables import RunnableLambda
 
-    from ai.agents.web_search.fetch.contracts import FetchResult
-    from ai.agents.web_search.ranking.triage import curate_evidence_batch
+    from ai.agents.web_search.capabilities.fetch.contracts import FetchResult
+    from ai.agents.web_search.capabilities.ranking.triage import curate_evidence_batch
     from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
     from ai.agents.web_search.workflow.nodes import WebSearchNodes
     from ai.shared.retrieval.ordering import edge_priority_reorder
@@ -297,7 +300,7 @@ async def test_wildcard_allowed_domains_and_temporal_prompts() -> None:
     from langchain_core.messages import AIMessage, HumanMessage
     from langchain_core.runnables import RunnableLambda
 
-    from ai.agents.web_search.workflow.graph import build_web_search_agent_spec
+    from ai.agents.web_search.entrypoint import build_web_search_agent_definition
     from ai.agents.web_search.workflow.prompts import (
         build_search_planner_prompt,
         build_web_synthesis_prompt,
@@ -322,7 +325,7 @@ async def test_wildcard_allowed_domains_and_temporal_prompts() -> None:
             content='{"standalone_query": "Sơn Tùng MV mới 2026", "mode": "web", "sub_queries": ["Sơn Tùng MV mới 2026"]}'
         )
     )
-    spec = build_web_search_agent_spec(
+    spec = build_web_search_agent_definition(
         llm=llm,
         search_registry=SearchProviderRegistry(),
         fetch_ladder=UrlFetchLadder(),

@@ -5,18 +5,21 @@ from dataclasses import dataclass
 import httpx
 from redis.asyncio import Redis
 
-from ai.agents.web_search.fetch.ladder import UrlFetchLadder, build_default_fetch_ladder
-from ai.agents.web_search.fetch.security import DnsResolver
-from ai.agents.web_search.search.cache import build_search_cache
-from ai.agents.web_search.search.contracts import SearchCache
-from ai.agents.web_search.search.registry import (
+from ai.agents.web_search.capabilities.fetch.ladder import (
+    UrlFetchLadder,
+    build_default_fetch_ladder,
+)
+from ai.agents.web_search.capabilities.fetch.security import DnsResolver
+from ai.agents.web_search.capabilities.search.cache import build_search_cache
+from ai.agents.web_search.capabilities.search.contracts import SearchCache
+from ai.agents.web_search.capabilities.search.registry import (
     SearchProviderRegistry,
     build_default_search_registry,
 )
+from ai.agents.web_search.entrypoint import build_web_search_agent_definition
 from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
-from ai.agents.web_search.workflow.graph import build_web_search_agent_spec
 from ai.shared.config.web_search import WebSearchConfig
-from ai.shared.contracts.agent_spec import AgentSpec
+from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.llm.factory import ChatRunnable
 
 
@@ -27,7 +30,7 @@ class WebSearchModule:
     search_cache: SearchCache
     search_registry: SearchProviderRegistry
     fetch_ladder: UrlFetchLadder
-    agent_spec: AgentSpec
+    agent_definition: AgentDefinition
 
 
 def build_web_search_module(
@@ -71,7 +74,7 @@ def build_web_search_module(
         search_timeout_seconds=ws_cfg.timeout_seconds,
         enable_semantic_grading=ws_cfg.enable_semantic_grading,
     )
-    spec = build_web_search_agent_spec(
+    agent_definition = build_web_search_agent_definition(
         llm,
         active_registry,
         active_ladder,
@@ -81,7 +84,7 @@ def build_web_search_module(
         search_cache=active_cache,
         search_registry=active_registry,
         fetch_ladder=active_ladder,
-        agent_spec=spec,
+        agent_definition=agent_definition,
     )
 
 

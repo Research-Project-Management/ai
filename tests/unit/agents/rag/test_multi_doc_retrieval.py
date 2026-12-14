@@ -6,9 +6,9 @@ from collections.abc import Sequence
 
 import pytest
 
-from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.fusion import (
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.fusion import (
     _MAX_MULTI_DOC_TOP_K,
     _compute_effective_top_k,
 )

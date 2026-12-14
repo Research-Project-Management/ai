@@ -5,11 +5,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, cast
 
-from ai.agents.web_search.fetch.contracts import AcademicIdentifiers, FetchRequest
-from ai.agents.web_search.fetch.extractor import extract_academic_identifiers
-from ai.agents.web_search.ranking.deduplicator import canonicalize_url, compute_canonical_id
-from ai.agents.web_search.search.contracts import SearchHit
-from ai.agents.web_search.search.scope import is_url_in_scope
+from ai.agents.web_search.capabilities.fetch.contracts import AcademicIdentifiers, FetchRequest
+from ai.agents.web_search.capabilities.fetch.extractor import extract_academic_identifiers
+from ai.agents.web_search.capabilities.ranking.deduplicator import (
+    canonicalize_url,
+    compute_canonical_id,
+)
+from ai.agents.web_search.capabilities.search.contracts import SearchHit
+from ai.agents.web_search.capabilities.search.scope import is_url_in_scope
 from ai.agents.web_search.workflow.contracts import VALID_MODES, SearchMode, SearchPlan
 from ai.shared.llm.output import parse_json_object
 from ai.shared.workflow.turn import dedupe_str_list

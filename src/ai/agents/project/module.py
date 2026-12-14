@@ -7,14 +7,14 @@ from dataclasses import dataclass
 
 import httpx
 
-from ai.agents.project.gateway.contracts import ProjectGateway
-from ai.agents.project.gateway.http import HttpProjectGateway
-from ai.agents.project.tools.application import ProjectApplication
-from ai.agents.project.tools.contracts import ProjectToolRegistry
-from ai.agents.project.tools.registry import build_default_project_tool_registry
-from ai.agents.project.workflow.graph import build_project_agent_spec
+from ai.agents.project.adapters.gateway.contracts import ProjectGateway
+from ai.agents.project.adapters.gateway.http import HttpProjectGateway
+from ai.agents.project.capabilities.tools.application import ProjectApplication
+from ai.agents.project.capabilities.tools.contracts import ProjectToolRegistry
+from ai.agents.project.capabilities.tools.registry import build_default_project_tool_registry
+from ai.agents.project.entrypoint import build_project_agent_definition
 from ai.shared.config.agents import ProjectConfig
-from ai.shared.contracts.agent_spec import AgentSpec
+from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
@@ -28,7 +28,7 @@ class ProjectModule:
 
     gateway: ProjectGateway
     tool_registry: ProjectToolRegistry
-    agent_spec: AgentSpec
+    agent_definition: AgentDefinition
 
 
 def build_project_module(
@@ -45,7 +45,7 @@ def build_project_module(
     hooks: Sequence[ToolHook] = (),
     shared_tools: Sequence[ToolSpec] = (),
 ) -> ProjectModule:
-    """Assemble Project gateway facade, tool registry, and `project_agent` AgentSpec."""
+    """Assemble Project gateway facade, tool registry, and `project_agent` definition."""
     cfg = config or ProjectConfig()
     active_gateway: ProjectGateway = gateway or HttpProjectGateway(
         base_url=backend_url,
@@ -62,7 +62,7 @@ def build_project_module(
         hitl_policy=cfg.hitl_policy,
     )
     app = ProjectApplication(gateway=active_gateway, tool_registry=active_tools)
-    spec = build_project_agent_spec(
+    agent_definition = build_project_agent_definition(
         llm,
         app,
         config=eff_agent_cfg,
@@ -71,7 +71,7 @@ def build_project_module(
     return ProjectModule(
         gateway=active_gateway,
         tool_registry=active_tools,
-        agent_spec=spec,
+        agent_definition=agent_definition,
     )
 
 

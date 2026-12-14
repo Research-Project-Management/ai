@@ -4,14 +4,18 @@ from typing import Literal
 
 from typing_extensions import TypedDict
 
-from ai.agents.rag.retrieval.contracts import RankedPassage
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
+from ai.agents.rag.grounding.claim import Claim
+from ai.agents.rag.grounding.evidence import Evidence
+from ai.agents.rag.grounding.policy import GroundingStatus
+from ai.agents.rag.grounding.support import SupportLink
 from ai.agents.rag.workflow.contracts import CragConfidence
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 
 
 class RagState(TypedDict, total=False):
-    """State passing through `transform_query -> retrieve -> evaluate_crag -> generate_answer`."""
+    """State passing through query preparation, evidence evaluation, answer and verification."""
 
     query: str
     standalone_query: str
@@ -21,7 +25,7 @@ class RagState(TypedDict, total=False):
     source_types: tuple[str, ...]
     scoped_source_titles: tuple[str, ...]
     source_title_map: dict[str, str]
-    supervisor_delegated: bool
+    query_prepared: bool
     attempt: int
     search_queries: list[str]
     follow_up_queries: list[str]
@@ -32,11 +36,16 @@ class RagState(TypedDict, total=False):
     total_candidates: int
     viewport_passages: list[RankedPassage]
     abstain: bool
-    crag_verdict: CragConfidence
+    evidence_verdict: CragConfidence
     faithfulness_issues: list[str]
     complexity: Literal["simple", "complex"]
     verified: bool
     next_route: Literal["retry", "answer"]
     usage: RunUsage
     final_answer: str
+    draft_answer: str
     citations: list[CitationItem]
+    evidence: list[Evidence]
+    claims: list[Claim]
+    support_links: list[SupportLink]
+    grounding_status: GroundingStatus

@@ -8,8 +8,7 @@ from typing import cast
 import httpx
 import pytest
 
-from ai.agents.editor.context.project_lint import lint_tex_files
-from ai.agents.editor.gateway.contracts import (
+from ai.agents.editor.adapters.gateway.contracts import (
     EditorCitationEntry,
     EditorDocument,
     EditorFileInfo,
@@ -17,19 +16,20 @@ from ai.agents.editor.gateway.contracts import (
     EditorGatewayError,
     EditorScope,
 )
-from ai.agents.editor.gateway.http import HttpEditorGateway
-from ai.agents.editor.github.contracts import GitHubArtifactContent, GitHubArtifactGateway
-from ai.agents.editor.tools.analysis import (
+from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
+from ai.agents.editor.adapters.github.contracts import GitHubArtifactContent, GitHubArtifactGateway
+from ai.agents.editor.capabilities.context.project_lint import lint_tex_files
+from ai.agents.editor.capabilities.tools.analysis import (
     LintPagesArgs,
     ScanCitationGapsArgs,
     handle_lint_latex,
     handle_scan_citation_gaps,
     handle_validate_citations,
 )
-from ai.agents.editor.tools.contracts import EditorToolRuntime
-from ai.agents.editor.tools.file_ops import EmptyArgs
-from ai.agents.editor.tools.project_sources import collect_project_tex_files
-from ai.agents.editor.tools.table import (
+from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
+from ai.agents.editor.capabilities.tools.file_ops import EmptyArgs
+from ai.agents.editor.capabilities.tools.project_sources import collect_project_tex_files
+from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
     build_table_tools,
     handle_insert_results_table,

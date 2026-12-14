@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from ai.shared.contracts.citations import CITATION_INSTRUCTIONS
-from ai.shared.contracts.prompts import (
+from ai.shared.citations.markers import CITATION_INSTRUCTIONS
+from ai.shared.prompting.composer import versioned_prompt
+from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
@@ -67,6 +68,7 @@ _EXPERIMENT_SYNTH_RULES: tuple[str, ...] = (
 )
 
 
+@versioned_prompt("agent.experiment.planner")
 def build_planner_prompt(tool_catalog: str, *, step: int, max_steps: int) -> str:
     """Build Static-First planner prompt for `experiment_agent`."""
     return build_tool_planner_prompt(
@@ -79,6 +81,7 @@ def build_planner_prompt(tool_catalog: str, *, step: int, max_steps: int) -> str
     )
 
 
+@versioned_prompt("agent.experiment.synthesis")
 def build_synthesizer_prompt(*, has_exported_assets: bool, has_widgets: bool) -> str:
     """Build Static-First synthesizer prompt grounded in deterministic statistical outputs."""
     extra_sections: list[str] = []

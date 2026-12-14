@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from ai.shared.contracts.prompts import (
+from ai.shared.prompting.composer import versioned_prompt
+from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
@@ -80,6 +81,7 @@ _PROJECT_SYNTH_RULES: tuple[str, ...] = (
 )
 
 
+@versioned_prompt("agent.project.planner")
 def build_planner_prompt(tool_catalog: str, *, step: int, max_steps: int) -> str:
     """Build strict JSON planner prompt ordered Static-First, Volatile-Last for KV Prefix Caching."""
     return build_tool_planner_prompt(
@@ -92,6 +94,7 @@ def build_planner_prompt(tool_catalog: str, *, step: int, max_steps: int) -> str
     )
 
 
+@versioned_prompt("agent.project.synthesis")
 def build_synthesizer_prompt(*, has_widgets: bool) -> str:
     """Build Static-First synthesizer prompt grounded in tool observations."""
     extra_sections: list[str] = []

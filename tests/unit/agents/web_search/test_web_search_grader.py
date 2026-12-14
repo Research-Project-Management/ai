@@ -6,14 +6,14 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
-from ai.agents.web_search.ranking.contracts import RankedWebEvidence
+from ai.agents.web_search.capabilities.ranking.contracts import RankedWebEvidence
 from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
 from ai.agents.web_search.workflow.grader import (
     HeuristicCoverageGrader,
     LlmCoverageGrader,
     build_coverage_grader,
 )
-from ai.shared.contracts.citations import sanitize_citation_markers
+from ai.shared.citations.markers import sanitize_citation_markers
 
 
 def _evidence(url: str, title: str, content: str) -> RankedWebEvidence:
@@ -108,8 +108,8 @@ async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instea
 ):
     from langchain_core.messages import BaseMessage
 
-    from ai.agents.web_search.fetch.ladder import UrlFetchLadder
-    from ai.agents.web_search.search.registry import SearchProviderRegistry
+    from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
+    from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
     from ai.agents.web_search.workflow.nodes import WebSearchNodes
 
     captured_sys: list[str] = []
@@ -188,7 +188,7 @@ async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instea
 
 
 def test_extract_relevant_spans_keeps_late_matching_paragraph() -> None:
-    from ai.agents.web_search.ranking.sanitizer import extract_relevant_spans
+    from ai.agents.web_search.capabilities.ranking.sanitizer import extract_relevant_spans
 
     lead = "Intro overview of the benchmark suite."
     filler = "\n\n".join(f"Unrelated boilerplate paragraph number {i}." * 8 for i in range(12))
@@ -208,8 +208,8 @@ def test_extract_relevant_spans_keeps_late_matching_paragraph() -> None:
 async def test_reader_api_fetch_stage_blocks_ssrf_and_fetches_public_url() -> None:
     import httpx
 
-    from ai.agents.web_search.fetch.contracts import FetchRequest
-    from ai.agents.web_search.fetch.reader_stage import ReaderApiFetchStage
+    from ai.agents.web_search.capabilities.fetch.contracts import FetchRequest
+    from ai.agents.web_search.capabilities.fetch.reader_stage import ReaderApiFetchStage
 
     def _fake_dns(_host: str) -> list[str]:
         return ["93.184.216.34"]
@@ -235,7 +235,7 @@ async def test_reader_api_fetch_stage_blocks_ssrf_and_fetches_public_url() -> No
 
 
 def test_extract_urls_promotes_bare_arxiv_and_doi_to_canonical_seed_urls() -> None:
-    from ai.agents.web_search.fetch.extractor import extract_urls_from_text
+    from ai.agents.web_search.capabilities.fetch.extractor import extract_urls_from_text
 
     urls = extract_urls_from_text(
         "Read arXiv:1706.03762 and DOI 10.1145/1571941.1572114 for background."

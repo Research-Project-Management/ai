@@ -10,18 +10,18 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
+from ai.agents.rag.cache.redis import bump_corpus_version
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.workflow.contracts import RagAgentConfig
-from ai.agents.rag.workflow.graph import build_rag_subgraph
+from ai.agents.rag.workflow.graph import build_rag_graph
 from ai.shared.contracts.knowledge import (
     KnowledgeChunkInput,
     KnowledgeDocumentInput,
     KnowledgeHit,
 )
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore
-from ai.shared.resilience.cache import bump_space_corpus_version
 
 
 class _UniformEmbedder:
@@ -286,7 +286,7 @@ async def test_self_route_escalation_redis_cache_and_long_doc_section_fallback()
                 content="HyperRouter uses batch_size=64 and learning_rate=3e-4 [[cite:1]]."
             )
 
-        subgraph = build_rag_subgraph(
+        subgraph = build_rag_graph(
             RunnableLambda(_self_route_llm),
             engine,
             config=RagAgentConfig(
@@ -300,7 +300,7 @@ async def test_self_route_escalation_redis_cache_and_long_doc_section_fallback()
                 "query": "Why does HyperRouter balance sections and compare architectural trade-offs?",
                 "space_id": "sp-sr",
                 "source_ids": ("med-paper",),
-                "supervisor_delegated": True,
+                "query_prepared": True,
                 "attempt": 0,
             }
         )
@@ -312,7 +312,7 @@ async def test_self_route_escalation_redis_cache_and_long_doc_section_fallback()
         assert any(k.startswith("ai:rag:src_chunks:sp-sr:v0:med-paper") for k in redis_kv)
 
         # Corpus version bump cleanly rotates cache namespace to v1
-        await bump_space_corpus_version(fake_redis, "sp-sr")
+        await bump_corpus_version(fake_redis, "sp-sr")
         await engine._source_chunk_cache.get_or_fetch(
             store, space_id="sp-sr", source_ids=("med-paper",)
         )

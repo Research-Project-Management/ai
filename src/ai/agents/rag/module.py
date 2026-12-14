@@ -4,20 +4,26 @@ from dataclasses import dataclass
 
 import httpx
 
-from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.file_fetcher import FileContentFetcher, HttpFileContentFetcher
-from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
-from ai.agents.rag.ingestion.parsers import ParserRegistry, build_default_parser_registry
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.retrieval.contracts import Reranker
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.hot_cache import SourceChunkCache
-from ai.agents.rag.retrieval.reranker import build_reranker
+from ai.agents.rag.cache.service import RagResponseCache
+from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
+from ai.agents.rag.capabilities.ingestion.file_fetcher import (
+    FileContentFetcher,
+    HttpFileContentFetcher,
+)
+from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
+from ai.agents.rag.capabilities.ingestion.parsers import (
+    ParserRegistry,
+    build_default_parser_registry,
+)
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.retrieval.contracts import Reranker
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.hot_cache import SourceChunkCache
+from ai.agents.rag.capabilities.retrieval.reranker import build_reranker
+from ai.agents.rag.entrypoint import build_rag_agent_definition
 from ai.agents.rag.workflow.contracts import RagAgentConfig
-from ai.agents.rag.workflow.graph import build_rag_agent_spec
-from ai.agents.rag.workflow.response_cache import RagResponseCache
 from ai.shared.config.rag import IngestionConfig, RagConfig, RerankConfig
-from ai.shared.contracts.agent_spec import AgentSpec
+from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
@@ -33,8 +39,13 @@ class RagModule:
     ingestion_pipeline: IngestionPipeline
     reranker: Reranker
     retrieval_engine: RetrievalEngine
-    agent_spec: AgentSpec
+    agent_definition: AgentDefinition
     lazy_indexer: LazyPdfIndexer | None = None
+
+    async def aclose(self) -> None:
+        """Drain agent-owned lazy-index write-behind work during shutdown."""
+        if self.lazy_indexer is not None:
+            await self.lazy_indexer.drain_write_behind(timeout_seconds=5.0)
 
 
 def build_rag_module(
@@ -61,7 +72,7 @@ def build_rag_module(
     source_chunk_cache: SourceChunkCache | None = None,
     task_tracker: BackgroundTaskTracker | None = None,
 ) -> RagModule:
-    """Assemble the ingestion pipeline, retrieval engine, and `rag_agent` AgentSpec."""
+    """Assemble the ingestion pipeline, retrieval engine, and `rag_agent` definition."""
     ing_cfg = ingestion_config or IngestionConfig()
     rnk_cfg = rerank_config or RerankConfig()
     profile = resolve_adaptive_resource_profile()
@@ -71,7 +82,15 @@ def build_rag_module(
         chunk_size_tokens=ing_cfg.chunk_size_tokens,
         chunk_overlap_tokens=ing_cfg.chunk_overlap_tokens,
     )
-    active_cache = RagResponseCache(redis_client) if redis_client is not None else None
+    active_cache = (
+        RagResponseCache(
+            redis_client,
+            ttl_seconds=rag_config.response_cache_ttl_seconds if rag_config else 300,
+            key_prefix=rag_config.response_cache_key_prefix if rag_config else "ai:rag:resp",
+        )
+        if redis_client is not None and (rag_config is None or rag_config.response_cache_enabled)
+        else None
+    )
     active_hot_cache = source_chunk_cache or SourceChunkCache(
         redis_client,
         l1_max_bytes=profile.l1_doc_cache_max_bytes,
@@ -138,7 +157,7 @@ def build_rag_module(
             else None
         )
     )
-    spec = build_rag_agent_spec(
+    agent_definition = build_rag_agent_definition(
         llm,
         retrieval_engine,
         config=resolved_agent_cfg,
@@ -151,7 +170,7 @@ def build_rag_module(
         ingestion_pipeline=pipeline,
         reranker=active_reranker,
         retrieval_engine=retrieval_engine,
-        agent_spec=spec,
+        agent_definition=agent_definition,
         lazy_indexer=active_lazy_indexer,
     )
 

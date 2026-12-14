@@ -6,7 +6,8 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-from ai.shared.contracts.prompts import (
+from ai.shared.prompting.composer import versioned_prompt
+from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
@@ -51,6 +52,7 @@ _LIBRARY_SYNTH_RULES: tuple[str, ...] = (
 )
 
 
+@versioned_prompt("agent.library.planner")
 def build_planner_prompt(
     tool_catalog: str,
     *,
@@ -67,6 +69,7 @@ def build_planner_prompt(
     )
 
 
+@versioned_prompt("agent.library.synthesis")
 def build_synthesizer_prompt() -> str:
     """Build grounded response synthesis prompt from real Library tool observations."""
     return build_synthesis_system_prompt(

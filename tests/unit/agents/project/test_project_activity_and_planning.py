@@ -7,10 +7,10 @@ from typing import Any
 import httpx
 import pytest
 
-from ai.agents.project.gateway.contracts import ProjectMember, ProjectScope
-from ai.agents.project.gateway.http import HttpProjectGateway
-from ai.agents.project.tools.contracts import ProjectToolRuntime
-from ai.agents.project.tools.milestones import (
+from ai.agents.project.adapters.gateway.contracts import ProjectMember, ProjectScope
+from ai.agents.project.adapters.gateway.http import HttpProjectGateway
+from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
+from ai.agents.project.capabilities.tools.milestones import (
     CreateMilestoneArgs,
     LinkMilestoneWorkItemsArgs,
     ListMilestonesArgs,
@@ -20,12 +20,12 @@ from ai.agents.project.tools.milestones import (
     handle_list_milestones,
     handle_update_milestone,
 )
-from ai.agents.project.tools.project_reads import (
+from ai.agents.project.capabilities.tools.project_reads import (
     ActivityFeedArgs,
     handle_get_project_activity,
 )
-from ai.agents.project.tools.registry import build_default_project_tool_registry
-from ai.agents.project.tools.relations import (
+from ai.agents.project.capabilities.tools.registry import build_default_project_tool_registry
+from ai.agents.project.capabilities.tools.relations import (
     AddWorkItemRelationArgs,
     ListProjectStatesArgs,
     ListWorkItemRelationsArgs,
@@ -35,13 +35,13 @@ from ai.agents.project.tools.relations import (
     handle_list_work_item_relations,
     handle_remove_work_item_relation,
 )
-from ai.agents.project.tools.status_updates import (
+from ai.agents.project.capabilities.tools.status_updates import (
     CreateStatusUpdateArgs,
     ListStatusUpdatesArgs,
     handle_create_status_update,
     handle_list_status_updates,
 )
-from ai.agents.project.tools.work_item_reads import (
+from ai.agents.project.capabilities.tools.work_item_reads import (
     GetWorkItemArgs,
     ListWorkItemsArgs,
     handle_get_work_item,
@@ -74,7 +74,7 @@ def _build_runtime(
 
 def test_registry_exposes_get_project_activity_and_planning_tools() -> None:
     registry = build_default_project_tool_registry()
-    names = {spec.name for spec in registry.specs}
+    names = {tool_spec.name for tool_spec in registry.specs}
     assert "get_project_activity" in names
     assert "get_workspace_activity" not in names
     assert {

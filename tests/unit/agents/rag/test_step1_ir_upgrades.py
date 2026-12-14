@@ -10,9 +10,9 @@ import pytest
 from pydantic import SecretStr
 from qdrant_client import AsyncQdrantClient, models
 
-from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.reranker import (
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.reranker import (
     HttpCrossEncoderReranker,
     LexicalHybridReranker,
     build_reranker,

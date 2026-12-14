@@ -1,0 +1,309 @@
+"""Behavior tests for the RAG grounding contract seam."""
+
+import asyncio
+import json
+
+from langchain_core.messages import AIMessage
+
+from ai.agents.rag.grounding.citation import to_citation
+from ai.agents.rag.grounding.claim import Claim
+from ai.agents.rag.grounding.evidence import Evidence, SourceLocator, from_passage
+from ai.agents.rag.grounding.policy import (
+    is_citeable,
+    is_supported,
+    resolve_answer_outcome,
+    resolve_grounding_status,
+)
+from ai.agents.rag.grounding.support import SupportLink
+from ai.agents.rag.workflow.nodes.assess_support import build_assess_support_node
+from ai.agents.rag.workflow.nodes.build_citations import build_citations_node
+from ai.agents.rag.workflow.nodes.extract_claims import build_extract_claims_node
+from ai.shared.contracts.knowledge_ports import RankedPassage
+
+
+def test_supported_claim_projects_evidence_to_shared_citation() -> None:
+    evidence = Evidence(
+        evidence_id="ev-1",
+        locator=SourceLocator(source_id="paper-1", source_version="v2", page=7, locator="table:2"),
+        content="The model achieved 92% accuracy.",
+        evidence_type="table",
+        title="Paper A",
+    )
+    link = SupportLink(claim_id="claim-1", evidence_ids=(evidence.evidence_id,), status="supported")
+
+    assert is_supported(link)
+    citation = to_citation(evidence, index=1)
+    assert citation.source_id == "paper-1"
+    assert citation.evidence_id == "ev-1"
+    assert citation.source_version == "v2"
+    assert citation.locator == "table:2"
+    assert citation.page == 7
+    assert citation.index == 1
+
+
+def test_insufficient_claim_is_not_supported() -> None:
+    claim = Claim(claim_id="claim-1", text="The method is consistently superior.")
+    link = SupportLink(claim_id=claim.claim_id, status="insufficient")
+
+    assert not is_supported(link)
+
+
+def test_partial_claim_is_citeable_but_not_fully_supported() -> None:
+    link = SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="partial")
+
+    assert not is_supported(link)
+    assert is_citeable(link)
+
+
+def test_grounding_status_policy_is_deterministic() -> None:
+    assert resolve_grounding_status([]) == "not_assessed"
+    assert resolve_grounding_status(
+        [SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="partial")]
+    ) == "grounded"
+    assert resolve_grounding_status(
+        [
+            SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="supported"),
+            SupportLink(claim_id="claim-2", status="insufficient"),
+        ]
+    ) == "partial"
+
+
+def test_answer_outcome_distinguishes_complete_partial_and_insufficient() -> None:
+    assert resolve_answer_outcome(
+        abstained=False,
+        evidence_verdict="correct",
+        grounding_status="grounded",
+        verified=True,
+    ) == "complete"
+    assert resolve_answer_outcome(
+        abstained=False,
+        evidence_verdict="ambiguous",
+        grounding_status="partial",
+        verified=True,
+    ) == "partial"
+    assert resolve_answer_outcome(
+        abstained=False,
+        evidence_verdict="correct",
+        grounding_status="not_assessed",
+        verified=True,
+    ) == "insufficient"
+    assert resolve_answer_outcome(
+        abstained=True,
+        evidence_verdict="incorrect",
+        grounding_status="unsupported",
+        verified=True,
+    ) == "insufficient"
+
+
+def test_retrieved_passage_becomes_located_evidence_before_citation() -> None:
+    passage = RankedPassage(
+        source_id="paper-1",
+        source_type="pdf",
+        title="Paper A",
+        content="Result",
+        chunk_index=2,
+        page=4,
+        rerank_score=0.9,
+        retrieval_score=0.8,
+    )
+
+    evidence = from_passage(passage)
+
+    assert evidence.evidence_id == "paper-1@current:2"
+    assert evidence.locator.page == 4
+    assert to_citation(evidence).source_id == "paper-1"
+
+
+def test_passage_metadata_preserves_source_version_and_evidence_type() -> None:
+    passage = RankedPassage(
+        source_id="paper-1",
+        source_type="pdf",
+        content="Table result",
+        chunk_index=1,
+        page=2,
+        rerank_score=0.9,
+        retrieval_score=0.8,
+        metadata={"source_version": "sha256:abc", "evidence_type": "table"},
+    )
+
+    evidence = from_passage(passage)
+
+    assert evidence.locator.source_version == "sha256:abc"
+    assert evidence.evidence_type == "table"
+
+
+def test_passage_metadata_preserves_snapshot_and_extraction_provenance() -> None:
+    passage = RankedPassage(
+        source_id="paper-1",
+        source_type="pdf",
+        content="Result",
+        rerank_score=0.9,
+        retrieval_score=0.8,
+        metadata={
+            "source_revision": "rev-3",
+            "content_hash": "sha256:abc",
+            "ingestion_version": "ing-7",
+            "extraction_quality": 0.85,
+        },
+    )
+
+    evidence = from_passage(passage)
+    citation = to_citation(evidence)
+
+    assert evidence.locator.source_revision == "rev-3"
+    assert evidence.locator.content_hash == "sha256:abc"
+    assert evidence.locator.ingestion_version == "ing-7"
+    assert evidence.extraction_quality == 0.85
+    assert citation.source_revision == "rev-3"
+    assert citation.content_hash == "sha256:abc"
+    assert citation.ingestion_version == "ing-7"
+    assert citation.extraction_quality == 0.85
+
+
+def test_claim_extraction_reads_final_answer_and_citation_indices() -> None:
+    node = build_extract_claims_node()
+
+    state = asyncio.run(
+        node(
+                {"final_answer": "Accuracy is 92%. [[cite:1]]\nLatency is lower. [[cite:2]]", "ranked_desc": [1, 2]},
+            {},
+        )
+    )
+
+    assert [claim.text for claim in state["claims"]] == ["Accuracy is 92%.", "Latency is lower."]
+    assert state["claims"][0].citation_indices == (1,)
+
+
+def test_unverified_answer_does_not_overstate_claim_support() -> None:
+    node = build_assess_support_node(llm=lambda *_args, **_kwargs: None)
+    state = asyncio.run(
+        node(
+            {
+                "verified": False,
+                "faithfulness_issues": ["claim not supported"],
+                "support_links": [
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="pending"),
+                    SupportLink(claim_id="claim-2", status="pending"),
+                ],
+            },
+            {},
+        )
+    )
+
+    assert [link.status for link in state["support_links"]] == ["insufficient", "insufficient"]
+
+
+def test_verified_answer_without_claim_assessment_stays_not_assessed() -> None:
+    node = build_assess_support_node(llm=lambda *_args, **_kwargs: None)
+    state = asyncio.run(
+        node(
+            {
+                "verified": True,
+                "support_links": [
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="pending")
+                ],
+            },
+            {},
+        )
+    )
+
+    assert state["support_links"][0].status == "pending"
+
+
+def test_support_assessor_returns_claim_scoped_status_and_filters_unknown_evidence() -> None:
+    class FakeLlm:
+        async def ainvoke(self, _messages, *, config):
+            del config
+            return AIMessage(
+                content=json.dumps(
+                    {
+                        "claims": [
+                            {
+                                "claim_id": "claim-1",
+                                "status": "supported",
+                                "evidence_ids": ["ev-1", "ev-unknown"],
+                                "confidence": 0.9,
+                                "rationale": "The table reports the stated result.",
+                            }
+                        ]
+                    }
+                )
+            )
+
+    node = build_assess_support_node(llm=FakeLlm())
+    state = asyncio.run(
+        node(
+            {
+                "claims": [Claim(claim_id="claim-1", text="Accuracy is 92%.")],
+                "evidence": [
+                    Evidence(
+                        evidence_id="ev-1",
+                        locator=SourceLocator(source_id="paper-1", page=2),
+                        content="Accuracy is 92%.",
+                        evidence_type="table",
+                    )
+                ],
+                "support_links": [
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="pending")
+                ],
+            },
+            {},
+        )
+    )
+
+    assert state["support_links"][0].status == "supported"
+    assert state["support_links"][0].evidence_ids == ("ev-1",)
+
+
+def test_citation_builder_reports_grounding_status() -> None:
+    node = build_citations_node()
+    result = asyncio.run(
+        node(
+            {
+                "final_answer": "Accuracy is 92%. [[cite:1]]",
+                "evidence": [
+                    Evidence(
+                        evidence_id="ev-1",
+                        locator=SourceLocator(source_id="paper-1", page=2),
+                        content="Accuracy is 92%.",
+                    )
+                ],
+                "support_links": [
+                    SupportLink(
+                        claim_id="claim-1", evidence_ids=("ev-1",), status="supported"
+                    )
+                ],
+            },
+            {},
+        )
+    )
+
+    assert result["grounding_status"] == "grounded"
+    assert [citation.evidence_id for citation in result["citations"]] == ["ev-1"]
+
+
+def test_citation_builder_does_not_promote_unassessed_sources() -> None:
+    node = build_citations_node()
+    result = asyncio.run(
+        node(
+            {
+                "final_answer": "Accuracy is 92%. [[cite:1]]",
+                "evidence": [
+                    Evidence(
+                        evidence_id="ev-1",
+                        locator=SourceLocator(source_id="paper-1", page=2),
+                        content="Accuracy is 92%.",
+                    )
+                ],
+                "support_links": [
+                    SupportLink(
+                        claim_id="claim-1", evidence_ids=("ev-1",), status="pending"
+                    )
+                ],
+            },
+            {},
+        )
+    )
+
+    assert result["grounding_status"] == "not_assessed"
+    assert result["citations"] == []

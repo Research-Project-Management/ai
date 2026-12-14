@@ -8,13 +8,15 @@ from dataclasses import dataclass
 import httpx
 
 from ai.agents.experiment.adapters.http import HttpExperimentGateway
-from ai.agents.experiment.application.contracts import ExperimentToolRegistry
-from ai.agents.experiment.application.hydration import ExperimentApplication
-from ai.agents.experiment.application.registry import build_default_experiment_tool_registry
+from ai.agents.experiment.capabilities.application.contracts import ExperimentToolRegistry
+from ai.agents.experiment.capabilities.application.hydration import ExperimentApplication
+from ai.agents.experiment.capabilities.application.registry import (
+    build_default_experiment_tool_registry,
+)
 from ai.agents.experiment.domain.ports import ExperimentGateway
-from ai.agents.experiment.workflow.graph import build_experiment_agent_spec
+from ai.agents.experiment.entrypoint import build_experiment_agent_definition
 from ai.shared.config.agents import ExperimentConfig
-from ai.shared.contracts.agent_spec import AgentSpec
+from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
@@ -29,7 +31,7 @@ class ExperimentModule:
     gateway: ExperimentGateway
     tool_registry: ExperimentToolRegistry
     application: ExperimentApplication
-    agent_spec: AgentSpec
+    agent_definition: AgentDefinition
 
 
 def build_experiment_module(
@@ -68,7 +70,7 @@ def build_experiment_module(
         timeout_seconds=min(300.0, max(45.0, cfg.timeout_seconds * cfg.max_steps)),
         hitl_policy=cfg.hitl_policy,
     )
-    spec = build_experiment_agent_spec(
+    agent_definition = build_experiment_agent_definition(
         llm,
         app,
         config=eff_agent_cfg,
@@ -78,7 +80,7 @@ def build_experiment_module(
         gateway=active_gateway,
         tool_registry=active_tools,
         application=app,
-        agent_spec=spec,
+        agent_definition=agent_definition,
     )
 
 

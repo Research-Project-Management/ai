@@ -7,10 +7,10 @@ import asyncio
 import pymupdf
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
-from ai.agents.rag.ingestion.parsers import build_default_parser_registry
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
+from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
+from ai.agents.rag.capabilities.ingestion.parsers import build_default_parser_registry
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
 from ai.shared.contracts.sources import AttachedSource
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.rag.ingestion.digest import (
+from ai.agents.rag.capabilities.ingestion.digest import (
     TimelineEventInput,
     build_timeline_digest_markdown,
     upsert_timeline_digest,
 )
-from ai.agents.rag.retrieval.contracts import RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
-from ai.agents.rag.retrieval.temporal import _is_timeline_query
+from ai.agents.rag.capabilities.retrieval.contracts import RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
+from ai.agents.rag.capabilities.retrieval.temporal import _is_timeline_query
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore

@@ -11,24 +11,29 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.rag.retrieval.contracts import RankedPassage
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
-from ai.agents.rag.workflow.confidence import (
+from ai.agents.rag.cache.service import RagResponseCache
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
+from ai.agents.rag.entrypoint import build_rag_agent_definition
+from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
+from ai.agents.rag.workflow.policies.confidence import (
     assess_passage_confidence,
     detect_faithfulness_risks,
 )
-from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
-from ai.agents.rag.workflow.grader import AdaptiveEvidenceGrader, build_grader
-from ai.agents.rag.workflow.graph import build_rag_agent_spec
-from ai.agents.rag.workflow.response_cache import RagResponseCache
-from ai.agents.rag.workflow.verifier import AdaptiveFaithfulnessVerifier, build_verifier
+from ai.agents.rag.workflow.policies.grading import AdaptiveEvidenceGrader, build_grader
+from ai.agents.rag.workflow.policies.verification import (
+    AdaptiveFaithfulnessVerifier,
+    build_verifier,
+)
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore
 
@@ -205,7 +210,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
                 "Generator LLM must NOT be called when all passages are CRAG incorrect!"
             )
 
-        rag_spec = build_rag_agent_spec(
+        rag_spec = build_rag_agent_definition(
             RunnableLambda(_rag_llm),
             engine,
             config=RagAgentConfig(
@@ -222,7 +227,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
         )
         assert direct_out.artifacts["attempts"] == 2
         assert direct_out.artifacts["abstained"] is True
-        assert direct_out.artifacts["crag_verdict"] == "incorrect"
+        assert direct_out.artifacts["evidence_verdict"] == "incorrect"
         assert direct_out.artifacts["escalate_to_web"] is True
         assert direct_out.content == ABSTENTION_RESPONSE
         assert direct_out.citations == ()
@@ -246,7 +251,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
         # Now run inside RootGraph with `search_mode: "web"`: CRAG `incorrect` deterministically escalates to web_search_agent!
         router_calls = 0
 
-        def _router_llm(_inp: LanguageModelInput) -> AIMessage:
+        def _control_llm(_inp: LanguageModelInput) -> AIMessage:
             nonlocal router_calls
             router_calls += 1
             return AIMessage(
@@ -264,8 +269,8 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
                 )
             )
 
-        async def _web_stub(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def _web_stub(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent="web_search_agent",
                 content="Phở bò truyền thống ninh xương ống với quế, hồi, thảo quả [[cite:1]].",
                 citations=(
@@ -284,11 +289,11 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
                     content="Phở bò truyền thống ninh xương ống với quế, hồi, thảo quả [[cite:1]]."
                 )
             ),
-            router_llm=RunnableLambda(_router_llm),
+            control_llm=RunnableLambda(_control_llm),
             registry=AgentRegistry(
                 [
                     rag_spec,
-                    AgentSpec(
+                    AgentDefinition(
                         name="web_search_agent",
                         description="Web search",
                         handler=_web_stub,

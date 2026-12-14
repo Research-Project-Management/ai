@@ -3,9 +3,10 @@
 from collections.abc import Sequence
 from typing import Final
 
-from ai.agents.rag.retrieval.contracts import RankedPassage
-from ai.shared.contracts.citations import CITATION_INSTRUCTIONS, format_evidence_tag
-from ai.shared.contracts.prompts import (
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
+from ai.shared.citations.markers import CITATION_INSTRUCTIONS, format_evidence_tag
+from ai.shared.prompting.composer import versioned_prompt
+from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
@@ -41,7 +42,8 @@ def format_passage_snippets(
     return lines
 
 
-def build_query_transform_prompt(
+@versioned_prompt("agent.rag.query_preparation")
+def build_query_preparation_prompt(
     *,
     attempt: int,
     max_queries: int,
@@ -79,6 +81,7 @@ def build_query_transform_prompt(
     )
 
 
+@versioned_prompt("agent.rag.grade")
 def build_grade_prompt(*, max_queries: int) -> str:
     """Build prompt for semantic evidence sufficiency, 3-band CRAG confidence, and gap grading."""
     return build_json_system_prompt(
@@ -102,6 +105,7 @@ def build_grade_prompt(*, max_queries: int) -> str:
     )
 
 
+@versioned_prompt("agent.rag.verify")
 def build_verify_prompt() -> str:
     """Build faithfulness verification prompt for post-generation critique."""
     return build_json_system_prompt(
@@ -121,6 +125,30 @@ def build_verify_prompt() -> str:
     )
 
 
+@versioned_prompt("agent.rag.support")
+def build_support_prompt() -> str:
+    """Build the structured claim-to-evidence support assessment prompt."""
+    return build_json_system_prompt(
+        role="You are a strict scientific claim-to-evidence assessor.",
+        schema=(
+            '{"claims": [{"claim_id": "claim-1", "status": "supported", '
+            '"evidence_ids": ["source:0"], "confidence": 0.9, "rationale": "..."}]}'
+        ),
+        rules=(
+            (
+                "Assess every claim independently using only the supplied evidence. Do not use "
+                "world knowledge or the answer's citation marker alone as proof."
+            ),
+            (
+                "Use status supported only when the evidence entails the claim; partial when it "
+                "supports only part; contradicted when it conflicts; insufficient when it does "
+                "not establish the claim. Return every claim_id exactly once."
+            ),
+        ),
+    )
+
+
+@versioned_prompt("agent.rag.grounded_answer")
 def build_grounded_answer_prompt() -> str:
     """Build grounded inline-citation synthesis system prompt."""
     return build_synthesis_system_prompt(
