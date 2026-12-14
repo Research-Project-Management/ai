@@ -6,13 +6,13 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.shared.contracts.agent_spec import AgentOutput
+from ai.shared.contracts.agents.registry import AgentName
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.harness import (
     BLACKBOARD_ENTITY_ID_KEYS,
     ArtifactVisibility,
     BlackboardEntry,
 )
-from ai.shared.contracts.orchestration import AgentName
 from ai.shared.contracts.text import prune_head_tail
 
 _MAX_SUMMARY_CHARS = 3000
@@ -79,13 +79,13 @@ def _walk_ids(
 
 
 def extract_blackboard_entries(
-    outputs: Sequence[AgentOutput],
+    outputs: Sequence[AgentResult],
     *,
     round_index: int,
     air_gapped_agents: frozenset[str] = frozenset(),
     start_offset: int = 0,
 ) -> list[BlackboardEntry]:
-    """Convert newly produced `AgentOutput` items into immutable `BlackboardEntry` records."""
+    """Convert newly produced agent results into immutable `BlackboardEntry` records."""
     entries: list[BlackboardEntry] = []
     for idx, out in enumerate(outputs[start_offset:], start=start_offset + 1):
         id_bucket: dict[str, list[str]] = defaultdict(list)
@@ -118,7 +118,7 @@ def extract_blackboard_entries(
             "public_safe" if out.agent in air_gapped_agents else "workspace_private"
         )
         summary = (
-            f"[ERROR] {out.error or 'Specialist failed'}"
+            f"[ERROR] {(out.error_detail.message if out.error_detail else out.error) or 'Specialist failed'}"
             if out.status == "error"
             else _clip(out.content.strip(), _MAX_SUMMARY_CHARS)
         )
@@ -193,7 +193,7 @@ def render_blackboard_handoff(
 
 
 def build_structured_handoff(
-    prior_outputs: Sequence[AgentOutput],
+    prior_outputs: Sequence[AgentResult],
     *,
     max_chars: int = 3000,
     include_prose: bool = True,

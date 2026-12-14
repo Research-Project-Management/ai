@@ -17,38 +17,37 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from ai.agents.editor.gateway.contracts import EditorGateway
+from ai.agents.editor.adapters.gateway.contracts import EditorGateway
 from ai.agents.experiment.domain.ports import ExperimentGateway
-from ai.agents.library.gateway.contracts import LibraryGateway
-from ai.agents.project.gateway.contracts import ProjectGateway
-from ai.agents.rag.ingestion.jobs import IngestionJobRunner, build_ingestion_job_store
-from ai.agents.rag.ingestion.parsers import ParserRegistry
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.retrieval.contracts import Reranker
-from ai.agents.rag.retrieval.engine import RetrievalEngine
-from ai.agents.web_search.fetch.ladder import UrlFetchLadder
-from ai.agents.web_search.search.registry import SearchProviderRegistry
+from ai.agents.library.adapters.gateway.contracts import LibraryGateway
+from ai.agents.project.adapters.gateway.contracts import ProjectGateway
+from ai.agents.rag.capabilities.ingestion.job_runner import IngestionJobRunner
+from ai.agents.rag.capabilities.ingestion.job_store import build_ingestion_job_store
+from ai.agents.rag.capabilities.ingestion.parsers import ParserRegistry
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.retrieval.contracts import Reranker
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
+from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
 from ai.composition.builder import InfraBundle, build_agents, build_models, enter_infra
 from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.guards import (
+from ai.orchestrator.governance.guards import (
     CitationIntegrityGuard,
     DefaultInputGuard,
     GroundednessIntegrityGuard,
 )
+from ai.orchestrator.graph import build_root_graph
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.audit import RunAuditStore
+from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.health import HealthProbe
+from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
 from ai.shared.contracts.memory import SpaceMemory
-from ai.shared.contracts.orchestration import (
-    AgentRegistry,
-    ContextWindowPolicy,
-    InputGuard,
-    OutputGuard,
-)
+from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLeaseStore
 from ai.shared.contracts.session import ContextBudget, ContextCompactor
@@ -59,6 +58,7 @@ from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.llm.lifecycle import LLMLifecycle
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
 from ai.shared.persistence.audit import MemoryAuditStore, create_audit_store
 from ai.shared.persistence.health import build_infrastructure_probes
@@ -75,7 +75,11 @@ from ai.shared.resilience.concurrency import (
     RunConcurrencyGate,
     build_concurrency_gate,
 )
-from ai.shared.resilience.metrics import LLMCallMetrics, ToolExecutionMetrics
+from ai.shared.resilience.metrics import (
+    ClassificationMetrics,
+    LLMCallMetrics,
+    ToolExecutionMetrics,
+)
 from ai.shared.resilience.mutations import JournalStore, build_journal
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.resilience.token_budget import TokenBudget, create_token_budget
@@ -102,7 +106,10 @@ class AppContainer:
     rate_limiter: RateLimiter
     token_budget: TokenBudget
     llm_metrics: LLMCallMetrics
+    llm_lifecycle: LLMLifecycle
+    byok_budget: TokenBudget
     tool_metrics: ToolExecutionMetrics
+    classification_metrics: ClassificationMetrics
     circuit_breakers: CircuitBreakerRegistry
     mutation_journal: JournalStore
     shared_http_client: httpx.AsyncClient
@@ -129,8 +136,9 @@ class RuntimeOverrides:
     """Optional dependency and configuration overrides for application startup."""
 
     llm: ChatRunnable | None = None
-    fast_llm: ChatRunnable | None = None
-    router_llm: ChatRunnable | None = None
+    utility_llm: ChatRunnable | None = None
+    control_llm: ChatRunnable | None = None
+    classifier_llm: ChatRunnable | None = None
     registry: AgentRegistry | None = None
     context_policy: ContextWindowPolicy | None = None
     compactor: ContextCompactor | None = None
@@ -217,11 +225,13 @@ def build_lifespan(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         llm_metrics = LLMCallMetrics()
+        classification_metrics = ClassificationMetrics()
+        llm_lifecycle = LLMLifecycle(settings.llm, llm_metrics)
         models = build_models(
             settings,
             llm=ov.llm,
-            fast_llm=ov.fast_llm,
-            router_llm=ov.router_llm,
+            utility_llm=ov.utility_llm,
+            control_llm=ov.control_llm,
             llm_metrics=llm_metrics,
         )
         input_guards: tuple[InputGuard, ...] = (
@@ -234,8 +244,9 @@ def build_lifespan(
         )
 
         async with AsyncExitStack() as stack:
+            stack.callback(llm_lifecycle.close)
             seen_models: set[int] = set()
-            for m in (models.default, models.fast, models.router, models.agent):
+            for m in (models.response, models.utility, models.control, models.specialist):
                 if isinstance(m, ContextAwareChatRunnable) and id(m) not in seen_models:
                     seen_models.add(id(m))
                     stack.push_async_callback(m.aclose)
@@ -273,18 +284,20 @@ def build_lifespan(
                 context_budget=context_budget,
                 task_tracker=background_tasks,
             )
+            stack.push_async_callback(agents.rag_module.aclose)
             active_registry = (
-                ov.registry if ov.registry is not None else AgentRegistry(agents.specs)
+                ov.registry if ov.registry is not None else AgentRegistry(agents.definitions)
             )
             external_ingest_queue = None
             if settings.ingestion.worker_mode == "worker" and infra.redis is not None:
-                from ai.agents.rag.ingestion.queue import RedisIngestionQueue
+                from ai.agents.rag.capabilities.ingestion.queue import RedisIngestionQueue
 
                 external_ingest_queue = RedisIngestionQueue(
                     infra.redis,
                     stream_key=settings.ingestion.queue_stream_key,
                     group_name=settings.ingestion.queue_group_name,
                     max_queue_size=settings.ingestion.max_queue_size,
+                    dead_letter_stream_key=settings.ingestion.queue_dead_letter_stream_key,
                 )
             ingestion_job_runner = IngestionJobRunner(
                 agents.ingestion_pipeline,
@@ -349,9 +362,9 @@ def build_lifespan(
                 compactor: ContextCompactor,
             ) -> CompiledStateGraph:
                 return build_root_graph(
-                    llm=models.default,
-                    fast_llm=models.fast,
-                    router_llm=models.router,
+                    llm=models.response,
+                    utility_llm=models.utility,
+                    control_llm=models.control,
                     registry=active_registry,
                     context_policy=active_context_policy,
                     compactor=compactor,
@@ -364,12 +377,37 @@ def build_lifespan(
                     preset_registry=preset_registry,
                     mcp_registry=mcp_registry,
                     http_client=infra.http,
+                    classification_metrics=classification_metrics,
+                    # A caller-provided control runnable is commonly a scripted
+                    # supervisor in tests or an explicitly scoped deployment.
+                    # Keep classifier and supervisor dependencies separate so a
+                    # planner response can never be consumed as classifier data.
+                    classifier_llm=(
+                        ov.classifier_llm
+                        if ov.classifier_llm is not None
+                        else (
+                            models.control
+                            if ov.llm is None and ov.control_llm is None
+                            else None
+                        )
+                    ),
+                    enable_semantic_classification=(
+                        ov.classifier_llm is not None
+                        or (ov.llm is None and ov.control_llm is None)
+                    ),
+                    # Context planning is another control-plane LLM call.  Do
+                    # not silently multiplex it onto a caller's custom
+                    # supervisor stub; production wiring still enables it for
+                    # the managed control model.
+                    enable_semantic_context_planning=(
+                        ov.llm is None and ov.control_llm is None
+                    ),
                 )
 
             session_compactor: ContextCompactor = (
                 ov.compactor
                 if ov.compactor is not None
-                else RollingSummaryCompactor.from_budget(models.router, context_budget)
+                else RollingSummaryCompactor.from_budget(models.control, context_budget)
             )
             app.state.container = AppContainer(
                 settings=settings,
@@ -386,7 +424,10 @@ def build_lifespan(
                 rate_limiter=rate_limiter,
                 token_budget=create_token_budget(infra.redis, config=settings.token_budget),
                 llm_metrics=llm_metrics,
+                llm_lifecycle=llm_lifecycle,
+                byok_budget=create_token_budget(infra.redis, config=settings.byok_budget),
                 tool_metrics=ToolExecutionMetrics(),
+                classification_metrics=classification_metrics,
                 circuit_breakers=agents.circuit_breakers,
                 mutation_journal=build_journal(infra.redis),
                 shared_http_client=infra.http,

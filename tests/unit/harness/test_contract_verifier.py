@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from ai.harness.verification.contract import verify_turn_completion
-from ai.shared.contracts.agent_spec import AgentOutput
-from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.output import DraftOutput
 
 
 def test_specialist_conflict_requires_bounded_replan() -> None:
@@ -10,8 +11,8 @@ def test_specialist_conflict_requires_bounded_replan() -> None:
         content="Conflicting review results.",
         artifacts={"output_conflicts": [{"task_id": "review"}]},
         agent_outputs=(
-            AgentOutput(agent="editor", task_id="review", content="accept"),
-            AgentOutput(agent="library", task_id="review", content="reject"),
+            AgentResult(agent="editor", task_id="review", content="accept"),
+            AgentResult(agent="library", task_id="review", content="reject"),
         ),
     )
 

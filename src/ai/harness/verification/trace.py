@@ -12,10 +12,17 @@ from ai.shared.contracts.run_control import RunUsage
 
 @dataclass(frozen=True)
 class AgentTraceSpan:
-    """Immutable execution span for a single specialist or supervisor step."""
+    """Immutable structured span for one control-plane or agent operation."""
 
     agent: str
     round_index: int
+    operation: str = "invoke_agent"
+    task_id: str = ""
+    prompt_id: str = ""
+    prompt_version: str = ""
+    model_provider: str = ""
+    model_name: str = ""
+    attempt: int = 0
     status: str = "ok"
     latency_ms: float = 0.0
     input_tokens: int = 0
@@ -66,8 +73,16 @@ class RunTraceRecorder:
         *,
         agent: str,
         round_index: int,
+        operation: str = "invoke_agent",
+        task_id: str = "",
+        prompt_id: str = "",
+        prompt_version: str = "",
+        model_provider: str = "",
+        model_name: str = "",
+        attempt: int = 0,
         status: str = "ok",
         usage: RunUsage | None = None,
+        latency_ms: float | None = None,
         cost_usd: float = 0.0,
         note: str = "",
     ) -> AgentTraceSpan:
@@ -75,8 +90,19 @@ class RunTraceRecorder:
         span = AgentTraceSpan(
             agent=agent.strip() or "unknown",
             round_index=max(0, round_index),
+            operation=operation.strip() or "invoke_agent",
+            task_id=task_id.strip(),
+            prompt_id=prompt_id.strip(),
+            prompt_version=prompt_version.strip(),
+            model_provider=model_provider.strip(),
+            model_name=model_name.strip(),
+            attempt=max(0, attempt),
             status=status.strip() or "ok",
-            latency_ms=usage.latency_ms if usage is not None else 0.0,
+            latency_ms=(
+                usage.latency_ms
+                if usage is not None
+                else max(0.0, float(latency_ms or 0.0))
+            ),
             input_tokens=usage.input_tokens if usage is not None else 0,
             output_tokens=usage.output_tokens if usage is not None else 0,
             total_tokens=usage.total_tokens if usage is not None else 0,
@@ -108,6 +134,27 @@ class RunTraceRecorder:
             "elapsed_ms": elapsed_ms,
             "halted": bool(self._halt_reason),
             "halt_reason": self._halt_reason,
+            "spans": [
+                {
+                    "agent": span.agent,
+                    "operation": span.operation,
+                    "round_index": span.round_index,
+                    "task_id": span.task_id,
+                    "prompt_id": span.prompt_id,
+                    "prompt_version": span.prompt_version,
+                    "model_provider": span.model_provider,
+                    "model_name": span.model_name,
+                    "attempt": span.attempt,
+                    "status": span.status,
+                    "latency_ms": span.latency_ms,
+                    "input_tokens": span.input_tokens,
+                    "output_tokens": span.output_tokens,
+                    "total_tokens": span.total_tokens,
+                    "cost_usd": span.cost_usd,
+                    "note": span.note,
+                }
+                for span in self._spans
+            ],
             "verdicts": [
                 {
                     "approved": verdict.approved,

@@ -11,16 +11,15 @@ from ai.harness.budget.governor import BudgetPolicy, evaluate_budget
 from ai.harness.budget.tracker import RunCostTracker, TokenUsage
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes.root import RootGraphNodes
-from ai.shared.contracts.agent_spec import (
-    AgentOutput,
-    AgentSpec,
-    AgentTaskAssignment,
-    RootState,
-    RoutingDecision,
-)
-from ai.shared.contracts.orchestration import AgentName, AgentRegistry, RoutePlanner
+from ai.orchestrator.pipeline.nodes import RootGraphNodes
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
 def test_token_usage_validation_and_addition() -> None:
@@ -148,14 +147,14 @@ class _CountingPlanner(RoutePlanner):
 
     async def plan(
         self,
-        state: RootState,
+        state: WorkflowState,
         registry: AgentRegistry,
         config: RunnableConfig,
-    ) -> tuple[RoutingDecision, RunUsage]:
+    ) -> tuple[RouteDecision, RunUsage]:
         del state, registry, config
         self.calls += 1
         return (
-            RoutingDecision(
+            RouteDecision(
                 mode="delegate",
                 targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction="Search"),),
                 needs_followup=False,
@@ -166,7 +165,7 @@ class _CountingPlanner(RoutePlanner):
 
 @pytest.mark.asyncio
 async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exceeded() -> None:
-    async def _noop_rag(state: RootState, config: RunnableConfig) -> str:
+    async def _noop_rag(state: WorkflowState, config: RunnableConfig) -> str:
         del state, config
         return "ok"
 
@@ -178,7 +177,7 @@ async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exc
     nodes = RootGraphNodes(
         llm=RunnableLambda(_fake_chat),
         registry=AgentRegistry(
-            [AgentSpec(name=AgentName.RAG, description="Workspace RAG", handler=_noop_rag)]
+            [AgentDefinition(name=AgentName.RAG, description="Workspace RAG", handler=_noop_rag)]
         ),
         planner=planner,
         context_policy=SlidingWindowContextPolicy(),
@@ -188,26 +187,26 @@ async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exc
         harness=MultiAgentHarness(budget_policy=BudgetPolicy(max_tokens=500)),
     )
 
-    direct_state: RootState = {
+    direct_state: WorkflowState = {
         "messages": [HumanMessage(content="Search my docs")],
         "round_count": 0,
         "usage": RunUsage(input_tokens=300, output_tokens=200, total_tokens=500),
     }
-    direct_out = await nodes.supervisor(direct_state, {"configurable": {"harness_profile": "full"}})
+    direct_out = await nodes.plan(direct_state, {"configurable": {"harness_profile": "full"}})
     assert planner.calls == 0
     assert direct_out["routing_decision"].mode == "direct"
     assert "run budget exceeded" in direct_out["routing_decision"].reasoning
     assert direct_out["harness_telemetry"].llm_hops == 0
     assert direct_out["harness_telemetry"].pre_route_bypasses == 1
 
-    synth_state: RootState = {
+    synth_state: WorkflowState = {
         "messages": [HumanMessage(content="Continue researching")],
         "round_count": 1,
-        "agent_outputs": [AgentOutput(agent=AgentName.RAG, content="Partial findings")],
+        "agent_outputs": [AgentResult(agent=AgentName.RAG, content="Partial findings")],
         "executed_rounds": ["rag_agent"],
         "usage": RunUsage(input_tokens=400, output_tokens=200, total_tokens=600),
     }
-    synth_out = await nodes.supervisor(synth_state, {"configurable": {"harness_profile": "full"}})
+    synth_out = await nodes.plan(synth_state, {"configurable": {"harness_profile": "full"}})
     assert planner.calls == 0
     assert synth_out["routing_decision"].mode == "synthesize"
     assert "run budget exceeded" in synth_out["routing_decision"].reasoning

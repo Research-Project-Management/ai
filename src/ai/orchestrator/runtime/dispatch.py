@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from ai.orchestrator.contracts.delegation import DelegationPlan
-from ai.shared.contracts.agent_spec import AgentTaskAssignment, RootState
+from ai.orchestrator.contracts.delegation_plan import DelegationPlan
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
-def planned_targets(state: RootState) -> tuple[AgentTaskAssignment, ...]:
+def planned_targets(state: WorkflowState) -> tuple[AgentTaskAssignment, ...]:
     """Return validated specialist assignments from the active delegation plan."""
     raw_plan = state.get("delegation_plan")
     if raw_plan:

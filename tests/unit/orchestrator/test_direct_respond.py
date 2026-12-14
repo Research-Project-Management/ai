@@ -1,4 +1,4 @@
-"""Unit tests for `RootGraphNodes.direct_respond` system instructions."""
+"""Unit tests for `RootGraphNodes.direct_executor` system instructions."""
 
 from __future__ import annotations
 
@@ -8,25 +8,28 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes.root import RootGraphNodes
-from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
-from ai.shared.contracts.agent_spec import AgentSpec, RootState, RoutingDecision
-from ai.shared.contracts.orchestration import AgentName, AgentRegistry, RoutePlanner
+from ai.orchestrator.pipeline.nodes import RootGraphNodes
+from ai.orchestrator.prompting.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
 class _NoopPlanner(RoutePlanner):
     async def plan(
         self,
-        state: RootState,
+        state: WorkflowState,
         registry: AgentRegistry,
         config: RunnableConfig,
-    ) -> tuple[RoutingDecision, RunUsage]:
+    ) -> tuple[RouteDecision, RunUsage]:
         del state, registry, config
-        return RoutingDecision(mode="direct", targets=(), needs_followup=False), RunUsage()
+        return RouteDecision(mode="direct", targets=(), needs_followup=False), RunUsage()
 
 
-async def test_direct_respond_prepends_flux_identity_and_language_system_prompt() -> None:
+async def test_direct_executor_prepends_flux_identity_and_language_system_prompt() -> None:
     """Direct responses must include Flux identity and user-language instructions first."""
     captured: list[list[BaseMessage]] = []
 
@@ -46,12 +49,12 @@ async def test_direct_respond_prepends_flux_identity_and_language_system_prompt(
         has_blocking_guards=False,
         max_rounds=2,
     )
-    state: RootState = {
+    state: WorkflowState = {
         "messages": [HumanMessage(content="xin chào")],
         "round_count": 0,
     }
 
-    result = await nodes.direct_respond(state, {})
+    result = await nodes.direct_executor(state, {})
 
     assert result["route"] == "direct"
     assert result["final_response"] == "Xin chào! Tôi là Flux AI Assistant."
@@ -69,14 +72,14 @@ async def test_direct_respond_prepends_flux_identity_and_language_system_prompt(
 def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() -> None:
     """When active page context exists, edit/apply follow-ups must never fall back to `direct`."""
 
-    async def _noop_editor(state: RootState, config: RunnableConfig) -> str:
+    async def _noop_editor(state: WorkflowState, config: RunnableConfig) -> str:
         del state, config
         return "patched"
 
     registry = AgentRegistry(
-        [AgentSpec(name=AgentName.EDITOR, description="LaTeX editor", handler=_noop_editor)]
+        [AgentDefinition(name=AgentName.EDITOR, description="LaTeX editor", handler=_noop_editor)]
     )
-    direct_decision = RoutingDecision(mode="direct", reasoning="router fallback")
+    direct_decision = RouteDecision(mode="direct", reasoning="router fallback")
 
     upgraded = DEFAULT_POLICIES.apply(
         direct_decision,

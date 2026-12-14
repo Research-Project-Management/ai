@@ -8,8 +8,10 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.harness.engine import MultiAgentHarness
 from ai.harness.security.guardrails import detect_prompt_injection, redact_secrets
-from ai.orchestrator.guards import DefaultInputGuard
-from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput, InputGuardViolation
+from ai.orchestrator.governance.guards import DefaultInputGuard
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.input import InputGuardViolation
+from ai.shared.contracts.output import DraftOutput
 
 
 def test_detect_prompt_injection_identifies_known_attack_patterns() -> None:

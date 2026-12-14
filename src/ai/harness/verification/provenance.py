@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from ai.shared.contracts.citations import CitationItem, sanitize_citation_markers
-from ai.shared.contracts.orchestration import DraftOutput
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.citation_integrity import sanitize_citation_markers
+from ai.shared.contracts.output import DraftOutput
 
 
 def apply_citation_provenance_gate(
@@ -14,12 +15,19 @@ def apply_citation_provenance_gate(
     """Deduplicate citations and strip phantom `[[cite:N]]` markers; return `(draft, stripped_count)`."""
     if not enabled:
         return draft, 0
-    seen: set[tuple[int | None, str, int | None, str]] = set()
+    seen: set[tuple[int | None, str, str | None, int | None, str | None, str]] = set()
     unique: list[CitationItem] = []
     for cite in draft.citations:
         if not cite.source_id.strip():
             continue
-        key = (cite.index, cite.source_id, cite.page, cite.snippet)
+        key = (
+            cite.index,
+            cite.source_id,
+            cite.evidence_id,
+            cite.page,
+            cite.locator,
+            cite.snippet,
+        )
         if key not in seen:
             seen.add(key)
             unique.append(cite)

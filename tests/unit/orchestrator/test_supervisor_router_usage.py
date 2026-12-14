@@ -1,4 +1,4 @@
-"""Seam tests verifying Supervisor router RunUsage is accumulated into RootState.usage."""
+"""Seam tests verifying Supervisor router RunUsage is accumulated into WorkflowState.usage."""
 
 from __future__ import annotations
 
@@ -10,9 +10,12 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState, RoutingDecision
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
 async def test_root_graph_includes_router_usage_in_delegated_turn() -> None:
@@ -31,8 +34,8 @@ async def test_root_graph_includes_router_usage_in_delegated_turn() -> None:
     def _main(_inp: LanguageModelInput) -> AIMessage:
         return AIMessage(content="unused")
 
-    async def _specialist(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def _specialist(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="specialist",
             content="Specialist answer",
             usage=RunUsage(input_tokens=100, output_tokens=40, total_tokens=140),
@@ -40,11 +43,11 @@ async def test_root_graph_includes_router_usage_in_delegated_turn() -> None:
         )
 
     registry = AgentRegistry(
-        [AgentSpec(name="specialist", description="Test specialist", handler=_specialist)]
+        [AgentDefinition(name="specialist", description="Test specialist", handler=_specialist)]
     )
     graph = build_root_graph(
         llm=RunnableLambda(_main),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=registry,
     )
 
@@ -68,13 +71,13 @@ async def test_root_graph_includes_router_usage_in_direct_turn() -> None:
             usage_metadata={"input_tokens": 80, "output_tokens": 25, "total_tokens": 105},
         )
 
-    async def _noop(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(agent="helper", content="unused", is_final=True)
+    async def _noop(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(agent="helper", content="unused", is_final=True)
 
-    registry = AgentRegistry([AgentSpec(name="helper", description="Helper", handler=_noop)])
+    registry = AgentRegistry([AgentDefinition(name="helper", description="Helper", handler=_noop)])
     graph = build_root_graph(
         llm=RunnableLambda(_main),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=registry,
     )
 
@@ -92,9 +95,9 @@ async def test_custom_route_planner_returns_decision_and_usage() -> None:
             state: Any,
             registry: AgentRegistry,
             config: RunnableConfig,
-        ) -> tuple[RoutingDecision, RunUsage]:
+        ) -> tuple[RouteDecision, RunUsage]:
             del state, registry, config
-            return RoutingDecision(mode="direct", reasoning="plain planner"), RunUsage()
+            return RouteDecision(mode="direct", reasoning="plain planner"), RunUsage()
 
     def _main(_inp: LanguageModelInput) -> AIMessage:
         return AIMessage(
@@ -102,10 +105,10 @@ async def test_custom_route_planner_returns_decision_and_usage() -> None:
             usage_metadata={"input_tokens": 12, "output_tokens": 8, "total_tokens": 20},
         )
 
-    async def _noop(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(agent="helper", content="unused", is_final=True)
+    async def _noop(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(agent="helper", content="unused", is_final=True)
 
-    registry = AgentRegistry([AgentSpec(name="helper", description="Helper", handler=_noop)])
+    registry = AgentRegistry([AgentDefinition(name="helper", description="Helper", handler=_noop)])
     graph = build_root_graph(
         llm=RunnableLambda(_main),
         planner=_PlainPlanner(),

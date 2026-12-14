@@ -46,13 +46,15 @@ from ai.harness.security.guardrails import (
 from ai.harness.verification.contract import verify_turn_completion
 from ai.harness.verification.provenance import apply_citation_provenance_gate
 from ai.harness.verification.trace import RunTraceRecorder
-from ai.shared.contracts.agent_spec import AgentOutput, RoutingDecision
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.harness import (
     BlackboardEntry,
     HarnessProfile,
     VerificationVerdict,
 )
-from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
+from ai.shared.contracts.output import DraftOutput
+from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary
 
@@ -177,18 +179,18 @@ class MultiAgentHarness:
         ctx: PolicyContext,
         *,
         config: RunnableConfig | Mapping[str, Any] | None = None,
-    ) -> RoutingDecision | None:
+    ) -> RouteDecision | None:
         """Resolve deterministic turns in 0ms without invoking the Supervisor LLM."""
         profile = self.resolve_profile(config)
         return pre_route_turn(ctx, scope_enabled=profile.scope_airgap)
 
     def intercept_plan(
         self,
-        decision: RoutingDecision,
+        decision: RouteDecision,
         ctx: PolicyContext,
         *,
         config: RunnableConfig | Mapping[str, Any] | None = None,
-    ) -> tuple[RoutingDecision, bool]:
+    ) -> tuple[RouteDecision, bool]:
         """Enforce scope policies over a planner decision; return `(adjusted_decision, changed)`."""
         if not self.resolve_profile(config).scope_airgap:
             return decision, False
@@ -197,7 +199,7 @@ class MultiAgentHarness:
 
     def record_round_blackboard(
         self,
-        outputs: Sequence[AgentOutput],
+        outputs: Sequence[AgentResult],
         *,
         existing_entries: Sequence[BlackboardEntry],
         round_index: int,
@@ -207,7 +209,11 @@ class MultiAgentHarness:
         """Extract typed Blackboard entries for newly completed specialist outputs."""
         if not blackboard_enabled or len(outputs) <= len(existing_entries):
             return []
-        air_gapped = frozenset(spec.name for spec in registry.specs if spec.air_gapped)
+        air_gapped = frozenset(
+            agent_definition.name
+            for agent_definition in registry.definitions
+            if agent_definition.air_gapped
+        )
         return extract_blackboard_entries(
             outputs,
             round_index=round_index,
@@ -282,8 +288,8 @@ class MultiAgentHarness:
 
     def is_duplicate_round(
         self,
-        decision: RoutingDecision,
-        previous_decision: RoutingDecision | None,
+        decision: RouteDecision,
+        previous_decision: RouteDecision | None,
         *,
         remaining_stages: Sequence[Any] = (),
         verification_feedback: str = "",
@@ -302,7 +308,7 @@ class MultiAgentHarness:
     def should_replan_after_round(
         self,
         *,
-        prior_outputs: Sequence[AgentOutput],
+        prior_outputs: Sequence[AgentResult],
         executed_rounds: Sequence[str],
         request_context: Mapping[str, Any] | None,
         registry: AgentRegistry,

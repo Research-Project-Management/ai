@@ -6,11 +6,11 @@ import logging
 from collections.abc import Sequence
 
 import httpx
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 
+from ai.orchestrator.prompting.compaction import build_compaction_messages
 from ai.shared.contracts.errors import CONTEXT_OVERFLOW_MARKERS
-from ai.shared.contracts.prompts import CLEAN_TYPOGRAPHY_RULE
 from ai.shared.contracts.session import (
     CompactionConfig,
     ContextBudget,
@@ -22,14 +22,6 @@ from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
 
 logger = logging.getLogger(__name__)
-
-_COMPACTION_SYSTEM_PROMPT = (
-    "Condense earlier conversation into a concise, factual working summary for future turns.\n"
-    "Rules:\n"
-    "1. Preserve user goals, constraints, decisions, file/document/citation/entity IDs, and open questions.\n"
-    f"2. Rely strictly on the transcript and prior summary; never invent details. {CLEAN_TYPOGRAPHY_RULE}"
-)
-
 
 def is_context_overflow_error(exc: Exception) -> bool:
     """Return True when an LLM provider exception indicates a prompt context-window overflow."""
@@ -170,15 +162,11 @@ class RollingSummaryCompactor:
         if not newly_shadowed:
             return None
 
-        parts: list[str] = []
-        if existing is not None:
-            parts.append(f"Existing summary:\n{existing.text}")
-        parts.append(f"New earlier turns to fold in:\n{newly_shadowed}")
-        parts.append(f"Write an updated summary under {cfg.max_summary_chars} characters.")
-        prompt_messages: list[BaseMessage] = [
-            SystemMessage(content=_COMPACTION_SYSTEM_PROMPT),
-            HumanMessage(content="\n\n".join(parts)),
-        ]
+        prompt_messages: list[BaseMessage] = build_compaction_messages(
+            existing_summary=existing.text if existing is not None else None,
+            newly_shadowed=newly_shadowed,
+            max_summary_chars=cfg.max_summary_chars,
+        )
 
         try:
             response = await self._llm.ainvoke(prompt_messages, config=with_nostream(config))

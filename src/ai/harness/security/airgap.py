@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Final
 
-from ai.shared.contracts.orchestration import AgentName, AgentRegistry
+from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
 
 _PRIVATE_CONTEXT_KEYS: Final[frozenset[str]] = frozenset(
     {

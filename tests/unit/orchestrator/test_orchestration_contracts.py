@@ -3,13 +3,15 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from ai.orchestrator.contracts.delegation import DelegationPlan, DelegationTask
-from ai.orchestrator.contracts.handoff import AgentHandoff, EvidenceItem
-from ai.orchestrator.planning.conflicts import find_output_conflicts
-from ai.orchestrator.planning.delegation import build_delegation_plan
+from ai.orchestrator.contracts.delegation_plan import DelegationPlan, DelegationTask
+from ai.orchestrator.pipeline.planner.conflicts import find_output_conflicts
+from ai.orchestrator.pipeline.planner.delegation import build_delegation_plan
 from ai.orchestrator.runtime.completion import plan_completion_status
 from ai.orchestrator.runtime.dispatch import planned_targets
-from ai.shared.contracts.agent_spec import AgentOutput, AgentTaskAssignment, RoutingDecision
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.agents.handoff import AgentHandoff, EvidenceItem
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.routing.decision import RouteDecision
 
 
 def test_delegation_plan_describes_bounded_execution() -> None:
@@ -70,7 +72,7 @@ def test_completed_handoff_rejects_missing_evidence() -> None:
 
 def test_routing_decision_becomes_runtime_delegation_plan() -> None:
     plan = build_delegation_plan(
-        RoutingDecision(
+        RouteDecision(
             mode="delegate",
             plan_summary="Return a cited comparison",
             targets=(
@@ -123,13 +125,13 @@ def test_plan_completion_requires_all_task_outputs() -> None:
         completion_criteria=("Both sources are reviewed",),
     )
 
-    assert plan_completion_status(plan, [AgentOutput(agent="library", task_id="one")]) == "pending"
+    assert plan_completion_status(plan, [AgentResult(agent="library", task_id="one")]) == "pending"
     assert (
         plan_completion_status(
             plan,
             [
-                AgentOutput(agent="library", task_id="one"),
-                AgentOutput(agent="library", task_id="two"),
+                AgentResult(agent="library", task_id="one"),
+                AgentResult(agent="library", task_id="two"),
             ],
         )
         == "complete"
@@ -139,8 +141,8 @@ def test_plan_completion_requires_all_task_outputs() -> None:
 def test_conflict_detector_reports_disagreement_for_same_task() -> None:
     conflicts = find_output_conflicts(
         [
-            AgentOutput(agent="editor", task_id="review", content="Accept"),
-            AgentOutput(agent="library", task_id="review", content="Reject"),
+            AgentResult(agent="editor", task_id="review", content="Accept"),
+            AgentResult(agent="library", task_id="review", content="Reject"),
         ]
     )
 

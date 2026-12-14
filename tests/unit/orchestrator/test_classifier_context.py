@@ -1,0 +1,134 @@
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from langchain_core.language_models import LanguageModelInput
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableLambda
+
+from ai.orchestrator.pipeline.classifier.context import build_classification_context
+from ai.orchestrator.pipeline.classifier.semantic import LLMSemanticClassifier
+from ai.shared.contracts.classification import ClassificationContext, ContextFact
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.session import SessionSummary
+
+
+def test_classification_context_is_bounded_and_relevant() -> None:
+    state = {
+        "messages": [
+            HumanMessage(content="Chúng ta đang nghiên cứu RAG"),
+            HumanMessage(content="Viết tiếp phần này"),
+        ],
+        "session_summary": SessionSummary(
+            text="Đang viết literature review về RAG.",
+            compacted_count=2,
+        ),
+        "context": {
+            "active_topic": "RAG",
+            "current_artifact": "literature-review.md",
+            "workspace_constraints": ["citation_required"],
+        },
+        "plan_summary": "Research then edit",
+    }
+
+    projected = build_classification_context(state)
+
+    assert projected.active_topic is not None
+    assert projected.active_topic.value == "RAG"
+    assert projected.current_artifact is not None
+    assert projected.current_artifact.value == "literature-review.md"
+    assert projected.conversation_summary is not None
+    assert projected.conversation_summary.value == "Đang viết literature review về RAG."
+    assert projected.recent_turns[0].value == "human: Chúng ta đang nghiên cứu RAG"
+    assert projected.workspace_constraints[0].value == "citation_required"
+    assert len(projected.model_dump_json()) < 5_000
+
+
+def test_expired_context_is_excluded_from_prompt_payload() -> None:
+    expired = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    context = ClassificationContext(
+        active_topic=ContextFact(
+            value="stale-topic",
+            source="system_derived",
+            scope="thread",
+            expires_at=expired,
+        )
+    )
+
+    assert context.prompt_payload() == {}
+
+
+def _envelope() -> InputEnvelope:
+    message = EnvelopeMessage(role="user", content="Viết tiếp phần này", sequence=0)
+    return InputEnvelope(
+        request_id="req-context",
+        trace_id="trace-context",
+        conversation_id="chat-context",
+        received_at="2026-12-12T00:00:00Z",
+        channel="chat",
+        stateless=False,
+        workspace=EnvelopeWorkspace(space_id="research"),
+        raw_messages=(message,),
+        messages=(message,),
+    )
+
+
+@pytest.mark.asyncio
+async def test_llm_classifier_receives_context_for_ambiguous_follow_up() -> None:
+    prompts: list[str] = []
+
+    def respond(messages: LanguageModelInput) -> AIMessage:
+        prompts.append(str(messages[-1].content))
+        return AIMessage(
+            content=json.dumps(
+                {
+                    "task": {
+                        "intent": "edit_document",
+                        "domains": ["editor"],
+                        "capabilities": ["document_propose_edit"],
+                        "ambiguity": "low",
+                        "oos_status": "in_scope",
+                        "missing_slots": [],
+                        "classification_evidence": [],
+                        "confidence": 0.9,
+                    },
+                    "execution": {
+                        "execution_mode": "delegate",
+                        "disposition": "workflow",
+                        "topology": "sequential",
+                        "complexity": "moderate",
+                        "risk_level": "propose",
+                        "requires_evidence": False,
+                        "requires_approval": True,
+                        "clarification_reason": None,
+                    },
+                }
+            )
+        )
+
+    classifier = LLMSemanticClassifier(RunnableLambda(respond))
+    await classifier.classify(
+        _envelope(),
+        {},
+        ClassificationContext(
+            active_topic=ContextFact(value="RAG", source="user_explicit", scope="thread"),
+            current_artifact=ContextFact(
+                value="review.md", source="workspace", scope="workspace"
+            ),
+        ),
+    )
+    await classifier.classify(
+        _envelope(),
+        {},
+        ClassificationContext(
+            active_topic=ContextFact(
+                value="multi-agent", source="user_explicit", scope="thread"
+            ),
+            current_artifact=ContextFact(
+                value="paper.tex", source="workspace", scope="workspace"
+            ),
+        ),
+    )
+
+    assert '"active_topic": {"value": "RAG"' in prompts[0]
+    assert '"active_topic": {"value": "multi-agent"' in prompts[1]

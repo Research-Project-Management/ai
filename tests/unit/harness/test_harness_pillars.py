@@ -13,13 +13,16 @@ from pydantic import BaseModel
 
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.planning.planner import parse_routing_decision
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext
-from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
+from ai.shared.contracts.output import DraftOutput
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.gate import run_policy_gate
 from ai.shared.workflow.spill import SpillConfig, spill_hook
 from ai.shared.workflow.turn import extract_peer_findings
@@ -108,11 +111,11 @@ async def test_dynamic_sharded_parallel_fanout_for_same_specialist() -> None:
     )
     seen_slices: list[tuple[str, tuple[str, ...]]] = []
 
-    async def rag_handler(state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def rag_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         tid = str(state.get("active_task_id") or "")
         sids = tuple(state.get("active_source_ids") or ())
         seen_slices.append((tid, sids))
-        return AgentOutput(
+        return AgentResult(
             agent="rag_agent",
             task_id=tid,
             content=f"Findings for {tid} ({','.join(sids)})",
@@ -120,7 +123,7 @@ async def test_dynamic_sharded_parallel_fanout_for_same_specialist() -> None:
             is_final=True,
         )
 
-    registry = AgentRegistry([AgentSpec(name="rag_agent", description="RAG", handler=rag_handler)])
+    registry = AgentRegistry([AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler)])
     decision = parse_routing_decision(raw_plan, registry)
     assert len(decision.targets) == 2
     assert decision.targets[0].task_id == "rag_agent#1"
@@ -131,7 +134,7 @@ async def test_dynamic_sharded_parallel_fanout_for_same_specialist() -> None:
     c1, c2 = "[[cite:1]]", "[[cite:2]]"
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content=f"Comparison complete {c1} {c2}.")),
-        router_llm=RunnableLambda(lambda _: AIMessage(content=raw_plan)),
+        control_llm=RunnableLambda(lambda _: AIMessage(content=raw_plan)),
         registry=registry,
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Compare both papers")]})
@@ -146,8 +149,8 @@ async def test_blackboard_preserves_verified_ids_when_enabled_vs_ablated() -> No
     editor_instructions: dict[str, str] = {}
     peer_counts: dict[str, int] = {}
 
-    async def rag_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def rag_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="Extracted key theorem and target page reference.",
             citations=(CitationItem(source_id="src-uuid-7", title="Theorem Paper"),),
@@ -155,12 +158,12 @@ async def test_blackboard_preserves_verified_ids_when_enabled_vs_ablated() -> No
             is_final=True,
         )
 
-    async def editor_handler(state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         profile_obj = state.get("harness_profile")
         pname = profile_obj.name if isinstance(profile_obj, HarnessProfile) else "unknown"
         editor_instructions[pname] = str(state.get("active_instruction") or "")
         peer_counts[pname] = len(extract_peer_findings(state, exclude_agent="editor_agent"))
-        return AgentOutput(agent="editor_agent", content="Updated target page.", is_final=True)
+        return AgentResult(agent="editor_agent", content="Updated target page.", is_final=True)
 
     plans = [
         {
@@ -185,11 +188,11 @@ async def test_blackboard_preserves_verified_ids_when_enabled_vs_ablated() -> No
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Done.")),
-            router_llm=RunnableLambda(_router),
+            control_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name="rag_agent", description="RAG", handler=rag_handler),
-                    AgentSpec(name="editor_agent", description="Editor", handler=editor_handler),
+                    AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
+                    AgentDefinition(name="editor_agent", description="Editor", handler=editor_handler),
                 ]
             ),
         )
@@ -295,21 +298,25 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
     """Scope & Air-Gap strips workspace-private payloads before invoking external web specialists."""
     seen_web_ctx: dict[str, dict[str, Any]] = {}
     seen_web_inst: dict[str, str] = {}
+    seen_web_outputs: dict[str, str] = {}
 
-    async def rag_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def rag_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="CONFIDENTIAL_INTERNAL_ROADMAP_TOKEN",
             artifacts={"page_id": "secret-page-1"},
             is_final=True,
         )
 
-    async def web_handler(state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def web_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         prof = state.get("harness_profile")
         pname = prof.name if isinstance(prof, HarnessProfile) else "unknown"
         seen_web_ctx[pname] = dict(state.get("context") or {})
         seen_web_inst[pname] = str(state.get("active_instruction") or "")
-        return AgentOutput(
+        seen_web_outputs[pname] = " ".join(
+            str(output.content) for output in (state.get("agent_outputs") or ())
+        )
+        return AgentResult(
             agent="web_search_agent", content="Public benchmark result.", is_final=True
         )
 
@@ -336,11 +343,11 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Combined summary.")),
-            router_llm=RunnableLambda(_router),
+            control_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name="rag_agent", description="RAG", handler=rag_handler),
-                    AgentSpec(
+                    AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
+                    AgentDefinition(
                         name="web_search_agent",
                         description="Web",
                         handler=web_handler,
@@ -364,8 +371,11 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
     assert "file_content" not in seen_web_ctx["full"]
     assert "attached_sources" not in seen_web_ctx["full"]
     assert "CONFIDENTIAL_INTERNAL_ROADMAP_TOKEN" not in seen_web_inst["full"]
+    assert "CONFIDENTIAL_INTERNAL_ROADMAP_TOKEN" not in seen_web_outputs["full"]
 
-    assert seen_web_ctx["without_airgap"].get("file_content") == "TOP_SECRET_LATEX_DRAFT"
+    assert "file_content" not in seen_web_ctx["without_airgap"]
+    assert "attached_sources" not in seen_web_ctx["without_airgap"]
+    assert "CONFIDENTIAL_INTERNAL_ROADMAP_TOKEN" in seen_web_outputs["without_airgap"]
     assert "CONFIDENTIAL_INTERNAL_ROADMAP_TOKEN" in seen_web_inst["without_airgap"]
 
 
@@ -405,8 +415,8 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
     async def _run_recovery_under(profile_name: str) -> int:
         calls = {"n": 0}
 
-        async def flaky_rag(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def flaky_rag(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent="rag_agent",
                 content="",
                 status="error",
@@ -414,8 +424,8 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
                 error="Timeout",
             )
 
-        async def fallback_lib(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def fallback_lib(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent="library_agent", content="Listed workspace papers.", is_final=True
             )
 
@@ -439,11 +449,11 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Recovered response.")),
-            router_llm=RunnableLambda(_router),
+            control_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name="rag_agent", description="RAG", handler=flaky_rag),
-                    AgentSpec(name="library_agent", description="Library", handler=fallback_lib),
+                    AgentDefinition(name="rag_agent", description="RAG", handler=flaky_rag),
+                    AgentDefinition(name="library_agent", description="Library", handler=fallback_lib),
                 ]
             ),
         )
@@ -468,18 +478,18 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
         step = {"n": 0}
         cite1 = "[[cite:1]]"
 
-        async def rag_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
+        async def rag_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
             executed.append("rag_agent")
-            return AgentOutput(
+            return AgentResult(
                 agent="rag_agent",
                 content="Summarized architecture paper findings.",
                 citations=(CitationItem(source_id="doc-1", title="Arch Paper"),),
                 is_final=True,
             )
 
-        async def project_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
+        async def project_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
             executed.append("project_agent")
-            return AgentOutput(
+            return AgentResult(
                 agent="project_agent",
                 content="Created work item WI-101.",
                 artifacts={"work_item_id": "wi-101"},
@@ -518,11 +528,11 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content=f"Summary {cite1} and task created.")),
-            router_llm=RunnableLambda(_router),
+            control_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name="rag_agent", description="RAG", handler=rag_handler),
-                    AgentSpec(name="project_agent", description="Project", handler=project_handler),
+                    AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
+                    AgentDefinition(name="project_agent", description="Project", handler=project_handler),
                 ]
             ),
         )

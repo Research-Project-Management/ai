@@ -11,35 +11,36 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.base import BaseStore
 
 from ai.harness.engine import MultiAgentHarness
+from ai.orchestrator.composition import OrchestratorExtensions
 from ai.orchestrator.context.compaction import NullCompactor
+from ai.orchestrator.context.planner import ContextPlanner, LLMContextPlanner
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes.root import OrchestratorExtensions, RootGraphNodes
-from ai.orchestrator.nodes.specialist import (
-    SpecialistNode,
-    make_specialist_node,
-    normalize_agent_output,
+from ai.orchestrator.pipeline.classifier.semantic import (
+    LLMSemanticClassifier,
+    SemanticClassifier,
 )
-from ai.orchestrator.planning.planner import LLMSupervisorPlanner
-from ai.shared.contracts.agent_spec import RootState
+from ai.orchestrator.pipeline.nodes import RootGraphNodes
+from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
+from ai.orchestrator.pipeline.worker.invocation import SpecialistNode, make_specialist_node
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.memory import SpaceMemory
-from ai.shared.contracts.orchestration import (
-    AgentRegistry,
-    ContextWindowPolicy,
-    OutputGuard,
-    RoutePlanner,
-)
+from ai.shared.contracts.output import OutputGuard
+from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.session import ContextCompactor
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.mcp import McpWorkspaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.resilience.metrics import ClassificationMetrics
 
 
 def build_root_graph(
     *,
     llm: ChatRunnable,
-    fast_llm: ChatRunnable | None = None,
-    router_llm: ChatRunnable | None = None,
+    utility_llm: ChatRunnable | None = None,
+    control_llm: ChatRunnable | None = None,
     registry: AgentRegistry | None = None,
     planner: RoutePlanner | None = None,
     context_policy: ContextWindowPolicy | None = None,
@@ -56,6 +57,12 @@ def build_root_graph(
     preset_registry: PresetRegistry | None = None,
     mcp_registry: McpWorkspaceRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
+    classification_metrics: ClassificationMetrics | None = None,
+    classifier_llm: ChatRunnable | None = None,
+    semantic_classifier: SemanticClassifier | None = None,
+    enable_semantic_classification: bool = False,
+    context_planner: ContextPlanner | None = None,
+    enable_semantic_context_planning: bool = False,
 ) -> CompiledStateGraph:
     """Build and compile the root orchestration StateGraph."""
     if max_rounds < 1:
@@ -76,7 +83,7 @@ def build_root_graph(
     active_context_policy: ContextWindowPolicy = context_policy or SlidingWindowContextPolicy()
     active_guards = tuple(output_guards)
     active_planner: RoutePlanner = planner or LLMSupervisorPlanner(
-        router_llm or llm,
+        control_llm or llm,
         context_policy=active_context_policy,
         max_rounds=max_rounds,
         skill_registry=active_extensions.skill_registry,
@@ -84,7 +91,7 @@ def build_root_graph(
 
     nodes = RootGraphNodes(
         llm=llm,
-        fast_llm=fast_llm,
+        utility_llm=utility_llm,
         registry=active_registry,
         planner=active_planner,
         context_policy=active_context_policy,
@@ -94,49 +101,90 @@ def build_root_graph(
         compactor=compactor or NullCompactor(),
         harness=harness,
         extensions=active_extensions,
+        classification_metrics=classification_metrics,
+        semantic_classifier=(
+            semantic_classifier
+            or (
+                LLMSemanticClassifier(classifier_llm or llm)
+                if enable_semantic_classification
+                else None
+            )
+        ),
+        context_planner=(
+            context_planner
+            or (
+                LLMContextPlanner(control_llm or llm)
+                if enable_semantic_context_planning
+                else None
+            )
+        ),
     )
 
-    builder = StateGraph(RootState)
-    builder.add_node("turn_init", nodes.turn_init)
-    builder.add_node("supervisor", nodes.supervisor)
-    builder.add_node("direct_respond", nodes.direct_respond)
-    builder.add_node("direct_tools", nodes.direct_tools)
+    builder = StateGraph(WorkflowState)
+    builder.add_node("initializer", nodes.initialize)
+    builder.add_node("classifier", nodes.classify)
+    builder.add_node("context_planner", nodes.plan_context)
+    builder.add_node("selector", nodes.selector)
+    builder.add_node("selection_plan", nodes.finalize_selection)
+    builder.add_node("planner", nodes.plan)
+    builder.add_node("coordinator", nodes.coordinator)
+    builder.add_node("direct_executor", nodes.direct_executor)
+    builder.add_node("direct_tool_executor", nodes.direct_tool_executor)
     builder.add_node("synthesizer", nodes.synthesizer)
-    builder.add_node("output_guard", nodes.output_guard)
+    builder.add_node("validator", nodes.validate)
 
-    builder.add_edge(START, "turn_init")
-    builder.add_edge("turn_init", "supervisor")
-    builder.add_conditional_edges("supervisor", nodes.dispatch_from_supervisor)
+    builder.add_edge(START, "initializer")
+    builder.add_edge("initializer", "classifier")
+    builder.add_edge("classifier", "context_planner")
+    builder.add_edge("context_planner", "selector")
+    builder.add_edge("selector", "selection_plan")
+    builder.add_conditional_edges(
+        "selection_plan",
+        nodes.dispatch_from_selector,
+        {
+            "planner": "planner",
+            "direct_executor": "direct_executor",
+            "synthesizer": "synthesizer",
+        },
+    )
+    builder.add_edge("planner", "coordinator")
+    builder.add_conditional_edges(
+        "coordinator",
+        nodes.dispatch_from_coordinator,
+        {
+            "direct_executor": "direct_executor",
+            "synthesizer": "synthesizer",
+        },
+    )
 
     if not active_registry.is_empty:
-        builder.add_node("round_gate", nodes.round_gate)
-        for spec in active_registry.specs:
+        builder.add_node("termination", nodes.terminate)
+        for agent_definition in active_registry.definitions:
             builder.add_node(
-                spec.name,
+                agent_definition.name,
                 make_specialist_node(
-                    spec,
+                    agent_definition,
                     has_guards=nodes.has_blocking_guards,
-                    max_rounds=max_rounds,
                 ),
             )
-            builder.add_edge(spec.name, "round_gate")
+            builder.add_edge(agent_definition.name, "termination")
         builder.add_conditional_edges(
-            "round_gate",
+            "termination",
             nodes.route_after_round,
-            {"supervisor": "supervisor", "synthesizer": "synthesizer"},
+            {"planner": "planner", "synthesizer": "synthesizer"},
         )
 
     builder.add_conditional_edges(
-        "direct_respond",
+        "direct_executor",
         nodes.route_after_direct,
-        {"direct_tools": "direct_tools", "output_guard": "output_guard"},
+        {"direct_tool_executor": "direct_tool_executor", "validator": "validator"},
     )
-    builder.add_edge("direct_tools", "direct_respond")
-    builder.add_edge("synthesizer", "output_guard")
+    builder.add_edge("direct_tool_executor", "direct_executor")
+    builder.add_edge("synthesizer", "validator")
     builder.add_conditional_edges(
-        "output_guard",
-        nodes.route_after_output_guard,
-        {"supervisor": "supervisor", "end": END},
+        "validator",
+        nodes.route_after_validation,
+        {"planner": "planner", "end": END},
     )
     return builder.compile(checkpointer=checkpointer, store=active_extensions.store)
 
@@ -145,5 +193,4 @@ __all__ = [
     "SpecialistNode",
     "build_root_graph",
     "make_specialist_node",
-    "normalize_agent_output",
 ]

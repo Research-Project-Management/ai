@@ -7,8 +7,9 @@ from collections.abc import Mapping
 from functools import lru_cache
 from typing import Any
 
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.harness import VerificationVerdict
-from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
+from ai.shared.contracts.output import DraftOutput
 
 
 @lru_cache(maxsize=64)
@@ -55,11 +56,11 @@ def _find_unexecuted_planned_agents(
 
     clean_plan = plan_summary.strip()
     if clean_plan:
-        for spec in registry.specs:
-            if spec.name in ran_agents or spec.name in missing:
+        for agent_definition in registry.definitions:
+            if agent_definition.name in ran_agents or agent_definition.name in missing:
                 continue
-            if _compiled_agent_name_pattern(spec.name).search(clean_plan):
-                missing.append(spec.name)
+            if _compiled_agent_name_pattern(agent_definition.name).search(clean_plan):
+                missing.append(agent_definition.name)
     return tuple(missing)
 
 

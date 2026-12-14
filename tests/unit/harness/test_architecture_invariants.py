@@ -13,15 +13,21 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalBatch, RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.contracts import (
+    RankedPassage,
+    RetrievalBatch,
+    RetrievalQuery,
+)
 from ai.agents.rag.workflow.contracts import RagAgentConfig
-from ai.agents.rag.workflow.graph import build_rag_subgraph
+from ai.agents.rag.workflow.graph import build_rag_graph
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.harness import HarnessTelemetry
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.workflow.state import WorkflowState
 
 _CONTAMINATION_IN_SRC_RE = re.compile(
     r"\b(?:[hH][1-5]_(?:blackboard|provenance|scope|execution|closed_loop|enabled)"
@@ -90,10 +96,10 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
         "langgraph.store",
     )
     tool_agent_workflow_allowed: dict[str, tuple[str, ...]] = {
-        "experiment": ("ai.agents.experiment.workflow", "ai.agents.experiment.application"),
-        "library": ("ai.agents.library.workflow", "ai.agents.library.tools"),
-        "project": ("ai.agents.project.workflow", "ai.agents.project.tools"),
-        "editor": ("ai.agents.editor.workflow", "ai.agents.editor.tools"),
+        "experiment": ("ai.agents.experiment.workflow", "ai.agents.experiment.capabilities.application"),
+        "library": ("ai.agents.library.workflow", "ai.agents.library.capabilities.tools"),
+        "project": ("ai.agents.project.workflow", "ai.agents.project.capabilities.tools"),
+        "editor": ("ai.agents.editor.workflow", "ai.agents.editor.capabilities.tools"),
     }
 
     violations: list[str] = []
@@ -206,7 +212,7 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                             violations.append(
                                 f"{rel}:{node.lineno} Ring-0 experiment.domain must have Ce=0 (`{mod}`)"
                             )
-                    elif rel.startswith("src/ai/agents/experiment/application/") and mod.startswith(
+                    elif rel.startswith("src/ai/agents/experiment/capabilities/application/") and mod.startswith(
                         (
                             "ai.agents.experiment.workflow",
                             "ai.agents.experiment.adapters",
@@ -218,7 +224,7 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                         )
                     elif rel.startswith("src/ai/agents/experiment/adapters/") and mod.startswith(
                         (
-                            "ai.agents.experiment.application",
+                            "ai.agents.experiment.capabilities.application",
                             "ai.agents.experiment.workflow",
                             "ai.agents.experiment.module",
                         )
@@ -326,15 +332,15 @@ async def test_pre_routing_skips_supervisor_llm_on_unauthorized_and_web_fallback
             )
         )
 
-    async def _project_only(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
-        return AgentOutput(agent="project_agent", content="Tasks", is_final=True)
+    async def _project_only(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
+        return AgentResult(agent="project_agent", content="Tasks", is_final=True)
 
     # 1. Missing delegation token when only auth-gated specialist exists -> 0 Supervisor LLM calls!
     auth_only_graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Please sign in first.")),
-        router_llm=RunnableLambda(_counting_router),
+        control_llm=RunnableLambda(_counting_router),
         registry=AgentRegistry(
-            [AgentSpec(name="project_agent", description="Project", handler=_project_only)]
+            [AgentDefinition(name="project_agent", description="Project", handler=_project_only)]
         ),
     )
     unauth_res = await auth_only_graph.ainvoke(
@@ -346,16 +352,16 @@ async def test_pre_routing_skips_supervisor_llm_on_unauthorized_and_web_fallback
     assert telemetry_1.pre_route_bypasses == 1
 
     # 2. Round-1 RAG abstains with web scope enabled -> Round-2 web fallback uses 0 Supervisor LLM calls!
-    async def _abstaining_rag(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def _abstaining_rag(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="Not in workspace.",
             artifacts={"abstained": True},
             is_final=True,
         )
 
-    async def _web_worker(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def _web_worker(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="web_search_agent",
             content="Found public answer.",
             citations=(
@@ -371,11 +377,11 @@ async def test_pre_routing_skips_supervisor_llm_on_unauthorized_and_web_fallback
 
     fallback_graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Combined fallback [[cite:1]] [[cite:9]].")),
-        router_llm=RunnableLambda(_counting_router),
+        control_llm=RunnableLambda(_counting_router),
         registry=AgentRegistry(
             [
-                AgentSpec(name="rag_agent", description="RAG", handler=_abstaining_rag),
-                AgentSpec(
+                AgentDefinition(name="rag_agent", description="RAG", handler=_abstaining_rag),
+                AgentDefinition(
                     name="web_search_agent",
                     description="Web",
                     handler=_web_worker,
@@ -403,8 +409,8 @@ async def test_pre_routing_skips_supervisor_llm_on_unauthorized_and_web_fallback
 
 
 @pytest.mark.asyncio
-async def test_rag_subgraph_skips_attempt1_query_rewrite_when_supervisor_delegated() -> None:
-    """Supervisor-delegated simple ASCII instructions run RAG in 1 LLM call instead of 2."""
+async def test_rag_graph_skips_attempt1_query_rewrite_when_query_prepared() -> None:
+    """Pre-classified simple ASCII instructions run RAG in 1 LLM call instead of 2."""
 
     class _StubRetrievalEngine:
         min_chunks_per_scoped_doc = 1
@@ -432,9 +438,9 @@ async def test_rag_subgraph_skips_attempt1_query_rewrite_when_supervisor_delegat
 
     from typing import cast
 
-    from ai.agents.rag.retrieval.engine import RetrievalEngine
+    from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 
-    subgraph = build_rag_subgraph(
+    subgraph = build_rag_graph(
         RunnableLambda(_rag_llm),
         cast(RetrievalEngine, _StubRetrievalEngine()),
         config=RagAgentConfig(enable_adaptive_routing=True, max_attempts=2),
@@ -444,9 +450,11 @@ async def test_rag_subgraph_skips_attempt1_query_rewrite_when_supervisor_delegat
             "query": "Report latency reduction percentage",
             "space_id": "sp-1",
             "source_ids": ("doc-1",),
-            "supervisor_delegated": True,
+            "query_prepared": True,
             "attempt": 0,
         }
     )
-    assert len(llm_calls) == 1
+    # A prepared query skips rewrite, but grounding still performs its
+    # independent claim-support assessment call.
+    assert len(llm_calls) == 2
     assert "40%" in result["final_answer"]

@@ -8,9 +8,11 @@ from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
 from ai.harness.security.airgap import has_external_web_scope, unauthorized_agents
-from ai.shared.contracts.agent_spec import AgentOutput, AgentTaskAssignment, RoutingDecision
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import get_delegation_token
-from ai.shared.contracts.orchestration import AgentName, AgentRegistry
+from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.sources import AttachedSource, parse_attached_sources
 
 _SELF_RETRYING_AGENTS: Final[frozenset[str]] = frozenset({AgentName.RAG, AgentName.WEB_SEARCH})
@@ -49,16 +51,16 @@ class PolicyContext:
 
     query: str
     request_context: Mapping[str, Any] | None
-    prior_outputs: Sequence[AgentOutput]
+    prior_outputs: Sequence[AgentResult]
     registry: AgentRegistry
     intent_hint: str | None = None
     has_delegation_token: bool | None = None
 
 
 class RoutingPolicy(Protocol):
-    """Single deterministic invariant policy transforming a parsed `RoutingDecision`."""
+    """Single deterministic invariant policy transforming a parsed route decision."""
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision: ...
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision: ...
 
 
 class PolicyChain:
@@ -67,7 +69,7 @@ class PolicyChain:
     def __init__(self, policies: Sequence[RoutingPolicy] = ()) -> None:
         self._policies = tuple(policies)
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         current = decision
         for policy in self._policies:
             current = policy.apply(current, ctx)
@@ -97,7 +99,7 @@ def _has_active_experiments_context(request_context: Mapping[str, Any] | None) -
 
 
 def should_fallback_rag_to_web(
-    prior_outputs: Sequence[AgentOutput],
+    prior_outputs: Sequence[AgentResult],
     request_context: Mapping[str, Any] | None,
     registry: AgentRegistry,
 ) -> bool:
@@ -124,19 +126,19 @@ def pre_route_turn(
     ctx: PolicyContext,
     *,
     scope_enabled: bool = True,
-) -> RoutingDecision | None:
+) -> RouteDecision | None:
     """Zero-LLM deterministic pre-router resolving unambiguous turns before calling Supervisor LLM."""
     if ctx.registry.is_empty:
-        return RoutingDecision(mode="direct", reasoning="no specialists registered")
+        return RouteDecision(mode="direct", reasoning="no specialists registered")
 
     hint = (ctx.intent_hint or "").strip()
     if hint in {"experiment", "experiments"}:
         hint = str(AgentName.EXPERIMENT)
     if hint and not ctx.prior_outputs:
         if hint == "direct":
-            return RoutingDecision(mode="direct", reasoning="explicit direct intent_hint")
+            return RouteDecision(mode="direct", reasoning="explicit direct intent_hint")
         if ctx.registry.get(hint) is not None:
-            return RoutingDecision(
+            return RouteDecision(
                 mode="delegate",
                 targets=(
                     AgentTaskAssignment(
@@ -150,7 +152,7 @@ def pre_route_turn(
     if scope_enabled and should_fallback_rag_to_web(
         ctx.prior_outputs, ctx.request_context, ctx.registry
     ):
-        return RoutingDecision(
+        return RouteDecision(
             mode="delegate",
             targets=(
                 AgentTaskAssignment(
@@ -167,7 +169,7 @@ def pre_route_turn(
 class ActiveEditorEditPolicy:
     """Enforces `editor_agent` when user asks to edit/insert into an active page."""
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         mistaken_web_only = (
             decision.mode == "delegate"
             and bool(decision.targets)
@@ -187,7 +189,7 @@ class ActiveEditorEditPolicy:
             return decision
         if _CONCEPTUAL_QUESTION_RE.search(query) and not _EXPLICIT_DOC_EDIT_TARGET_RE.search(query):
             return decision
-        return RoutingDecision(
+        return RouteDecision(
             mode="delegate",
             targets=(AgentTaskAssignment(agent=AgentName.EDITOR, instruction=query),),
             needs_followup=False,
@@ -198,7 +200,7 @@ class ActiveEditorEditPolicy:
 class ActiveExperimentsContextPolicy:
     """Routes round-1 `direct` fallback to `experiment_agent` when Experiments UI context is active."""
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if (
             ctx.prior_outputs
             or (ctx.intent_hint or "").strip() == "direct"
@@ -210,7 +212,7 @@ class ActiveExperimentsContextPolicy:
         query = (ctx.query or "").strip()
         if not query or _CONCEPTUAL_QUESTION_RE.search(query):
             return decision
-        return RoutingDecision(
+        return RouteDecision(
             mode="delegate",
             targets=(AgentTaskAssignment(agent=AgentName.EXPERIMENT, instruction=query),),
             needs_followup=False,
@@ -221,7 +223,7 @@ class ActiveExperimentsContextPolicy:
 class ExplicitWebScopePolicy:
     """Upgrades round-1 `direct` fallback to `web_search_agent` when web/scholar scope is enabled."""
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if (
             ctx.prior_outputs
             or (ctx.intent_hint or "").strip() == "direct"
@@ -233,7 +235,7 @@ class ExplicitWebScopePolicy:
         query = (ctx.query or "").strip()
         if not query:
             return decision
-        return RoutingDecision(
+        return RouteDecision(
             mode="delegate",
             targets=(AgentTaskAssignment(agent=AgentName.WEB_SEARCH, instruction=query),),
             needs_followup=False,
@@ -268,7 +270,7 @@ def _is_compiler_diagnostic_turn(query: str, request_context: Mapping[str, Any] 
 class AttachedSourcePolicy:
     """Forces round-1 source reading (`rag_agent`/`library_agent`) before downstream writes."""
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if ctx.prior_outputs or (ctx.intent_hint or "").strip():
             return decision
         attached = parse_attached_sources((ctx.request_context or {}).get("attached_sources"))
@@ -317,7 +319,7 @@ class AttachedSourcePolicy:
         downstream_names = tuple(dict.fromkeys(t.agent for t in decision.targets))
         downstream = ", ".join(downstream_names)
         plan_summary = decision.plan_summary or f"1) {prereq} -> 2) {downstream}"
-        return RoutingDecision(
+        return RouteDecision(
             mode="delegate",
             targets=(AgentTaskAssignment(agent=prereq, instruction=instruction),),
             needs_followup=True,
@@ -330,7 +332,7 @@ class AttachedSourcePolicy:
 class DelegationTokenPolicy:
     """Drops backend-auth-gated specialists when no user delegation token is active."""
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         has_token = (
             ctx.has_delegation_token
             if ctx.has_delegation_token is not None
@@ -349,7 +351,7 @@ class DelegationTokenPolicy:
         remaining = tuple(target for target in decision.targets if target.agent not in gated_agents)
         if remaining:
             return decision.model_copy(update={"targets": remaining})
-        return RoutingDecision(
+        return RouteDecision(
             mode="direct",
             reasoning="delegation token missing for specialist targets",
         )
@@ -358,7 +360,7 @@ class DelegationTokenPolicy:
 class NoRedundantRetrievalPolicy:
     """Prevents re-dispatching self-retrying retrieval agents that already abstained."""
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if decision.mode != "delegate" or not decision.targets or not ctx.prior_outputs:
             return decision
         abstained_agents = {
@@ -373,7 +375,7 @@ class NoRedundantRetrievalPolicy:
             return decision
         if remaining:
             return decision.model_copy(update={"targets": remaining})
-        return RoutingDecision(
+        return RouteDecision(
             mode="synthesize",
             reasoning="retrieval agent already abstained after internal retries",
         )
@@ -382,7 +384,7 @@ class NoRedundantRetrievalPolicy:
 class RagAbstainWebFallbackPolicy:
     """Web fallback: when workspace retrieval abstains and web scope is enabled, route once to `web_search_agent`."""
 
-    def apply(self, decision: RoutingDecision, ctx: PolicyContext) -> RoutingDecision:
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if not should_fallback_rag_to_web(ctx.prior_outputs, ctx.request_context, ctx.registry):
             return decision
         if decision.mode == "delegate" and any(
@@ -390,7 +392,7 @@ class RagAbstainWebFallbackPolicy:
         ):
             return decision
         fallback_instruction = ctx.query or "Search external scholarly and web sources"
-        return RoutingDecision(
+        return RouteDecision(
             mode="delegate",
             targets=(
                 AgentTaskAssignment(

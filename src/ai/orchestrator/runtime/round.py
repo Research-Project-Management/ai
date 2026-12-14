@@ -5,13 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 from ai.harness.engine import MultiAgentHarness
-from ai.shared.contracts.agent_spec import RootState
+from ai.orchestrator.context.updates import apply_context_updates
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.workflow.state import WorkflowState
+from ai.shared.workflow.runtime import advance_runtime, coerce_runtime_snapshot
 
 
 def record_round_updates(
-    state: RootState,
+    state: WorkflowState,
     *,
     profile: HarnessProfile,
     harness: MultiAgentHarness,
@@ -43,6 +45,18 @@ def record_round_updates(
 
     projected_ids = sum(sum(len(v) for v in entry.verified_ids.values()) for entry in new_entries)
     updates: dict[str, Any] = {}
+    outputs = state.get("agent_outputs") or ()
+    updates["context"] = apply_context_updates(
+        state.get("context"),
+        {
+            "extensions": {
+                "last_completed_round": int(state.get("round_count", 1)),
+                "last_completed_agents": tuple(output.agent for output in outputs[-8:]),
+                "last_blackboard_entry_ids": tuple(entry.entry_id for entry in new_entries[-8:]),
+            }
+        },
+        source="orchestrator.round",
+    )
     if new_entries:
         updates["blackboard"] = new_entries
     if new_entries or scrubbed_total > 0:
@@ -51,6 +65,20 @@ def record_round_updates(
             blackboard_ids_projected=projected_ids,
             airgap_keys_scrubbed=scrubbed_total,
         )
+    snapshot = state.get("runtime_snapshot")
+    if snapshot is not None:
+        current = coerce_runtime_snapshot(snapshot)
+        for phase in ("running", "collecting", "round_completed"):
+            current, event = advance_runtime(
+                current,
+                run_id=current.run_id,
+                phase=phase,
+                sequence=len(state.get("runtime_events") or ()) + len(updates.get("runtime_events", ())) + 1,
+                round_index=int(state.get("round_count", 1)),
+                reason="specialist round synchronized" if phase == "round_completed" else "specialist round progressed",
+            )
+            updates.setdefault("runtime_events", []).append(event)
+        updates["runtime_snapshot"] = current
     return updates
 
 

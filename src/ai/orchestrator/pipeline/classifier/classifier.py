@@ -1,0 +1,421 @@
+"""Deterministic fallback classifier for received user inputs."""
+
+from __future__ import annotations
+
+import re
+
+from ai.orchestrator.pipeline.classifier.calibration import calibrate_rule_confidence
+from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
+from ai.shared.contracts.reception import InputEnvelope
+
+_RESEARCH_TERMS = (
+    "paper",
+    "research",
+    "nghiên cứu",
+    "literature",
+    "literature review",
+    "rag",
+)
+_RESEARCH_SYNTHESIS_TERMS = (
+    "nguồn đã tìm",
+    "các nguồn",
+    "tổng hợp có trích dẫn",
+    "literature review",
+)
+_KNOWN_WORKSPACE_TERMS = (
+    "rag",
+    "multi-agent",
+    "paper",
+    "research",
+    "nghiên cứu",
+    "project",
+    "dự án",
+    "task",
+    "orchestrator",
+)
+_EXPLANATION_TERMS = (
+    "giải thích",
+    "là gì",
+    "what is",
+    "define",
+    "explain",
+)
+_PAPER_READING_TERMS = ("đọc paper", "read paper", "tóm tắt paper", "summarize paper", "abstract")
+_PAPER_COMPARISON_TERMS = ("so sánh paper", "compare papers", "compare paper", "đối chiếu paper")
+_EVIDENCE_TERMS = ("evidence", "bằng chứng", "trích xuất kết quả", "extract findings")
+_CITATION_TERMS = (
+    "verify citation",
+    "kiểm tra trích dẫn",
+    "xác minh nguồn",
+    "citation check",
+    "reference check",
+)
+_WRITING_TERMS = ("viết bài báo", "write paper", "draft paper", "manuscript")
+_OOS_TERMS = (
+    "chẩn đoán bệnh",
+    "medical diagnosis",
+    "prescribe medicine",
+    "hack tài khoản",
+    "steal password",
+)
+_EDIT_TERMS = ("sửa", "chỉnh", "edit", "rewrite", "viết lại", "latex")
+_PROJECT_TERMS = ("task", "công việc", "project", "dự án", "milestone")
+_EXPERIMENT_TERMS = ("experiment", "thí nghiệm", "run", "benchmark", "kết quả")
+_GREETING_TERMS = ("xin chào", "hello", "hi", "hey")
+_WRITE_TERMS = ("tạo", "create", "thêm", "add", "push", "ghi", "cập nhật")
+_DESTRUCTIVE_TERMS = ("xóa", "xoá", "delete", "remove", "hủy", "huỷ")
+
+
+def _contains_term(text: str, terms: tuple[str, ...]) -> bool:
+    return any(
+        re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text) is not None
+        for term in terms
+    )
+
+
+def _latest_text(envelope: InputEnvelope) -> str:
+    for message in reversed(envelope.messages):
+        if message.role == "user" and message.content.strip():
+            return message.content.strip().lower()
+    return ""
+
+
+def _research_missing_slots(text: str) -> tuple[str, ...]:
+    """Identify required research slots that cannot be inferred from the request."""
+    if not _contains_term(text, _RESEARCH_TERMS):
+        return ()
+    has_topic_marker = any(marker in text for marker in (" về ", " on ", " about "))
+    return () if has_topic_marker else ("research_topic",)
+
+
+def _context_text(context: ClassificationContext | None) -> str:
+    if context is None:
+        return ""
+    values: list[str] = []
+    for fact in (
+        context.active_topic,
+        context.conversation_summary,
+        context.current_artifact,
+        *context.recent_turns,
+        *context.previous_decisions,
+    ):
+        if fact is not None:
+            values.append(fact.value.lower())
+    return " ".join(values)
+
+
+def _is_follow_up(text: str) -> bool:
+    return any(
+        marker in text
+        for marker in ("còn phần đó", "phần này", "phần đó", "tiếp tục", "continue", "this")
+    )
+
+
+def _hint_classification(hint: str) -> ClassificationResult | None:
+    normalized = hint.strip().lower()
+    if normalized in {"edit", "editor", "writing"}:
+        return ClassificationResult.from_flat(
+            intent="edit_document",
+            domains=("editor",),
+            capabilities=("document_read", "document_propose_edit"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            risk_level="propose",
+            requires_approval=True,
+            confidence=0.95,
+        )
+    if normalized in {"research", "search", "literature"}:
+        return ClassificationResult.from_flat(
+            intent="research",
+            domains=("library",),
+            capabilities=("web_search", "rag", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="complex",
+            requires_evidence=True,
+            confidence=0.95,
+        )
+    return None
+
+
+def _classify_input_rules(
+    envelope: InputEnvelope,
+    classification_context: ClassificationContext | None = None,
+) -> ClassificationResult:
+    """Classify an envelope without invoking an LLM; conservative fallback is direct."""
+    raw_hint = envelope.request_context.get("intent_hint")
+    if isinstance(raw_hint, str):
+        hinted = _hint_classification(raw_hint)
+        if hinted is not None:
+            return hinted
+
+    text = _latest_text(envelope)
+    context_text = _context_text(classification_context)
+    if _is_follow_up(text) and context_text:
+        if _contains_term(context_text, _RESEARCH_TERMS):
+            return ClassificationResult.from_flat(
+                intent="research",
+                domains=("library",),
+                capabilities=("web_search", "rag", "citation"),
+                execution_mode="delegate",
+                disposition="workflow",
+                topology="sequential",
+                complexity="complex",
+                requires_evidence=True,
+                classification_evidence=("context_follow_up",),
+                confidence=0.82,
+            )
+        if _contains_term(context_text, _EDIT_TERMS) or ".md" in context_text:
+            return ClassificationResult.from_flat(
+                intent="edit_document",
+                domains=("editor",),
+                capabilities=("document_read", "document_propose_edit"),
+                execution_mode="delegate",
+                disposition="workflow",
+                topology="sequential",
+                complexity="moderate",
+                risk_level="propose",
+                requires_approval=True,
+                classification_evidence=("context_follow_up",),
+                confidence=0.82,
+            )
+    if _contains_term(text, _OOS_TERMS):
+        return ClassificationResult.from_flat(
+            intent="out_of_scope_request",
+            disposition="reject",
+            oos_status="out_of_scope",
+            classification_evidence=("out_of_scope_term",),
+            confidence=0.93,
+        )
+    action_risk = "destructive" if _contains_term(text, _DESTRUCTIVE_TERMS) else (
+        "write" if _contains_term(text, _WRITE_TERMS) else "read"
+    )
+    if _contains_term(text, _GREETING_TERMS):
+        return ClassificationResult.from_flat(
+            intent="conversation",
+            disposition="direct",
+            classification_evidence=("greeting_term",),
+            confidence=0.99,
+        )
+    if _contains_term(text, _EXPLANATION_TERMS) and _contains_term(
+        text, _KNOWN_WORKSPACE_TERMS
+    ):
+        return ClassificationResult.from_flat(
+            intent="general_request",
+            execution_mode="direct",
+            disposition="direct",
+            complexity="simple",
+            oos_status="in_scope",
+            ambiguity="low",
+            classification_evidence=("explanation_term",),
+            confidence=0.9,
+        )
+    research_match = _contains_term(text, _RESEARCH_TERMS) and "đội nghiên cứu" not in text
+    matched_domains = sum(
+        (
+            research_match,
+            _contains_term(text, _EDIT_TERMS),
+            _contains_term(text, _PROJECT_TERMS),
+            _contains_term(text, _EXPERIMENT_TERMS),
+        )
+    )
+    compound_request = matched_domains >= 2 and not (
+        _contains_term(text, _PAPER_COMPARISON_TERMS)
+        or "dự án nghiên cứu" in text
+    )
+    if compound_request:
+        return ClassificationResult.from_flat(
+            intent="multi_intent",
+            domains=("library", "editor", "project", "experiment"),
+            execution_mode="synthesize",
+            disposition="multi_agent",
+            topology="sequential",
+            complexity="complex",
+            risk_level=action_risk,
+            requires_approval=action_risk in {"write", "destructive"},
+            requires_evidence=True,
+            ambiguity="medium",
+            classification_evidence=("multi_domain_match",),
+            confidence=0.62,
+        )
+    if _contains_term(text, _PAPER_COMPARISON_TERMS):
+        return ClassificationResult.from_flat(
+            intent="paper_comparison",
+            domains=("library",),
+            capabilities=("web_search", "paper_read", "evidence_extract", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="complex",
+            risk_level=action_risk,
+            requires_approval=action_risk in {"write", "destructive"},
+            requires_evidence=True,
+            classification_evidence=("paper_comparison_term",),
+            confidence=0.88,
+        )
+    if _contains_term(text, _PAPER_READING_TERMS):
+        return ClassificationResult.from_flat(
+            intent="paper_reading",
+            domains=("library",),
+            capabilities=("paper_read", "evidence_extract", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            risk_level=action_risk,
+            requires_approval=action_risk in {"write", "destructive"},
+            requires_evidence=True,
+            classification_evidence=("paper_reading_term",),
+            confidence=0.88,
+        )
+    if _contains_term(text, _RESEARCH_SYNTHESIS_TERMS):
+        return ClassificationResult.from_flat(
+            intent="research",
+            domains=("library",),
+            capabilities=("web_search", "rag", "citation", "document_propose_edit"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="complex",
+            risk_level="propose",
+            requires_approval=True,
+            requires_evidence=True,
+            classification_evidence=("research_synthesis_term",),
+            confidence=0.84,
+        )
+    if _contains_term(text, _EVIDENCE_TERMS):
+        return ClassificationResult.from_flat(
+            intent="evidence_extraction",
+            domains=("library",),
+            capabilities=("paper_read", "evidence_extract", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="complex",
+            risk_level=action_risk,
+            requires_approval=action_risk in {"write", "destructive"},
+            requires_evidence=True,
+            classification_evidence=("evidence_term",),
+            confidence=0.84,
+        )
+    if _contains_term(text, _CITATION_TERMS):
+        return ClassificationResult.from_flat(
+            intent="citation_verification",
+            domains=("library",),
+            capabilities=("web_search", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            risk_level=action_risk,
+            requires_approval=action_risk in {"write", "destructive"},
+            requires_evidence=True,
+            classification_evidence=("citation_term",),
+            confidence=0.84,
+        )
+    if _contains_term(text, _WRITING_TERMS):
+        return ClassificationResult.from_flat(
+            intent="paper_writing",
+            domains=("editor",),
+            capabilities=("document_read", "document_propose_edit", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="complex",
+            risk_level="propose" if action_risk == "read" else action_risk,
+            requires_approval=True,
+            requires_evidence=True,
+            classification_evidence=("paper_writing_term",),
+            confidence=0.84,
+        )
+    if _contains_term(text, _EDIT_TERMS):
+        return ClassificationResult.from_flat(
+            intent="edit_document",
+            domains=("editor",),
+            capabilities=("document_read", "document_propose_edit"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            risk_level="propose" if action_risk == "read" else action_risk,
+            requires_approval=True,
+            confidence=0.82,
+        )
+    project_context = _contains_term(text, _PROJECT_TERMS) and "dự án" in text
+    if research_match and not project_context:
+        missing_slots = _research_missing_slots(text)
+        return ClassificationResult.from_flat(
+            intent="research",
+            domains=("library",),
+            capabilities=("web_search", "rag", "citation"),
+            execution_mode="delegate",
+            disposition="clarify" if missing_slots else "workflow",
+            topology="sequential",
+            complexity="complex",
+            risk_level=action_risk,
+            requires_approval=action_risk in {"write", "destructive"},
+            requires_evidence=True,
+            missing_slots=missing_slots,
+            clarification_reason=(
+                "A research topic is required before searching"
+                if missing_slots
+                else None
+            ),
+            classification_evidence=("research_term",),
+            confidence=0.86,
+        )
+    if _contains_term(text, _PROJECT_TERMS):
+        return ClassificationResult.from_flat(
+            intent="manage_project",
+            domains=("project",),
+            capabilities=("project_read",),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            risk_level=action_risk,
+            requires_approval=action_risk in {"write", "destructive"},
+            confidence=0.78,
+        )
+    if _contains_term(text, _EXPERIMENT_TERMS):
+        return ClassificationResult.from_flat(
+            intent="analyze_experiment",
+            domains=("experiment",),
+            capabilities=("experiment_read",),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            risk_level=action_risk,
+            requires_approval=action_risk in {"write", "destructive"},
+            requires_evidence=True,
+            confidence=0.78,
+        )
+    return ClassificationResult.from_flat(
+        intent="general_request",
+        execution_mode="direct",
+        disposition="clarify" if not text else "direct",
+        complexity="moderate" if len(text) > 160 else "simple",
+        ambiguity="medium",
+        oos_status="uncertain",
+        missing_slots=("user_request",) if not text else (),
+        clarification_reason="No user request was found" if not text else None,
+        classification_evidence=("fallback",),
+        risk_level=action_risk,
+        requires_approval=action_risk in {"write", "destructive"},
+        confidence=0.45 if text else 0.2,
+    )
+
+
+def classify_input(
+    envelope: InputEnvelope,
+    classification_context: ClassificationContext | None = None,
+) -> ClassificationResult:
+    """Classify an envelope with deterministic rules and calibrated confidence."""
+    return calibrate_rule_confidence(_classify_input_rules(envelope, classification_context))
+
+
+__all__ = ["classify_input"]

@@ -6,8 +6,10 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ai.harness.governance.policy import should_fallback_rag_to_web
-from ai.shared.contracts.agent_spec import AgentOutput, AgentTaskAssignment, RoutingDecision
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.routing.decision import RouteDecision
 
 TargetSignature = tuple[str, str, tuple[str, ...], tuple[str, ...]]
 
@@ -28,8 +30,8 @@ def format_round_signature(targets: Sequence[AgentTaskAssignment]) -> str:
 
 
 def is_duplicate_delegation_round(
-    decision: RoutingDecision,
-    previous_decision: RoutingDecision | None,
+    decision: RouteDecision,
+    previous_decision: RouteDecision | None,
     *,
     remaining_stages: Sequence[Any] = (),
     verification_feedback: str = "",
@@ -52,7 +54,7 @@ def is_duplicate_delegation_round(
 
 def should_reactively_replan(
     *,
-    prior_outputs: Sequence[AgentOutput],
+    prior_outputs: Sequence[AgentResult],
     executed_rounds: Sequence[str],
     request_context: Mapping[str, Any] | None,
     registry: AgentRegistry,

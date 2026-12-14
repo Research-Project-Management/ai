@@ -6,23 +6,24 @@ from typing import Any, cast
 
 import pytest
 
-from ai.agents.editor.gateway.contracts import (
+from ai.agents.editor.adapters.gateway.contracts import (
     EditorDocument,
     EditorFileInfo,
     EditorGateway,
     EditorScope,
 )
-from ai.agents.editor.tools.contracts import EditorToolRuntime
-from ai.agents.editor.tools.registry import build_default_editor_tool_registry
-from ai.agents.editor.tools.table import InsertResultsTableArgs, handle_insert_results_table
-from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
-from ai.shared.contracts.agent_spec import (
-    AgentOutput,
-    AgentSpec,
-    AgentTaskAssignment,
-    RoutingDecision,
+from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
+from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.capabilities.tools.table import (
+    InsertResultsTableArgs,
+    handle_insert_results_table,
 )
-from ai.shared.contracts.orchestration import AgentName, AgentRegistry
+from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.routing.decision import RouteDecision
 
 
 def _full_registry() -> AgentRegistry:
@@ -31,7 +32,7 @@ def _full_registry() -> AgentRegistry:
 
     return AgentRegistry(
         [
-            AgentSpec(name=name, description=str(name), handler=_noop_handler)
+            AgentDefinition(name=name, description=str(name), handler=_noop_handler)
             for name in (
                 AgentName.EDITOR,
                 AgentName.RAG,
@@ -52,7 +53,7 @@ def test_uc11_web_off_never_forces_web_search() -> None:
         registry=_full_registry(),
         has_delegation_token=True,
     )
-    decision = DEFAULT_POLICIES.apply(RoutingDecision(mode="direct"), ctx)
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="direct"), ctx)
     assert decision.mode == "direct"
 
 
@@ -65,7 +66,7 @@ def test_uc12_web_on_enforces_web_search_agent() -> None:
         registry=_full_registry(),
         has_delegation_token=True,
     )
-    decision = DEFAULT_POLICIES.apply(RoutingDecision(mode="direct"), ctx)
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="direct"), ctx)
     assert decision.mode == "delegate"
     assert [t.agent for t in decision.targets] == [AgentName.WEB_SEARCH]
 
@@ -82,7 +83,7 @@ def test_uc14_attached_pdf_forces_rag_before_editor() -> None:
         registry=_full_registry(),
         has_delegation_token=True,
     )
-    initial = RoutingDecision(
+    initial = RouteDecision(
         mode="delegate",
         targets=(AgentTaskAssignment(agent=AgentName.EDITOR, instruction=ctx.query),),
     )
@@ -97,11 +98,11 @@ def test_uc18_post_rag_forces_editor_for_active_page_insert() -> None:
     ctx = PolicyContext(
         query="Tóm tắt mục 3 rồi chèn vào bài",
         request_context={"page_id": "page-1"},
-        prior_outputs=(AgentOutput(agent=AgentName.RAG, summary="Section 3 summary"),),
+        prior_outputs=(AgentResult(agent=AgentName.RAG, summary="Section 3 summary"),),
         registry=_full_registry(),
         has_delegation_token=True,
     )
-    decision = DEFAULT_POLICIES.apply(RoutingDecision(mode="synthesize"), ctx)
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="synthesize"), ctx)
     assert decision.mode == "delegate"
     assert [t.agent for t in decision.targets] == [AgentName.EDITOR]
 
@@ -115,7 +116,7 @@ def test_uc22_github_results_with_web_off_overrides_mistaken_web_search() -> Non
         registry=_full_registry(),
         has_delegation_token=True,
     )
-    mistaken = RoutingDecision(
+    mistaken = RouteDecision(
         mode="delegate",
         targets=(AgentTaskAssignment(agent=AgentName.WEB_SEARCH, instruction=ctx.query),),
     )
@@ -133,7 +134,7 @@ def test_uc04_missing_delegation_token_blocks_auth_gated_agents() -> None:
         registry=_full_registry(),
         has_delegation_token=False,
     )
-    initial = RoutingDecision(
+    initial = RouteDecision(
         mode="delegate",
         targets=(AgentTaskAssignment(agent=AgentName.PROJECT, instruction=ctx.query),),
     )

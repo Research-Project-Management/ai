@@ -13,13 +13,21 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.constants import TAG_NOSTREAM
 
 from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
+from ai.orchestrator.governance.guards import DefaultInputGuard
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.guards import DefaultInputGuard
-from ai.orchestrator.planning.synthesis import prepare_synthesis_bundle
-from ai.orchestrator.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState, RoutingDecision
-from ai.shared.contracts.citations import CitationItem, sanitize_citation_markers
-from ai.shared.contracts.orchestration import AgentName, AgentRegistry, InputGuardViolation
+from ai.orchestrator.pipeline.synthesizer.synthesis import (
+    merge_specialist_artifacts,
+    prepare_synthesis_bundle,
+)
+from ai.orchestrator.prompting.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
+from ai.shared.citations.markers import sanitize_citation_markers
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.input import InputGuardViolation
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.rewind import list_thread_checkpoints
 
 
@@ -27,13 +35,13 @@ from ai.shared.workflow.rewind import list_thread_checkpoints
 async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streaming() -> None:
     seen_tags: dict[str, list[str]] = {}
 
-    async def r1_handler(_state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def r1_handler(_state: WorkflowState, config: RunnableConfig) -> AgentResult:
         seen_tags["r1"] = list(config.get("tags") or ())
-        return AgentOutput(agent="rag_agent", content="Found doc", is_final=True)
+        return AgentResult(agent="rag_agent", content="Found doc", is_final=True)
 
-    async def r2_handler(_state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def r2_handler(_state: WorkflowState, config: RunnableConfig) -> AgentResult:
         seen_tags["r2"] = list(config.get("tags") or ())
-        return AgentOutput(agent="editor_agent", content="Patched doc", is_final=True)
+        return AgentResult(agent="editor_agent", content="Patched doc", is_final=True)
 
     step = {"n": 0}
 
@@ -61,13 +69,13 @@ async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streami
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="rag_agent", description="RAG", handler=r1_handler),
-            AgentSpec(name="editor_agent", description="Editor", handler=r2_handler),
+            AgentDefinition(name="rag_agent", description="RAG", handler=r1_handler),
+            AgentDefinition(name="editor_agent", description="Editor", handler=r2_handler),
         ]
     )
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Combined final answer")),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=registry,
         max_rounds=3,
     )
@@ -86,9 +94,10 @@ async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streami
 def test_synthesizer_prompt_remaps_inline_citations_globally_and_includes_snippets() -> None:
     prompt, _ = prepare_synthesis_bundle(
         [
-            AgentOutput(
+            AgentResult(
                 agent="rag_agent",
                 content="Internal latency is 12ms [[cite:4]].",
+                artifacts={"grounding_status": "not_assessed"},
                 citations=(
                     CitationItem(
                         index=4,
@@ -99,7 +108,7 @@ def test_synthesizer_prompt_remaps_inline_citations_globally_and_includes_snippe
                     ),
                 ),
             ),
-            AgentOutput(
+            AgentResult(
                 agent="web_search_agent",
                 content="Public baseline is 28ms [[cite:1]].",
                 citations=(
@@ -118,6 +127,18 @@ def test_synthesizer_prompt_remaps_inline_citations_globally_and_includes_snippe
     assert "Public baseline is 28ms [[cite:2]]." in prompt
     assert "Measured p95 internal latency of 12ms." in prompt
     assert "Standard baseline p95 is 28ms." in prompt
+    assert "GROUNDING_NOT_ASSESSED" in prompt
+
+
+def test_synthesizer_aggregates_grounding_status_conservatively() -> None:
+    merged = merge_specialist_artifacts(
+        [
+            AgentResult(agent="rag_agent", artifacts={"grounding_status": "grounded"}),
+            AgentResult(agent="web_search_agent", artifacts={"grounding_status": "not_assessed"}),
+        ]
+    )
+
+    assert merged["grounding_status"] == "not_assessed"
 
 
 def test_sanitize_citation_markers_preserves_code_indentation_and_tables() -> None:
@@ -136,13 +157,13 @@ def test_sanitize_citation_markers_preserves_code_indentation_and_tables() -> No
 
 
 def test_active_editor_policy_conceptual_questions_vietnamese_verbs_and_direct_prompt() -> None:
-    async def _noop(_s: RootState, _c: RunnableConfig) -> str:
+    async def _noop(_s: WorkflowState, _c: RunnableConfig) -> str:
         return "ok"
 
     registry = AgentRegistry(
-        [AgentSpec(name=AgentName.EDITOR, description="Editor", handler=_noop)]
+        [AgentDefinition(name=AgentName.EDITOR, description="Editor", handler=_noop)]
     )
-    direct = RoutingDecision(mode="direct", reasoning="router")
+    direct = RouteDecision(mode="direct", reasoning="router")
     ed_ctx = {"page_id": "page-1", "active_file_path": "main.tex"}
 
     # Conceptual/math questions stay direct even when a page is open
@@ -226,7 +247,7 @@ async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
     saver = MemorySaver()
     graph = build_root_graph(
         llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
-        router_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
+        control_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
         checkpointer=saver,
     )
     cfg: RunnableConfig = {
@@ -252,8 +273,8 @@ def _make_rag_web_registry() -> AgentRegistry:
 
     return AgentRegistry(
         (
-            AgentSpec(name=AgentName.RAG, description="Workspace RAG", handler=_noop),
-            AgentSpec(name=AgentName.WEB_SEARCH, description="Web search", handler=_noop),
+            AgentDefinition(name=AgentName.RAG, description="Workspace RAG", handler=_noop),
+            AgentDefinition(name=AgentName.WEB_SEARCH, description="Web search", handler=_noop),
         )
     )
 
@@ -264,10 +285,11 @@ def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
         PolicyContext,
         should_fallback_rag_to_web,
     )
-    from ai.shared.contracts.agent_spec import AgentOutput, RoutingDecision
+    from ai.shared.contracts.agents.result import AgentResult
+    from ai.shared.contracts.routing.decision import RouteDecision
 
     registry = _make_rag_web_registry()
-    rag_abstain = AgentOutput(
+    rag_abstain = AgentResult(
         agent=AgentName.RAG,
         content="No matching docs in workspace.",
         artifacts={"abstained": True},
@@ -277,7 +299,7 @@ def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
     assert should_fallback_rag_to_web([rag_abstain], web_ctx, registry) is True
 
     decision = DEFAULT_POLICIES.apply(
-        RoutingDecision(mode="direct", reasoning="done"),
+        RouteDecision(mode="direct", reasoning="done"),
         PolicyContext(
             query="Has Flux published any papers at EASE?",
             request_context=web_ctx,
@@ -291,7 +313,7 @@ def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
     assert decision.needs_followup is False
 
     # Once web_search_agent has already run, fallback must NOT loop.
-    web_done = AgentOutput(agent=AgentName.WEB_SEARCH, content="Web findings.")
+    web_done = AgentResult(agent=AgentName.WEB_SEARCH, content="Web findings.")
     assert should_fallback_rag_to_web([rag_abstain, web_done], web_ctx, registry) is False
 
 
@@ -301,10 +323,11 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
         PolicyContext,
         should_fallback_rag_to_web,
     )
-    from ai.shared.contracts.agent_spec import AgentOutput, RoutingDecision
+    from ai.shared.contracts.agents.result import AgentResult
+    from ai.shared.contracts.routing.decision import RouteDecision
 
     registry = _make_rag_web_registry()
-    rag_abstain = AgentOutput(
+    rag_abstain = AgentResult(
         agent=AgentName.RAG,
         content="No matching docs in workspace.",
         artifacts={"abstained": True},
@@ -313,7 +336,7 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
     assert should_fallback_rag_to_web([rag_abstain], {}, registry) is False
 
     decision = DEFAULT_POLICIES.apply(
-        RoutingDecision(mode="direct", reasoning="no web"),
+        RouteDecision(mode="direct", reasoning="no web"),
         PolicyContext(
             query="Internal project status",
             request_context={},
@@ -326,10 +349,10 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
 
 def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
     from ai.harness.governance.policy import should_fallback_rag_to_web
-    from ai.shared.contracts.agent_spec import AgentOutput
+    from ai.shared.contracts.agents.result import AgentResult
 
     registry = _make_rag_web_registry()
-    rag_ok = AgentOutput(
+    rag_ok = AgentResult(
         agent=AgentName.RAG,
         content="Found grounded answer in Space docs.",
         artifacts={"abstained": False},
@@ -339,10 +362,11 @@ def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
 
 def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> None:
     from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
-    from ai.shared.contracts.agent_spec import AgentTaskAssignment, RoutingDecision
+    from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+    from ai.shared.contracts.routing.decision import RouteDecision
 
     registry = _make_rag_web_registry()
-    direct_decision = RoutingDecision(mode="direct", response_tier="fast", reasoning="quick")
+    direct_decision = RouteDecision(mode="direct", response_tier="fast", reasoning="quick")
 
     for web_ctx in (
         {"search_mode": "web", "allowed_domains": ["*"]},
@@ -377,7 +401,7 @@ def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> Non
     assert stays_direct.mode == "direct"
 
     # Existing specialist delegation is preserved (Web fallback policy triggers if RAG abstains).
-    rag_decision = RoutingDecision(
+    rag_decision = RouteDecision(
         mode="delegate",
         targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction="check docs"),),
     )

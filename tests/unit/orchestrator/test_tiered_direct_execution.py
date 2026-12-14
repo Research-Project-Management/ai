@@ -9,12 +9,13 @@ from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import SecretStr
 
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.nodes.root import RootGraphNodes
-from ai.orchestrator.planning.planner import parse_routing_decision
+from ai.orchestrator.pipeline.nodes import RootGraphNodes
+from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
 from ai.shared.config.llm import LLMConfig
-from ai.shared.contracts.agent_spec import AgentSpec, RoutingDecision
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.interaction import PlanState
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.routing.decision import RouteDecision
 
 
 class _StubChatModel:
@@ -39,41 +40,41 @@ def test_llm_config_fast_role_inherits_router_and_scopes_reasoning_effort() -> N
         base_url="https://primary.example/v1",
         api_key=SecretStr("primary-key"),
         model="gemini-2.5-flash",
-        fast_model="",
-        fast_base_url="",
-        fast_api_key=SecretStr(""),
-        router_model="openai/gpt-oss-20b",
-        router_base_url="https://api.groq.com/openai/v1",
-        router_api_key=SecretStr("groq-key"),
+        utility_model="",
+        utility_base_url="",
+        utility_api_key=SecretStr(""),
+        control_model="openai/gpt-oss-20b",
+        control_base_url="https://api.groq.com/openai/v1",
+        control_api_key=SecretStr("groq-key"),
         reasoning_effort="",
     )
-    assert cfg.effective_fast_model == "openai/gpt-oss-20b"
-    assert cfg.effective_base_url("fast") == "https://api.groq.com/openai/v1"
-    assert cfg.role_api_key_pool("fast")[0].get_secret_value() == "groq-key"
-    assert cfg.effective_reasoning_effort("router", "openai/gpt-oss-20b") == "low"
-    assert cfg.effective_reasoning_effort("fast", "openai/gpt-oss-20b") == "low"
-    assert cfg.effective_reasoning_effort("fast", "llama-3.3-70b-versatile") is None
-    assert cfg.effective_reasoning_effort("default", "gemini-2.5-flash") is None
+    assert cfg.effective_utility_model == "openai/gpt-oss-20b"
+    assert cfg.effective_base_url("utility") == "https://api.groq.com/openai/v1"
+    assert cfg.role_api_key_pool("utility")[0].get_secret_value() == "groq-key"
+    assert cfg.effective_reasoning_effort("control", "openai/gpt-oss-20b") == "low"
+    assert cfg.effective_reasoning_effort("utility", "openai/gpt-oss-20b") == "low"
+    assert cfg.effective_reasoning_effort("utility", "llama-3.3-70b-versatile") is None
+    assert cfg.effective_reasoning_effort("response", "gemini-2.5-flash") is None
 
     explicit = LLMConfig(
         base_url="https://primary.example/v1",
         api_key=SecretStr("primary-key"),
         model="gemini-2.5-flash",
-        router_model="openai/gpt-oss-20b",
-        router_base_url="https://api.groq.com/openai/v1",
-        router_api_key=SecretStr("groq-key"),
-        fast_model="llama-3.3-70b-versatile",
-        fast_base_url="https://fast.example/v1",
-        fast_api_key=SecretStr("fast-key"),
+        control_model="openai/gpt-oss-20b",
+        control_base_url="https://api.groq.com/openai/v1",
+        control_api_key=SecretStr("groq-key"),
+        utility_model="llama-3.3-70b-versatile",
+        utility_base_url="https://fast.example/v1",
+        utility_api_key=SecretStr("fast-key"),
     )
-    assert explicit.effective_fast_model == "llama-3.3-70b-versatile"
-    assert explicit.effective_base_url("fast") == "https://fast.example/v1"
-    assert explicit.role_api_key_pool("fast")[0].get_secret_value() == "fast-key"
+    assert explicit.effective_utility_model == "llama-3.3-70b-versatile"
+    assert explicit.effective_base_url("utility") == "https://fast.example/v1"
+    assert explicit.role_api_key_pool("utility")[0].get_secret_value() == "fast-key"
 
 
 def test_parse_routing_decision_parses_fast_tier_only_for_direct() -> None:
     registry = AgentRegistry(
-        [AgentSpec(name="rag_agent", description="RAG", handler=lambda s, c: {})]
+        [AgentDefinition(name="rag_agent", description="RAG", handler=lambda s, c: {})]
     )
     fast_direct = parse_routing_decision(
         '{"mode": "direct", "tier": "fast", "targets": [], "reasoning": "greeting"}',
@@ -98,12 +99,12 @@ def test_parse_routing_decision_parses_fast_tier_only_for_direct() -> None:
 
 
 @pytest.mark.asyncio
-async def test_direct_respond_uses_fast_llm_without_tools_for_fast_tier() -> None:
+async def test_direct_executor_uses_utility_llm_without_tools_for_fast_tier() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
         llm=primary,  # type: ignore[arg-type]
-        fast_llm=fast,  # type: ignore[arg-type]
+        utility_llm=fast,  # type: ignore[arg-type]
         registry=AgentRegistry(),
         planner=None,  # type: ignore[arg-type]
         context_policy=SlidingWindowContextPolicy(),
@@ -112,10 +113,10 @@ async def test_direct_respond_uses_fast_llm_without_tools_for_fast_tier() -> Non
     )
     state: dict[str, Any] = {
         "messages": [HumanMessage(content="hi bro")],
-        "routing_decision": RoutingDecision(mode="direct", response_tier="fast"),
+        "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
         "context": {},
     }
-    out = await nodes.direct_respond(state, {})  # type: ignore[arg-type]
+    out = await nodes.direct_executor(state, {})  # type: ignore[arg-type]
     assert out["final_response"] == "fast-reply"
     assert len(fast.calls) == 1
     assert fast.bound_tools == []
@@ -123,12 +124,12 @@ async def test_direct_respond_uses_fast_llm_without_tools_for_fast_tier() -> Non
 
 
 @pytest.mark.asyncio
-async def test_direct_respond_falls_back_to_primary_when_plan_or_preset_active() -> None:
+async def test_direct_executor_falls_back_to_primary_when_plan_or_preset_active() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
         llm=primary,  # type: ignore[arg-type]
-        fast_llm=fast,  # type: ignore[arg-type]
+        utility_llm=fast,  # type: ignore[arg-type]
         registry=AgentRegistry(),
         planner=None,  # type: ignore[arg-type]
         context_policy=SlidingWindowContextPolicy(),
@@ -137,11 +138,11 @@ async def test_direct_respond_falls_back_to_primary_when_plan_or_preset_active()
     )
     plan_state_turn: dict[str, Any] = {
         "messages": [HumanMessage(content="hi")],
-        "routing_decision": RoutingDecision(mode="direct", response_tier="fast"),
+        "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
         "plan_state": PlanState(active=True, entered=True),
         "context": {},
     }
-    out_plan = await nodes.direct_respond(plan_state_turn, {})  # type: ignore[arg-type]
+    out_plan = await nodes.direct_executor(plan_state_turn, {})  # type: ignore[arg-type]
     assert out_plan["final_response"] == "primary-reply"
     assert fast.calls == []
     assert len(primary.calls) == 1
@@ -149,10 +150,10 @@ async def test_direct_respond_falls_back_to_primary_when_plan_or_preset_active()
 
     preset_turn: dict[str, Any] = {
         "messages": [HumanMessage(content="hi")],
-        "routing_decision": RoutingDecision(mode="direct", response_tier="fast"),
+        "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
         "context": {"preset_id": "review"},
     }
-    out_preset = await nodes.direct_respond(preset_turn, {})  # type: ignore[arg-type]
+    out_preset = await nodes.direct_executor(preset_turn, {})  # type: ignore[arg-type]
     assert out_preset["final_response"] == "primary-reply"
     assert fast.calls == []
     assert len(primary.calls) == 2

@@ -10,13 +10,16 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
-from ai.orchestrator.context.sections import render_request_context
-from ai.orchestrator.nodes.specialist import normalize_agent_output
-from ai.orchestrator.planning.planner import LLMSupervisorPlanner
+from ai.orchestrator.governance.context_policy import render_context_policy
+from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
+from ai.orchestrator.pipeline.worker.normalization import normalize_agent_output
+from ai.orchestrator.prompting.context_sections import render_request_context
 from ai.shared.config.llm import LLMConfig
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.interaction import ClarificationQuestion
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import build_chat_model
 from ai.shared.llm.output import parse_json_object
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
@@ -34,22 +37,22 @@ def test_reasoning_agent_role_caps_otpm_tokens_and_reasoning_effort() -> None:
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-primary"),
         model="gemini-2.5-flash",
-        agent_model="qwen/qwen3.8-27b",
-        agent_base_url="https://api.groq.com/openai/v1",
-        agent_api_key=SecretStr("sk-groq"),
-        router_model="openai/gpt-oss-20b",
-        router_base_url="https://api.groq.com/openai/v1",
-        router_api_key=SecretStr("sk-groq"),
+        specialist_model="qwen/qwen3.8-27b",
+        specialist_base_url="https://api.groq.com/openai/v1",
+        specialist_api_key=SecretStr("sk-groq"),
+        control_model="openai/gpt-oss-20b",
+        control_base_url="https://api.groq.com/openai/v1",
+        control_api_key=SecretStr("sk-groq"),
     )
-    assert cfg.effective_reasoning_effort("agent", "qwen/qwen3.8-27b") == "none"
-    assert cfg.effective_reasoning_effort("router", "openai/gpt-oss-20b") == "low"
-    assert cfg.effective_reasoning_effort("default", "gemini-2.5-flash") is None
+    assert cfg.effective_reasoning_effort("specialist", "qwen/qwen3.8-27b") == "none"
+    assert cfg.effective_reasoning_effort("control", "openai/gpt-oss-20b") == "low"
+    assert cfg.effective_reasoning_effort("response", "gemini-2.5-flash") is None
 
-    agent_client = build_chat_model(cfg, role="agent")
+    agent_client = build_chat_model(cfg, role="specialist")
     assert getattr(agent_client, "max_tokens", None) == 800
     assert getattr(agent_client, "reasoning_effort", None) == "none"
 
-    default_client = build_chat_model(cfg, role="default")
+    default_client = build_chat_model(cfg, role="response")
     assert getattr(default_client, "max_tokens", None) is None
     assert getattr(default_client, "reasoning_effort", None) is None
 
@@ -61,9 +64,9 @@ async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-primary"),
         model="gemini-2.5-flash",
-        router_model="openai/gpt-oss-20b",
-        router_base_url="https://api.groq.com/openai/v1",
-        router_api_key=SecretStr("sk-groq"),
+        control_model="openai/gpt-oss-20b",
+        control_base_url="https://api.groq.com/openai/v1",
+        control_api_key=SecretStr("sk-groq"),
     )
     hits: list[str] = []
 
@@ -78,7 +81,7 @@ async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
     proxy = ContextAwareChatRunnable(
         RunnableLambda(_groq_429),
         config=cfg,
-        role="router",
+        role="control",
     )
     proxy._cross_role_fallback = RunnableLambda(_default_fallback)
 
@@ -105,10 +108,10 @@ async def test_supervisor_and_tool_planner_recover_from_tool_choice_none_400() -
         )
 
     registry = AgentRegistry(
-        [AgentSpec(name="rag_agent", description="RAG", handler=lambda s, c: s)]
+        [AgentDefinition(name="rag_agent", description="RAG", handler=lambda s, c: s)]
     )
     planner = LLMSupervisorPlanner(RunnableLambda(_flaky_router))
-    state: RootState = {"messages": [HumanMessage(content="Summarize attached report")]}
+    state: WorkflowState = {"messages": [HumanMessage(content="Summarize attached report")]}
     decision, _ = await planner.plan(state, registry, config={})
     assert calls["router"] == 2
     assert decision.mode == "delegate"
@@ -139,7 +142,7 @@ async def test_supervisor_and_tool_planner_recover_from_tool_choice_none_400() -
 
 @pytest.mark.asyncio
 async def test_json_prose_extraction_think_stripping_and_ask_user_coercion() -> None:
-    """Unfenced JSON parses, `<think>` strips from `AgentOutput`, and `ask_user_question` coerces extra LLM keys."""
+    """Unfenced JSON parses, `<think>` strips from `AgentResult`, and `ask_user_question` coerces extra LLM keys."""
     parsed = parse_json_object(
         '<think>Analyzing...</think>\nDecision: {"mode": "synthesize", "reasoning": "done"} Trailing note.'
     )
@@ -147,7 +150,7 @@ async def test_json_prose_extraction_think_stripping_and_ask_user_coercion() -> 
 
     norm = normalize_agent_output(
         "rag_agent",
-        AgentOutput(agent="rag_agent", content="<think>Internal CoT</think>Verified answer."),
+        AgentResult(agent="rag_agent", content="<think>Internal CoT</think>Verified answer."),
     )
     assert norm.content == "Verified answer."
 
@@ -176,4 +179,7 @@ async def test_json_prose_extraction_think_stripping_and_ask_user_coercion() -> 
     assert "How many trailing lines should be displayed?" in stateless_out
 
     dual_ctx = render_request_context({"document_ids": ["doc-1"], "search_mode": "web"})
-    assert "BOTH `rag_agent` and `web_search_agent` in parallel" in dual_ctx
+    assert "use `rag_agent` and `web_search_agent` in parallel" in render_context_policy(
+        {"document_ids": ["doc-1"], "search_mode": "web"}
+    )
+    assert "use `rag_agent` and `web_search_agent` in parallel" not in dual_ctx

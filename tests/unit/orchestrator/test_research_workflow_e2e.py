@@ -11,20 +11,23 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
-from ai.shared.contracts.citations import CitationItem, format_evidence_tag
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.citations.markers import format_evidence_tag
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
 @pytest.mark.asyncio
 async def test_four_stage_research_workflow_completes_within_limits() -> None:
-    """Verify rag -> project -> editor -> verify completes within max_rounds=4 & recursion_limit=20."""
+    """Verify rag -> project -> editor -> verify completes within max_rounds=4 & recursion_limit=32."""
     executed: list[str] = []
     handoffs_seen: dict[str, str] = {}
 
-    async def rag_handler(state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def rag_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         executed.append("rag")
-        return AgentOutput(
+        return AgentResult(
             agent="rag",
             content="Synthesized key findings across 5 papers [1].",
             citations=(
@@ -38,19 +41,19 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
             is_final=True,
         )
 
-    async def project_handler(state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def project_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         executed.append("project")
         handoffs_seen["project"] = str(state.get("active_instruction") or "")
-        return AgentOutput(
+        return AgentResult(
             agent="project",
             content="Created 3 milestones and 6 work items.",
             is_final=True,
         )
 
-    async def editor_handler(state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         executed.append("editor")
         handoffs_seen["editor"] = str(state.get("active_instruction") or "")
-        return AgentOutput(
+        return AgentResult(
             agent="editor",
             content="Drafted LaTeX section with citations [1].",
             is_final=True,
@@ -87,9 +90,9 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="rag", description="RAG", handler=rag_handler),
-            AgentSpec(name="project", description="Project", handler=project_handler),
-            AgentSpec(name="editor", description="Editor", handler=editor_handler),
+            AgentDefinition(name="rag", description="RAG", handler=rag_handler),
+            AgentDefinition(name="project", description="Project", handler=project_handler),
+            AgentDefinition(name="editor", description="Editor", handler=editor_handler),
         ]
     )
     cite_tag = format_evidence_tag(1)
@@ -97,7 +100,7 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
         llm=RunnableLambda(
             lambda _: AIMessage(content=f"Final research report with tasks and draft {cite_tag}.")
         ),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=registry,
     )
 
@@ -109,7 +112,7 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
                 )
             ]
         },
-        config={"recursion_limit": 20},
+        config={"recursion_limit": 32},
     )
 
     assert executed == ["rag", "project", "editor", "editor"]
@@ -118,3 +121,5 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
     assert "Created 3 milestones" in handoffs_seen["editor"]
     assert "Final research report" in result["final_response"]
     assert len(result["citations"]) == 1
+    assert result["runtime_snapshot"].phase == "completed"
+    assert result["runtime_events"][-1].name == "runtime.completed"
