@@ -7,7 +7,7 @@ import json
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -154,7 +154,9 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
         seen_overrides.append((ov_after.model, ov_after.is_byok) if ov_after is not None else None)
         return AgentResult(agent="ops_agent", content=f"resumed:{decision}", is_final=True)
 
-    registry = AgentRegistry([AgentDefinition(name="ops_agent", description="Ops", handler=_hitl_agent)])
+    registry = AgentRegistry(
+        [AgentDefinition(name="ops_agent", description="Ops", handler=_hitl_agent)]
+    )
     app = create_app(
         settings=_test_settings(),
         llm=RunnableLambda(lambda _: AIMessage(content="ok")),
@@ -242,7 +244,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
     frames = [
         f
         async for f in stream_graph_events(
-            graph=_FailingGraph(),  # type: ignore[arg-type]
+            graph=cast(Any, _FailingGraph()),
             graph_input={},
             run_config={},
             specialist_names=frozenset(),
@@ -287,7 +289,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
 
     cancel_budget = InMemoryTokenBudget(max_tokens_per_window=10_000)
     gen = stream_graph_events(
-        graph=_SlowGraph(),  # type: ignore[arg-type]
+        graph=cast(Any, _SlowGraph()),
         graph_input={},
         run_config={},
         specialist_names=frozenset(),

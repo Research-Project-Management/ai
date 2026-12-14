@@ -10,7 +10,7 @@ from langchain_core.messages import BaseMessage
 
 from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.shared.contracts.context import SpaceContext
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
 def _message_content(message: BaseMessage) -> str:
@@ -70,7 +70,7 @@ def build_input_envelope(
         received_at=datetime.now(UTC),
         channel=channel,
         stateless=isinstance(payload, ChatRequest) and payload.stateless,
-        workspace=EnvelopeWorkspace(
+        space=EnvelopeSpace(
             space_id=space.space_id,
             page_id=space.page_id,
             document_ids=space.document_ids or tuple(payload.document_ids),

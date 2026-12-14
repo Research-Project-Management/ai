@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.exceptions import RedisError
 
-from ai.api.container import RuntimeContainerPort
+from ai.api.container import RuntimeContainerPort, resolve_cache_redis
 from ai.api.gate.auth import (
     enforce_space_rate_limit,
     get_container,
@@ -209,9 +209,7 @@ async def upsert_knowledge(
                 )
                 chunks_indexed = await store.upsert(doc)
                 if isinstance(retrieval_engine, RetrievalCacheControl):
-                    await retrieval_engine.invalidate_source(
-                        payload.space_id, payload.source_id
-                    )
+                    await retrieval_engine.invalidate_source(payload.space_id, payload.source_id)
             else:
                 ingest_res = await pipeline.ingest(
                     IngestDocumentRequest(
@@ -280,7 +278,7 @@ async def delete_knowledge_source(
             source_id=source_id,
         )
     if deleted:
-        await bump_corpus_version(container.redis_client, space_id)
+        await bump_corpus_version(resolve_cache_redis(container), space_id)
         if isinstance(retrieval_engine, RetrievalCacheControl):
             await retrieval_engine.invalidate_source(space_id, source_id)
     return KnowledgeDeleteResponse(
@@ -333,7 +331,7 @@ async def delete_space_knowledge(
     with _guard_knowledge_storage("delete_space"):
         deleted = await store.delete_space(space_id=space_id)
     if deleted:
-        await bump_corpus_version(container.redis_client, space_id)
+        await bump_corpus_version(resolve_cache_redis(container), space_id)
         if isinstance(retrieval_engine, RetrievalCacheControl):
             await retrieval_engine.invalidate_space(space_id)
     return KnowledgeDeleteResponse(space_id=space_id, deleted=deleted)

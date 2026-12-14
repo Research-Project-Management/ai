@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
-from ai.api.container import RuntimeContainerPort
+from ai.api.container import RuntimeContainerPort, resolve_cache_redis
 from ai.api.gate.auth import (
     bind_run_context,
     get_cancel_registry,
@@ -24,14 +24,14 @@ from ai.api.gate.auth import (
 from ai.api.gate.errors import translate_upstream_errors
 from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
 from ai.api.runtime.commands import build_command_events
-from ai.api.runtime.dispatch import (
+from ai.api.runtime.execution import (
     PreparedRun,
     acquire_run_slots,
     build_run_spec,
     effective_token_budget,
-    prepare_run_input,
     start_background_run,
 )
+from ai.api.runtime.preparation import prepare_run_input
 from ai.api.schemas import ChatRequest, ChatResponse, ResumeRequest
 from ai.api.stream.sse import (
     format_sse,
@@ -255,7 +255,7 @@ async def _invoke_prepared_sync(
                 token_budget, prepared.llm_override, container.byok_budget
             ),
             mutation_journal=mutation_journal,
-            redis_client=container.redis_client,
+            redis_client=resolve_cache_redis(container),
         )
         return sync_resp
     finally:

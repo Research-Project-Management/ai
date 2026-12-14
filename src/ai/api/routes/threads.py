@@ -18,7 +18,7 @@ from ai.api.gate.auth import (
     get_mutation_journal,
     verify_internal_key,
 )
-from ai.api.runtime.dispatch import acquire_thread_lease
+from ai.api.runtime.execution import acquire_thread_lease
 from ai.api.schemas import (
     SpaceThreadsDeleteResponse,
     ThreadCancelResponse,

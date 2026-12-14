@@ -66,8 +66,10 @@ def _prompt_metadata(event: Mapping[str, Any]) -> tuple[str, str]:
     if not isinstance(data, dict):
         return "", ""
     raw_input = data.get("input")
-    messages = raw_input if isinstance(raw_input, list) else (
-        raw_input.get("messages") if isinstance(raw_input, dict) else None
+    messages = (
+        raw_input
+        if isinstance(raw_input, list)
+        else (raw_input.get("messages") if isinstance(raw_input, dict) else None)
     )
     if not isinstance(messages, list):
         return "", ""
@@ -103,6 +105,7 @@ class RunSpec:
     lease: ThreadLease | None = None
     concurrency_permit: ConcurrencyPermit | None = None
     redis_client: Any | None = None
+    cache_redis_client: Any | None = None
     compactor: ContextCompactor | None = None
     background_tasks: BackgroundTaskTracker | None = None
     thread_leases: ThreadLeaseStore | None = None
@@ -284,7 +287,7 @@ async def _emit_completion_or_interrupt(
     if spec.mutation_journal is not None:
         await spec.mutation_journal.aflush()
     await invalidate_corpus_on_mutations(
-        spec.redis_client,
+        spec.cache_redis_client or spec.redis_client,
         spec.mutation_journal,
         space_id=spec.space_id,
         trace_id=spec.trace_id,
@@ -431,7 +434,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
                     await _finalize_once()
                 except RuntimeError:
                     # Event loop may already be closing during async generator teardown.
-                    return
+                    logger.debug("Skipping final usage update during loop shutdown")
 
 
 async def stream_graph_events(

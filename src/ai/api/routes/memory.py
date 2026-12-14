@@ -1,4 +1,4 @@
-"""Workspace memory CRUD endpoints scoped by `space_id`."""
+"""Space memory CRUD endpoints scoped by `space_id`."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def _resolve_memory(container: RuntimeContainerPort) -> SpaceMemory:
         return container.space_memory
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="Workspace memory store is not configured.",
+        detail="Space memory store is not configured.",
     )
 
 
@@ -49,7 +49,7 @@ async def list_space_memory(
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> MemoryListResponse:
-    """List durable preference entries stored for a workspace."""
+    """List durable preference entries stored for a space."""
     memory = _resolve_memory(container)
     entries = await memory.list(space_id, limit=limit)
     return MemoryListResponse(space_id=space_id, entries=entries)
@@ -62,7 +62,7 @@ async def put_space_memory(
     payload: PutMemoryRequest,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> MemoryEntry:
-    """Create or update a workspace preference entry on behalf of the user."""
+    """Create or update a space preference entry on behalf of the user."""
     memory = _resolve_memory(container)
     try:
         return await memory.put(space_id, key=key, value=payload.value, source="user")
@@ -79,7 +79,7 @@ async def delete_space_memory(
     key: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> MemoryDeleteResponse:
-    """Delete a single preference key from a workspace."""
+    """Delete a single preference key from a space."""
     memory = _resolve_memory(container)
     deleted = await memory.delete(space_id, key=key)
     return MemoryDeleteResponse(space_id=space_id, key=key.strip().lower(), deleted=deleted)
@@ -90,7 +90,7 @@ async def clear_space_memory(
     space_id: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> MemoryClearResponse:
-    """Clear all stored preferences for a workspace."""
+    """Clear all stored preferences for a space."""
     memory = _resolve_memory(container)
     count = await memory.clear(space_id)
     return MemoryClearResponse(space_id=space_id, deleted_count=count)

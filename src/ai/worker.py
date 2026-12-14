@@ -146,7 +146,9 @@ async def _write_dead_letter(
         )
         return True
     except (RedisError, OSError, TimeoutError, RuntimeError, ValueError, TypeError) as exc:
-        logger.error("Failed writing ingestion job %s to dead-letter stream: %s", payload.job_id, exc)
+        logger.error(
+            "Failed writing ingestion job %s to dead-letter stream: %s", payload.job_id, exc
+        )
         return False
 
 
@@ -355,10 +357,48 @@ async def _process_queued_message(
                 await _clear_delivery_counter(queue, message_id=message_id, job_id=payload.job_id)
 
 
+async def _read_ingestion_batch(
+    queue: RedisIngestionQueue,
+    *,
+    consumer_name: str,
+    count: int,
+    block_ms: int = 1000,
+) -> list[tuple[str, QueuedIngestionPayload]]:
+    """Keep transient Redis poll timeouts from terminating the worker process.
+
+    The normal blocking interval stays below the socket timeout, but deployments
+    can still carry older settings or experience transient network jitter. Treat
+    those errors as an empty poll so the next iteration can recover.
+    """
+    try:
+        return await queue.read_batch(
+            consumer_name=consumer_name,
+            count=count,
+            block_ms=block_ms,
+        )
+    except (RedisError, OSError, TimeoutError) as exc:
+        logger.warning("Ingestion queue poll failed; retrying without stopping worker: %s", exc)
+        await asyncio.sleep(0)
+        return []
+
+
+async def _publish_worker_heartbeat(queue: RedisIngestionQueue, worker_id: str) -> None:
+    """Publish best-effort queue liveness without turning telemetry into a crash source."""
+    heartbeat_raw = getattr(queue, "heartbeat_worker", None)
+    if not callable(heartbeat_raw):
+        return
+    heartbeat_fn = cast(Callable[..., Awaitable[Any]], heartbeat_raw)
+    try:
+        await heartbeat_fn(worker_id=worker_id)
+    except (RedisError, OSError, TimeoutError) as exc:
+        logger.warning("Ingestion worker heartbeat failed: %s", exc)
+
+
 async def run_worker(settings: Settings | None = None) -> None:
     """Run the Redis Streams ingestion worker with graceful SIGTERM draining."""
     cfg = settings or Settings()
-    consumer_name = f"worker-{socket.gethostname()}-{os.getpid()}"
+    worker_id = socket.gethostname()
+    consumer_name = f"worker-{worker_id}-{os.getpid()}"
     stop_event = asyncio.Event()
 
     loop = asyncio.get_running_loop()
@@ -404,6 +444,7 @@ async def run_worker(settings: Settings | None = None) -> None:
             dead_letter_stream_key=cfg.ingestion.queue_dead_letter_stream_key,
         )
         await queue.ensure_group()
+        await _publish_worker_heartbeat(queue, worker_id)
 
         max_concurrency = max(1, cfg.ingestion.max_concurrency)
         semaphore = asyncio.Semaphore(max_concurrency)
@@ -467,11 +508,15 @@ async def run_worker(settings: Settings | None = None) -> None:
 
             if now_mono - last_reclaim >= _RECLAIM_INTERVAL_SECONDS:
                 last_reclaim = now_mono
-                reclaimed = await queue.reclaim_stale(
-                    consumer_name=consumer_name,
-                    min_idle_ms=_RECLAIM_MIN_IDLE_MS,
-                    count=available,
-                )
+                try:
+                    reclaimed = await queue.reclaim_stale(
+                        consumer_name=consumer_name,
+                        min_idle_ms=_RECLAIM_MIN_IDLE_MS,
+                        count=available,
+                    )
+                except (RedisError, OSError, TimeoutError) as exc:
+                    logger.warning("Ingestion reclaim failed; continuing worker loop: %s", exc)
+                    reclaimed = []
                 for msg_id, payload in reclaimed:
                     logger.info("Reclaimed stale ingestion job %s (%s)", payload.job_id, msg_id)
                     _spawn(msg_id, payload)
@@ -485,11 +530,13 @@ async def run_worker(settings: Settings | None = None) -> None:
                 )
                 continue
 
-            entries = await queue.read_batch(
+            entries = await _read_ingestion_batch(
+                queue,
                 consumer_name=consumer_name,
                 count=available,
                 block_ms=1000,
             )
+            await _publish_worker_heartbeat(queue, worker_id)
             for msg_id, payload in entries:
                 _spawn(msg_id, payload)
 

@@ -1,4 +1,4 @@
-"""Extension discovery and workspace MCP endpoints backed by `RuntimeContainerPort` DI."""
+"""Extension discovery and space MCP endpoints backed by `RuntimeContainerPort` DI."""
 
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ async def list_space_mcp_servers(
     space_id: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> McpServerListResponse:
-    """List registered Streamable HTTP MCP servers for a workspace."""
+    """List registered Streamable HTTP MCP servers for a space."""
     return McpServerListResponse(
         space_id=space_id,
         servers=await container.mcp_registry.alist_servers(space_id),
@@ -134,7 +134,7 @@ async def refresh_space_mcp_server(
     slug: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> McpServerStatus:
-    """Refresh tool descriptors from a registered workspace MCP server."""
+    """Refresh tool descriptors from a registered space MCP server."""
     cfg = await container.mcp_registry.aget_config(space_id, slug)
     if cfg is None:
         raise HTTPException(

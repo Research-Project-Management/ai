@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 _CORPUS_MUTATION_AGENTS = frozenset({"library", "editor"})
 _CORPUS_MUTATION_TOOLS = frozenset({"sync_assets_to_page"})
+
+
 async def invalidate_corpus_on_mutations(
     redis_client: Any | None,
     journal: JournalStore | None,

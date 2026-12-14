@@ -25,7 +25,7 @@ from ai.api.gate.auth import (
     verify_internal_key,
 )
 from ai.api.routes import threads
-from ai.api.runtime.dispatch import PreparedRun, start_background_run
+from ai.api.runtime.execution import PreparedRun, start_background_run
 from ai.composition.bootstrap import AppContainer
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
@@ -50,7 +50,7 @@ from ai.shared.resilience.journal_store import MemoryJournal
 from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.resilience.token_budget import InMemoryTokenBudget
-from ai.worker import _process_queued_message, run_worker
+from ai.worker import _process_queued_message, _read_ingestion_batch, run_worker
 
 
 def _make_threads_app(
@@ -419,10 +419,10 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
     )
     monkeypatch.setattr(
         "ai.worker.build_rag_module",
-            lambda **_kwargs: SimpleNamespace(
-                ingestion_pipeline=_FakePipeline(),
-                aclose=_fake_rag_close,
-            ),
+        lambda **_kwargs: SimpleNamespace(
+            ingestion_pipeline=_FakePipeline(),
+            aclose=_fake_rag_close,
+        ),
     )
     monkeypatch.setattr("ai.worker.RedisIngestionQueue", _FakeQueue)
     monkeypatch.setattr("ai.worker.RedisIngestionJobStore", _FakeJobStore)
@@ -462,3 +462,24 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
     worker_task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await worker_task
+
+
+@pytest.mark.asyncio
+async def test_worker_queue_timeout_is_retried_without_crashing() -> None:
+    class _FlakyQueue:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def read_batch(
+            self, *, consumer_name: str, count: int, block_ms: int
+        ) -> list[tuple[str, QueuedIngestionPayload]]:
+            del consumer_name, count, block_ms
+            self.calls += 1
+            if self.calls == 1:
+                raise RedisError("socket timeout")
+            return []
+
+    queue = _FlakyQueue()
+    assert await _read_ingestion_batch(cast(Any, queue), consumer_name="w", count=1) == []
+    assert await _read_ingestion_batch(cast(Any, queue), consumer_name="w", count=1) == []
+    assert queue.calls == 2

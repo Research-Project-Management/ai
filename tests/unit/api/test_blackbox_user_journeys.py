@@ -215,7 +215,7 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
         assert "Loaded literature review workflow" in res.json()["content"]
 
 
-def test_mcp_workspace_crud_and_extensions_endpoints() -> None:
+def test_mcp_space_crud_and_extensions_endpoints() -> None:
     llm = _RecordingToolLLM()
     app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
 

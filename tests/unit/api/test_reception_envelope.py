@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from langchain_core.messages import HumanMessage
 
-from ai.api.runtime.dispatch import build_chat_graph_input
+from ai.api.runtime.preparation import build_chat_graph_input
 from ai.api.runtime.reception import build_input_envelope
 from ai.api.schemas import ChatRequest
 from ai.shared.contracts.context import SpaceContext
@@ -27,7 +27,7 @@ def test_reception_envelope_preserves_raw_and_normalized_request_context() -> No
 
     assert envelope.raw_messages[0].content == "  Find papers  "
     assert envelope.messages[0].content == "Find papers"
-    assert envelope.workspace.space_id == "space-1"
+    assert envelope.space.space_id == "space-1"
     assert envelope.request_context["intent_hint"] == "research"
     assert envelope.channel == "chat_sync"
 

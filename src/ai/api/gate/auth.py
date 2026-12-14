@@ -220,7 +220,7 @@ def _raise_rate_limit_exceeded(
     message = (
         "Too many AI requests from your account. Please retry in a moment."
         if scope == "user"
-        else "Workspace AI request rate limit reached. Please retry in a moment."
+        else "Space AI request rate limit reached. Please retry in a moment."
     )
     detail: dict[str, object] = {
         "error": "rate_limit_exceeded",
@@ -276,7 +276,7 @@ async def enforce_space_token_budget(
     space_id: str,
     budget: TokenBudget,
     *,
-    scope_label: str = "Workspace",
+    scope_label: str = "Space",
 ) -> TokenQuotaStatus:
     """Enforce per-`space_id` token budget and return 429 when quota is exhausted."""
     quota = await budget.check(space_id)

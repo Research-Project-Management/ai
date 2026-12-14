@@ -22,7 +22,8 @@ from ai.api.gate.auth import (
     verify_internal_key,
 )
 from ai.api.runtime.commands import build_command_events
-from ai.api.runtime.dispatch import acquire_thread_lease, prepare_run_input, start_background_run
+from ai.api.runtime.execution import acquire_thread_lease, start_background_run
+from ai.api.runtime.preparation import prepare_run_input
 from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter

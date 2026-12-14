@@ -28,13 +28,18 @@ from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLease
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.stream import RunStreamHub
 from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.mcp import McpWorkspaceRegistry
+from ai.shared.extensions.mcp import McpSpaceRegistry
 from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.lifecycle import LLMLifecycle
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
 from ai.shared.resilience.concurrency import ConcurrencyGate
-from ai.shared.resilience.metrics import ClassificationMetrics, LLMCallMetrics, ToolExecutionMetrics
+from ai.shared.resilience.metrics import (
+    ClassificationMetrics,
+    LLMCallMetrics,
+    StageExecutionMetrics,
+    ToolExecutionMetrics,
+)
 from ai.shared.resilience.mutations import JournalStore
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.resilience.token_budget import TokenBudget
@@ -86,6 +91,9 @@ class RuntimeContainerPort(Protocol):
     def llm_metrics(self) -> LLMCallMetrics: ...
 
     @property
+    def stage_metrics(self) -> StageExecutionMetrics: ...
+
+    @property
     def llm_lifecycle(self) -> LLMLifecycle: ...
 
     @property
@@ -119,6 +127,9 @@ class RuntimeContainerPort(Protocol):
     def redis_client(self) -> Redis | None: ...
 
     @property
+    def cache_redis_client(self) -> Redis | None: ...
+
+    @property
     def thread_leases(self) -> ThreadLeaseStore: ...
 
     @property
@@ -146,10 +157,18 @@ class RuntimeContainerPort(Protocol):
     def skill_registry(self) -> SkillRegistry: ...
 
     @property
-    def mcp_registry(self) -> McpWorkspaceRegistry: ...
+    def mcp_registry(self) -> McpSpaceRegistry: ...
 
     @property
     def user_rate_limiter(self) -> RateLimiter | None: ...
 
     @property
     def concurrency_gate(self) -> ConcurrencyGate: ...
+
+
+def resolve_cache_redis(container: RuntimeContainerPort | object) -> Redis | None:
+    """Return the dedicated cache Redis client when set, falling back to `redis_client`."""
+    cache_client = getattr(container, "cache_redis_client", None)
+    if cache_client is not None:
+        return cache_client
+    return getattr(container, "redis_client", None)
