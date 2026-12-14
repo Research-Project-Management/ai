@@ -8,19 +8,20 @@ from typing import Any
 
 from langgraph.constants import TAG_NOSTREAM
 
-from ai.shared.contracts.agent_spec import RoutingDecision, reduce_harness_telemetry
+from ai.shared.contracts.agents.registry import AgentName
 from ai.shared.contracts.errors import sanitize_error_message
 from ai.shared.contracts.harness import HarnessTelemetry
-from ai.shared.contracts.orchestration import AgentName
+from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.llm.output import StreamChannelSplitter, strip_reasoning
 from ai.shared.workflow.events import PATCH_PREVIEW, TODO_UPDATED, TOOL_COMPLETED, TOOL_STARTED
 
 LIVE_STREAM_NODES = frozenset(
     {
-        "direct_respond",
+        "direct_executor",
         "synthesizer",
-        "generate_answer",
+        "compose_answer",
         "synthesize_answer",
         "synthesize_response",
     }
@@ -137,7 +138,7 @@ class SseTranslator:
     def _on_chain_start(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         name = str(event.get("name") or "")
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
-        if (name in self._specialists or name == "supervisor") and node_name == name:
+        if (name in self._specialists or name == "planner") and node_name == name:
             return [*self.close_open_block(), ("agent.started", {"agent": name})]
         return []
 
@@ -151,12 +152,12 @@ class SseTranslator:
                 output["harness_telemetry"],
             )
 
-        if name == "supervisor" and isinstance(output, dict):
+        if name == "planner" and isinstance(output, dict):
             route = output.get("route")
             if isinstance(route, str) and route:
                 self.observed_route = route
             decision = output.get("routing_decision")
-            if isinstance(decision, RoutingDecision):
+            if isinstance(decision, RouteDecision):
                 return [
                     *self.close_open_block(),
                     (
@@ -187,11 +188,15 @@ class SseTranslator:
                         finished_payload["stop_reason"] = str(last_out.stop_reason)
                     if getattr(last_out, "error_source", None):
                         finished_payload["error_source"] = str(last_out.error_source)
+                    if getattr(last_out, "error_detail", None):
+                        finished_payload["error_code"] = last_out.error_detail.code
+                        finished_payload["error_retryable"] = last_out.error_detail.retryable
+                        finished_payload["error_remediation"] = last_out.error_detail.remediation
                     if getattr(last_out, "error", None):
                         finished_payload["error"] = sanitize_error_message(str(last_out.error))
             return [*self.close_open_block(), ("agent.finished", finished_payload)]
 
-        if name == "output_guard" and node_name == "output_guard" and isinstance(output, dict):
+        if name == "validator" and node_name == "validator" and isinstance(output, dict):
             if output.get("citations"):
                 self.observed_citations = serialize_citations(output.get("citations"))
             if output.get("artifacts"):

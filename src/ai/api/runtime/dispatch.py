@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException, Request, status
 from langchain_core.messages import BaseMessage
@@ -19,21 +19,26 @@ from ai.api.gate.auth import (
 )
 from ai.api.runtime.commands import execute_slash_command
 from ai.api.runtime.diff import resolve_graph_messages, to_langchain_messages
+from ai.api.runtime.reception import build_input_envelope
 from ai.api.runtime.runner import BackgroundRunRunner
 from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.api.stream.sse import RunSpec
+from ai.shared.config.server import AppEnvironment
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.harness import HarnessProfile
-from ai.shared.contracts.orchestration import InputGuard, InputGuardViolation
+from ai.shared.contracts.input import InputGuard, InputGuardViolation
+from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
+from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.run_control import (
     LeaseUnavailableError,
     RunCancellationRegistry,
     ThreadBusyError,
     ThreadLease,
 )
-from ai.shared.llm.catalog import resolve_catalog_override
+from ai.shared.llm.catalog import resolve_catalog_override, resolve_user_model
 from ai.shared.llm.override import LLMOverride, parse_llm_override
+from ai.shared.llm.selection import resolve_model_binding
 from ai.shared.net.ssrf import validate_public_http_url
 from ai.shared.resilience.concurrency import ConcurrencyLimitError, ConcurrencyPermit
 from ai.shared.resilience.mutations import JournalStore
@@ -48,9 +53,12 @@ class PreparedRun:
     limit_result: RateLimitResult
     run_config: RunnableConfig
     llm_override: LLMOverride | None
+    model_binding: ResolvedModelBinding
+    budget_scope: str
     graph: CompiledStateGraph
     graph_input: Any
     stateless: bool
+    input_envelope: InputEnvelope | None = None
     command_reply: str | None = None
 
 
@@ -58,8 +66,9 @@ def build_run_config(space: SpaceContext) -> RunnableConfig:
     return {
         "configurable": space.to_configurable(),
         "metadata": {"space_id": space.space_id},
-        # Derived from graph topology: 3 * max_rounds(4) + 3 = 15 max valid steps + ~30% buffer
-        "recursion_limit": 20,
+        # Four control-plane nodes can surround each specialist round; leave room for
+        # the configured four rounds plus validation/replanning without truncating a valid run.
+        "recursion_limit": 64,
     }
 
 
@@ -84,6 +93,7 @@ def build_chat_graph_input(
     payload: ChatRequest,
     space: SpaceContext,
     messages: list[BaseMessage],
+    input_envelope: InputEnvelope | None = None,
 ) -> dict[str, Any]:
     merged_context = dict(payload.context)
     merged_context.pop("llm_override", None)
@@ -97,14 +107,24 @@ def build_chat_graph_input(
         "intent_hint": payload.intent_hint,
         "model_id": payload.model_id,
         "context": merged_context,
+        "input_envelope": input_envelope,
     }
 
 
 def effective_token_budget(
     budget: TokenBudget,
     override: LLMOverride | None,
+    byok_budget: TokenBudget | None = None,
 ) -> TokenBudget | None:
-    return None if (override is not None and override.is_byok) else budget
+    if override is not None and override.is_byok:
+        return byok_budget
+    return budget
+
+
+def _budget_scope(space_id: str, override: LLMOverride | None) -> str:
+    if override is not None and override.is_byok:
+        return f"byok:{override.key_fingerprint()}"
+    return space_id
 
 
 def _extract_user_id(payload: ChatRequest | ResumeRequest, raw_request: Request) -> str | None:
@@ -134,7 +154,13 @@ async def prepare_run_request(
     token_budget: TokenBudget,
     cancel_registry: RunCancellationRegistry,
     x_trace_id: str | None,
-) -> tuple[SpaceContext, RateLimitResult, RunnableConfig, LLMOverride | None]:
+) -> tuple[
+    SpaceContext,
+    RateLimitResult,
+    RunnableConfig,
+    LLMOverride | None,
+    ResolvedModelBinding,
+]:
     space = build_space_context(payload, raw_request, x_trace_id=x_trace_id)
     user_id = _extract_user_id(payload, raw_request)
     limit_result = await enforce_space_rate_limit(
@@ -146,16 +172,36 @@ async def prepare_run_request(
     try:
         byok_override = parse_llm_override(payload.context)
         if byok_override is not None and byok_override.base_url:
-            await validate_public_http_url(byok_override.base_url)
+            await validate_public_http_url(
+                byok_override.base_url,
+                resolve_dns=container.settings.server.app_env != AppEnvironment.TEST,
+            )
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"error": "unsafe_llm_base_url", "message": str(exc)},
         ) from exc
-    if byok_override is None:
-        await enforce_space_token_budget(space.space_id, token_budget)
+    active_budget = container.byok_budget if byok_override is not None else token_budget
+    await enforce_space_token_budget(
+        _budget_scope(space.space_id, byok_override),
+        active_budget,
+        scope_label="BYOK credential" if byok_override is not None else "Workspace",
+    )
+    try:
+        resolve_user_model(payload.model_id, role="response")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": "invalid_model", "message": str(exc)},
+        ) from exc
     llm_override = byok_override or resolve_catalog_override(
         payload.model_id, container.settings.llm
+    )
+    model_binding = resolve_model_binding(
+        container.settings.llm,
+        role="response",
+        override=llm_override,
+        user_selected=bool(payload.model_id or byok_override),
     )
     del cancel_registry
     run_cfg = build_run_config(space)
@@ -195,7 +241,7 @@ async def prepare_run_request(
                     "message": f"Unknown harness_profile '{raw_profile}'. Expected one of {sorted(presets)}.",
                 },
             )
-    return space, limit_result, run_cfg, llm_override
+    return space, limit_result, run_cfg, llm_override, model_binding
 
 
 async def require_pending_interrupt(
@@ -234,9 +280,10 @@ async def prepare_run_input(
     cancel_registry: RunCancellationRegistry,
     x_trace_id: str | None,
     input_guards: tuple[InputGuard, ...] = (),
+    channel: Literal["chat", "chat_sync", "resume"] = "chat",
 ) -> PreparedRun:
     """Prepare request context, graph selection, slash commands, rate-limit, guards, and input."""
-    space, limit_result, run_config, llm_override = await prepare_run_request(
+    space, limit_result, run_config, llm_override, model_binding = await prepare_run_request(
         payload, raw_request, container, limiter, token_budget, cancel_registry, x_trace_id
     )
     if isinstance(payload, ChatRequest):
@@ -258,6 +305,8 @@ async def prepare_run_input(
                 limit_result=limit_result,
                 run_config=run_config,
                 llm_override=llm_override,
+                model_binding=model_binding,
+                budget_scope=_budget_scope(space.space_id, llm_override),
                 graph=graph,
                 graph_input=None,
                 stateless=is_stateless,
@@ -269,15 +318,29 @@ async def prepare_run_input(
         delta_messages = await resolve_graph_messages(
             graph, run_config, lc_messages, stateless=is_stateless
         )
-        graph_input: Any = build_chat_graph_input(effective_payload, space, delta_messages)
+        input_envelope = build_input_envelope(
+            effective_payload,
+            space,
+            lc_messages,
+            channel=channel,
+        )
+        graph_input: Any = build_chat_graph_input(
+            effective_payload,
+            space,
+            delta_messages,
+            input_envelope=input_envelope,
+        )
         return PreparedRun(
             space=space,
             limit_result=limit_result,
             run_config=run_config,
             llm_override=llm_override,
+            model_binding=model_binding,
+            budget_scope=_budget_scope(space.space_id, llm_override),
             graph=graph,
             graph_input=graph_input,
             stateless=is_stateless,
+            input_envelope=input_envelope,
         )
 
     graph = container.root_graph
@@ -287,6 +350,8 @@ async def prepare_run_input(
         limit_result=limit_result,
         run_config=run_config,
         llm_override=llm_override,
+        model_binding=model_binding,
+        budget_scope=_budget_scope(space.space_id, llm_override),
         graph=graph,
         graph_input=Command(resume=payload.decision),
         stateless=False,
@@ -403,8 +468,12 @@ def build_run_spec(
         lease=lease,
         concurrency_permit=permit,
         cancel_registry=cancel_registry,
-        token_budget=effective_token_budget(token_budget, prepared.llm_override),
+        token_budget=effective_token_budget(
+            token_budget, prepared.llm_override, container.byok_budget
+        ),
         llm_override=prepared.llm_override,
+        model_binding=prepared.model_binding,
+        budget_scope=prepared.budget_scope,
         delegation_token=prepared.space.delegation_token.get_secret_value(),
         tool_metrics=container.tool_metrics,
         mutation_journal=mutation_journal,

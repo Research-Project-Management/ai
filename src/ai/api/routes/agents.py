@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from ai.api.gate.auth import get_agent_registry, verify_internal_key
 from ai.api.schemas import AgentInfoResponse, AgentListResponse, ModelListResponse
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.llm.catalog import list_model_catalog
 
 router = APIRouter(tags=["agents"], dependencies=[Depends(verify_internal_key)])
@@ -20,12 +20,12 @@ async def list_agents(
     return AgentListResponse(
         agents=[
             AgentInfoResponse(
-                name=spec.name,
-                description=spec.description,
-                capabilities=list(spec.capabilities),
-                timeout_seconds=spec.timeout_seconds,
+                name=agent_definition.name,
+                description=agent_definition.description,
+                capabilities=list(agent_definition.capabilities),
+                timeout_seconds=agent_definition.timeout_seconds,
             )
-            for spec in registry.specs
+            for agent_definition in registry.definitions
         ]
     )
 

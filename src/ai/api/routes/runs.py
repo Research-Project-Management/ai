@@ -24,7 +24,7 @@ from ai.api.gate.auth import (
 from ai.api.runtime.commands import build_command_events
 from ai.api.runtime.dispatch import acquire_thread_lease, prepare_run_input, start_background_run
 from ai.api.schemas import ChatRequest, ResumeRequest
-from ai.shared.contracts.orchestration import InputGuard
+from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.contracts.stream import StreamUnavailableError

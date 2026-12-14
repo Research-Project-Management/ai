@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import time
+from dataclasses import replace
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -76,10 +78,31 @@ class BackgroundRunRunner:
         final_status: RunLifecycleStatus = "completed"
         control_bus = RunControlBus()
         trace = RunTraceRecorder(run_id=run_id)
+        agent_started_at: dict[str, float] = {}
+        run_spec = replace(
+            spec,
+            run_config={**spec.run_config, "run_id": run_id},
+            trace_recorder=trace,
+        )
         try:
-            async for ev_type, data in iter_graph_events(spec):
+            async for ev_type, data in iter_graph_events(run_spec):
                 if ev_type in _TERMINAL_STATUS_MAP:
                     final_status = _TERMINAL_STATUS_MAP[ev_type]
+                if ev_type == "agent.started":
+                    agent = str(data.get("agent") or "unknown")
+                    agent_started_at[agent] = time.perf_counter()
+                elif ev_type == "agent.finished":
+                    agent = str(data.get("agent") or "unknown")
+                    started_at = agent_started_at.pop(agent, time.perf_counter())
+                    elapsed_ms = max(0.0, (time.perf_counter() - started_at) * 1000.0)
+                    trace.record_span(
+                        agent=agent,
+                        round_index=0,
+                        operation="invoke_agent",
+                        status=str(data.get("status") or "ok"),
+                        latency_ms=elapsed_ms,
+                        note=str(data.get("error_code") or data.get("stop_reason") or ""),
+                    )
                 if ev_type == "run.cancelled" and not control_bus.is_halted:
                     control_bus.emit(
                         ControlSignal(kind="cancel", reason="run cancelled", source="runner")

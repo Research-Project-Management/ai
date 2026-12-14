@@ -17,9 +17,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from pydantic import SecretStr
 from redis.exceptions import RedisError
 
-from ai.agents.rag.ingestion.contracts import IngestDocumentRequest, IngestResult
-from ai.agents.rag.ingestion.jobs import IngestionJobRecord
-from ai.agents.rag.ingestion.queue import QueuedIngestionPayload
+from ai.agents.rag.capabilities.ingestion.queue import QueuedIngestionPayload
 from ai.api.gate.auth import (
     get_checkpointer,
     get_container,
@@ -36,6 +34,12 @@ from ai.shared.config.rag import IngestionConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.context import SpaceContext
+from ai.shared.contracts.knowledge_ports import (
+    IngestDocumentRequest,
+    IngestionJobRecord,
+    IngestResult,
+)
+from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult
 from ai.shared.contracts.run_control import ThreadBusyError
 from ai.shared.persistence.lease import MemoryLeaseStore
@@ -80,7 +84,7 @@ async def test_delete_and_rewind_thread_return_409_when_thread_busy_and_use_get_
     saver = MemorySaver()
     graph = build_root_graph(
         llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
-        router_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
+        control_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
         checkpointer=saver,
     )
     cfg: RunnableConfig = {
@@ -155,6 +159,13 @@ async def test_start_background_run_releases_permit_and_lease_on_clear_failure()
         graph=cast(Any, SimpleNamespace()),
         graph_input={},
         stateless=False,
+        model_binding=ResolvedModelBinding(
+            source="platform",
+            role="response",
+            model="test-model",
+            provider="test-provider",
+        ),
+        budget_scope="sp-leak",
     )
 
     with pytest.raises(RuntimeError, match="redis cancel clear failed"):
@@ -323,6 +334,9 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
                 chunks_indexed=1,
             )
 
+    async def _fake_rag_close() -> None:
+        return None
+
     class _FakeQueue:
         def __init__(self, *_args: Any, **_kwargs: Any) -> None:
             self._batches = [
@@ -396,11 +410,19 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
     monkeypatch.setattr("ai.worker.enter_infra", _fake_enter_infra)
     monkeypatch.setattr(
         "ai.worker.build_models",
-        lambda _cfg: SimpleNamespace(default=None, fast=None, router=None, agent=None),
+        lambda _cfg: SimpleNamespace(
+            response=None,
+            utility=None,
+            control=None,
+            specialist=None,
+        ),
     )
     monkeypatch.setattr(
         "ai.worker.build_rag_module",
-        lambda **_kwargs: SimpleNamespace(ingestion_pipeline=_FakePipeline()),
+            lambda **_kwargs: SimpleNamespace(
+                ingestion_pipeline=_FakePipeline(),
+                aclose=_fake_rag_close,
+            ),
     )
     monkeypatch.setattr("ai.worker.RedisIngestionQueue", _FakeQueue)
     monkeypatch.setattr("ai.worker.RedisIngestionJobStore", _FakeJobStore)

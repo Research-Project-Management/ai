@@ -8,18 +8,18 @@ import os
 import signal
 import socket
 import time
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import psycopg
 from redis.exceptions import RedisError
 
-from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
-from ai.agents.rag.ingestion.jobs import IngestionJobRecord, RedisIngestionJobStore
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.ingestion.queue import (
+from ai.agents.rag.capabilities.ingestion.job_store import RedisIngestionJobStore
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.ingestion.queue import (
     QueuedIngestionPayload,
     RedisIngestionQueue,
     cleanup_spool_file,
@@ -29,6 +29,7 @@ from ai.agents.rag.module import build_rag_module
 from ai.composition.builder import build_models, enter_infra
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.knowledge_ports import IngestDocumentRequest, IngestionJobRecord
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
 from ai.shared.persistence.redis import await_redis
 from ai.shared.persistence.retention import prune_expired_checkpoints
@@ -41,6 +42,7 @@ _RECLAIM_MIN_IDLE_MS = 120_000
 _RETENTION_INTERVAL_SECONDS = 6 * 3600.0
 _MAX_DELIVERY_ATTEMPTS = 5
 _ATTEMPT_TTL_SECONDS = 86_400
+_HEARTBEAT_INTERVAL_SECONDS = 30.0
 
 
 def _utc_now_iso() -> str:
@@ -122,6 +124,57 @@ async def _clear_delivery_counter(queue: Any, *, message_id: str, job_id: str) -
         local_counts.pop(message_id, None)
 
 
+async def _write_dead_letter(
+    queue: Any,
+    *,
+    message_id: str,
+    payload: QueuedIngestionPayload,
+    error: str,
+    delivery_count: int,
+) -> bool:
+    """Write a terminal failure to DLQ when the queue adapter supports it."""
+    dead_letter = getattr(queue, "dead_letter", None)
+    if not callable(dead_letter):
+        return True
+    dead_letter_fn = cast(Callable[..., Awaitable[Any]], dead_letter)
+    try:
+        await dead_letter_fn(
+            message_id=message_id,
+            payload=payload,
+            error=error,
+            delivery_count=delivery_count,
+        )
+        return True
+    except (RedisError, OSError, TimeoutError, RuntimeError, ValueError, TypeError) as exc:
+        logger.error("Failed writing ingestion job %s to dead-letter stream: %s", payload.job_id, exc)
+        return False
+
+
+async def _heartbeat_message(
+    queue: Any,
+    *,
+    consumer_name: str,
+    message_id: str,
+    stop_event: asyncio.Event,
+) -> None:
+    """Refresh Redis ownership while a document is being processed."""
+    heartbeat = getattr(queue, "heartbeat", None)
+    if not callable(heartbeat):
+        await stop_event.wait()
+        return
+    heartbeat_fn = cast(Callable[..., Awaitable[Any]], heartbeat)
+    while not stop_event.is_set():
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=_HEARTBEAT_INTERVAL_SECONDS)
+        except TimeoutError:
+            try:
+                await heartbeat_fn(consumer_name=consumer_name, message_id=message_id)
+            except (RedisError, OSError, TimeoutError, RuntimeError, ValueError, TypeError) as exc:
+                logger.warning("Ingestion heartbeat failed for %s: %s", message_id, exc)
+        except asyncio.CancelledError:
+            raise
+
+
 async def _process_queued_message(
     *,
     message_id: str,
@@ -130,6 +183,7 @@ async def _process_queued_message(
     store: RedisIngestionJobStore,
     queue: RedisIngestionQueue,
     semaphore: asyncio.Semaphore,
+    consumer_name: str = "worker",
     max_deliveries: int = _MAX_DELIVERY_ATTEMPTS,
 ) -> None:
     async with semaphore:
@@ -141,7 +195,15 @@ async def _process_queued_message(
         now = _utc_now_iso()
         existing = await store.get(payload.job_id)
         active = (
-            existing.model_copy(update={"status": "running", "updated_at": now})
+            existing.model_copy(
+                update={
+                    "status": "running",
+                    "stage": "processing",
+                    "progress_percent": 10,
+                    "attempts": delivery_count,
+                    "updated_at": now,
+                }
+            )
             if existing is not None
             else IngestionJobRecord(
                 job_id=payload.job_id,
@@ -150,6 +212,9 @@ async def _process_queued_message(
                 source_type=payload.source_type,
                 source_id=payload.source_id,
                 title=payload.title,
+                stage="processing",
+                progress_percent=10,
+                attempts=delivery_count,
                 created_at=now,
                 updated_at=now,
             )
@@ -157,6 +222,15 @@ async def _process_queued_message(
         await store.save(active)
 
         should_ack = False
+        heartbeat_stop = asyncio.Event()
+        heartbeat_task = asyncio.create_task(
+            _heartbeat_message(
+                queue,
+                consumer_name=consumer_name,
+                message_id=message_id,
+                stop_event=heartbeat_stop,
+            )
+        )
         try:
             raw_bytes: bytes | None = None
             if payload.spool_path:
@@ -178,6 +252,8 @@ async def _process_queued_message(
                 active.model_copy(
                     update={
                         "status": "completed",
+                        "stage": "completed",
+                        "progress_percent": 100,
                         "title": result.title,
                         "pages_parsed": result.pages_parsed,
                         "chunks_indexed": result.chunks_indexed,
@@ -192,16 +268,25 @@ async def _process_queued_message(
         except (ValueError, LookupError, FileNotFoundError) as exc:
             # Permanent input/parse error: mark failed, ACK, and clean up spool file.
             logger.warning("Worker ingestion job %s failed permanently (%s)", payload.job_id, exc)
+            dead_lettered = await _write_dead_letter(
+                queue,
+                message_id=message_id,
+                payload=payload,
+                error=str(exc),
+                delivery_count=delivery_count,
+            )
             await store.save(
                 active.model_copy(
                     update={
                         "status": "failed",
+                        "stage": "failed",
+                        "dead_lettered": dead_lettered,
                         "error": str(exc),
                         "updated_at": _utc_now_iso(),
                     }
                 )
             )
-            should_ack = True
+            should_ack = dead_lettered
         except (httpx.HTTPError, RedisError, RuntimeError, OSError, TimeoutError) as exc:
             if delivery_count >= max_deliveries:
                 logger.error(
@@ -210,16 +295,25 @@ async def _process_queued_message(
                     delivery_count,
                     exc,
                 )
+                dead_lettered = await _write_dead_letter(
+                    queue,
+                    message_id=message_id,
+                    payload=payload,
+                    error=f"Exceeded {max_deliveries} delivery attempts: {exc}",
+                    delivery_count=delivery_count,
+                )
                 await store.save(
                     active.model_copy(
                         update={
                             "status": "failed",
+                            "stage": "failed",
+                            "dead_lettered": dead_lettered,
                             "error": f"Exceeded {max_deliveries} delivery attempts: {exc}",
                             "updated_at": _utc_now_iso(),
                         }
                     )
                 )
-                should_ack = True
+                should_ack = dead_lettered
             else:
                 # Transient infra error: leave un-ACKed and preserve spool so PEL reclaim retries.
                 logger.warning(
@@ -232,17 +326,29 @@ async def _process_queued_message(
                 should_ack = False
         except Exception as exc:
             logger.exception("Worker ingestion job %s crashed unexpectedly", payload.job_id)
+            dead_lettered = await _write_dead_letter(
+                queue,
+                message_id=message_id,
+                payload=payload,
+                error=f"{type(exc).__name__}: {exc}",
+                delivery_count=delivery_count,
+            )
             await store.save(
                 active.model_copy(
                     update={
                         "status": "failed",
+                        "stage": "failed",
+                        "dead_lettered": dead_lettered,
                         "error": f"{type(exc).__name__}: {exc}",
                         "updated_at": _utc_now_iso(),
                     }
                 )
             )
-            should_ack = True
+            should_ack = dead_lettered
         finally:
+            heartbeat_stop.set()
+            heartbeat_task.cancel()
+            await asyncio.gather(heartbeat_task, return_exceptions=True)
             if should_ack:
                 await queue.ack(message_id)
                 await asyncio.to_thread(cleanup_spool_file, payload.spool_path)
@@ -270,13 +376,13 @@ async def run_worker(settings: Settings | None = None) -> None:
 
         models = build_models(cfg)
         seen_models: set[int] = set()
-        for m in (models.default, models.fast, models.router, models.agent):
+        for m in (models.response, models.utility, models.control, models.specialist):
             if isinstance(m, ContextAwareChatRunnable) and id(m) not in seen_models:
                 seen_models.add(id(m))
                 stack.push_async_callback(m.aclose)
         allow_remote = cfg.server.app_env != AppEnvironment.TEST
         rag = build_rag_module(
-            llm=models.agent,
+            llm=models.specialist,
             knowledge_store=infra.knowledge_store,
             ingestion_config=cfg.ingestion,
             rerank_config=cfg.rerank,
@@ -288,12 +394,14 @@ async def run_worker(settings: Settings | None = None) -> None:
             redis_client=infra.redis_cache or infra.redis,
             lock_redis_client=infra.redis,
         )
+        stack.push_async_callback(rag.aclose)
         store = RedisIngestionJobStore(infra.redis, ttl_seconds=cfg.ingestion.job_ttl_seconds)
         queue = RedisIngestionQueue(
             infra.redis,
             stream_key=cfg.ingestion.queue_stream_key,
             group_name=cfg.ingestion.queue_group_name,
             max_queue_size=cfg.ingestion.max_queue_size,
+            dead_letter_stream_key=cfg.ingestion.queue_dead_letter_stream_key,
         )
         await queue.ensure_group()
 
@@ -327,6 +435,7 @@ async def run_worker(settings: Settings | None = None) -> None:
                     store=store,
                     queue=queue,
                     semaphore=semaphore,
+                    consumer_name=consumer_name,
                 )
             )
             in_flight.add(task)
@@ -379,7 +488,7 @@ async def run_worker(settings: Settings | None = None) -> None:
             entries = await queue.read_batch(
                 consumer_name=consumer_name,
                 count=available,
-                block_ms=2000,
+                block_ms=1000,
             )
             for msg_id, payload in entries:
                 _spawn(msg_id, payload)

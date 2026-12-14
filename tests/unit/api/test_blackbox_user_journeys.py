@@ -19,8 +19,8 @@ from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.interaction import ClarificationQuestion, QuestionOption
-from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.workflow.interaction import (
     _parse_clarification_answers,
     create_exit_plan_mode_tool,
@@ -374,7 +374,7 @@ def test_mcp_rejects_ssrf_private_urls_and_refresh_404_when_missing() -> None:
         assert missing.status_code == 404
 
 
-def test_direct_tools_interrupt_resume_does_not_replay_llm_and_updates_plan_state() -> None:
+def test_direct_tool_executor_interrupt_resume_does_not_replay_llm_and_updates_plan_state() -> None:
     llm = _RecordingToolLLM(
         script=[
             AIMessage(

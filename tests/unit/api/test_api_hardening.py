@@ -28,9 +28,11 @@ from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.override import get_llm_override
 from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
 from ai.shared.resilience.token_budget import InMemoryTokenBudget
@@ -144,15 +146,15 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
 def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
     seen_overrides: list[tuple[str, bool] | None] = []
 
-    async def _hitl_agent(_state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def _hitl_agent(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         ov = get_llm_override()
         seen_overrides.append((ov.model, ov.is_byok) if ov is not None else None)
         decision = interrupt({"action": "confirm_op"})
         ov_after = get_llm_override()
         seen_overrides.append((ov_after.model, ov_after.is_byok) if ov_after is not None else None)
-        return AgentOutput(agent="ops_agent", content=f"resumed:{decision}", is_final=True)
+        return AgentResult(agent="ops_agent", content=f"resumed:{decision}", is_final=True)
 
-    registry = AgentRegistry([AgentSpec(name="ops_agent", description="Ops", handler=_hitl_agent)])
+    registry = AgentRegistry([AgentDefinition(name="ops_agent", description="Ops", handler=_hitl_agent)])
     app = create_app(
         settings=_test_settings(),
         llm=RunnableLambda(lambda _: AIMessage(content="ok")),
@@ -219,7 +221,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
         ) -> AsyncIterator[dict[str, Any]]:
             yield {
                 "event": "on_chat_model_end",
-                "metadata": {"langgraph_node": "direct_respond"},
+                "metadata": {"langgraph_node": "direct_executor"},
                 "data": {
                     "output": AIMessageChunk(
                         content="partial",
@@ -269,7 +271,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
         ) -> AsyncIterator[dict[str, Any]]:
             yield {
                 "event": "on_chat_model_end",
-                "metadata": {"langgraph_node": "direct_respond"},
+                "metadata": {"langgraph_node": "direct_executor"},
                 "data": {
                     "output": AIMessageChunk(
                         content="chunk",

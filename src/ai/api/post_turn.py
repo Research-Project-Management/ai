@@ -19,7 +19,7 @@ from ai.shared.contracts.run_control import (
 )
 from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary
 from ai.shared.llm.catalog import resolve_context_window
-from ai.shared.resilience.cache import bump_space_corpus_version
+from ai.shared.resilience.corpus import bump_corpus_version
 from ai.shared.resilience.mutations import JournalStore
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
@@ -27,8 +27,6 @@ logger = logging.getLogger(__name__)
 
 _CORPUS_MUTATION_AGENTS = frozenset({"library", "editor"})
 _CORPUS_MUTATION_TOOLS = frozenset({"sync_assets_to_page"})
-
-
 async def invalidate_corpus_on_mutations(
     redis_client: Any | None,
     journal: JournalStore | None,
@@ -44,7 +42,7 @@ async def invalidate_corpus_on_mutations(
         m.agent in _CORPUS_MUTATION_AGENTS or m.tool in _CORPUS_MUTATION_TOOLS for m in mutations
     ):
         return False
-    return await bump_space_corpus_version(redis_client, space_id)
+    return await bump_corpus_version(redis_client, space_id)
 
 
 async def _run_background_compaction(
@@ -63,7 +61,7 @@ async def _run_background_compaction(
             try:
                 lease = await thread_leases.acquire(space_id, chat_id)
             except (ThreadBusyError, LeaseUnavailableError):
-                # Next turn already acquired the thread; its turn_init will compact safely.
+                # Next turn already acquired the thread; its initializer will compact safely.
                 return
 
         snapshot = await graph.aget_state(run_config)

@@ -48,7 +48,7 @@ from ai.shared.contracts.knowledge_ports import (
     RetrievalQuery,
 )
 from ai.shared.contracts.rate_limit import RateLimiter
-from ai.shared.resilience.cache import bump_space_corpus_version
+from ai.shared.resilience.corpus import bump_corpus_version
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(verify_internal_key)])
@@ -280,7 +280,7 @@ async def delete_knowledge_source(
             source_id=source_id,
         )
     if deleted:
-        await bump_space_corpus_version(container.redis_client, space_id)
+        await bump_corpus_version(container.redis_client, space_id)
         if isinstance(retrieval_engine, RetrievalCacheControl):
             await retrieval_engine.invalidate_source(space_id, source_id)
     return KnowledgeDeleteResponse(
@@ -333,7 +333,7 @@ async def delete_space_knowledge(
     with _guard_knowledge_storage("delete_space"):
         deleted = await store.delete_space(space_id=space_id)
     if deleted:
-        await bump_space_corpus_version(container.redis_client, space_id)
+        await bump_corpus_version(container.redis_client, space_id)
         if isinstance(retrieval_engine, RetrievalCacheControl):
             await retrieval_engine.invalidate_space(space_id)
     return KnowledgeDeleteResponse(space_id=space_id, deleted=deleted)

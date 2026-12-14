@@ -13,17 +13,18 @@ from pydantic import SecretStr
 from ai.api.container import RuntimeContainerPort
 from ai.api.schemas import ChatRequest, ResumeRequest
 from ai.shared.config.server import ServerConfig
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.health import HealthProbe
+from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.knowledge_ports import (
     IngestionJobPort,
     KnowledgeIngestionPort,
     KnowledgeRetrievalPort,
 )
-from ai.shared.contracts.orchestration import AgentRegistry, InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.llm.override import LLMOverride, bind_llm_override
@@ -274,6 +275,8 @@ async def enforce_space_rate_limit(
 async def enforce_space_token_budget(
     space_id: str,
     budget: TokenBudget,
+    *,
+    scope_label: str = "Workspace",
 ) -> TokenQuotaStatus:
     """Enforce per-`space_id` token budget and return 429 when quota is exhausted."""
     quota = await budget.check(space_id)
@@ -284,7 +287,7 @@ async def enforce_space_token_budget(
             detail={
                 "error": "token_budget_exceeded",
                 "message": (
-                    "Workspace AI token quota exhausted for this window. Please try again later."
+                    f"{scope_label} AI token quota exhausted for this window. Please try again later."
                 ),
                 "space_id": space_id,
                 "used_tokens": quota.used_tokens,

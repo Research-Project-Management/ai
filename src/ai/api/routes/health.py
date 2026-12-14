@@ -76,6 +76,8 @@ async def resilience_health(
         "circuit_breakers": breakers,
         "tool_metrics": tool_metrics,
         "llm_metrics": llm_metrics,
+        "llm_lifecycle": container.llm_lifecycle.snapshot(),
+        "classification_metrics": container.classification_metrics.health_snapshot(),
         "ingestion_queue": ingestion_queue,
         "token_budget": await token_budget.snapshot(),
         "resource_profile": {
@@ -98,6 +100,7 @@ async def prometheus_metrics(
         ingestion_queue=ingestion_queue,
         active_background_runs=container.background_tasks.active_count,
         worker_pid=os.getpid(),
+        classification_metrics=container.classification_metrics.snapshot(),
     )
     return Response(
         content=payload,

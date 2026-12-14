@@ -39,10 +39,10 @@ from ai.api.stream.sse import (
     serialize_citations,
     stream_graph_events,
 )
-from ai.shared.contracts.agent_spec import reduce_harness_telemetry
-from ai.shared.contracts.orchestration import InputGuard
+from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
+from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.token_budget import TokenBudget
 
@@ -82,7 +82,7 @@ async def _build_sync_response(
     usage = _extract_response_usage(result, started)
     telemetry = reduce_harness_telemetry(None, result.get("harness_telemetry"))
     if token_budget is not None:
-        await token_budget.record(prepared.space.space_id, usage)
+        await token_budget.record(prepared.budget_scope, usage)
     artifacts = serialize_artifacts(result.get("artifacts"))
     if mutation_journal is not None:
         await mutation_journal.aflush()
@@ -251,7 +251,9 @@ async def _invoke_prepared_sync(
             prepared=prepared,
             result=result,
             started=started,
-            token_budget=effective_token_budget(token_budget, prepared.llm_override),
+            token_budget=effective_token_budget(
+                token_budget, prepared.llm_override, container.byok_budget
+            ),
             mutation_journal=mutation_journal,
             redis_client=container.redis_client,
         )
@@ -297,6 +299,7 @@ async def chat_stream(
         cancel_registry,
         x_trace_id,
         input_guards=input_guards,
+        channel="chat",
     )
     return await _stream_prepared_run(
         container=container,
@@ -330,6 +333,7 @@ async def chat_sync(
         cancel_registry,
         x_trace_id,
         input_guards=input_guards,
+        channel="chat_sync",
     )
     return await _invoke_prepared_sync(
         container=container,
@@ -353,7 +357,14 @@ async def chat_resume_stream(
     x_trace_id: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
 ) -> StreamingResponse:
     prepared = await prepare_run_input(
-        payload, raw_request, container, limiter, token_budget, cancel_registry, x_trace_id
+        payload,
+        raw_request,
+        container,
+        limiter,
+        token_budget,
+        cancel_registry,
+        x_trace_id,
+        channel="resume",
     )
     return await _stream_prepared_run(
         container=container,
@@ -378,7 +389,14 @@ async def chat_resume_sync(
 ) -> ChatResponse:
     started = time.perf_counter()
     prepared = await prepare_run_input(
-        payload, raw_request, container, limiter, token_budget, cancel_registry, x_trace_id
+        payload,
+        raw_request,
+        container,
+        limiter,
+        token_budget,
+        cancel_registry,
+        x_trace_id,
+        channel="resume",
     )
     return await _invoke_prepared_sync(
         container=container,

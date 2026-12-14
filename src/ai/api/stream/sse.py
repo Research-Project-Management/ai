@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -23,24 +23,61 @@ from ai.api.stream.translator import (
     serialize_artifacts,
     serialize_citations,
 )
-from ai.shared.contracts.agent_spec import reduce_harness_telemetry
+from ai.harness.verification.trace import RunTraceRecorder
 from ai.shared.contracts.audit import RunAuditStore
+from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.run_control import (
     RunCancellationRegistry,
     RunUsage,
     ThreadLease,
     ThreadLeaseStore,
 )
+from ai.shared.contracts.runtime import RuntimePhase
 from ai.shared.contracts.session import ContextCompactor
+from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.llm.override import LLMOverride
 from ai.shared.resilience.concurrency import ConcurrencyPermit
 from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.resilience.token_budget import TokenBudget
+from ai.shared.workflow.runtime import advance_runtime
 
 logger = logging.getLogger(__name__)
 CANCEL_CHECK_INTERVAL_SECONDS: Final[float] = 0.3
+
+_CONTROL_NODE_OPERATIONS: Final[dict[str, str]] = {
+    "initializer": "initialize",
+    "classifier": "classify",
+    "context_planner": "plan_context",
+    "selector": "select",
+    "selection_plan": "materialize_selection",
+    "planner": "plan",
+    "coordinator": "coordinate",
+    "direct_executor": "execute_direct",
+    "direct_tool_executor": "execute_tools",
+    "synthesizer": "synthesize",
+    "validator": "validate",
+}
+
+
+def _prompt_metadata(event: Mapping[str, Any]) -> tuple[str, str]:
+    data = event.get("data")
+    if not isinstance(data, dict):
+        return "", ""
+    raw_input = data.get("input")
+    messages = raw_input if isinstance(raw_input, list) else (
+        raw_input.get("messages") if isinstance(raw_input, dict) else None
+    )
+    if not isinstance(messages, list):
+        return "", ""
+    for message in messages:
+        additional = getattr(message, "additional_kwargs", None)
+        if not isinstance(additional, dict) and isinstance(message, dict):
+            additional = message.get("additional_kwargs")
+        if isinstance(additional, dict) and additional.get("prompt_id"):
+            return str(additional["prompt_id"]), str(additional.get("version") or "")
+    return "", ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +94,8 @@ class RunSpec:
     cancel_registry: RunCancellationRegistry | None = None
     token_budget: TokenBudget | None = None
     llm_override: LLMOverride | None = None
+    model_binding: ResolvedModelBinding | None = None
+    budget_scope: str = ""
     delegation_token: str = ""
     tool_metrics: ToolExecutionMetrics | None = None
     mutation_journal: JournalStore | None = None
@@ -69,6 +108,61 @@ class RunSpec:
     thread_leases: ThreadLeaseStore | None = None
     model_name: str = ""
     stateless: bool = False
+    trace_recorder: RunTraceRecorder | None = None
+
+
+def _record_graph_span(
+    recorder: RunTraceRecorder | None,
+    event: Mapping[str, Any],
+    starts: dict[str, tuple[str, str, float, str, str]],
+) -> None:
+    """Record non-sensitive graph lifecycle spans from LangGraph v2 events."""
+    if recorder is None:
+        return
+    event_name = str(event.get("event") or "")
+    name = str(event.get("name") or "")
+    if name in {"", "LangGraph", "RunnableLambda"}:
+        return
+    if event_name in {"on_chain_start", "on_chat_model_start", "on_tool_start"}:
+        operation = _CONTROL_NODE_OPERATIONS.get(name)
+        prompt_id = ""
+        prompt_version = ""
+        if event_name == "on_chat_model_start":
+            operation = "model_call"
+            prompt_id, prompt_version = _prompt_metadata(event)
+        elif event_name == "on_tool_start":
+            operation = "tool_call"
+        if operation is not None:
+            run_key = str(event.get("run_id") or "")
+            if run_key:
+                starts[run_key] = (
+                    name,
+                    operation,
+                    time.perf_counter(),
+                    prompt_id,
+                    prompt_version,
+                )
+        return
+    if event_name not in {"on_chain_end", "on_chain_error", "on_chat_model_end", "on_tool_end"}:
+        return
+    run_key = str(event.get("run_id") or "")
+    started = starts.pop(run_key, None)
+    if started is None:
+        return
+    name, operation, started_at, prompt_id, prompt_version = started
+    metadata = event.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    recorder.record_span(
+        agent=name,
+        round_index=0,
+        operation=operation,
+        prompt_id=prompt_id,
+        prompt_version=prompt_version,
+        model_provider=str(metadata.get("ls_provider") or "") if operation == "model_call" else "",
+        model_name=str(metadata.get("ls_model_name") or name) if operation == "model_call" else "",
+        status="error" if event_name == "on_chain_error" else "ok",
+        latency_ms=(time.perf_counter() - started_at) * 1000.0,
+    )
 
 
 async def _commit_interrupted_prefix(spec: RunSpec, partial: str) -> None:
@@ -83,6 +177,37 @@ async def _commit_interrupted_prefix(spec: RunSpec, partial: str) -> None:
         logger.warning("Failed to commit interrupted prefix for %s: %s", spec.trace_id, exc)
 
 
+async def _mark_runtime_phase(spec: RunSpec, phase: RuntimePhase, *, reason: str) -> None:
+    """Persist terminal runtime state when the stream exits outside a graph node."""
+    if spec.graph.checkpointer is None:
+        return
+    try:
+        checkpoint = await spec.graph.aget_state(spec.run_config)
+        values = checkpoint.values if isinstance(checkpoint.values, dict) else {}
+        current = values.get("runtime_snapshot")
+        configurable = spec.run_config.get("configurable") or {}
+        run_id = str(
+            spec.run_config.get("run_id")
+            or spec.trace_id
+            or configurable.get("thread_id")
+            or "workflow"
+        )
+        snapshot, event = advance_runtime(
+            current,
+            run_id=run_id,
+            phase=phase,
+            sequence=len(values.get("runtime_events") or ()) + 1,
+            round_index=int(values.get("round_count") or 0),
+            reason=reason,
+        )
+        await spec.graph.aupdate_state(
+            spec.run_config,
+            {"runtime_snapshot": snapshot, "runtime_events": [event]},
+        )
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        logger.warning("Failed to persist runtime phase %s for %s: %s", phase, spec.trace_id, exc)
+
+
 async def _handle_cancellation(
     spec: RunSpec,
     translator: SseTranslator,
@@ -93,6 +218,7 @@ async def _handle_cancellation(
     frames = list(translator.close_open_block())
     partial = translator.observed_text.strip()
     await _commit_interrupted_prefix(spec, partial)
+    await _mark_runtime_phase(spec, "cancelled", reason="cancellation requested by caller")
     final_usage = await finalize_once()
     if spec.mutation_journal is not None:
         await spec.mutation_journal.aflush()
@@ -111,6 +237,7 @@ async def _handle_cancellation(
                 "interrupted": bool(partial),
                 **({"artifacts": cancel_arts} if cancel_arts else {}),
                 "usage": final_usage.model_dump(),
+                "runtime_phase": "cancelled",
             },
         )
     )
@@ -126,6 +253,8 @@ async def _emit_completion_or_interrupt(
     citations = translator.observed_citations
     artifacts = translator.observed_artifacts
     telemetry = translator.observed_telemetry
+    runtime_phase: str | None = None
+    runtime_event_count = 0
     if spec.graph.checkpointer is not None:
         snapshot = await spec.graph.aget_state(spec.run_config)
         if snapshot.interrupts:
@@ -145,6 +274,11 @@ async def _emit_completion_or_interrupt(
             artifacts = serialize_artifacts(values.get("artifacts")) or artifacts
             if "harness_telemetry" in values:
                 telemetry = reduce_harness_telemetry(None, values.get("harness_telemetry"))
+            runtime_snapshot = values.get("runtime_snapshot")
+            if runtime_snapshot is not None:
+                phase = getattr(runtime_snapshot, "phase", None)
+                runtime_phase = str(phase) if phase else None
+                runtime_event_count = len(values.get("runtime_events") or ())
 
     final_usage = await finalize_once()
     if spec.mutation_journal is not None:
@@ -173,6 +307,8 @@ async def _emit_completion_or_interrupt(
             **({"artifacts": artifacts} if artifacts else {}),
             "usage": final_usage.model_dump(),
             "harness_telemetry": telemetry.model_dump(),
+            **({"runtime_phase": runtime_phase} if runtime_phase else {}),
+            "runtime_event_count": runtime_event_count,
         },
     )
 
@@ -184,6 +320,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
     translator = SseTranslator(specialist_names=spec.specialist_names)
     usage_finalized = False
     completed_turn = False
+    graph_span_starts: dict[str, tuple[str, str, float, str, str]] = {}
 
     async def _finalize_once() -> RunUsage:
         nonlocal usage_finalized
@@ -194,12 +331,23 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
         usage_finalized = True
         if spec.token_budget is not None and spec.space_id:
             try:
-                await asyncio.shield(spec.token_budget.record(spec.space_id, usage))
+                await asyncio.shield(
+                    spec.token_budget.record(spec.budget_scope or spec.space_id, usage)
+                )
             except (OSError, RuntimeError, TimeoutError) as exc:
                 logger.warning("Token budget record skipped for %s: %s", spec.trace_id, exc)
         return usage
 
-    yield "run.started", {"trace_id": spec.trace_id, "chat_id": spec.chat_id}
+    started_payload = {"trace_id": spec.trace_id, "chat_id": spec.chat_id}
+    if spec.model_binding is not None:
+        started_payload.update(
+            {
+                "model": spec.model_binding.model,
+                "model_source": spec.model_binding.source,
+                "model_provider": spec.model_binding.provider,
+            }
+        )
+    yield "run.started", started_payload
 
     with bind_run_context(
         delegation_token=spec.delegation_token,
@@ -214,6 +362,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             async for event in spec.graph.astream_events(
                 spec.graph_input, config=spec.run_config, version="v2"
             ):
+                _record_graph_span(spec.trace_recorder, event, graph_span_starts)
                 if spec.cancel_registry is not None and spec.space_id:
                     now = time.monotonic()
                     if (now - last_cancel_check) >= CANCEL_CHECK_INTERVAL_SECONDS:
@@ -235,10 +384,12 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             completed_turn = terminal_event[0] == "run.finished"
             yield terminal_event
         except asyncio.CancelledError:
+            await _mark_runtime_phase(spec, "cancelled", reason="asyncio task cancellation")
             await _finalize_once()
             raise
         except Exception as exc:
             logger.exception("Run %s failed", spec.trace_id)
+            await _mark_runtime_phase(spec, "failed", reason="graph execution raised an exception")
             await _finalize_once()
             is_byok = bool(spec.llm_override is not None and spec.llm_override.is_byok)
             classified = classify_upstream_error(exc, trace_id=spec.trace_id, is_byok=is_byok)
@@ -253,6 +404,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
                         "message": _sanitize_sse_error(exc),
                         "is_byok": is_byok,
                         "retryable": True,
+                        "runtime_phase": "failed",
                     },
                 )
         finally:
