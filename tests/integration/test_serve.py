@@ -43,3 +43,19 @@ def test_detect_cpu_and_ram_honor_cgroup_v2_and_meminfo(tmp_path: Path) -> None:
     assert abs(host_only - 4.0) < 0.01
 
     assert detect_ram_gb(tmp_path / "missing_mem", tmp_path / "missing_proc") is None
+
+
+def test_cgroup_v1_limit_reader_handles_docker_style_files(tmp_path: Path) -> None:
+    from ai.shared.resilience import concurrency, resource_profile
+
+    memory_limit = tmp_path / "memory.limit_in_bytes"
+    memory_limit.write_text(str(int(2.0 * 1024**3)), encoding="utf-8")
+    detected_memory = concurrency._read_cgroup_memory_gb(memory_limit)
+    assert detected_memory is not None
+    assert abs(detected_memory - 2.0) < 0.01
+
+    quota = tmp_path / "cpu.cfs_quota_us"
+    period = tmp_path / "cpu.cfs_period_us"
+    quota.write_text("200000", encoding="utf-8")
+    period.write_text("100000", encoding="utf-8")
+    assert resource_profile._read_cgroup_v1_cpu_quota(quota, period) == 2

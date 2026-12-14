@@ -1,0 +1,25 @@
+{
+  "evaluation_id": "live_semantic_classification_2026-12-14",
+  "provider": "configured_openai_compatible_endpoint",
+  "model": "gemini-2.5-flash",
+  "cases": 1,
+  "successful": 0,
+  "errors": 1,
+  "intent_accuracy": 0.0,
+  "domain_accuracy": null,
+  "mode_accuracy": null,
+  "semantic_evidence_rate": 0.0,
+  "latency_ms": {
+    "p50": 2937.5,
+    "max": 2937.5
+  },
+  "rows": [
+    {
+      "status": "error",
+      "latency_ms": 2937.5,
+      "error_type": "ValidationError",
+      "error_detail": "execution.execution_mode:literal_error;execution.topology:literal_error;execution.complexity:literal_error;execution.risk_level:literal_error"
+    }
+  ],
+  "privacy": "No prompt text, response text, API key, or provider headers are persisted."
+}

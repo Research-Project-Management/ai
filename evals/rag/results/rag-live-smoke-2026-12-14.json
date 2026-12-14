@@ -1,0 +1,87 @@
+{
+  "space_id": "rag-live-smoke-2026-12-14",
+  "corpus_documents": 9,
+  "queries": [
+    {
+      "query_id": "live-single-paper-task",
+      "expected_source_id": "PMC13657966",
+      "answer": "The study addresses relation classification: assigning the specific relation holding between a pair of annotated biomedical entities found in a research article title and abstract from a pre-defined set [[cite:1]].",
+      "answer_outcome": "complete",
+      "grounding_status": "grounded",
+      "abstained": false,
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "PMC13657966",
+          "evidence_id": "PMC13657966@current:0",
+          "source_version": null,
+          "source_revision": "2026-10-15",
+          "content_hash": "sha256:8d1b2c392879cbaf7ec07d7fd5ccae2ab2d46ccc158f3a4a79bd65b0db9ed3cf",
+          "ingestion_version": "50ce4ee4f532458fb789101b1077e533",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Biomedical retrieval-augmented generation for relation classification.",
+          "url": "https://europepmc.org/articles/PMC13657966",
+          "page": null,
+          "snippet": "[Document: Biomedical retrieval-augmented generation for relation classification.]\nThe rapid expansion of biomedical literature requires automated methods for accurate and efficient information extraction."
+        }
+      ],
+      "expected_source_cited": true
+    },
+    {
+      "query_id": "live-comparison-methods",
+      "expected_source_id": "PMC13701952",
+      "answer": "Based on the provided evidence, the three approaches compared in the study are:\n\n* **Knowledge graph-only (KG-only)** [[cite:2]]\n* **Vector retrieval-augmented generation (RAG-only)** [[cite:2]]\n* **Hybrid graph-retrieval (GraphRAG)** [[cite:2]]",
+      "answer_outcome": "complete",
+      "grounding_status": "grounded",
+      "abstained": false,
+      "citations": [
+        {
+          "index": 2,
+          "source_id": "PMC13701952",
+          "evidence_id": "PMC13701952@current:0",
+          "source_version": null,
+          "source_revision": "2026-10-28",
+          "content_hash": "sha256:b83d816672a1f9c1173f28228994f6cb575cd1e147b551b33d15c117409b3f7a",
+          "ingestion_version": "f2398c429934437bac46bd02bba885e7",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Graph-Enhanced Retrieval-Augmented Generation for Postoperative Patient Question Answering: A Comparative Evaluation of Knowledge Graph, Retrieval-Augmented Generation, and Hybrid GraphRAG Approaches.",
+          "url": "https://europepmc.org/articles/PMC13701952",
+          "page": null,
+          "snippet": "[Document: Graph-Enhanced Retrieval-Augmented Generation for Postoperative Patient Question Answering: A Comparative Evaluation of Knowledge Graph, Retrieval-Augmented Generation, and Hybrid GraphRAG Approaches.]\n<h4>Background</h4>Reliable access to postoperative guidance…"
+        }
+      ],
+      "expected_source_cited": true
+    },
+    {
+      "query_id": "live-benchmark-focus",
+      "expected_source_id": "PMC13526670",
+      "answer": "The study investigates two essential retrieval-augmented generation (RAG) abilities regarding noise robustness: noise robustness itself and negative rejection [[cite:1]].",
+      "answer_outcome": "complete",
+      "grounding_status": "grounded",
+      "abstained": false,
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "PMC13526670",
+          "evidence_id": "PMC13526670@current:0",
+          "source_version": null,
+          "source_revision": "2026-09-01",
+          "content_hash": "sha256:80a6b93680921cdc9384c814d2a880c23e29cd17369acb8cc7644306785f648a",
+          "ingestion_version": "ac2bda324f194aa5bb684cc910b609c1",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Benchmarking retrieval augmented generation LLMs for Arabic noise robustness.",
+          "url": "https://europepmc.org/articles/PMC13526670",
+          "page": null,
+          "snippet": "[Document: Benchmarking retrieval augmented generation LLMs for Arabic noise robustness.]\nHallucination has become a serious concern in large language models (LLMs), as these models can generate useful yet incorrect or misleading information, which has led to growing research…"
+        }
+      ],
+      "expected_source_cited": true
+    }
+  ]
+}

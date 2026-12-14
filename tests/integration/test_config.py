@@ -3,6 +3,7 @@
 import ast
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from pydantic import SecretStr, ValidationError
@@ -35,9 +36,9 @@ def test_config_is_immutable() -> None:
         database=DatabaseConfig(),
     )
     with pytest.raises(ValidationError):
-        settings.server.port = 9999  # type: ignore[misc]
+        cast(Any, settings.server).port = 9999
     with pytest.raises(ValidationError):
-        settings.llm.model = "other"  # type: ignore[misc]
+        cast(Any, settings.llm).model = "other"
 
 
 def test_secrets_are_masked_in_repr_and_str() -> None:

@@ -96,7 +96,7 @@ async def run_benchmark(*, qdrant_url: str, papers: int, concurrency: int) -> di
             "limitations": [
                 "Synthetic text and deterministic hash embeddings are used.",
                 "This measures Qdrant/indexing/retrieval transport, not PDF parsing or model quality.",
-                "Production SLO requires the real embedding provider and worker queue."
+                "Production SLO requires the real embedding provider and worker queue.",
             ],
         }
         return result

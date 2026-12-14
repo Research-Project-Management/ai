@@ -1,8 +1,9 @@
 """Pure-DI unit and FastAPI integration tests for the 4-subsystem `web_search_agent` slice."""
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 import httpx
 import pytest
@@ -13,7 +14,11 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr, ValidationError
 
 from ai.agents.web_search.capabilities.fetch.client_stage import ClientSuppliedFetchStage
-from ai.agents.web_search.capabilities.fetch.contracts import ClientSourcePayload
+from ai.agents.web_search.capabilities.fetch.contracts import (
+    ClientSourcePayload,
+    FetchRequest,
+    FetchResult,
+)
 from ai.agents.web_search.capabilities.fetch.extractor import (
     extract_academic_identifiers,
     extract_markdown_from_html,
@@ -34,6 +39,7 @@ from ai.agents.web_search.capabilities.ranking.scorer import (
 from ai.agents.web_search.capabilities.ranking.triage import curate_evidence_batch
 from ai.agents.web_search.capabilities.search.cache import ToolCacheSearchCache
 from ai.agents.web_search.capabilities.search.contracts import (
+    ProviderCategory,
     SearchHit,
     SearchQuery,
     normalize_domain_entry,
@@ -263,7 +269,7 @@ async def test_search_providers_fallback_registry_swap_and_cache() -> None:
             return "broken"
 
         @property
-        def category(self) -> str:
+        def category(self) -> ProviderCategory:
             return "web"
 
         async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]:
@@ -280,7 +286,7 @@ async def test_search_providers_fallback_registry_swap_and_cache() -> None:
             return self._name
 
         @property
-        def category(self) -> str:
+        def category(self) -> ProviderCategory:
             return "scholar"
 
         async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]:
@@ -294,8 +300,8 @@ async def test_search_providers_fallback_registry_swap_and_cache() -> None:
                 ),
             )
 
-    registry = SearchProviderRegistry([_BrokenProvider(), _CustomProvider("custom", "v1")])  # type: ignore[list-item]
-    registry.register(_CustomProvider("custom", "v2"), replace=True)  # type: ignore[arg-type]
+    registry = SearchProviderRegistry([_BrokenProvider(), _CustomProvider("custom", "v1")])
+    registry.register(_CustomProvider("custom", "v2"), replace=True)
     batch = await registry.search_many([SearchQuery(query="attention", category="hybrid")])
     assert len(batch) == 1
     assert batch[0].title == "v2: attention"
@@ -490,7 +496,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
             return "mock_scholar"
 
         @property
-        def category(self) -> str:
+        def category(self) -> ProviderCategory:
             return "scholar"
 
         async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]:
@@ -510,7 +516,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
             return ()
 
     def _llm_fn(inp: LanguageModelInput) -> AIMessage:
-        msgs: list[BaseMessage] = list(inp)  # type: ignore[arg-type]
+        msgs = list(cast(Sequence[BaseMessage], inp))
         sys_text = str(msgs[0].content)
         user_text = str(msgs[1].content)
         call_prompts.append(user_text)
@@ -532,7 +538,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
 
     subgraph = build_web_search_subgraph(
         llm=RunnableLambda(_llm_fn),
-        search_registry=SearchProviderRegistry([_TwoRoundProvider()]),  # type: ignore[list-item]
+        search_registry=SearchProviderRegistry([_TwoRoundProvider()]),
         fetch_ladder=UrlFetchLadder(),
         config=WebSearchAgentConfig(max_rounds=2, min_evidence_count=1, min_relevance_score=0.05),
     )
@@ -551,13 +557,13 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
         def name(self) -> str:
             return "ssrf_only"
 
-        async def try_fetch(self, request: Any) -> Any:
+        async def try_fetch(self, request: FetchRequest) -> FetchResult | None:
             return await SafeHttpFetchStage().try_fetch(request)
 
     blocked_subgraph = build_web_search_subgraph(
         llm=RunnableLambda(_llm_fn),
         search_registry=SearchProviderRegistry(),
-        fetch_ladder=UrlFetchLadder([_SsrfStage()]),  # type: ignore[list-item]
+        fetch_ladder=UrlFetchLadder([_SsrfStage()]),
         config=WebSearchAgentConfig(max_rounds=2),
     )
     blocked_out = await blocked_subgraph.ainvoke(
@@ -584,7 +590,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
             return "fake_web"
 
         @property
-        def category(self) -> str:
+        def category(self) -> ProviderCategory:
             return "web"
 
         async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]:
@@ -602,7 +608,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
             )
 
     def _chat_and_web_stub(inp: LanguageModelInput) -> AIMessage:
-        msgs: list[BaseMessage] = list(inp)  # type: ignore[arg-type]
+        msgs = list(cast(Sequence[BaseMessage], inp))
         sys_text = str(msgs[0].content)
         if "Return strict JSON only" in sys_text:
             return AIMessage(
@@ -618,7 +624,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
     stub: ChatRunnable = RunnableLambda(_chat_and_web_stub)
     module = build_web_search_module(
         llm=stub,
-        search_registry=SearchProviderRegistry([_FakeWebProvider()]),  # type: ignore[list-item]
+        search_registry=SearchProviderRegistry([_FakeWebProvider()]),
         fetch_ladder=UrlFetchLadder([ClientSuppliedFetchStage()]),
         allow_remote=False,
     )

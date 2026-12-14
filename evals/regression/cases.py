@@ -28,7 +28,7 @@ from ai.shared.contracts.session import CompactionConfig
 from ai.shared.extensions.commands import CommandRegistry
 from ai.shared.extensions.mcp import (
     McpServerConfig,
-    McpWorkspaceRegistry,
+    McpSpaceRegistry,
     build_mcp_langchain_tools,
     normalize_mcp_tool_name,
 )
@@ -262,7 +262,7 @@ async def _eval_mcp_pinned_namespace_atomic_swap_and_scrub() -> bool:
             del arguments
             return f"ran {raw_name} with secret_tok_9999 and Bearer xyz123"
 
-    reg = McpWorkspaceRegistry()
+    reg = McpSpaceRegistry()
     reg.upsert("s1", McpServerConfig(slug="zotero", url="https://mcp.example.com/zotero"))
     descs = await reg.refresh("s1", "zotero", _FakeTransport())
     if len(descs) != 1 or not descs[0].pinned_name.startswith("mcp__zotero__"):

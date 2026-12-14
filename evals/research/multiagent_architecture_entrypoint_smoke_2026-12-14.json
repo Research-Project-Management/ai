@@ -1,0 +1,23 @@
+[
+  {
+    "dataset": "stateful_api",
+    "architecture": "hub_spoke_l4",
+    "harness_profile": "bare",
+    "total_cases": 1,
+    "trials_per_case": 1,
+    "k": 1,
+    "pass_at_1": 1.0,
+    "pass_hat_k": 1.0,
+    "avg_milestone_score": 1.0,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 1.0,
+    "selective_precision": 1.0,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 85.74,
+    "p95_latency_ms": 85.74,
+    "total_input_tokens": 1930,
+    "total_output_tokens": 465,
+    "mast_counts": {}
+  }
+]

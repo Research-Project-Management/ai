@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Self
 
-import langgraph.checkpoint.postgres.aio  # noqa: F401 - preload before monkeypatching pool
+import langgraph.checkpoint.postgres.aio as pg_aio
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from psycopg.rows import dict_row
@@ -108,10 +108,7 @@ async def test_create_checkpointer_uses_bounded_pool_for_postgres(
             recorded["setup_calls"] += 1
 
     monkeypatch.setattr("psycopg_pool.AsyncConnectionPool", _FakePool)
-    monkeypatch.setattr(
-        "langgraph.checkpoint.postgres.aio.AsyncPostgresSaver",
-        _FakeAsyncPostgresSaver,
-    )
+    monkeypatch.setattr(pg_aio, "AsyncPostgresSaver", _FakeAsyncPostgresSaver)
 
     cfg = PostgresConfig(
         database_url=SecretStr("postgresql://user:pass@localhost:5432/flux_ai"),

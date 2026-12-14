@@ -1,0 +1,84 @@
+{
+  "updated": "2026-12-14",
+  "decision_policy": {
+    "minimum_relative_mrr_or_ndcg_gain": 0.03,
+    "maximum_p95_latency_increase": 0.2,
+    "maximum_api_cost_increase": 0.15,
+    "recall_at_20_must_not_decrease": true,
+    "safety_or_provenance_regression_is_veto": true
+  },
+  "reference_frames": [
+    "ir_quality",
+    "answer_quality",
+    "selective_behavior",
+    "systems",
+    "safety",
+    "scientific_reproducibility",
+    "research_utility"
+  ],
+  "techniques": [
+    {
+      "id": "adaptive_evidence_floor",
+      "status": "adopted",
+      "control": "production_hybrid_retrieval",
+      "evidence": "30-paper/60-query QASPER pilot improved Recall@5, Recall@10, Recall@20, MRR, and nDCG@10",
+      "next": "retest on held-out slice and answer/citation metrics"
+    },
+    {
+      "id": "candidate_pool_128",
+      "status": "rejected",
+      "control": "candidate_pool_64",
+      "evidence": "Recall@20 increased but Recall@5 and MRR decreased",
+      "next": "revisit only with calibrated reranker scores"
+    },
+    {
+      "id": "hybrid_rrf",
+      "status": "adopted",
+      "evidence": "raw Qdrant ablation improved Recall@20 over sparse-only and dense-only on matched QASPER questions",
+      "next": "keep fusion weights fixed until a larger held-out ablation"
+    },
+    {
+      "id": "single_source_coverage_selector",
+      "status": "rejected",
+      "control": "ranked_context_selection",
+      "evidence": "Recall unchanged and MRR/nDCG slightly decreased on pilot",
+      "next": "revisit with query decomposition and set-level labels"
+    },
+    {
+      "id": "mmr_or_df_rag",
+      "status": "prototype",
+      "reference": "https://aclanthology.org/2026.findings-eacl.150/",
+      "next": "component ablation with fixed candidate pool"
+    },
+    {
+      "id": "adaptive_context_controller",
+      "status": "prototype",
+      "reference": "https://aclanthology.org/2026.groundlm-1.33/",
+      "next": "measure answer quality, token cost, and abstention together"
+    },
+    {
+      "id": "full_context_sufficiency_gate",
+      "status": "adopted_with_guard",
+      "reference": "https://aclanthology.org/2025.acl-long.415/",
+      "evidence": "few-token full-context matches are no longer sufficient for non-overview queries",
+      "next": "calibrate unanswered/acceptable ratios on a larger unanswerable slice"
+    },
+    {
+      "id": "provider_error_abstention",
+      "status": "adopted_with_guard",
+      "evidence": "answer node converts provider API/runtime/timeout failures into explicit abstention with generation_error telemetry",
+      "next": "measure provider error rate separately from model abstention"
+    },
+    {
+      "id": "reranker_score_calibration",
+      "status": "prototype",
+      "next": "fit thresholds on train split; evaluate held-out QASPER/SciFact"
+    },
+    {
+      "id": "remote_reranker_circuit_breaker",
+      "status": "adopted_with_guard",
+      "evidence": "deterministic test confirms repeated remote failures open cooldown and suppress further calls",
+      "next": "observe fallback rate and tune threshold/cooldown from production telemetry"
+    }
+  ]
+}

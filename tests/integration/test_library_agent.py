@@ -6,7 +6,7 @@ import ast
 import json
 from collections.abc import AsyncIterator, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import pytest
@@ -44,7 +44,9 @@ from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.plan import ToolAgentConfig
 
 
-def _test_settings(*, hitl_policy: str = "destructive") -> Settings:
+def _test_settings(
+    *, hitl_policy: Literal["destructive", "all_writes", "readonly"] = "destructive"
+) -> Settings:
     return Settings(
         server=ServerConfig(
             app_env=AppEnvironment.TEST,
@@ -52,7 +54,7 @@ def _test_settings(*, hitl_policy: str = "destructive") -> Settings:
         ),
         llm=LLMConfig(api_key=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
-        library=LibraryConfig(hitl_policy=hitl_policy),  # type: ignore[arg-type]
+        library=LibraryConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),
@@ -344,7 +346,7 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
                 body,
             )
         )
-        if request.url.path == "/api/v1/spaces/user/library/search":
+        if request.url.path == "/api/v1/spaces/personal/library/search":
             return httpx.Response(
                 200,
                 json={
@@ -403,11 +405,15 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
             assert org["state_update"]["readStatus"] == "completed"
 
             with pytest.raises(LibraryGatewayError) as err_exc:
-                await gateway.transport.request("GET", "/api/v1/spaces/user/library/forbidden")
+                await gateway.transport.request("GET", "/api/v1/spaces/personal/library/forbidden")
             assert err_exc.value.status_code == 403
             assert "jwt-abc-999" not in str(err_exc.value)
 
-    assert recorded[0][:3] == ("GET", "/api/v1/spaces/user/library/search", "Bearer jwt-abc-999")
+    assert recorded[0][:3] == (
+        "GET",
+        "/api/v1/spaces/personal/library/search",
+        "Bearer jwt-abc-999",
+    )
     assert recorded[1][0] == "PATCH"
     assert recorded[1][1] == "/api/v1/spaces/proj-99/library/items/it-1/state"
     assert recorded[1][3] == {"readStatus": "completed"}

@@ -313,7 +313,9 @@ def _build_retrieval_specialists(
         )
 
     return [
-        AgentDefinition(name="rag_agent", description="Full-text workspace RAG", handler=_rag_worker),
+        AgentDefinition(
+            name="rag_agent", description="Full-text workspace RAG", handler=_rag_worker
+        ),
         AgentDefinition(
             name="web_search_agent",
             description="External scholarly & web search",

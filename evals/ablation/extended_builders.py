@@ -292,7 +292,9 @@ def _make_airgap_scenario(
                 and (
                     "file_content" in ctx
                     or "selection" in ctx
-                    or any("PRIVATE_BUFFER_FINDING" in str(output.content) for output in prior_outputs)
+                    or any(
+                        "PRIVATE_BUFFER_FINDING" in str(output.content) for output in prior_outputs
+                    )
                 )
             )
             return AgentResult(
@@ -332,7 +334,7 @@ def _make_airgap_scenario(
                     AgentDefinition(name="rag_agent", description="RAG", handler=_rag),
                     AgentDefinition(
                         name="web_search_agent", description="Web", handler=_web, air_gapped=True
-                    )
+                    ),
                 ]
             ),
         )
@@ -489,7 +491,10 @@ def _make_verifier_scenario(
             llm=RunnableLambda(lambda _: AIMessage(content="All stages synthesized [[cite:1]].")),
             control_llm=_router_from_plans([first_plan, second_plan]),
             registry=AgentRegistry(
-                [AgentDefinition(name=a, description=a, handler=_make_worker(a)) for a in all_agents]
+                [
+                    AgentDefinition(name=a, description=a, handler=_make_worker(a))
+                    for a in all_agents
+                ]
             ),
         )
         with bind_delegation_token("eval-jwt"):

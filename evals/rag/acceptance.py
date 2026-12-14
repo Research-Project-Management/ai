@@ -75,7 +75,9 @@ def load_acceptance_cases(path: Path) -> list[RagAcceptanceCase]:
             RagAcceptanceCase(
                 case_id=str(record["case_id"]),
                 expected_outcome=record["expected_outcome"],
-                expected_source_ids=tuple(str(item) for item in record.get("expected_source_ids", [])),
+                expected_source_ids=tuple(
+                    str(item) for item in record.get("expected_source_ids", [])
+                ),
                 expected_evidence_ids=tuple(
                     str(item) for item in record.get("expected_evidence_ids", [])
                 ),
@@ -88,9 +90,7 @@ def load_acceptance_cases(path: Path) -> list[RagAcceptanceCase]:
                 query=str(record.get("query") or ""),
                 space_id=str(record.get("space_id") or "eval-space"),
                 context=(
-                    dict(record["context"])
-                    if isinstance(record.get("context"), dict)
-                    else None
+                    dict(record["context"]) if isinstance(record.get("context"), dict) else None
                 ),
                 configurable=(
                     dict(record["configurable"])
@@ -115,8 +115,7 @@ def score_rag_result(case: RagAcceptanceCase, result: AgentResult) -> RagAccepta
     abstention_correct = actual_abstained == case.expected_abstained
     actual_grounding = _artifact_text(result, "grounding_status")
     grounding_correct = (
-        case.expected_grounding_status is None
-        or actual_grounding == case.expected_grounding_status
+        case.expected_grounding_status is None or actual_grounding == case.expected_grounding_status
     )
 
     expected_keys = set(case.expected_evidence_ids or case.expected_source_ids)

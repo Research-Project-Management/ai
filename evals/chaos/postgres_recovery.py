@@ -61,9 +61,7 @@ async def _run_recovery(admin_dsn: str) -> dict[str, Any]:
             "first_response_present": bool(first_response),
             "recovered_response_present": bool(recovered_response),
             "message_count_after_restart": len(recovered.values.get("messages") or ()),
-            "gate": "PASS"
-            if first_response and recovered_response == first_response
-            else "FAIL",
+            "gate": "PASS" if first_response and recovered_response == first_response else "FAIL",
         }
         return result
     finally:

@@ -24,10 +24,10 @@ from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import McpServerConfig, McpTransport, McpWorkspaceRegistry
+from ai.shared.extensions.mcp import McpServerConfig, McpSpaceRegistry, McpTransport
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.plan import ToolAgentConfig
-from ai.shared.workflow.tools import workspace_mcp_tools
+from ai.shared.workflow.tools import space_mcp_tools
 
 
 def _prompt_text(inp: LanguageModelInput) -> str:
@@ -189,7 +189,9 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
     registry = AgentRegistry(
         [
             lib_mod.agent_definition,
-            AgentDefinition(name="project_agent", description="Project", handler=_clarifying_project),
+            AgentDefinition(
+                name="project_agent", description="Project", handler=_clarifying_project
+            ),
         ]
     )
 
@@ -251,8 +253,8 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
 
 
 @pytest.mark.asyncio
-async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_airgap() -> None:
-    """Non-air-gapped specialists can list and HITL-invoke workspace MCP tools with secret scrubbing."""
+async def test_specialist_space_mcp_tools_enforce_hitl_scrub_secrets_and_airgap() -> None:
+    """Non-air-gapped specialists can list and HITL-invoke space MCP tools with secret scrubbing."""
     secret_token = "secret_zotero_pat_987654"
 
     class _FakeMcpTransport(McpTransport):
@@ -263,7 +265,7 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
             return [
                 {
                     "name": "sync_bibliography",
-                    "description": "Sync workspace BibTeX entries from Zotero",
+                    "description": "Sync space BibTeX entries from Zotero",
                     "inputSchema": {
                         "type": "object",
                         "properties": {"collection": {"type": "string"}},
@@ -276,7 +278,7 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
             return f"Synced {arguments.get('collection')} using {secret_token} and Bearer tok_abc"
 
     fake_transport = _FakeMcpTransport()
-    mcp_registry = McpWorkspaceRegistry()
+    mcp_registry = McpSpaceRegistry()
     mcp_registry.upsert(
         "space-mcp-l4",
         McpServerConfig(
@@ -287,7 +289,7 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
     )
     await mcp_registry.refresh("space-mcp-l4", "zotero", fake_transport)
 
-    mcp_specs = workspace_mcp_tools(
+    mcp_specs = space_mcp_tools(
         mcp_registry,
         transport_factory=lambda _cfg: fake_transport,
     )
@@ -306,7 +308,7 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
                     {
                         "action": "call_tools",
                         "tool_calls": [
-                            {"tool": "list_workspace_mcp_tools", "args": {"server_slug": "zotero"}}
+                            {"tool": "list_space_mcp_tools", "args": {"server_slug": "zotero"}}
                         ],
                     }
                 )
@@ -318,7 +320,7 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
                         "action": "call_tools",
                         "tool_calls": [
                             {
-                                "tool": "call_workspace_mcp_tool",
+                                "tool": "call_space_mcp_tool",
                                 "args": {
                                     "tool_name": "mcp__zotero__sync_bibliography",
                                     "arguments": {"collection": "neurips-2026"},
@@ -341,7 +343,7 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
         allow_remote=False,
     )
     assert web_mod.agent_definition.air_gapped is True
-    assert "call_workspace_mcp_tool" in lib_mod.tool_registry.names
+    assert "call_space_mcp_tool" in lib_mod.tool_registry.names
 
     checkpointer = MemorySaver()
     graph = build_root_graph(
@@ -377,7 +379,7 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
         state_snap = await graph.aget_state(run_cfg)
         assert len(state_snap.tasks) > 0 and len(state_snap.tasks[0].interrupts) == 1
         intr_val = state_snap.tasks[0].interrupts[0].value
-        assert intr_val["tool"] == "call_workspace_mcp_tool"
+        assert intr_val["tool"] == "call_space_mcp_tool"
         assert "mcp__zotero__sync_bibliography" in intr_val["description"]
         assert fake_transport.calls == []
         del first

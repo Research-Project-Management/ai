@@ -16,9 +16,7 @@ from ai.shared.contracts.citation import CitationItem
 
 
 def test_reviewed_acceptance_fixture_loads_expected_scientific_cases() -> None:
-    cases = load_acceptance_cases(
-        Path("evals/rag/fixtures/scientific_acceptance.json")
-    )
+    cases = load_acceptance_cases(Path("evals/rag/fixtures/scientific_acceptance.json"))
 
     assert [case.case_id for case in cases] == [
         "table-complete",

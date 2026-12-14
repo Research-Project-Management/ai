@@ -33,6 +33,10 @@ from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
 
+DEFAULT_BUDGET_P95_TTFT_MS = 3_000.0
+DEFAULT_BUDGET_LOOP_LAG_MS = 1_000.0
+DEFAULT_BUDGET_ERROR_RATE = 0.02
+
 
 class SimulatedStreamingLLM(BaseChatModel):
     """Async mock LLM simulating realistic TTFT and token-by-token streaming latency."""
@@ -137,7 +141,7 @@ async def _run_one_sse(
     idx: int,
     api_key: str,
     timeout_seconds: float,
-    stateless: bool,
+    stateless: bool = False,
 ) -> RequestResult:
     t_start = time.perf_counter()
     ttft_ms: float | None = None
@@ -233,6 +237,10 @@ async def run_benchmark(
     postgres_url: str,
     memory_profile: bool = False,
     stateless: bool = False,
+    budget_p95_ttft_ms: float = DEFAULT_BUDGET_P95_TTFT_MS,
+    budget_loop_lag_ms: float = DEFAULT_BUDGET_LOOP_LAG_MS,
+    budget_error_rate: float = DEFAULT_BUDGET_ERROR_RATE,
+    warmup_level: int = 1,
 ) -> list[dict[str, float | int]]:
     print(
         f"Benchmark config: mode={'live:' + url if url else 'in-process'}, "
@@ -241,22 +249,41 @@ async def run_benchmark(
     )
     print(
         "| Concurrency (L) | OK | Shed (429/503) | Err | p50 TTFT (ms) | p95 TTFT (ms) | "
-        "p95 Total W (ms) | Loop Lag Max (ms) | Throughput (req/s) | Peak Mem Δ (MB) |"
+        "p99 TTFT (ms) | p95 Total W (ms) | p99 Total W (ms) | Loop Lag Max (ms) | "
+        "Throughput (req/s) | Peak Mem Δ (MB) |"
     )
-    print("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    print("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     results: list[dict[str, float | int]] = []
 
     if url:
         async with httpx.AsyncClient(base_url=url, timeout=60.0) as client:
-            for level in levels:
-                results.append(await _bench_level(
+            if warmup_level > 0:
+                await _bench_level(
                     client,
-                    level=level,
+                    level=warmup_level,
                     api_key=api_key,
                     request_timeout_seconds=request_timeout_seconds,
                     memory_profile=memory_profile,
                     stateless=stateless,
-                ))
+                    budget_p95_ttft_ms=budget_p95_ttft_ms,
+                    budget_loop_lag_ms=budget_loop_lag_ms,
+                    budget_error_rate=budget_error_rate,
+                    emit=False,
+                )
+            for level in levels:
+                results.append(
+                    await _bench_level(
+                        client,
+                        level=level,
+                        api_key=api_key,
+                        request_timeout_seconds=request_timeout_seconds,
+                        memory_profile=memory_profile,
+                        stateless=stateless,
+                        budget_p95_ttft_ms=budget_p95_ttft_ms,
+                        budget_loop_lag_ms=budget_loop_lag_ms,
+                        budget_error_rate=budget_error_rate,
+                    )
+                )
     else:
         app = _build_inprocess_app(
             max_concurrent_runs,
@@ -272,15 +299,33 @@ async def run_benchmark(
             async with httpx.AsyncClient(
                 transport=transport, base_url="http://bench.local", timeout=60.0
             ) as client:
-                for level in levels:
-                    results.append(await _bench_level(
+                if warmup_level > 0:
+                    await _bench_level(
                         client,
-                        level=level,
+                        level=warmup_level,
                         api_key="bench-key",
                         request_timeout_seconds=request_timeout_seconds,
                         memory_profile=memory_profile,
                         stateless=stateless,
-                    ))
+                        budget_p95_ttft_ms=budget_p95_ttft_ms,
+                        budget_loop_lag_ms=budget_loop_lag_ms,
+                        budget_error_rate=budget_error_rate,
+                        emit=False,
+                    )
+                for level in levels:
+                    results.append(
+                        await _bench_level(
+                            client,
+                            level=level,
+                            api_key="bench-key",
+                            request_timeout_seconds=request_timeout_seconds,
+                            memory_profile=memory_profile,
+                            stateless=stateless,
+                            budget_p95_ttft_ms=budget_p95_ttft_ms,
+                            budget_loop_lag_ms=budget_loop_lag_ms,
+                            budget_error_rate=budget_error_rate,
+                        )
+                    )
     return results
 
 
@@ -292,6 +337,10 @@ async def _bench_level(
     request_timeout_seconds: float,
     memory_profile: bool,
     stateless: bool,
+    budget_p95_ttft_ms: float,
+    budget_loop_lag_ms: float,
+    budget_error_rate: float,
+    emit: bool = True,
 ) -> dict[str, float | int]:
     if memory_profile:
         tracemalloc.start()
@@ -329,14 +378,23 @@ async def _bench_level(
     throughput = len(ok) / wall_s
     p50_ttft = statistics.median(ttfts) if ttfts else 0.0
     p95_ttft = _percentile(ttfts, 95)
+    p99_ttft = _percentile(ttfts, 99)
     p95_w = _percentile(totals, 95)
+    p99_w = _percentile(totals, 99)
     peak_mb = peak_bytes / (1024 * 1024)
-
-    print(
-        f"| {level} | {len(ok)} | {len(shed)} | {len(errs)} | "
-        f"{p50_ttft:.1f} | {p95_ttft:.1f} | {p95_w:.1f} | "
-        f"{max_lag_ms:.1f} | {throughput:.1f} | {peak_mb:.2f} |"
+    error_rate = len(errs) / max(1, len(results))
+    budget_pass = (
+        p95_ttft <= budget_p95_ttft_ms
+        and max_lag_ms <= budget_loop_lag_ms
+        and error_rate <= budget_error_rate
     )
+
+    if emit:
+        print(
+            f"| {level} | {len(ok)} | {len(shed)} | {len(errs)} | "
+            f"{p50_ttft:.1f} | {p95_ttft:.1f} | {p99_ttft:.1f} | {p95_w:.1f} | "
+            f"{p99_w:.1f} | {max_lag_ms:.1f} | {throughput:.1f} | {peak_mb:.2f} |"
+        )
     return {
         "concurrency": level,
         "ok": len(ok),
@@ -344,10 +402,14 @@ async def _bench_level(
         "errors": len(errs),
         "p50_ttft_ms": round(p50_ttft, 1),
         "p95_ttft_ms": round(p95_ttft, 1),
+        "p99_ttft_ms": round(p99_ttft, 1),
         "p95_total_ms": round(p95_w, 1),
+        "p99_total_ms": round(p99_w, 1),
         "loop_lag_max_ms": round(max_lag_ms, 1),
         "throughput_requests_per_second": round(throughput, 1),
         "peak_memory_delta_mb": round(peak_mb, 2),
+        "error_rate": round(error_rate, 4),
+        "budget_pass": int(budget_pass),
     }
 
 
@@ -363,10 +425,18 @@ def main() -> None:
     parser.add_argument("--chunks", type=int, default=16)
     parser.add_argument("--chunk-ms", type=float, default=12.0)
     parser.add_argument("--request-timeout", type=float, default=60.0)
-    parser.add_argument("--redis-url", default="", help="Redis URL for in-process service-backed runs")
-    parser.add_argument("--qdrant-url", default="", help="Qdrant URL for in-process service-backed runs")
-    parser.add_argument("--postgres-url", default="", help="Postgres URL for in-process checkpoint runs")
-    parser.add_argument("--output", default=None, help="Write machine-readable benchmark output to JSON")
+    parser.add_argument(
+        "--redis-url", default="", help="Redis URL for in-process service-backed runs"
+    )
+    parser.add_argument(
+        "--qdrant-url", default="", help="Qdrant URL for in-process service-backed runs"
+    )
+    parser.add_argument(
+        "--postgres-url", default="", help="Postgres URL for in-process checkpoint runs"
+    )
+    parser.add_argument(
+        "--output", default=None, help="Write machine-readable benchmark output to JSON"
+    )
     parser.add_argument(
         "--memory-profile",
         action="store_true",
@@ -377,6 +447,20 @@ def main() -> None:
         action="store_true",
         help="Benchmark direct stateless graph streaming instead of the stateful background-run path",
     )
+    parser.add_argument(
+        "--warmup-level",
+        type=int,
+        default=1,
+        help="Run this concurrency once before measured levels; use 0 to disable warm-up",
+    )
+    parser.add_argument(
+        "--enforce-budget",
+        action="store_true",
+        help="Exit non-zero when any measured level exceeds the serving budget",
+    )
+    parser.add_argument("--budget-p95-ttft-ms", type=float, default=DEFAULT_BUDGET_P95_TTFT_MS)
+    parser.add_argument("--budget-loop-lag-ms", type=float, default=DEFAULT_BUDGET_LOOP_LAG_MS)
+    parser.add_argument("--budget-error-rate", type=float, default=DEFAULT_BUDGET_ERROR_RATE)
     args = parser.parse_args()
     levels = [int(x.strip()) for x in args.levels.split(",") if x.strip()]
     results = asyncio.run(
@@ -394,6 +478,10 @@ def main() -> None:
             postgres_url=args.postgres_url,
             memory_profile=args.memory_profile,
             stateless=args.stateless,
+            budget_p95_ttft_ms=args.budget_p95_ttft_ms,
+            budget_loop_lag_ms=args.budget_loop_lag_ms,
+            budget_error_rate=args.budget_error_rate,
+            warmup_level=args.warmup_level,
         )
     )
     if args.output:
@@ -408,14 +496,24 @@ def main() -> None:
                         "chunks": args.chunks,
                         "chunk_interval_ms": args.chunk_ms,
                     },
-                "memory_profile": args.memory_profile,
-                "stateless": args.stateless,
+                    "memory_profile": args.memory_profile,
+                    "stateless": args.stateless,
+                    "warmup_level": args.warmup_level,
+                    "budget": {
+                        "p95_ttft_ms": args.budget_p95_ttft_ms,
+                        "loop_lag_ms": args.budget_loop_lag_ms,
+                        "error_rate": args.budget_error_rate,
+                    },
                     "results": results,
                 },
                 indent=2,
             )
             + "\n",
             encoding="utf-8",
+        )
+    if args.enforce_budget and not all(bool(item["budget_pass"]) for item in results):
+        raise SystemExit(
+            "Serving budget failed; inspect benchmark output for the first failing level."
         )
 
 

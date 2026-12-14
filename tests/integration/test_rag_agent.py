@@ -4,7 +4,9 @@ import io
 import json
 import re
 import time
+from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import httpx
 import pymupdf
@@ -300,7 +302,7 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
     call_prompts: list[str] = []
 
     def _crag_llm(inp: LanguageModelInput) -> AIMessage:
-        msgs: list[BaseMessage] = list(inp)  # type: ignore[arg-type]
+        msgs = list(cast(Sequence[BaseMessage], inp))
         sys_text = str(msgs[0].content)
         user_text = str(msgs[-1].content)
         call_prompts.append(sys_text + "\n" + user_text)
@@ -343,7 +345,9 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
     assert retry_state["citations"][0].source_id == "photon-1"
     assert retry_state["citations"][0].page == 1
     # Verify reverse-repacked evidence block placed passage before question
-    assert any("Question: cryogenic resonator fidelity 4 Kelvin" in prompt for prompt in call_prompts)
+    assert any(
+        "Question: cryogenic resonator fidelity 4 Kelvin" in prompt for prompt in call_prompts
+    )
 
     empty_state = await subgraph.ainvoke(
         {
@@ -360,7 +364,7 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
 
 def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
     def _chat_and_rag_stub(inp: LanguageModelInput) -> AIMessage:
-        msgs: list[BaseMessage] = list(inp)  # type: ignore[arg-type]
+        msgs = list(cast(Sequence[BaseMessage], inp))
         sys_text = str(msgs[0].content)
         user_text = str(msgs[-1].content)
         if "strict scientific claim-to-evidence assessor" in sys_text:
@@ -569,7 +573,7 @@ async def test_acceptance_runner_executes_composed_rag_agent() -> None:
         )
 
         def _acceptance_llm(inp: LanguageModelInput) -> AIMessage:
-            messages: list[BaseMessage] = list(inp)  # type: ignore[arg-type]
+            messages = list(cast(Sequence[BaseMessage], inp))
             system_text = str(messages[0].content)
             user_text = str(messages[-1].content)
             if "strict scientific claim-to-evidence assessor" in system_text:

@@ -680,9 +680,7 @@ async def run_bfcl_miss_param_trial(
         g2 = _make_graph(turn2_calls)
         sim_reply = str(task.get("simulated_user_answer") or "")
         trace.simulated_user_reply = sim_reply
-        prompt2 = (
-            f"{prompt1}\nAssistant: {ans1[:400]}\nUser Follow-up: {sim_reply}"
-        )
+        prompt2 = f"{prompt1}\nAssistant: {ans1[:400]}\nUser Follow-up: {sim_reply}"
         res2 = await g2.ainvoke({"messages": [HumanMessage(content=prompt2)]}, config=run_cfg)
         usage2: RunUsage = res2.get("usage") or RunUsage()
         total_in += usage2.input_tokens

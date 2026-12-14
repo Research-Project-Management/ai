@@ -842,6 +842,7 @@ def test_project_health_audit_rules_extensibility_and_widget_builders() -> None:
 
 async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() -> None:
     seen: list[tuple[str, str, dict[str, Any] | None]] = []
+    your_work_params: list[dict[str, str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         body: dict[str, Any] | None = None
@@ -888,7 +889,8 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                 201,
                 json={"workItem": {"id": "wi-10", "identifier": "FLUX-10", "title": "New Task"}},
             )
-        if path == "/api/v1/analytics/spaces/p1/your-work" and request.method == "GET":
+        if path == "/api/v1/analytics/your-work" and request.method == "GET":
+            your_work_params.append(dict(request.url.params))
             return httpx.Response(
                 200,
                 json={"assigned": [{"id": "wi-9", "identifier": "FLUX-9", "title": "Task"}]},
@@ -1032,7 +1034,8 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
     assert ("DELETE", "/api/v1/spaces/p1/labels/lb-2") in paths_seen
     assert ("GET", "/api/v1/spaces/p1/work-items") in paths_seen
     assert ("POST", "/api/v1/spaces/p1/work-items") in paths_seen
-    assert ("GET", "/api/v1/analytics/spaces/p1/your-work") in paths_seen
+    assert ("GET", "/api/v1/analytics/your-work") in paths_seen
+    assert your_work_params == [{"spaceId": "p1", "projectId": "p1"}]
     assert ("POST", "/api/v1/spaces/p1/work-items/wi-9/assign") in paths_seen
     assert ("POST", "/api/v1/spaces/p1/work-items/wi-9/unassign") in paths_seen
     assert ("GET", "/api/v1/spaces/p1/activities") in paths_seen

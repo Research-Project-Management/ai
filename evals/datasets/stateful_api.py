@@ -7,6 +7,7 @@ import json
 import random
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict, cast
 
@@ -35,6 +36,7 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
@@ -359,7 +361,12 @@ def _compile_domain_agent(
         sys_prompt = build_tool_planner_prompt(
             role=f"You are `{name}` ({description}). Use `clarify` when target IDs are ambiguous.",
             tool_catalog=catalog,
-            rules=(LANGUAGE_LOCK_RULE, GROUNDED_HONESTY_RULE),
+            rules=(
+                LANGUAGE_LOCK_RULE,
+                GROUNDED_HONESTY_RULE,
+                "Execute only actions explicitly requested by the user; never add an unrequested "
+                "mutation such as freezing, deleting, tagging, or publishing an artifact.",
+            ),
             step=next_step,
             max_steps=cfg.max_steps,
         )
@@ -1005,7 +1012,7 @@ async def run_stateful_api_trial(
             "library_agent": "Searches papers and manages tags/DOI metadata",
             "experiment_agent": "Inspects experiment runs, links papers, and freezes runs",
             "project_agent": "Lists and creates project Kanban tasks",
-            "editor_agent": "Inspects manuscript pages and syncs experiment run tables",
+            "editor_agent": "Inspects Flux pages and syncs experiment run tables",
         }
         specs = [
             _compile_domain_agent(
@@ -1028,6 +1035,8 @@ async def run_stateful_api_trial(
     graph = build_root_graph(
         llm=root_llm,
         control_llm=control_llm,
+        classifier_llm=control_llm,
+        enable_semantic_classification=live_llm is not None,
         registry=AgentRegistry(specs),
         planner=planner,
         max_rounds=max_rounds,
@@ -1043,10 +1052,35 @@ async def run_stateful_api_trial(
         "configurable": {"harness_profile": harness_profile, "space_id": "bench-sp"}
     }
 
+    def _input_envelope(messages: list[HumanMessage | AIMessage]) -> InputEnvelope:
+        envelope_messages = tuple(
+            EnvelopeMessage(
+                role=("assistant" if isinstance(message, AIMessage) else "user"),
+                content=str(message.content),
+                sequence=index,
+            )
+            for index, message in enumerate(messages)
+        )
+        return InputEnvelope(
+            request_id=str(task["task_id"]),
+            trace_id=str(task["task_id"]),
+            conversation_id=str(task["task_id"]),
+            received_at=datetime.now(UTC).isoformat(),
+            channel="chat",
+            stateless=False,
+            space=EnvelopeSpace(space_id="bench-sp"),
+            raw_messages=envelope_messages,
+            messages=envelope_messages,
+        )
+
     started = time.perf_counter()
     with bind_delegation_token("jwt-bench-stateful"):
+        initial_messages = [HumanMessage(content=str(task["prompt"]))]
+        initial_input: dict[str, Any] = {"messages": initial_messages}
+        if live_llm is not None:
+            initial_input["input_envelope"] = _input_envelope(initial_messages)
         res1 = await graph.ainvoke(
-            {"messages": [HumanMessage(content=str(task["prompt"]))]},
+            initial_input,
             config=run_cfg,
         )
 
@@ -1081,14 +1115,16 @@ async def run_stateful_api_trial(
             sim_reply = str(task["simulated_user_answer"])
             clarified_box["reply"] = sim_reply
             trace.simulated_user_reply = sim_reply
+            follow_up_messages = [
+                HumanMessage(content=str(task["prompt"])),
+                AIMessage(content=str(res1.get("final_response") or "Clarify?")),
+                HumanMessage(content=sim_reply),
+            ]
+            follow_up_input: dict[str, Any] = {"messages": follow_up_messages}
+            if live_llm is not None:
+                follow_up_input["input_envelope"] = _input_envelope(follow_up_messages)
             res2 = await graph.ainvoke(
-                {
-                    "messages": [
-                        HumanMessage(content=str(task["prompt"])),
-                        AIMessage(content=str(res1.get("final_response") or "Clarify?")),
-                        HumanMessage(content=sim_reply),
-                    ]
-                },
+                follow_up_input,
                 config=run_cfg,
             )
             usage2: RunUsage = res2.get("usage") or RunUsage()

@@ -283,7 +283,9 @@ async def test_router_malformed_output_falls_back_to_direct() -> None:
     async def worker(state: WorkflowState, config: RunnableConfig) -> str:
         raise AssertionError("Worker should not run on malformed router fallback")
 
-    registry = AgentRegistry([AgentDefinition(name="worker", description="Does work", handler=worker)])
+    registry = AgentRegistry(
+        [AgentDefinition(name="worker", description="Does work", handler=worker)]
+    )
     graph = build_root_graph(
         llm=_make_stub("Fallback direct answer"),
         control_llm=_make_stub("not valid json at all"),

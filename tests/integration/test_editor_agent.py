@@ -52,7 +52,7 @@ from ai.shared.contracts.auth import bind_delegation_token, get_delegation_token
 from ai.shared.llm.factory import ChatRunnable
 
 
-def _test_settings(*, hitl_policy: str = "all_writes") -> Settings:
+def _test_settings(*, hitl_policy: Literal["all_writes", "readonly"] = "all_writes") -> Settings:
     return Settings(
         server=ServerConfig(
             app_env=AppEnvironment.TEST,
@@ -60,7 +60,7 @@ def _test_settings(*, hitl_policy: str = "all_writes") -> Settings:
         ),
         llm=LLMConfig(api_key=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
-        editor=EditorConfig(hitl_policy=hitl_policy),  # type: ignore[arg-type]
+        editor=EditorConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),
@@ -738,7 +738,15 @@ async def test_http_editor_gateway_unwraps_envelope_and_forwards_auth() -> None:
     assert files[0].path == "main.tex"
     assert files[0].is_root is True
     assert seen_headers[0][1] == "/api/v1/pages/docs/page-99/files"
-    assert seen_headers[1][1] == "/api/v1/pages/pages/page-99/search"
+    assert seen_headers[1][1] == "/api/v1/pages/spaces/personal/search"
+    assert seen_headers[1][2] == {
+        "pageId": "page-99",
+        "query": "Intro",
+        "caseSensitive": False,
+        "wholeWord": False,
+        "useRegex": False,
+        "maxResults": 30,
+    }
     assert hits[0].line == 4 and hits[0].file_path == "main.tex"
 
 

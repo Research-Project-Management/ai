@@ -81,7 +81,9 @@ async def run_dataset_experiment(
     judge_llm: Any = None
     if live:
         settings = Settings()
-        models = build_models(settings)
+        # Deterministic sampling makes architecture comparisons reproducible; this
+        # is evaluation-only and does not change production model temperature.
+        models = build_models(settings, temperature=0.0)
         live_root_llm = models.response
         live_agent_llm = models.specialist
         live_control_llm = models.control
@@ -267,8 +269,8 @@ def format_experiment_markdown(reports: list[DatasetSuiteReport], *, mode_label:
     lines = [
         f"# Multi-Agent Architecture Experiment Report (`{mode_label}`)",
         "",
-        "| Dataset | Architecture | Profile | Cases | pass@1 | pass^k | Milestone | Collateral | ClarifyAcc | Coverage | SelectivePrec | Tokens | MAST Failures |",
-        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+        "| Dataset | Architecture | Profile | Cases | pass@1 | pass^k | Milestone | Collateral | ClarifyAcc | Coverage | SelectivePrec | p50 ms | p95 ms | max ms | Tokens | MAST Failures |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: | :---: | :--- |",
     ]
     for rep in reports:
         s = rep.summary
@@ -283,7 +285,8 @@ def format_experiment_markdown(reports: list[DatasetSuiteReport], *, mode_label:
             f"{s.total_cases} | {s.pass_at_1:.2f} | {s.pass_hat_k:.2f} | "
             f"{rep.avg_milestone_score:.2f} | {rep.collateral_damage_rate:.2f} | "
             f"{rep.clarification_accuracy:.2f} | {rep.coverage:.2f} | "
-            f"{rep.selective_precision:.2f} | {total_tok} | {mast_str} |"
+            f"{rep.selective_precision:.2f} | {s.p50_latency_ms:.0f} | "
+            f"{s.p95_latency_ms:.0f} | {s.max_latency_ms:.0f} | {total_tok} | {mast_str} |"
         )
 
     by_ds: dict[str, list[DatasetSuiteReport]] = {}
@@ -320,7 +323,9 @@ def serialize_reports_json(reports: list[DatasetSuiteReport]) -> str:
             "selective_precision": r.selective_precision,
             "avg_rounds": r.avg_rounds,
             "avg_latency_ms": r.summary.avg_latency_ms,
+            "p50_latency_ms": r.summary.p50_latency_ms,
             "p95_latency_ms": r.summary.p95_latency_ms,
+            "max_latency_ms": r.summary.max_latency_ms,
             "total_input_tokens": r.summary.total_input_tokens,
             "total_output_tokens": r.summary.total_output_tokens,
             "mast_counts": r.summary.mast_counts,
@@ -359,7 +364,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-k", type=int, default=3, help="k for pass^k (default: 3)")
     parser.add_argument("--seed", type=int, default=42, help="Random seed (default: 42)")
     parser.add_argument("--limit", type=int, default=None, help="Max tasks per dataset")
-    parser.add_argument("--data-path", type=Path, default=None, help="Custom JSON/JSONL dataset file")
+    parser.add_argument(
+        "--data-path", type=Path, default=None, help="Custom JSON/JSONL dataset file"
+    )
     parser.add_argument("--cache-dir", type=Path, default=None, help="Local cache dir for HF rows")
     parser.add_argument("--traces-out", type=Path, default=None, help="Dump failed traces to JSON")
     parser.add_argument(
@@ -370,7 +377,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--hf-config", type=str, default="LitQA2", help="HF config subset")
     parser.add_argument("--hf-split", type=str, default="train", help="HF split name")
-    parser.add_argument("--mast-audit", action="store_true", help="Run LLM MAST judge on live failures")
+    parser.add_argument(
+        "--mast-audit", action="store_true", help="Run LLM MAST judge on live failures"
+    )
     parser.add_argument(
         "--report-out",
         type=Path,
@@ -433,3 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     if not use_live and l4_reports and any(r.summary.pass_hat_k < 1.0 for r in l4_reports):
         return 1
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

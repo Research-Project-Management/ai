@@ -36,9 +36,10 @@
       "case": "worker_process_restart",
       "evidence": [
         "orchestrator_process_recovery_2026-12-14.json",
-        "orchestrator_worker_queue_recovery_2026-12-14.json"
+        "orchestrator_worker_queue_recovery_2026-12-14.json",
+        "orchestrator_deployment_rehearsal_2026-12-14.json"
       ],
-      "status": "PASS: checkpoint process recovery and Redis worker redelivery verified; deployment-container restart remains untested"
+      "status": "PASS: checkpoint process recovery, Redis worker redelivery, and local deployment-container restart verified"
     },
     {
       "case": "postgres_checkpoint_restart_recovery",
@@ -54,6 +55,6 @@
   "gate": "PARTIAL",
   "limitations": [
     "The matrix combines deterministic fault injection and one local Redis recovery run.",
-    "It is not a production chaos certification until the API/worker deployment containers and provider quota cases run in the deployment topology."
+    "It is not a production chaos certification until the VPS topology and provider quota cases run."
   ]
 }

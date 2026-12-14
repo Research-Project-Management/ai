@@ -150,7 +150,7 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     }
     assert "delegation_token" not in configurable
     try:
-        ctx.space_id = "other"  # type: ignore[misc]
+        cast(Any, ctx).space_id = "other"
         raise AssertionError("SpaceContext must be immutable")
     except ValidationError:
         pass

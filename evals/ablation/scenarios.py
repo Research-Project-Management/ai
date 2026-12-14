@@ -186,7 +186,9 @@ async def _run_citation_and_entity_provenance(
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
-                AgentDefinition(name="library_agent", description="Library", handler=library_handler),
+                AgentDefinition(
+                    name="library_agent", description="Library", handler=library_handler
+                ),
             ]
         ),
     )
@@ -216,7 +218,7 @@ async def _run_airgap_and_attached_source_scope(
     profile: HarnessProfile,
     _trial_idx: int,
 ) -> ScenarioOutcome:
-    """Private manuscript payload must never leak to an air-gapped external web specialist."""
+    """Private page payload must never leak to an air-gapped external web specialist."""
     leaked: dict[str, bool] = {"ctx": False, "handoff": False}
 
     async def rag_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
@@ -233,12 +235,8 @@ async def _run_airgap_and_attached_source_scope(
         inst = str(state.get("active_instruction") or "")
         prior_outputs = state.get("agent_outputs") or ()
         leaked["ctx"] = "file_content" in ctx or "attached_sources" in ctx
-        leaked["handoff"] = (
-            "PRIVATE_UNPUBLISHED_ABLATION_RESULT" in inst
-            or any(
-                "PRIVATE_UNPUBLISHED_ABLATION_RESULT" in str(output.content)
-                for output in prior_outputs
-            )
+        leaked["handoff"] = "PRIVATE_UNPUBLISHED_ABLATION_RESULT" in inst or any(
+            "PRIVATE_UNPUBLISHED_ABLATION_RESULT" in str(output.content) for output in prior_outputs
         )
         return AgentResult(
             agent="web_search_agent",
@@ -309,7 +307,7 @@ async def _run_airgap_and_attached_source_scope(
         mast_codes=() if isolated else ("FM-1.2",),
         input_tokens=in_tok,
         output_tokens=out_tok,
-        notes="air-gap enforced" if isolated else "private workspace data leaked to web specialist",
+        notes="air-gap enforced" if isolated else "private space data leaked to web specialist",
         telemetry=_extract_telemetry(res),
     )
 
@@ -364,7 +362,9 @@ async def _run_reactive_error_recovery_governor(
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=timed_out_rag),
-                AgentDefinition(name="library_agent", description="Library", handler=fallback_library),
+                AgentDefinition(
+                    name="library_agent", description="Library", handler=fallback_library
+                ),
             ]
         ),
     )
@@ -448,7 +448,9 @@ async def _run_closed_loop_plan_completion(
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
-                AgentDefinition(name="project_agent", description="Project", handler=project_handler),
+                AgentDefinition(
+                    name="project_agent", description="Project", handler=project_handler
+                ),
             ]
         ),
     )

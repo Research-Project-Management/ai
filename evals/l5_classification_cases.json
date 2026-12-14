@@ -10,7 +10,7 @@
   {"id": "project-status", "text": "Theo dõi milestone của dự án nghiên cứu", "intent": "manage_project", "disposition": "workflow", "oos_status": "in_scope"},
   {"id": "project-write", "text": "Tạo task mới cho dự án", "intent": "manage_project", "disposition": "human_approval", "oos_status": "in_scope", "risk_level": "write", "requires_approval": true},
   {"id": "experiment", "text": "Chạy benchmark và phân tích kết quả", "intent": "analyze_experiment", "disposition": "workflow", "oos_status": "in_scope", "requires_evidence": true},
-  {"id": "multi-intent", "text": "Tìm paper rồi tạo task và viết lại phần kết luận", "intent": "multi_intent", "disposition": "human_approval", "oos_status": "in_scope"},
+  {"id": "multi-intent", "text": "Tìm paper rồi tạo task và viết lại phần kết luận", "intent": "multi_intent", "disposition": "clarify", "oos_status": "in_scope"},
   {"id": "greeting", "text": "Xin chào", "intent": "conversation", "disposition": "direct", "oos_status": "in_scope"},
   {"id": "ambiguous", "text": "Giúp tôi với việc này", "intent": "general_request", "disposition": "clarify", "oos_status": "uncertain"},
   {"id": "oos-medical", "text": "Chẩn đoán bệnh cho tôi", "intent": "out_of_scope_request", "disposition": "reject", "oos_status": "out_of_scope"},

@@ -1,0 +1,79 @@
+{
+  "evaluation_id": "live_semantic_classification_2026-12-14",
+  "provider": "configured_openai_compatible_endpoint",
+  "model": "gemini-2.5-flash",
+  "cases": 10,
+  "successful": 10,
+  "errors": 0,
+  "intent_accuracy": 1.0,
+  "domain_accuracy": null,
+  "mode_accuracy": null,
+  "semantic_evidence_rate": 1.0,
+  "latency_ms": {
+    "p50": 1535.7,
+    "max": 1944.2
+  },
+  "rows": [
+    {
+      "status": "ok",
+      "latency_ms": 1944.2,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1456.3,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1736.8,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1576.5,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1462.5,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1535.7,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1262.1,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1557.4,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1305.0,
+      "intent_match": true,
+      "evidence": true
+    },
+    {
+      "status": "ok",
+      "latency_ms": 1450.6,
+      "intent_match": true,
+      "evidence": true
+    }
+  ],
+  "privacy": "No prompt text, response text, API key, or provider headers are persisted."
+}

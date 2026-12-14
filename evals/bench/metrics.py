@@ -77,7 +77,9 @@ class EvalSummary:
     pass_at_1: float
     pass_hat_k: float
     avg_latency_ms: float
+    p50_latency_ms: float
     p95_latency_ms: float
+    max_latency_ms: float
     total_input_tokens: int
     total_output_tokens: int
     total_usd_cost: float
@@ -149,7 +151,9 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
             pass_at_1=0.0,
             pass_hat_k=0.0,
             avg_latency_ms=0.0,
+            p50_latency_ms=0.0,
             p95_latency_ms=0.0,
+            max_latency_ms=0.0,
             total_input_tokens=0,
             total_output_tokens=0,
             total_usd_cost=0.0,
@@ -187,7 +191,9 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
         pass_at_1=round(sum(pass1_scores) / len(pass1_scores), 4),
         pass_hat_k=round(sum(passk_scores) / len(passk_scores), 4),
         avg_latency_ms=round(sum(latencies) / len(latencies), 2),
+        p50_latency_ms=round(_percentile(latencies, 0.50), 2),
         p95_latency_ms=round(_percentile(latencies, 0.95), 2),
+        max_latency_ms=round(max(latencies), 2),
         total_input_tokens=total_in,
         total_output_tokens=total_out,
         total_usd_cost=round(total_usd, 6),

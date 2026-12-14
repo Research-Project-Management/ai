@@ -1,0 +1,31 @@
+{
+  "artifact": "orchestrator-production-worker-incident",
+  "observed_at": "2026-12-14",
+  "environment": "production-vps-ai",
+  "status": "OPEN_RELEASE_BLOCKER",
+  "observations": {
+    "api_image": "ghcr.io/research-project-management/ai:sha-e6e2ceb",
+    "api_status": "healthy",
+    "worker_status": "healthy_at_observation_time",
+    "worker_restart_count": 5221,
+    "readiness": "healthy",
+    "dependencies": ["postgres", "redis", "qdrant"]
+  },
+  "evidence": {
+    "worker_log_error": "redis.exceptions.TimeoutError: Timeout reading from ai-redis:6379",
+    "failure_path": "Redis Streams XREADGROUP blocking interval exceeded the client socket timeout",
+    "healthcheck_gap": "worker healthcheck only detected a python ai.worker process, not stable queue-poll liveness"
+  },
+  "local_remediation": {
+    "status": "IMPLEMENTED_AND_TARGET_TESTED",
+    "changes": [
+      "bound queue blocking interval to 1000ms",
+      "decode Redis binary stream IDs before acknowledgement/recovery",
+      "catch transient Redis poll and reclaim errors so the worker continues its loop",
+      "added worker timeout regression coverage"
+    ],
+    "targeted_tests": "2 passed",
+    "deployment_status": "NOT_DEPLOYED_TO_VPS"
+  },
+  "release_decision": "NO_GO_UNTIL_NEW_IMAGE_IS_DEPLOYED_AND_RESTART_COUNT_REMAINS_STABLE"
+}

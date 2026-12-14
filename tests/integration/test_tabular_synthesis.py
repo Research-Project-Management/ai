@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -250,7 +251,7 @@ We evaluate our method here.
 """
     gateway = _InMemoryFakeEditorGateway(doc)
     runtime = EditorToolRuntime(
-        gateway=gateway,  # type: ignore[arg-type]
+        gateway=cast(Any, gateway),
         scope=EditorScope(space_id="space-1", active_file_path="main.tex"),
     )
     fake_gh = _FakeGitHubClient()

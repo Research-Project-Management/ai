@@ -29,7 +29,11 @@ from ai.shared.config.rag import IngestionConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput, KnowledgeHit
-from ai.shared.contracts.knowledge_ports import IngestDocumentRequest, IngestionJobRecord
+from ai.shared.contracts.knowledge_ports import (
+    IngestDocumentRequest,
+    IngestionJobRecord,
+    IngestResult,
+)
 from ai.shared.llm.factory import ChatRunnable
 
 
@@ -166,7 +170,7 @@ async def test_ingest_queue_full_returns_429() -> None:
     started = asyncio.Event()
 
     class _BlockingPipeline(IngestionPipeline):
-        async def ingest(self, request: IngestDocumentRequest):  # type: ignore[override]
+        async def ingest(self, request: IngestDocumentRequest) -> IngestResult:
             started.set()
             await gate.wait()
             return await super().ingest(request)

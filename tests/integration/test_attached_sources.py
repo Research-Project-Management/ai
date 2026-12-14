@@ -379,7 +379,9 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
                 ]
             },
         }
-        out = await rag_mod.agent_definition.handler(state, {"configurable": {"space_id": "sp-e2e"}})
+        out = await rag_mod.agent_definition.handler(
+            state, {"configurable": {"space_id": "sp-e2e"}}
+        )
         assert out.status == "ok"
         assert "94.2%" in out.content
         assert fetched == ["file-99"]
@@ -609,7 +611,9 @@ def test_supervisor_prompt_renders_attached_sources_with_routing_guidance() -> N
     registry = AgentRegistry(
         [
             AgentDefinition(name="rag_agent", description="Search indexed PDFs", handler=_noop),
-            AgentDefinition(name="library_agent", description="Manage Library items", handler=_noop),
+            AgentDefinition(
+                name="library_agent", description="Manage Library items", handler=_noop
+            ),
         ]
     )
     prompt = build_supervisor_prompt(

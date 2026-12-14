@@ -25,7 +25,9 @@ from ai.shared.persistence.checkpointer import create_checkpointer
 
 
 def _loop_run(coro: Any) -> Any:
-    return asyncio.run(coro, loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector()))
+    return asyncio.run(
+        coro, loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector())
+    )
 
 
 async def _child_write(dsn: str, thread_id: str) -> None:

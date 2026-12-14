@@ -23,7 +23,11 @@ from ai.shared.config.settings import Settings
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
-from ai.shared.resilience.metrics import LLMCallMetrics, ToolExecutionMetrics
+from ai.shared.resilience.metrics import (
+    LLMCallMetrics,
+    StageExecutionMetrics,
+    ToolExecutionMetrics,
+)
 from ai.shared.resilience.prometheus import render_prometheus_metrics
 from ai.shared.resilience.token_budget import (
     InMemoryTokenBudget,
@@ -73,6 +77,10 @@ def test_tool_execution_metrics_counters_and_avg_latency() -> None:
         "total_latency_ms": 30.0,
         "avg_latency_ms": 30.0,
     }
+    quantiles = metrics.latency_snapshot()["insert_results_table"]
+    assert quantiles["p50_latency_ms"] == 54.0
+    assert quantiles["p95_latency_ms"] == 120.0
+    assert quantiles["max_latency_ms"] == 120.0
 
 
 async def test_in_memory_token_budget_cost_quota_and_sliding_window(
@@ -361,7 +369,7 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         # 2. Mutate wired state to confirm live state reflection
         app.state.container.tool_metrics.record_call("github_fetch", latency_ms=42.5, ok=True)
         app.state.container.llm_metrics.record_call(
-                "specialist",
+            "specialist",
             "deepseek-v3.2",
             latency_ms=250.0,
             ok=True,
@@ -385,7 +393,11 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         assert set(body.keys()) == {
             "circuit_breakers",
             "tool_metrics",
+            "tool_latency_quantiles",
             "llm_metrics",
+            "llm_latency_quantiles",
+            "stage_metrics",
+            "stage_latency_quantiles",
             "llm_lifecycle",
             "classification_metrics",
             "ingestion_queue",
@@ -564,6 +576,29 @@ def test_llm_call_metrics_counters_and_avg_latency() -> None:
         "total_latency_ms": 0.0,
         "avg_latency_ms": 0.0,
     }
+    quantiles = metrics.latency_snapshot()["specialist:deepseek-v3.2"]
+    assert quantiles["p50_latency_ms"] == 80.0
+    assert quantiles["p95_latency_ms"] == 120.0
+    assert quantiles["max_latency_ms"] == 120.0
+
+
+def test_stage_execution_metrics_is_bounded_and_quantiled() -> None:
+    metrics = StageExecutionMetrics()
+    metrics.record("classifier", latency_ms=12.0, ok=True)
+    metrics.record("classifier", latency_ms=40.0, ok=False)
+
+    assert metrics.snapshot()["classifier"] == {
+        "calls": 2,
+        "errors": 1,
+        "total_latency_ms": 52.0,
+        "avg_latency_ms": 26.0,
+    }
+    assert metrics.latency_snapshot()["classifier"] == {
+        "calls": 2,
+        "p50_latency_ms": 12.0,
+        "p95_latency_ms": 40.0,
+        "max_latency_ms": 40.0,
+    }
 
 
 def test_render_prometheus_metrics_escapes_labels_and_formats_states() -> None:
@@ -597,8 +632,12 @@ def test_render_prometheus_metrics_escapes_labels_and_formats_states() -> None:
 
     assert 'ai_tool_calls_total{tool="weird\\"tool\\\\n\\n"} 2' in text
     assert 'ai_llm_calls_total{role="control",model="deepseek-v4-flash"} 3' in text
-    assert 'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="in"} 250' in text
-    assert 'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="out"} 90' in text
+    assert (
+        'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="in"} 250' in text
+    )
+    assert (
+        'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="out"} 90' in text
+    )
     assert 'ai_circuit_breaker_state{service="qdrant"} 0' in text
     assert 'ai_circuit_breaker_state{service="github"} 1' in text
     assert 'ai_circuit_breaker_state{service="web"} 2' in text
@@ -685,7 +724,9 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
 def test_llm_call_metrics_bounds_stats_to_256_entries_with_other_bucket() -> None:
     metrics = LLMCallMetrics()
     for i in range(300):
-        metrics.record_call("specialist", f"custom-model-{i}", latency_ms=10.0, ok=True, input_tokens=5)
+        metrics.record_call(
+            "specialist", f"custom-model-{i}", latency_ms=10.0, ok=True, input_tokens=5
+        )
 
     snap = metrics.snapshot()
     assert len(snap) <= 256

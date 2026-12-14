@@ -1,0 +1,110 @@
+[
+  {
+    "source_id": "PMC13657966",
+    "doi": "10.3389/frma.2026.1919972",
+    "title": "Biomedical retrieval-augmented generation for relation classification.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13657966",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13657966/unicode",
+    "retrieved_at": "2026-12-14T08:28:27.9399687Z",
+    "content_mode": "fulltext_xml",
+    "artifact": "evals/rag/corpus/pmc_bioc/PMC13657966.xml",
+    "sha256": "e4d987b4b49588a210ccb8cf0805eceb784a3523ad53109ca71ef18b40a3cc1e"
+  },
+  {
+    "source_id": "PMC13701952",
+    "doi": "10.3390/bioengineering13101097",
+    "title": "Graph-Enhanced Retrieval-Augmented Generation for Postoperative Patient Question Answering: A Comparative Evaluation of Knowledge Graph, Retrieval-Augmented Generation, and Hybrid GraphRAG Approaches.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13701952",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13701952/unicode",
+    "retrieved_at": "2026-12-14T08:28:31.5480772Z",
+    "content_mode": "abstract_metadata",
+    "artifact": null,
+    "sha256": null
+  },
+  {
+    "source_id": "PMC13675104",
+    "doi": "10.1093/bioinformatics/btag732",
+    "title": "RAGCell: retrieval-augmented generation as supervision for versatile single-cell analysis.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13675104",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13675104/unicode",
+    "retrieved_at": "2026-12-14T08:28:33.8541995Z",
+    "content_mode": "abstract_metadata",
+    "artifact": null,
+    "sha256": null
+  },
+  {
+    "source_id": "PMC13526670",
+    "doi": "10.3389/fdata.2026.1884673",
+    "title": "Benchmarking retrieval augmented generation LLMs for Arabic noise robustness.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13526670",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13526670/unicode",
+    "retrieved_at": "2026-12-14T08:28:36.463445Z",
+    "content_mode": "abstract_metadata",
+    "artifact": null,
+    "sha256": null
+  },
+  {
+    "source_id": "PMC13738005",
+    "doi": "10.2196/98495",
+    "title": "Applications, Technical Characteristics, and Evaluation Approaches of Retrieval-Augmented Generation in Nursing: Scoping Review.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13738005",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13738005/unicode",
+    "retrieved_at": "2026-12-14T08:28:38.7431913Z",
+    "content_mode": "abstract_metadata",
+    "artifact": null,
+    "sha256": null
+  },
+  {
+    "source_id": "PMC13447824",
+    "doi": "10.1038/s41467-026-74357-6",
+    "title": "Hippocampo-neocortical interaction as compressive retrieval-augmented generation.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13447824",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13447824/unicode",
+    "retrieved_at": "2026-12-14T08:28:41.0588102Z",
+    "content_mode": "abstract_metadata",
+    "artifact": null,
+    "sha256": null
+  },
+  {
+    "source_id": "PMC13550167",
+    "doi": "10.3389/fnbot.2026.1894674",
+    "title": "VLM-guided retrieval augmented generation (RAG) for robot action prediction.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13550167",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13550167/unicode",
+    "retrieved_at": "2026-12-14T08:28:43.2673864Z",
+    "content_mode": "abstract_metadata",
+    "artifact": null,
+    "sha256": null
+  },
+  {
+    "source_id": "PMC13844049",
+    "doi": "10.2196/103794",
+    "title": "Evidence-Temporal Retrieval-Augmented Generation for Biomedical Literature Analysis: Model Development and Evaluation in an Alzheimer's Disease Case Study.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13844049",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13844049/unicode",
+    "retrieved_at": "2026-12-14T08:28:45.5651566Z",
+    "content_mode": "abstract_metadata",
+    "artifact": null,
+    "sha256": null
+  },
+  {
+    "source_id": "PMC13713474",
+    "doi": "10.3389/fdgth.2026.1883739",
+    "title": "IPF-RAG: temporal-aware retrieval-augmented generation for idiopathic pulmonary fibrosis care.",
+    "license": "cc by",
+    "canonical_url": "https://europepmc.org/articles/PMC13713474",
+    "bioc_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC13713474/unicode",
+    "retrieved_at": "2026-12-14T08:28:48.1749808Z",
+    "content_mode": "abstract_metadata",
+    "artifact": null,
+    "sha256": null
+  }
+]

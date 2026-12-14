@@ -1,0 +1,26 @@
+{
+  "status": "NO-GO",
+  "retrieval_queries": 57,
+  "generation_completed": 8,
+  "provider_completion_rate": 0.8,
+  "answerable_evaluated": 7,
+  "unanswerable_evaluated": 1,
+  "unanswerable_false_answer_rate": 1.0,
+  "failures": [
+    "matched retrieval queries 57 < 100",
+    "recall_at_20 delta CI lower bound is not non-negative",
+    "mrr delta CI lower bound is not non-negative",
+    "ndcg_at_10 delta CI lower bound is not non-negative",
+    "provider completion 0.800 < 0.950",
+    "answer token-F1 below gate",
+    "citation evidence overlap below gate",
+    "unanswerable false-answer rate above gate"
+  ],
+  "thresholds": {
+    "min_queries": 100,
+    "min_provider_completion": 0.95,
+    "min_answer_f1": 0.5,
+    "min_citation_overlap": 0.7,
+    "max_unanswerable_false_answer_rate": 0.2
+  }
+}
