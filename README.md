@@ -28,7 +28,7 @@ Each runtime turn resolves an immutable `HarnessProfile` and records white-box m
 | :--- | :--- | :--- |
 | `handoff_blackboard` | `src/ai/harness/blackboard.py` | Typed append-only `BlackboardEntry` projection (`entity_ids`, `source_ids`, `citations`) across parallel and multi-round handoffs instead of raw transcript forwarding. |
 | `provenance_gate` | `src/ai/harness/provenance_gate.py` | Pre-synthesis evidence index reconciliation and post-generation stripping of unverified or out-of-bounds `[[cite:N]]` markers. |
-| `scope_airgap` | `src/ai/harness/scope_airgap.py` | Pre-planner unauthorized agent filtering, zero-LLM deterministic pre-routing (`pre_route_turn`), and private workspace payload scrubbing before external web dispatch. |
+| `scope_airgap` | `src/ai/harness/scope_airgap.py` | Pre-planner unauthorized agent filtering, zero-LLM deterministic pre-routing (`pre_route_turn`), and private space payload scrubbing before external web dispatch. |
 | `execution_governor` | `src/ai/harness/execution_governor.py` | Round-signature deduplication, step-budget enforcement, and progressive context compaction triggers. |
 | `completion_verifier` | `src/ai/harness/contract_verifier.py` | Deterministic post-specialist verification against `plan_summary`, `todos`, and unresolved errors with bounded replanning feedback. |
 
@@ -42,7 +42,7 @@ Each runtime turn resolves an immutable `HarnessProfile` and records white-box m
 | `library_agent` | `src/ai/agents/library/` | Reference catalog search, bibliographic metadata lookup, and collection management | Backend `library` internal API |
 | `editor_agent` | `src/ai/agents/editor/` | Multi-file LaTeX structure/citation auditing and anchor-verified inline diff patch proposals | Active `.tex` workspace and `.bib` entries |
 | `project_agent` | `src/ai/agents/project/` | Work-item planning, status analytics, and HITL approval-gated mutations | Backend `project` internal API |
-| `experiment_agent` | `src/ai/agents/experiment/` | Dual-space experiment & run tracking, deterministic multi-seed statistics (Welford, TOST, Rliable), LaTeX/Figure/Macro manuscript export & sync, CAS artifact lineage, protocols, sweeps, and reproducibility capsules | Backend `experiments` internal API |
+| `experiment_agent` | `src/ai/agents/experiment/` | Dual-space experiment & run tracking, deterministic multi-seed statistics (Welford, TOST, Rliable), LaTeX/Figure/Macro page export & sync, CAS artifact lineage, protocols, sweeps, and reproducibility capsules | Backend `experiments` internal API |
 | `web_search_agent` | `src/ai/agents/web_search/` | Air-gapped scholarly & web search with SSRF-guarded multi-stage fetch escalation | OpenAlex, arXiv, EuropePMC, Crossref, SearXNG/Tavily |
 
 ---

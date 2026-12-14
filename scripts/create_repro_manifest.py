@@ -38,7 +38,9 @@ def _file_hashes(root: Path, patterns: tuple[str, ...]) -> dict[str, str]:
     return files
 
 
-def build_manifest(root: Path, *, model_provider: str, model_id: str, seed: int | None) -> dict[str, Any]:
+def build_manifest(
+    root: Path, *, model_provider: str, model_id: str, seed: int | None
+) -> dict[str, Any]:
     packages = {}
     for package in ("fastapi", "langgraph", "pydantic", "qdrant-client", "redis"):
         try:
@@ -65,6 +67,8 @@ def build_manifest(root: Path, *, model_provider: str, model_id: str, seed: int 
                 "evals/research/*.json",
                 "evals/*.jsonl",
                 "research/*.md",
+                ".github/workflows/deploy.yml",
+                "Dockerfile",
                 "pyproject.toml",
                 "uv.lock",
             ),

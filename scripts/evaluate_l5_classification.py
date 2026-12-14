@@ -8,7 +8,7 @@ from pathlib import Path
 from ai.orchestrator.governance.admission import apply_input_policy
 from ai.orchestrator.pipeline.classifier.calibration import measure_calibration
 from ai.orchestrator.pipeline.classifier.classifier import classify_input
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
 def _envelope(text: str, index: int) -> InputEnvelope:
@@ -20,7 +20,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at="2026-12-12T00:00:00Z",
         channel="chat",
         stateless=True,
-        workspace=EnvelopeWorkspace(space_id="l5-eval"),
+        space=EnvelopeSpace(space_id="l5-eval"),
         raw_messages=(message,),
         messages=(message,),
     )
@@ -28,7 +28,9 @@ def _envelope(text: str, index: int) -> InputEnvelope:
 
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
-    cases = json.loads((root / "evals" / "l5_classification_cases.json").read_text(encoding="utf-8"))
+    cases = json.loads(
+        (root / "evals" / "l5_classification_cases.json").read_text(encoding="utf-8")
+    )
     checks = {"intent": 0, "disposition": 0, "oos_status": 0, "evidence": 0, "slots": 0}
     confidence_samples: list[tuple[float, bool]] = []
     failures: list[str] = []
@@ -37,16 +39,25 @@ def main() -> int:
         checks["intent"] += int(result.task.intent == case["intent"])
         checks["disposition"] += int(result.execution.disposition == case["disposition"])
         confidence_samples.append(
-            (result.task.confidence, result.task.intent == case["intent"] and result.execution.disposition == case["disposition"])
+            (
+                result.task.confidence,
+                result.task.intent == case["intent"]
+                and result.execution.disposition == case["disposition"],
+            )
         )
         checks["oos_status"] += int(result.task.oos_status == case["oos_status"])
         if "requires_evidence" in case:
-            checks["evidence"] += int(result.execution.requires_evidence == case["requires_evidence"])
+            checks["evidence"] += int(
+                result.execution.requires_evidence == case["requires_evidence"]
+            )
         else:
             checks["evidence"] += 1
         expected_slots = tuple(case.get("missing_slots", ()))
         checks["slots"] += int(result.task.missing_slots == expected_slots)
-        if result.task.intent != case["intent"] or result.execution.disposition != case["disposition"]:
+        if (
+            result.task.intent != case["intent"]
+            or result.execution.disposition != case["disposition"]
+        ):
             failures.append(
                 f"{case['id']}: expected={case['intent']}/{case['disposition']} "
                 f"actual={result.task.intent}/{result.execution.disposition}"

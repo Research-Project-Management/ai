@@ -1,8 +1,11 @@
 FROM python:3.12-slim
 
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PORT=18420
+    PORT=18420 \
+    PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
 
@@ -10,10 +13,10 @@ RUN groupadd --gid 10001 appgroup \
     && useradd --uid 10001 --gid appgroup --create-home --shell /usr/sbin/nologin appuser
 
 COPY pyproject.toml ./
+COPY uv.lock ./
 COPY src ./src
 
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir . \
+RUN uv sync --frozen --no-dev --no-editable \
     && mkdir -p /tmp/ai-ingest-spool \
     && chown -R appuser:appgroup /app /tmp/ai-ingest-spool
 

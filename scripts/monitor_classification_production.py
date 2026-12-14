@@ -121,7 +121,9 @@ def _window_distributions(window: dict[str, Any]) -> dict[str, dict[str, int | f
     }
 
 
-def compare_windows(baseline: dict[str, Any], current: dict[str, Any], threshold: float) -> dict[str, Any]:
+def compare_windows(
+    baseline: dict[str, Any], current: dict[str, Any], threshold: float
+) -> dict[str, Any]:
     report = compare_classification_drift(
         _window_distributions(baseline),
         _window_distributions(current),
@@ -139,7 +141,9 @@ def compare_windows(baseline: dict[str, Any], current: dict[str, Any], threshold
 
 def _write_json(path: Path, value: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
 
 def _collect_command(args: argparse.Namespace) -> int:
@@ -171,7 +175,9 @@ def _monitor_command(args: argparse.Namespace) -> int:
     while True:
         _collect_command(args)
         if args.baseline.exists():
-            current = aggregate_window(_read_jsonl(args.snapshot_log), window_id=args.current_window)
+            current = aggregate_window(
+                _read_jsonl(args.snapshot_log), window_id=args.current_window
+            )
             baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
             report = compare_windows(baseline, current, args.drift_threshold)
             print(json.dumps(report, ensure_ascii=False, sort_keys=True))

@@ -248,23 +248,32 @@ def _cmd_subsystem(args: list[str]) -> int:
             return 1
 
     if spec.name == "orchestrator" and not no_test:
-        if _run(
-            "[orchestrator] L5 classification gate",
-            [py, "scripts/evaluate_l5_classification.py"],
-            pythonpath_src=True,
-        ) != 0:
+        if (
+            _run(
+                "[orchestrator] L5 classification gate",
+                [py, "scripts/evaluate_l5_classification.py"],
+                pythonpath_src=True,
+            )
+            != 0
+        ):
             return 1
-        if _run(
-            "[orchestrator] public OOS gate",
-            [py, "scripts/evaluate_public_oos.py"],
-            pythonpath_src=True,
-        ) != 0:
+        if (
+            _run(
+                "[orchestrator] public OOS gate",
+                [py, "scripts/evaluate_public_oos.py"],
+                pythonpath_src=True,
+            )
+            != 0
+        ):
             return 1
-        if _run(
-            "[orchestrator] classification release gate",
-            [py, "scripts/check_classification_release.py"],
-            pythonpath_src=True,
-        ) != 0:
+        if (
+            _run(
+                "[orchestrator] classification release gate",
+                [py, "scripts/check_classification_release.py"],
+                pythonpath_src=True,
+            )
+            != 0
+        ):
             return 1
 
     return 0
@@ -291,7 +300,13 @@ def _cmd_quick() -> int:
     py = _venv_bin("python")
     if _run("[quick] ruff check", [ruff, "check", "src", "tests", "scripts", "evals"]) != 0:
         return 1
-    if _run("[quick] ast-gates (--strict-stale)", [py, "scripts/gates/run_gates.py", "--strict-stale"]) != 0:
+    if (
+        _run(
+            "[quick] ast-gates (--strict-stale)",
+            [py, "scripts/gates/run_gates.py", "--strict-stale"],
+        )
+        != 0
+    ):
         return 1
     return 0
 
@@ -308,11 +323,14 @@ def _cmd_ci() -> int:
         return 1
     if _run("[ci] pytest", [pytest, "-q"], pythonpath_src=True) != 0:
         return 1
-    if _run(
-        "[ci] classification release gate",
-        [_venv_bin("python"), "scripts/check_classification_release.py"],
-        pythonpath_src=True,
-    ) != 0:
+    if (
+        _run(
+            "[ci] classification release gate",
+            [_venv_bin("python"), "scripts/check_classification_release.py"],
+            pythonpath_src=True,
+        )
+        != 0
+    ):
         return 1
     return 0
 

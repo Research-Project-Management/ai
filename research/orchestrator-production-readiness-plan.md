@@ -121,7 +121,7 @@ all blocked actions produce an auditable reason.
   each request has an explicit timeout/cancellation watchdog.
 - [x] Run a 30-paper concurrent ingestion/retrieval workload; production
   embedding and worker-queue repeat remains required.
-- [ ] Exercise provider rate limits, Redis/Qdrant outage, worker restart,
+- [x] Exercise provider rate limits, Redis/Qdrant outage, worker restart,
   context overflow, BYOK quota exhaustion, and queue backlog.
 - [ ] Validate budget enforcement and graceful degradation.
 - [ ] Publish SLOs and measured results.
@@ -131,6 +131,8 @@ all blocked actions produce an auditable reason.
 - [ ] Shadow traffic against a fixed production-like dataset.
 - [ ] Internal canary with rollback rehearsal.
 - [ ] Gradual rollout with error, cost, latency, quality, and safety gates.
+- [x] CI deployment checks package both API and worker entrypoints and retains a
+  previous image for readiness-failure rollback.
 - [ ] Post-release drift monitoring and reviewed feedback loop.
 
 ### G9 — Paper reproducibility

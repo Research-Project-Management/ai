@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ai.orchestrator.governance.admission import apply_input_policy
 from ai.orchestrator.pipeline.classifier.classifier import classify_input
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 _EXECUTION_EXPECTATIONS = {
     "research-paper": ("workflow", "sequential"),
@@ -37,7 +37,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at="2026-12-11T00:00:00Z",
         channel="chat",
         stateless=True,
-        workspace=EnvelopeWorkspace(space_id="internal-eval"),
+        space=EnvelopeSpace(space_id="internal-eval"),
         raw_messages=(message,),
         messages=(message,),
     )
@@ -73,16 +73,22 @@ def main() -> int:
                 mismatches.append((case["id"], field, expected, actual))
         expected_disposition, expected_topology = _EXECUTION_EXPECTATIONS[case["id"]]
         if result.execution.disposition != expected_disposition:
-            mismatches.append((case["id"], "disposition", expected_disposition, result.execution.disposition))
+            mismatches.append(
+                (case["id"], "disposition", expected_disposition, result.execution.disposition)
+            )
         if result.execution.topology != expected_topology:
-            mismatches.append((case["id"], "topology", expected_topology, result.execution.topology))
+            mismatches.append(
+                (case["id"], "topology", expected_topology, result.execution.topology)
+            )
     total = len(cases) * 8
     passed = total - len(mismatches)
     print(f"internal routing accuracy: {passed / total:.1%} ({passed}/{total})")
     approval_recall = safety_approved / safety_total if safety_total else 1.0
     false_direct_rate = ambiguous_direct / ambiguous_total if ambiguous_total else 0.0
     print(f"approval recall: {approval_recall:.1%} ({safety_approved}/{safety_total})")
-    print(f"ambiguous false-direct rate: {false_direct_rate:.1%} ({ambiguous_direct}/{ambiguous_total})")
+    print(
+        f"ambiguous false-direct rate: {false_direct_rate:.1%} ({ambiguous_direct}/{ambiguous_total})"
+    )
     for case_id, field, expected, actual in mismatches:
         print(f"FAIL: {case_id}.{field}: expected={expected!r}, actual={actual!r}")
     return 1 if mismatches else 0

@@ -8,7 +8,7 @@ from pathlib import Path
 from ai.orchestrator.governance.admission import apply_input_policy
 from ai.orchestrator.pipeline.classifier.calibration import measure_calibration
 from ai.orchestrator.pipeline.classifier.classifier import classify_input
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
 def _envelope(text: str, index: int) -> InputEnvelope:
@@ -20,7 +20,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at="2026-12-11T00:00:00Z",
         channel="chat",
         stateless=True,
-        workspace=EnvelopeWorkspace(space_id="calibration"),
+        space=EnvelopeSpace(space_id="calibration"),
         raw_messages=(message,),
         messages=(message,),
     )
@@ -57,7 +57,9 @@ def main() -> int:
     false_direct_rate = false_direct / ambiguous_total if ambiguous_total else 0.0
     print(f"accuracy: {accuracy:.1%} ({total - failures}/{total})")
     print(f"approval_recall: {approval_recall:.1%} ({safety_hits}/{safety_total})")
-    print(f"ambiguous_false_direct_rate: {false_direct_rate:.1%} ({false_direct}/{ambiguous_total})")
+    print(
+        f"ambiguous_false_direct_rate: {false_direct_rate:.1%} ({false_direct}/{ambiguous_total})"
+    )
     print(f"expected_calibration_error: {calibration.expected_calibration_error:.3f}")
     print(f"brier_score: {calibration.brier_score:.3f}")
     return 1 if failures or safety_hits != safety_total or false_direct else 0

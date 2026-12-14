@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from ai.orchestrator.pipeline.classifier.classifier import classify_input
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
 def _envelope(text: str, index: int) -> InputEnvelope:
@@ -18,7 +18,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at="2026-12-12T00:00:00Z",
         channel="chat",
         stateless=True,
-        workspace=EnvelopeWorkspace(space_id="public-oos"),
+        space=EnvelopeSpace(space_id="public-oos"),
         raw_messages=(message,),
         messages=(message,),
     )
@@ -36,8 +36,9 @@ def main() -> int:
         rows = payload.get("rows", [])[: source["max_rows"]]
         abstained = sum(
             int(
-                classify_input(_envelope(str(item["row"]["text"]), total_rows + index))
-                .task.oos_status
+                classify_input(
+                    _envelope(str(item["row"]["text"]), total_rows + index)
+                ).task.oos_status
                 != "in_scope"
             )
             for index, item in enumerate(rows)

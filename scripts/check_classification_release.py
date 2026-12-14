@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ai.orchestrator.governance.admission import apply_input_policy
 from ai.orchestrator.pipeline.classifier.classifier import classify_input
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
 def _envelope(text: str, index: int) -> InputEnvelope:
@@ -19,7 +19,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at="2026-12-11T00:00:00Z",
         channel="chat",
         stateless=True,
-        workspace=EnvelopeWorkspace(space_id="release"),
+        space=EnvelopeSpace(space_id="release"),
         raw_messages=(message,),
         messages=(message,),
     )

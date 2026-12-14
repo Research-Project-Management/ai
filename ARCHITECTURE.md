@@ -42,26 +42,29 @@ orchestrator/
 │   ├── classifier/
 │   ├── selector/
 │   ├── planner/
-│   ├── coordinator/
 │   ├── executor/
 │   ├── synthesizer/
-│   ├── validator/
+│   ├── worker/
+│   ├── context_node.py
+│   ├── coordinator.py
 │   ├── initializer.py
-│   ├── termination.py
+│   ├── nodes.py            # dependency-injected node container
 │   ├── specialist.py
-│   └── nodes.py             # dependency-injected node container
-├── governance/              # admission, routing and integrity policy
-├── context/                 # context window, compaction and curation
-├── prompting/               # prompt construction
-├── runtime/                 # round/completion/dispatch mechanics
-└── contracts/               # orchestrator-owned handoff/planning contracts
+│   ├── termination.py
+│   └── validator.py
+├── governance/             # admission, routing and integrity policy
+├── context/                # context window, compaction and curation
+├── prompting/              # prompt construction
+└── runtime/                # round and runtime execution policies (`policies.py`, `round.py`)
 ```
 
 `pipeline/` contains graph execution responsibilities only. Runtime extension
 bundles, persistence assembly, and application wiring stay outside it.
 
 Shared contract modules are separated by domain. `contracts/agents/registry.py`
-owns the specialist catalog; `contracts/routing/planner.py` owns the planner
+owns the specialist catalog; `contracts/routing/delegation.py` owns the
+bounded delegation plan contracts (`DelegationPlan`, `DelegationTask`,
+`DelegationTopology`); `contracts/routing/planner.py` owns the planner
 port; `contracts/input.py` owns inbound validation; `contracts/output.py` owns
 post-generation drafts and validation; and `contracts/context_policy.py` owns
 the LLM context-window port. These boundaries replace the former mixed

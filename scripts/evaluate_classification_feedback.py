@@ -11,9 +11,7 @@ from ai.shared.resilience.metrics import compare_classification_drift
 
 def _load_rows(path: Path) -> list[dict[str, object]]:
     return [
-        json.loads(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
+        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
     ]
 
 
