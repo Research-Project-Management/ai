@@ -178,7 +178,7 @@ class ProjectsClient:
             state_name=str(state.get("name") or "").strip(),
             total_members=int(proj.get("totalMembers") or 0),
             lead_name=str(lead.get("name") or "").strip(),
-            total_work_items=int(metrics.get("totalWorkItems") or metrics.get("totalIssues") or 0),
+            total_work_items=int(metrics.get("totalWorkItems") or 0),
             completed=int(metrics.get("completed") or 0),
             started=int(metrics.get("started") or 0),
             unstarted=int(metrics.get("unstarted") or 0),

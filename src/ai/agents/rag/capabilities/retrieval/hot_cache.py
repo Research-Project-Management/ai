@@ -2,71 +2,25 @@
 
 from __future__ import annotations
 
-import inspect
 import json
 import logging
-import math
-import re
 import time
-from collections import Counter, OrderedDict
-from collections.abc import Awaitable, Sequence
+from collections import OrderedDict
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Final, cast
+from typing import Any, Final
 
 from redis.exceptions import RedisError
 
 from ai.agents.rag.cache.redis import CORPUS_VERSION_PREFIX, bump_corpus_version
+from ai.agents.rag.capabilities.retrieval.hot_bm25 import score_hot_chunks_bm25
 from ai.shared.contracts.knowledge import KnowledgeHit, KnowledgeStore, SourceDocumentReader
+from ai.shared.resilience.contracts import await_redis
 from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
 from ai.shared.resilience.tool_runner import execute_tool_safely
 
 logger = logging.getLogger(__name__)
 
-_TOKEN_RE: Final[re.Pattern[str]] = re.compile(r"\w+")
-_STOPWORDS: Final[frozenset[str]] = frozenset(
-    {
-        "a",
-        "an",
-        "and",
-        "are",
-        "as",
-        "at",
-        "be",
-        "by",
-        "do",
-        "for",
-        "from",
-        "how",
-        "in",
-        "into",
-        "is",
-        "it",
-        "of",
-        "on",
-        "or",
-        "that",
-        "the",
-        "this",
-        "to",
-        "was",
-        "what",
-        "when",
-        "which",
-        "who",
-        "why",
-        "with",
-        "là",
-        "và",
-        "của",
-        "trong",
-        "cho",
-        "các",
-        "những",
-        "một",
-        "được",
-        "có",
-    }
-)
 _MAX_REDIS_DOC_BYTES: Final[int] = 2 * 1024 * 1024
 _MAX_HOT_SOURCES_PER_SPACE: Final[int] = 16
 _MAX_TRACKED_SPACES: Final[int] = 256
@@ -81,81 +35,8 @@ class _L1CacheEntry:
 
 def _estimate_hits_bytes(hits: Sequence[KnowledgeHit]) -> int:
     return sum(
-        len(hit.content.encode("utf-8", errors="ignore")) + len(hit.title) * 2 + 256
-        for hit in hits
+        len(hit.content.encode("utf-8", errors="ignore")) + len(hit.title) * 2 + 256 for hit in hits
     )
-
-
-def _tokenize_bm25(text: str) -> list[str]:
-    raw = _TOKEN_RE.findall(text.lower())
-    if not raw:
-        return []
-    filtered = [tok for tok in raw if tok not in _STOPWORDS and (len(tok) > 1 or tok.isdigit())]
-    return filtered if filtered else raw
-
-
-def score_hot_chunks_bm25(
-    queries: Sequence[str],
-    hits: Sequence[KnowledgeHit],
-    *,
-    limit: int = 48,
-    k1: float = 1.2,
-    b: float = 0.75,
-) -> list[list[KnowledgeHit]]:
-    """Score in-memory hot chunks using true intra-working-set Okapi BM25 in < 5ms."""
-    if not queries or not hits:
-        return [[] for _ in queries]
-
-    num_docs = len(hits)
-    doc_tfs: list[Counter[str]] = []
-    doc_lens: list[int] = []
-    df: Counter[str] = Counter()
-
-    for hit in hits:
-        section = str(hit.metadata.get("section") or "")
-        tokens = _tokenize_bm25(f"{hit.title} {section} {hit.content}")
-        counts = Counter(tokens)
-        doc_tfs.append(counts)
-        doc_lens.append(len(tokens))
-        for term in counts:
-            df[term] += 1
-
-    avg_dl = max(1.0, sum(doc_lens) / max(1, num_docs))
-    batches: list[list[KnowledgeHit]] = []
-
-    for query in queries:
-        q_terms = list(dict.fromkeys(_tokenize_bm25(query)))
-        scored: list[tuple[float, KnowledgeHit]] = []
-        for idx, hit in enumerate(hits):
-            tf_map = doc_tfs[idx]
-            dl = max(1, doc_lens[idx])
-            raw_score = 0.0
-            for term in q_terms:
-                tf = tf_map.get(term, 0)
-                if tf <= 0:
-                    continue
-                n_qi = df.get(term, 0)
-                idf = math.log(1.0 + (num_docs - n_qi + 0.5) / (n_qi + 0.5))
-                denom = tf + k1 * (1.0 - b + b * (dl / avg_dl))
-                raw_score += idf * ((tf * (k1 + 1.0)) / max(1e-6, denom))
-            if raw_score > 0.0:
-                norm_score = min(0.99, raw_score / (raw_score + 2.0))
-                scored.append((norm_score, hit.model_copy(update={"score": norm_score})))
-
-        if scored:
-            scored.sort(key=lambda item: item[0], reverse=True)
-            batches.append([item[1] for item in scored[:limit]])
-        else:
-            # Preserve candidates when query terms differ lexically (e.g. Vietnamese query -> English PDF).
-            batches.append([h.model_copy(update={"score": 0.15}) for h in hits[:limit]])
-
-    return batches
-
-
-async def _await_if_needed[T](value: T | Awaitable[T]) -> T:
-    if inspect.isawaitable(value):
-        return await cast(Awaitable[T], value)
-    return value
 
 
 class SourceChunkCache:
@@ -177,11 +58,15 @@ class SourceChunkCache:
         self._prefix = key_prefix.rstrip(":")
         self._corpus_ver_prefix = corpus_ver_prefix.rstrip(":")
         profile = resolve_adaptive_resource_profile()
-        resolved_bytes = l1_max_bytes if l1_max_bytes is not None else profile.l1_doc_cache_max_bytes
+        resolved_bytes = (
+            l1_max_bytes if l1_max_bytes is not None else profile.l1_doc_cache_max_bytes
+        )
         resolved_docs = l1_max_docs if l1_max_docs is not None else profile.l1_doc_cache_max_docs
         self._l1_max_bytes = max(4 * 1024, resolved_bytes)
         self._l1_max_docs = max(2, resolved_docs)
-        self._l1_ttl = max(10, min(self._ttl, l1_ttl_seconds if l1_ttl_seconds is not None else 300))
+        self._l1_ttl = max(
+            10, min(self._ttl, l1_ttl_seconds if l1_ttl_seconds is not None else 300)
+        )
         self._l1: OrderedDict[str, _L1CacheEntry] = OrderedDict()
         self._l1_total_bytes = 0
         self._local_versions: dict[str, int] = {}
@@ -199,7 +84,7 @@ class SourceChunkCache:
             return str(self._local_versions.get(clean, 0))
         key = f"{self._corpus_ver_prefix}:{clean}"
         try:
-            raw = await _await_if_needed(self._redis.get(key))
+            raw = await await_redis(self._redis.get(key))
             if not raw:
                 return "0"
             return raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
@@ -251,7 +136,7 @@ class SourceChunkCache:
         if len(payload.encode("utf-8")) > _MAX_REDIS_DOC_BYTES:
             return
         try:
-            await _await_if_needed(self._redis.set(rkey, payload, ex=self._ttl))
+            await await_redis(self._redis.set(rkey, payload, ex=self._ttl))
         except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("SourceChunkCache set skipped (%s)", type(exc).__name__)
 
@@ -308,7 +193,7 @@ class SourceChunkCache:
             return
         idx_key = f"{self._prefix}:space_idx:{clean_space}"
         try:
-            raw = await _await_if_needed(self._redis.get(idx_key))
+            raw = await await_redis(self._redis.get(idx_key))
             existing: list[str] = []
             if raw:
                 text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
@@ -317,7 +202,7 @@ class SourceChunkCache:
                     existing = [str(x).strip() for x in loaded if str(x).strip()]
             rest = [sid for sid in existing if sid != clean_sid]
             updated = rest if remove else [clean_sid, *rest][:_MAX_HOT_SOURCES_PER_SPACE]
-            await _await_if_needed(self._redis.set(idx_key, json.dumps(updated), ex=self._ttl))
+            await await_redis(self._redis.set(idx_key, json.dumps(updated), ex=self._ttl))
         except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("SourceChunkCache space index update skipped (%s)", type(exc).__name__)
 
@@ -341,7 +226,7 @@ class SourceChunkCache:
         if not callable(delete_fn):
             return
         try:
-            await _await_if_needed(delete_fn(*keys))
+            await await_redis(delete_fn(*keys))
         except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("SourceChunkCache delete skipped (%s)", type(exc).__name__)
 
@@ -350,7 +235,7 @@ class SourceChunkCache:
             return []
         idx_key = f"{self._prefix}:space_idx:{clean_space}"
         try:
-            raw = await _await_if_needed(self._redis.get(idx_key))
+            raw = await await_redis(self._redis.get(idx_key))
             if not raw:
                 return []
             text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
@@ -384,9 +269,7 @@ class SourceChunkCache:
                 keys_to_delete.append(f"{self._prefix}:{clean_space}:v{version}:{sid}")
         await self._delete_redis_keys(*keys_to_delete)
         if callable(getattr(self._redis, "incr", None)):
-            await bump_corpus_version(
-                self._redis, clean_space, prefix=self._corpus_ver_prefix
-            )
+            await bump_corpus_version(self._redis, clean_space, prefix=self._corpus_ver_prefix)
         self.bump_local_version(clean_space)
 
     async def invalidate_source(self, space_id: str, source_id: str) -> None:
@@ -434,7 +317,7 @@ class SourceChunkCache:
         if self._redis is not None and len(recent) < max_sources:
             idx_key = f"{self._prefix}:space_idx:{clean_space}"
             try:
-                raw = await _await_if_needed(self._redis.get(idx_key))
+                raw = await await_redis(self._redis.get(idx_key))
                 if raw:
                     text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
                     loaded = json.loads(text)
@@ -445,7 +328,9 @@ class SourceChunkCache:
                                 seen.add(sid)
                                 recent.append(sid)
             except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
-                logger.warning("SourceChunkCache space index lookup skipped (%s)", type(exc).__name__)
+                logger.warning(
+                    "SourceChunkCache space index lookup skipped (%s)", type(exc).__name__
+                )
 
         if not recent:
             return []
@@ -462,7 +347,7 @@ class SourceChunkCache:
         if self._redis is None:
             return None
         try:
-            raw = await _await_if_needed(self._redis.get(rkey))
+            raw = await await_redis(self._redis.get(rkey))
             if raw:
                 text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
                 parsed = [KnowledgeHit.model_validate(item) for item in json.loads(text)]
@@ -471,7 +356,7 @@ class SourceChunkCache:
                     self._l1_put(rkey, parsed)
                     expire_fn = getattr(self._redis, "expire", None)
                     if callable(expire_fn):
-                        await _await_if_needed(expire_fn(rkey, self._ttl))
+                        await await_redis(expire_fn(rkey, self._ttl))
                     return parsed
         except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("SourceChunkCache get skipped (%s)", type(exc).__name__)
@@ -531,9 +416,7 @@ class SourceChunkCache:
         if not clean_space or not clean_sources:
             return []
 
-        hot_hits, missing = await self.get_hot_only(
-            space_id=clean_space, source_ids=clean_sources
-        )
+        hot_hits, missing = await self.get_hot_only(space_id=clean_space, source_ids=clean_sources)
         if not missing:
             return hot_hits
         if not isinstance(store, SourceDocumentReader):

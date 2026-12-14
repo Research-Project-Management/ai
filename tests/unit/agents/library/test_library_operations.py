@@ -34,18 +34,18 @@ from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
 from ai.shared.workflow.plan import ToolAgentConfig
 
 
-def test_library_route_uses_spaces_user_library_prefix_for_personal_scopes() -> None:
+def test_library_route_uses_spaces_personal_library_prefix_for_personal_scopes() -> None:
     assert (
         library_route(LibraryScope(space_id="", scope_type="personal"), "/items")
-        == "/api/v1/spaces/user/library/items"
+        == "/api/v1/spaces/personal/library/items"
     )
     assert (
-        library_route(LibraryScope(space_id="user", scope_type="auto"), "search")
-        == "/api/v1/spaces/user/library/search"
+        library_route(LibraryScope(space_id="personal", scope_type="auto"), "search")
+        == "/api/v1/spaces/personal/library/search"
     )
     assert (
         library_route(LibraryScope(space_id="u-42", user_id="u-42", scope_type="auto"), "notes")
-        == "/api/v1/spaces/user/library/notes"
+        == "/api/v1/spaces/personal/library/notes"
     )
     assert (
         library_route(LibraryScope(space_id="proj-9", scope_type="project"), "items")
@@ -59,7 +59,7 @@ async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
 
     def handler(req: httpx.Request) -> httpx.Response:
         seen_paths.append(req.url.path)
-        if req.url.path == "/api/v1/spaces/user/library/items/item-1":
+        if req.url.path == "/api/v1/spaces/personal/library/items/item-1":
             return httpx.Response(
                 200,
                 json={
@@ -69,9 +69,9 @@ async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
                     "attachments": [{"id": "att-1", "mimeType": "application/pdf"}],
                 },
             )
-        if req.url.path == "/api/v1/spaces/user/library/notes":
+        if req.url.path == "/api/v1/spaces/personal/library/notes":
             return httpx.Response(200, json={"notes": []})
-        if req.url.path == "/api/v1/spaces/user/library/items/item-1/relations":
+        if req.url.path == "/api/v1/spaces/personal/library/items/item-1/relations":
             return httpx.Response(
                 200,
                 json={
@@ -86,7 +86,7 @@ async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
                     "total": 1,
                 },
             )
-        if req.url.path == "/api/v1/spaces/user/library/attachments/att-1/annotations":
+        if req.url.path == "/api/v1/spaces/personal/library/attachments/att-1/annotations":
             return httpx.Response(
                 200,
                 json={"annotations": [{"id": "a1", "type": "highlight", "text": "Key line"}]},
@@ -101,7 +101,7 @@ async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
             res_default = await _handle_get_item(gw, scope, GetItemArgs(item_id="item-1"))
             assert res_default.status == "ok"
             assert res_default.data["annotations"] == []
-            assert "/api/v1/spaces/user/library/attachments/att-1/annotations" not in seen_paths
+            assert "/api/v1/spaces/personal/library/attachments/att-1/annotations" not in seen_paths
             assert not any(p.startswith("/api/v1/library/") for p in seen_paths)
 
             # Opt-in include_annotations=True fetches PDF annotations cleanly
@@ -109,7 +109,7 @@ async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
                 gw, scope, GetItemArgs(item_id="item-1", include_annotations=True)
             )
             assert len(res_with_ann.data["annotations"]) == 1
-            assert "/api/v1/spaces/user/library/attachments/att-1/annotations" in seen_paths
+            assert "/api/v1/spaces/personal/library/attachments/att-1/annotations" in seen_paths
 
             detail = await gw.read.get_item(scope, "item-1")
 

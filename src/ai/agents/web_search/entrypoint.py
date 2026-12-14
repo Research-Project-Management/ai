@@ -26,6 +26,7 @@ from ai.shared.workflow.turn import latest_query, recent_tail
 logger = logging.getLogger(__name__)
 _WILDCARD_DOMAINS = frozenset({"*", "*.*"})
 
+
 def _extract_string_list(primary: Any, secondary: Any = None) -> list[str]:
     source = primary if primary else secondary
     if isinstance(source, str):
@@ -58,7 +59,9 @@ def build_web_search_agent_definition(
     cfg = config or WebSearchAgentConfig()
     subgraph = build_web_search_subgraph(llm, search_registry, fetch_ladder, config=cfg)
 
-    async def _run_web_search_agent(state: WorkflowState, run_config: RunnableConfig) -> AgentResult:
+    async def _run_web_search_agent(
+        state: WorkflowState, run_config: RunnableConfig
+    ) -> AgentResult:
         configurable: dict[str, Any] = dict(run_config.get("configurable") or {})
         context: dict[str, Any] = dict(state.get("context") or {})
 

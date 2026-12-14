@@ -107,6 +107,26 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
                     "rootPageId": "page-created-1",
                 },
             )
+        if (
+            req.url.path
+            in {
+                "/api/v1/pages/spaces/space-1/search",
+                "/api/v1/pages/spaces/personal/search",
+            }
+            and req.method == "POST"
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "fileId": "doc-42",
+                            "fileName": "main.tex",
+                            "matches": [{"line": 3, "text": "\\cite{dao2022}", "matchStart": 5}],
+                        }
+                    ]
+                },
+            )
         if req.url.path == "/api/v1/pages/docs/page-1/files" and req.method == "GET":
             return httpx.Response(
                 200,
@@ -256,3 +276,48 @@ async def test_http_editor_gateway_get_symbols_requires_space_id() -> None:
     assert seen == [
         ("GET", "/api/v1/pages/spaces/space-1/structure/symbols", {"pageId": "page-1"}),
     ]
+
+
+@pytest.mark.asyncio
+async def test_http_editor_gateway_search_pages_routes_space_and_personal_sentinel() -> None:
+    seen: list[tuple[str, str, dict[str, Any]]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content.decode("utf-8"))
+        seen.append((req.method, req.url.path, body))
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "fileId": "doc-1",
+                        "fileName": "main.tex",
+                        "matches": [{"line": 2, "text": "Intro", "matchStart": 0}],
+                    }
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        gw = HttpEditorGateway(
+            base_url="http://backend.local",
+            http_client=client,
+            token_provider=lambda: "jwt-token",
+        )
+        hits_space = await gw.search_pages(
+            EditorScope(page_id="page-1", space_id="space-1"),
+            query="Intro",
+            file_ids=("doc-1",),
+        )
+        hits_personal = await gw.search_pages(
+            EditorScope(page_id="page-99", space_id=""),
+            query="Intro",
+        )
+
+    assert len(hits_space) == 1 and hits_space[0].line == 2
+    assert len(hits_personal) == 1 and hits_personal[0].file_path == "main.tex"
+    assert seen[0][0:2] == ("POST", "/api/v1/pages/spaces/space-1/search")
+    assert seen[0][2]["pageId"] == "page-1"
+    assert seen[0][2]["fileIds"] == ["doc-1"]
+    assert seen[1][0:2] == ("POST", "/api/v1/pages/spaces/personal/search")
+    assert seen[1][2]["pageId"] == "page-99"

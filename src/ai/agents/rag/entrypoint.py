@@ -119,7 +119,9 @@ def build_rag_agent_definition(
             source_ids = tuple(dict.fromkeys((*source_ids, *hydration.warm_source_ids)))
             attached_empty = False
         active_source_ids = tuple(
-            str(item).strip() for item in (state.get("active_source_ids") or ()) if str(item).strip()
+            str(item).strip()
+            for item in (state.get("active_source_ids") or ())
+            if str(item).strip()
         )
         if active_source_ids:
             source_ids = active_source_ids
@@ -141,9 +143,7 @@ def build_rag_agent_definition(
             )
 
         source_types = tuple(
-            str(item).strip()
-            for item in (context.get("source_types") or ())
-            if str(item).strip()
+            str(item).strip() for item in (context.get("source_types") or ()) if str(item).strip()
         )
         tail = recent_tail(list(state.get("messages") or ()))
         cache_query = extract_raw_user_query(state, query)
@@ -163,9 +163,7 @@ def build_rag_agent_definition(
         source_title_map = {
             source_id: source.title.strip()
             for source in attached
-            if (source_id := source.effective_source_id)
-            and source.title
-            and source.title.strip()
+            if (source_id := source.effective_source_id) and source.title and source.title.strip()
         }
         graph_input: RagState = {
             "query": query,

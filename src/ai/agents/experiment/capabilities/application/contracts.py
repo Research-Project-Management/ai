@@ -167,7 +167,7 @@ class ExperimentToolRuntime:
                 raw = self.active_run_id.strip()
 
         if not raw:
-            return None, "Specify `run_id` or select an active run in the Experiments workspace."
+            return None, "Specify `run_id` or select an active run in the Experiments space."
 
         runs = await self.get_runs(experiment_id=self.ui_context.selected_group_id)
         matched = resolve_run_ref(raw, runs)

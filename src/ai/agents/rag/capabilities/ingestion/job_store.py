@@ -50,7 +50,9 @@ class RedisIngestionJobStore:
 
     async def save(self, record: IngestionJobRecord) -> None:
         await await_redis(
-            self._redis.set(self._key(record.job_id), record.model_dump_json(), ex=self._ttl_seconds)
+            self._redis.set(
+                self._key(record.job_id), record.model_dump_json(), ex=self._ttl_seconds
+            )
         )
 
     async def get(self, job_id: str) -> IngestionJobRecord | None:

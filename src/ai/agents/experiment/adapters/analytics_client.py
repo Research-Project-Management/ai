@@ -1,4 +1,4 @@
-"""HTTP adapter for deterministic statistics, rigor tests, LaTeX exports, and manuscript sync."""
+"""HTTP adapter for deterministic statistics, rigor tests, LaTeX exports, and page sync."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ class HttpAnalyticsClient:
         )
         return ensure_dict(raw)
 
-    async def list_manuscript_syncs(
+    async def list_page_syncs(
         self,
         space_id: str,
         *,
@@ -79,7 +79,7 @@ class HttpAnalyticsClient:
     ) -> list[dict[str, Any]]:
         raw = await self._transport.request(
             "GET",
-            runs_path(space_id, "manuscript-syncs"),
+            runs_path(space_id, "page-syncs"),
             params={"pageId": page_id, "experimentId": experiment_id, "runId": run_id},
         )
         return extract_dict_list(raw)

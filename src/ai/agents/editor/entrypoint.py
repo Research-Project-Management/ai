@@ -78,10 +78,7 @@ def build_editor_agent_definition(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
         page_id = str(
-            configurable.get("page_id")
-            or context.get("page_id")
-            or state.get("page_id")
-            or ""
+            configurable.get("page_id") or context.get("page_id") or state.get("page_id") or ""
         ).strip()
         raw_ctx = {
             **context,

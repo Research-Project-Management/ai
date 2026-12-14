@@ -195,6 +195,67 @@ async def test_build_reranker_auto_derives_jina_cross_encoder_and_penalizes_bibl
 
 
 @pytest.mark.asyncio
+async def test_remote_reranker_opens_circuit_after_repeated_http_failures() -> None:
+    calls = 0
+
+    def _always_fails(req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(503, request=req)
+
+    candidates = [
+        KnowledgeHit(
+            source_id="p1",
+            source_type="paper",
+            content="A method passage.",
+            score=0.5,
+        )
+    ]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_always_fails)) as client:
+        reranker = HttpCrossEncoderReranker(
+            base_url="https://rerank.example",
+            http_client=client,
+            failure_threshold=2,
+            cooldown_seconds=60,
+        )
+        await reranker.rerank("method", candidates, top_k=1)
+        await reranker.rerank("method", candidates, top_k=1)
+        await reranker.rerank("method", candidates, top_k=1)
+
+    assert calls == 2
+    assert reranker.health_snapshot()["circuit_open"] is True
+
+
+def test_overview_keeps_document_order_and_relevance_order_as_separate_views() -> None:
+    engine = RetrievalEngine(knowledge_store=object(), reranker=LexicalHybridReranker())
+    passages = [
+        KnowledgeHit(
+            source_id="paper",
+            source_type="paper",
+            content="later but highly relevant",
+            chunk_index=3,
+            score=0.95,
+        ),
+        KnowledgeHit(
+            source_id="paper",
+            source_type="paper",
+            content="first context chunk",
+            chunk_index=1,
+            score=0.50,
+        ),
+    ]
+    batch = engine._build_overview_batch(
+        [item for item in passages],
+        distinct_sources=("paper",),
+        sub_queries=("relevant",),
+        top_k=2,
+        min_score=0.0,
+    )
+    assert [item.chunk_index for item in batch.passages] == [1, 3]
+    assert [item.chunk_index for item in batch.ranked_desc] == [3, 1]
+
+
+@pytest.mark.asyncio
 async def test_neighbor_chunk_window_expansion_stitches_same_section_and_blocks_cross_section() -> (
     None
 ):

@@ -25,9 +25,9 @@ class _OfflineEncoding:
         return [encoded[index : index + 4] for index in range(0, len(encoded), 4)]
 
     def decode(self, tokens: Sequence[_Token]) -> str:
-        return b"".join(token if isinstance(token, bytes) else bytes([token]) for token in tokens).decode(
-            "utf-8", errors="ignore"
-        )
+        return b"".join(
+            token if isinstance(token, bytes) else bytes([token]) for token in tokens
+        ).decode("utf-8", errors="ignore")
 
 
 @dataclass(frozen=True)

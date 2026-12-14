@@ -4,6 +4,7 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
+from openai import APIError
 
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
 from ai.agents.rag.workflow.prompts import build_grounded_answer_prompt, format_evidence_block
@@ -27,20 +28,28 @@ def build_answer_node(*, llm: ChatRunnable, agent_config: RagAgentConfig):
             }
         standalone = str(state.get("standalone_query") or state.get("query") or "")
         original = str(state.get("query") or "").strip()
-        response = await llm.ainvoke(
-            [
-                build_prompt_message(build_grounded_answer_prompt()),
-                HumanMessage(
-                    content=format_evidence_block(
-                        query=standalone,
-                        original_query=original if original and original != standalone else None,
-                        passages_repacked=state.get("passages") or [],
-                        ranked_desc=ranked,
-                    )
-                ),
-            ],
-            config=config,
-        )
+        prompt_messages = [
+            build_prompt_message(build_grounded_answer_prompt()),
+            HumanMessage(
+                content=format_evidence_block(
+                    query=standalone,
+                    original_query=original if original and original != standalone else None,
+                    passages_repacked=state.get("passages") or [],
+                    ranked_desc=ranked,
+                )
+            ),
+        ]
+        try:
+            response = await llm.ainvoke(prompt_messages, config=config)
+        except (APIError, RuntimeError, TimeoutError, ValueError, OSError) as exc:
+            # Provider failure must degrade to an auditable abstention, not fail the whole agent turn.
+            return {
+                "draft_answer": ABSTENTION_RESPONSE,
+                "abstain": True,
+                "verified": True,
+                "evidence_verdict": "insufficient",
+                "generation_error": type(exc).__name__,
+            }
         return {
             "draft_answer": strip_reasoning(extract_text(response.content)),
             "abstain": False,

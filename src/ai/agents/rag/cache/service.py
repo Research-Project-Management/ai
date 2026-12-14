@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-import inspect
 import json
 import logging
-from collections.abc import Awaitable, Sequence
-from typing import Any, cast
+from collections.abc import Sequence
+from typing import Any
 
 from redis.exceptions import RedisError
 
@@ -18,15 +17,10 @@ from ai.agents.rag.cache.redis import (
 )
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
 _CORPUS_VER_PREFIX = CORPUS_VERSION_PREFIX
-
-
-async def _await_if_needed[T](value: T | Awaitable[T]) -> T:
-    if inspect.isawaitable(value):
-        return await cast(Awaitable[T], value)
-    return value
 
 
 def build_rag_cache_key(
@@ -101,7 +95,7 @@ class RagResponseCache:
             prefix=self._prefix,
         )
         try:
-            raw = await _await_if_needed(self._redis.get(key))
+            raw = await await_redis(self._redis.get(key))
             if not raw:
                 return None
             text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
@@ -145,6 +139,6 @@ class RagResponseCache:
             prefix=self._prefix,
         )
         try:
-            await _await_if_needed(self._redis.set(key, output.model_dump_json(), ex=self._ttl))
+            await await_redis(self._redis.set(key, output.model_dump_json(), ex=self._ttl))
         except (RedisError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
             logger.warning("RAG response cache set skipped (%s)", type(exc).__name__)

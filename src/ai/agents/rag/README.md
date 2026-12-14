@@ -4,6 +4,30 @@
 `AgentDefinition`/`AgentResult` contract; the orchestrator does not import its
 workflow nodes or retrieval internals.
 
+## Directory contract
+
+```text
+rag/
+├── manifest.py              # Stable identity and capability metadata
+├── module.py                # Composition root and dependency assembly
+├── entrypoint.py            # AgentDefinition adapter
+├── cache/                   # Response-cache seam and Redis adapter
+├── capabilities/
+│   ├── ingestion/           # Fetch, parse, chunk, index, and job execution
+│   └── retrieval/           # Search, fusion, reranking, context, and coverage
+├── grounding/               # Claims, evidence, support, and citations
+└── workflow/
+    ├── graph.py             # Workflow compiler
+    ├── state.py             # Per-invocation state
+    ├── nodes/               # One execution responsibility per node
+    └── policies/            # Deterministic grading and verification policy
+```
+
+`cache/`, `capabilities/`, `grounding/`, and `workflow/` are implementation
+packages. Only `entrypoint.py`, `module.py`, and the shared agent contracts are
+cross-module seams. `__pycache__`, benchmark outputs, and local service data
+are runtime artifacts and do not belong in this source tree.
+
 ## Current responsibility map
 
 | Package | Responsibility |
@@ -17,7 +41,7 @@ workflow nodes or retrieval internals.
 | `grounding/` | Scientific claim, evidence, support, and citation projection models |
 | `capabilities/retrieval/` | Retrieval capability and evidence preparation |
 | `capabilities/ingestion/` | Document ingestion and indexing capability |
-| `shared contracts` | Cross-agent task/result interface |
+| shared contracts | Cross-agent task/result interface |
 
 The RAG execution spine is `prepare → retrieve → grade → answer → verify_answer
 → extract_claims → link_evidence → assess_support → build_citations`.
@@ -83,3 +107,21 @@ Keep `entrypoint.py` and `workflow/graph.py` separate: the former is the
 external seam and the latter is the graph compiler. Each node remains in
 `workflow/nodes/` with one responsibility and its policy dependencies remain
 under `workflow/policies/`; do not reintroduce a monolithic legacy node module.
+
+## Local release gate
+
+The RAG module is considered locally release-ready only when all of these pass:
+
+```text
+python scripts/verify.py subsystem rag
+pytest tests/unit -q
+pytest tests/integration -q
+ruff check src tests
+python scripts/gates/run_gates.py --strict-stale
+uv pip check
+pip-audit --local
+```
+
+Capacity evidence is produced separately by
+`evals/bench/sse_load_bench.py`. It is a local, reproducible serving-path
+measurement; it must not be confused with a production deployment check.

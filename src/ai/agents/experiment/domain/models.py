@@ -59,7 +59,7 @@ class ExperimentScope(BaseModel):
 
 
 class ActiveExperimentsUIContext(BaseModel):
-    """Sanitized frontend `context.experiments` snapshot attached by the Experiments workspace."""
+    """Sanitized frontend `context.experiments` snapshot attached by the Experiments view."""
 
     model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
 
@@ -385,7 +385,7 @@ class WorkItemLinkRecord(BaseModel):
 
 
 class ExperimentContextSnapshot(BaseModel):
-    """Hydrated workspace snapshot injected into `experiment_agent` planner & synthesizer prompts."""
+    """Hydrated space snapshot injected into `experiment_agent` planner & synthesizer prompts."""
 
     model_config = ConfigDict(frozen=True)
 

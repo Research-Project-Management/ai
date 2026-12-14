@@ -269,9 +269,15 @@ async def test_milestones_status_updates_relations_and_undo_records() -> None:
             return httpx.Response(200, json={"id": "ms-1", "status": "completed"})
         if req.method == "POST" and req.url.path.endswith("/milestones/ms-1/work-items"):
             return httpx.Response(200, json={"linked": 2})
-        if req.method == "POST" and req.url.path.endswith("/updates"):
+        if (
+            req.method == "POST"
+            and req.url.path == "/api/v1/spaces/550e8400-e29b-41d4-a716-446655440000/status-updates"
+        ):
             return httpx.Response(201, json={"id": "up-1", "status": "on_track"})
-        if req.method == "GET" and req.url.path.endswith("/updates"):
+        if (
+            req.method == "GET"
+            and req.url.path == "/api/v1/spaces/550e8400-e29b-41d4-a716-446655440000/status-updates"
+        ):
             return httpx.Response(200, json=[{"id": "up-1", "status": "on_track"}])
         if req.url.path.endswith("/relations") and req.method == "POST":
             return httpx.Response(201, json={"message": "Relation added"})
@@ -298,6 +304,11 @@ async def test_milestones_status_updates_relations_and_undo_records() -> None:
         assert su_create.status == "ok"
     records = journal.list_mutations("sp-1", "tr-1")
     assert {m.tool for m in records} == {"create_milestone", "create_status_update"}
+    status_mut = next(m for m in records if m.tool == "create_status_update")
+    assert (
+        status_mut.undo_path
+        == "/api/v1/spaces/550e8400-e29b-41d4-a716-446655440000/status-updates/up-1"
+    )
 
     assert (await handle_list_milestones(runtime, ListMilestonesArgs())).data["count"] == 1
     assert (

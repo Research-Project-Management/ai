@@ -57,7 +57,7 @@ def test_default_mode_reports_five_axes_and_credit_roles_without_hidden_composit
     assert result["project_denominators"] == {
         "total_fractional_completed_tasks": 3.0,
         "total_high_priority_completed_tasks": 2,
-        "total_manuscript_pages": 10,
+        "total_pages": 10,
         "total_literature_notes": 10,
         "total_peer_review_comments": 10,
     }
@@ -74,7 +74,7 @@ def test_default_mode_reports_five_axes_and_credit_roles_without_hidden_composit
     )
     assert total_exec_pct == 100.0
     assert alice["axis_shares_pct"]["high_priority_execution"] == 100.0
-    assert bob["axis_shares_pct"]["manuscript_pages"] == 60.0
+    assert bob["axis_shares_pct"]["pages"] == 60.0
     assert bob["axis_shares_pct"]["literature_notes"] == 80.0
     assert bob["axis_shares_pct"]["peer_review_comments"] == 90.0
 
@@ -114,7 +114,7 @@ def test_mcda_mode_renormalizes_when_axis_is_empty_and_emits_formula_trace() -> 
         rows,
         weights=ContributionRubricWeights(
             execution_weight=0.5,
-            manuscript_weight=0.3,
+            pages_weight=0.3,
             literature_weight=0.2,
         ),
     )
@@ -122,7 +122,7 @@ def test_mcda_mode_renormalizes_when_axis_is_empty_and_emits_formula_trace() -> 
     assert result["inactive_axes_excluded"] == ["literature"]
     assert result["effective_weights"] == {
         "execution": 0.625,
-        "manuscript": 0.375,
+        "pages": 0.375,
         "literature": 0.0,
         "peer_review": 0.0,
     }

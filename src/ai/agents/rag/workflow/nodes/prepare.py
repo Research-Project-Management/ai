@@ -66,9 +66,7 @@ def build_prepare_node(*, llm: ChatRunnable, agent_config: RagAgentConfig):
         prior_queries = state.get("search_queries") or []
         scoped_titles = state.get("scoped_source_titles") or ()
         scoped_block = (
-            f"Scoped attached document(s): {', '.join(scoped_titles)}\n"
-            if scoped_titles
-            else ""
+            f"Scoped attached document(s): {', '.join(scoped_titles)}\n" if scoped_titles else ""
         )
         response = await llm.ainvoke(
             [

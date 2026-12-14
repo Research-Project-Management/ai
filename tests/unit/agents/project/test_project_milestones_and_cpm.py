@@ -176,10 +176,13 @@ async def test_work_item_lists_stay_under_7000_chars_at_limit_100_and_attach_wid
         for i in range(100)
     ]
 
+    your_work_params: list[dict[str, str]] = []
+
     def _handler(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/api/v1/spaces/p-100/work-items":
             return httpx.Response(200, json={"workItems": hundred_items, "total": 125})
-        if req.url.path == "/api/v1/analytics/spaces/p-100/your-work":
+        if req.url.path == "/api/v1/analytics/your-work":
+            your_work_params.append(dict(req.url.params))
             return httpx.Response(200, json={"assigned": hundred_items})
         if req.url.path == "/api/v1/spaces/p-100/work-items/analytics":
             return httpx.Response(
@@ -220,6 +223,10 @@ async def test_work_item_lists_stay_under_7000_chars_at_limit_100_and_attach_wid
             runtime, GetMyWorkItemsArgs(project_id="p-100", limit=100)
         )
         assert len(json.dumps(res_my.data, ensure_ascii=False)) < 7_000
+        assert your_work_params == [{"spaceId": "p-100", "projectId": "p-100"}]
+
+        await gw.work_items.get_my_work_items()
+        assert your_work_params[-1] == {}
 
         await handle_get_overdue_report(runtime, ProjectRefArgs())
         await handle_get_workload_distribution(runtime, ProjectRefArgs())

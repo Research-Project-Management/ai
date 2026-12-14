@@ -27,7 +27,7 @@ from ai.agents.experiment.domain.resolution import (
 logger = logging.getLogger(__name__)
 
 
-async def hydrate_experiment_workspace(
+async def hydrate_experiment_space(
     gateway: ExperimentGateway,
     state: Mapping[str, Any],
 ) -> dict[str, Any]:
@@ -147,4 +147,4 @@ class ExperimentApplication:
         return ExperimentToolRuntime.from_state(state, self._gateway)
 
     async def hydrate(self, state: Mapping[str, Any]) -> dict[str, Any]:
-        return await hydrate_experiment_workspace(self._gateway, state)
+        return await hydrate_experiment_space(self._gateway, state)

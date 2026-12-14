@@ -3,6 +3,7 @@
 import itertools
 import logging
 import re
+import time
 from collections.abc import Sequence
 from typing import Final
 
@@ -198,6 +199,8 @@ class HttpCrossEncoderReranker:
         timeout_seconds: float = 8.0,
         fallback: Reranker | None = None,
         http_client: httpx.AsyncClient | None = None,
+        failure_threshold: int = 3,
+        cooldown_seconds: float = 30.0,
     ) -> None:
         self._endpoint = f"{base_url.rstrip('/')}/rerank"
         self._api_key = api_key.strip()
@@ -205,6 +208,39 @@ class HttpCrossEncoderReranker:
         self._timeout = timeout_seconds
         self._fallback: Reranker = fallback or LexicalHybridReranker()
         self._client = http_client
+        self._failure_threshold = max(1, failure_threshold)
+        self._cooldown_seconds = max(0.0, cooldown_seconds)
+        self._consecutive_failures = 0
+        self._circuit_open_until = 0.0
+
+    def health_snapshot(self) -> dict[str, float | int | bool]:
+        """Expose bounded reranker health telemetry without provider credentials."""
+        return {
+            "consecutive_failures": self._consecutive_failures,
+            "circuit_open": time.monotonic() < self._circuit_open_until,
+            "cooldown_seconds": self._cooldown_seconds,
+        }
+
+    def _record_success(self) -> None:
+        self._consecutive_failures = 0
+        self._circuit_open_until = 0.0
+
+    async def _fallback_after_failure(
+        self,
+        query: str,
+        candidates: Sequence[KnowledgeHit],
+        *,
+        top_k: int,
+    ) -> list[RankedPassage]:
+        self._consecutive_failures += 1
+        if self._consecutive_failures >= self._failure_threshold:
+            self._circuit_open_until = time.monotonic() + self._cooldown_seconds
+            logger.warning(
+                "Remote reranker circuit opened for %.1fs after %d failures",
+                self._cooldown_seconds,
+                self._consecutive_failures,
+            )
+        return await self._fallback.rerank(query, candidates, top_k=top_k)
 
     async def rerank(
         self,
@@ -215,6 +251,9 @@ class HttpCrossEncoderReranker:
     ) -> list[RankedPassage]:
         if not candidates or top_k <= 0:
             return []
+
+        if time.monotonic() < self._circuit_open_until:
+            return await self._fallback.rerank(query, candidates, top_k=top_k)
 
         headers: dict[str, str] = {"Content-Type": "application/json"}
         if self._api_key:
@@ -242,9 +281,10 @@ class HttpCrossEncoderReranker:
             data = response.json()
             raw_results = data.get("results")
             if not isinstance(raw_results, list):
-                return await self._fallback.rerank(query, candidates, top_k=top_k)
+                return await self._fallback_after_failure(query, candidates, top_k=top_k)
             if not raw_results:
                 # Remote cross-encoder legitimately returned no relevant passages; do not fabricate scores.
+                self._record_success()
                 return []
 
             ranked: list[RankedPassage] = []
@@ -264,16 +304,23 @@ class HttpCrossEncoderReranker:
                 ranked.append(RankedPassage.from_hit(hit, rerank_score=score))
 
             if not ranked:
-                return await self._fallback.rerank(query, candidates, top_k=top_k)
+                return await self._fallback_after_failure(query, candidates, top_k=top_k)
 
             ranked.sort(key=lambda item: item.rerank_score, reverse=True)
+            self._record_success()
             return ranked[:top_k]
+        except httpx.HTTPStatusError as exc:
+            logger.warning(
+                "Remote reranker rejected request with HTTP status %s; using lexical fallback",
+                exc.response.status_code,
+            )
+            return await self._fallback_after_failure(query, candidates, top_k=top_k)
         except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError) as exc:
             logger.warning(
                 "Remote reranker failed (%s); falling back to LexicalHybridReranker",
                 type(exc).__name__,
             )
-            return await self._fallback.rerank(query, candidates, top_k=top_k)
+            return await self._fallback_after_failure(query, candidates, top_k=top_k)
 
 
 def resolve_remote_rerank_target(
@@ -347,4 +394,6 @@ def build_reranker(
         timeout_seconds=config.timeout_seconds,
         fallback=local,
         http_client=http_client,
+        failure_threshold=config.failure_threshold,
+        cooldown_seconds=config.cooldown_seconds,
     )

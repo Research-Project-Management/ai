@@ -57,42 +57,60 @@ def test_partial_claim_is_citeable_but_not_fully_supported() -> None:
 
 def test_grounding_status_policy_is_deterministic() -> None:
     assert resolve_grounding_status([]) == "not_assessed"
-    assert resolve_grounding_status(
-        [SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="partial")]
-    ) == "grounded"
-    assert resolve_grounding_status(
-        [
-            SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="supported"),
-            SupportLink(claim_id="claim-2", status="insufficient"),
-        ]
-    ) == "partial"
+    assert (
+        resolve_grounding_status(
+            [SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="partial")]
+        )
+        == "grounded"
+    )
+    assert (
+        resolve_grounding_status(
+            [
+                SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="supported"),
+                SupportLink(claim_id="claim-2", status="insufficient"),
+            ]
+        )
+        == "partial"
+    )
 
 
 def test_answer_outcome_distinguishes_complete_partial_and_insufficient() -> None:
-    assert resolve_answer_outcome(
-        abstained=False,
-        evidence_verdict="correct",
-        grounding_status="grounded",
-        verified=True,
-    ) == "complete"
-    assert resolve_answer_outcome(
-        abstained=False,
-        evidence_verdict="ambiguous",
-        grounding_status="partial",
-        verified=True,
-    ) == "partial"
-    assert resolve_answer_outcome(
-        abstained=False,
-        evidence_verdict="correct",
-        grounding_status="not_assessed",
-        verified=True,
-    ) == "insufficient"
-    assert resolve_answer_outcome(
-        abstained=True,
-        evidence_verdict="incorrect",
-        grounding_status="unsupported",
-        verified=True,
-    ) == "insufficient"
+    assert (
+        resolve_answer_outcome(
+            abstained=False,
+            evidence_verdict="correct",
+            grounding_status="grounded",
+            verified=True,
+        )
+        == "complete"
+    )
+    assert (
+        resolve_answer_outcome(
+            abstained=False,
+            evidence_verdict="ambiguous",
+            grounding_status="partial",
+            verified=True,
+        )
+        == "partial"
+    )
+    assert (
+        resolve_answer_outcome(
+            abstained=False,
+            evidence_verdict="correct",
+            grounding_status="not_assessed",
+            verified=True,
+        )
+        == "insufficient"
+    )
+    assert (
+        resolve_answer_outcome(
+            abstained=True,
+            evidence_verdict="incorrect",
+            grounding_status="unsupported",
+            verified=True,
+        )
+        == "insufficient"
+    )
 
 
 def test_retrieved_passage_becomes_located_evidence_before_citation() -> None:
@@ -165,7 +183,10 @@ def test_claim_extraction_reads_final_answer_and_citation_indices() -> None:
 
     state = asyncio.run(
         node(
-                {"final_answer": "Accuracy is 92%. [[cite:1]]\nLatency is lower. [[cite:2]]", "ranked_desc": [1, 2]},
+            {
+                "final_answer": "Accuracy is 92%. [[cite:1]]\nLatency is lower. [[cite:2]]",
+                "ranked_desc": [1, 2],
+            },
             {},
         )
     )
@@ -269,9 +290,7 @@ def test_citation_builder_reports_grounding_status() -> None:
                     )
                 ],
                 "support_links": [
-                    SupportLink(
-                        claim_id="claim-1", evidence_ids=("ev-1",), status="supported"
-                    )
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="supported")
                 ],
             },
             {},
@@ -296,9 +315,7 @@ def test_citation_builder_does_not_promote_unassessed_sources() -> None:
                     )
                 ],
                 "support_links": [
-                    SupportLink(
-                        claim_id="claim-1", evidence_ids=("ev-1",), status="pending"
-                    )
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="pending")
                 ],
             },
             {},

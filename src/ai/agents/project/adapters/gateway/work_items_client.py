@@ -213,12 +213,9 @@ class WorkItemsClient:
         project_id: str | None = None,
         relation: Literal["assigned", "created", "subscribed", "all"] = "assigned",
     ) -> list[WorkItemSummary]:
-        path = (
-            f"/api/v1/analytics/spaces/{encode_seg(project_id)}/your-work"
-            if project_id and project_id.strip()
-            else "/api/v1/analytics/your-work"
-        )
-        raw = await self._transport.request("GET", path)
+        clean_pid = project_id.strip() if project_id else ""
+        params = {"spaceId": clean_pid, "projectId": clean_pid} if clean_pid else None
+        raw = await self._transport.request("GET", "/api/v1/analytics/your-work", params=params)
         if not isinstance(raw, dict):
             return []
 

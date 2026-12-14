@@ -20,6 +20,7 @@ from ai.shared.workflow.turn import extract_peer_findings
 
 _DEFAULT_LIBRARY_AGENT_CONFIG = ToolAgentConfig(max_steps=5, timeout_seconds=60.0)
 
+
 def _parse_scope_type(raw: str) -> Literal["auto", "personal", "project"]:
     if raw == "personal":
         return "personal"

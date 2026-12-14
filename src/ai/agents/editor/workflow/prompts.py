@@ -19,7 +19,7 @@ from ai.shared.workflow.synthesize import format_peer_findings, format_tool_obse
 _EDITOR_PLANNER_ROLE = "You are an expert LaTeX page editor and scientific writing specialist."
 _EDITOR_PLANNER_RULES: tuple[str, ...] = (
     (
-        "To create or initialize a new workspace page, article, or manuscript, call "
+        "To create or initialize a new Page or academic article in the active space, call "
         "`create_page` with a clear `title` (and optional `description` or starter `content`)—"
         "works even when no `page_id` is currently open."
     ),

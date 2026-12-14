@@ -172,9 +172,17 @@ async def test_hot_cache_l1_byte_lru_eviction_and_zero_qdrant_bm25_retrieval() -
     assert full_batch.passages[0].metadata["self_route_mode"] == "hot_full_context"
 
     # Filtered In-RAM Okapi BM25 path when tabs exceed full_context_max_tokens
-    bm25_batches = score_hot_chunks_bm25(["HyperCache throughput"], full_batch.passages[0].to_knowledge_hit() and [
-        h for sid_hits, _ in [await cache.get_hot_only(space_id="sp-hot", source_ids=("tab-a", "tab-b", "tab-c"))] for h in sid_hits
-    ])
+    bm25_batches = score_hot_chunks_bm25(
+        ["HyperCache throughput"],
+        full_batch.passages[0].to_knowledge_hit()
+        and [
+            h
+            for sid_hits, _ in [
+                await cache.get_hot_only(space_id="sp-hot", source_ids=("tab-a", "tab-b", "tab-c"))
+            ]
+            for h in sid_hits
+        ],
+    )
     assert bm25_batches[0][0].source_id == "tab-b"
 
     filtered_engine = RetrievalEngine(
@@ -449,11 +457,16 @@ async def test_upload_job_runner_completes_on_hot_cache_and_writes_behind_to_qdr
                     break
                 await asyncio.sleep(0.02)
             else:
-                raise AssertionError("Upload job did not complete on hot cache before Qdrant upsert")
+                raise AssertionError(
+                    "Upload job did not complete on hot cache before Qdrant upsert"
+                )
 
             await asyncio.wait_for(upsert_started.wait(), timeout=2.0)
             # Qdrant gate is still closed -> Qdrant has NOT indexed upload-fast-1 yet!
-            assert await base_store.has_source(space_id="sp-upload", source_id="upload-fast-1") is False
+            assert (
+                await base_store.has_source(space_id="sp-upload", source_id="upload-fast-1")
+                is False
+            )
 
             # Immediate scoped AND unscoped retrieval work straight from L1 RAM + L2 Redis
             scoped_batch = await engine.retrieve(
@@ -476,7 +489,9 @@ async def test_upload_job_runner_completes_on_hot_cache_and_writes_behind_to_qdr
             # Release Qdrant write-behind & drain
             release_qdrant.set()
             await runner.drain_write_behind(timeout_seconds=3.0)
-            assert await base_store.has_source(space_id="sp-upload", source_id="upload-fast-1") is True
+            assert (
+                await base_store.has_source(space_id="sp-upload", source_id="upload-fast-1") is True
+            )
 
             # Ephemeral upload completes in RAM only and never calls Qdrant upsert
             eph_job = await runner.enqueue(

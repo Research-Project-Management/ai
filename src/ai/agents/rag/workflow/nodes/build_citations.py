@@ -18,7 +18,9 @@ def build_citations_node():
         del config
         ranked = state.get("ranked_desc") or []
         evidence = state.get("evidence") or [from_passage(passage) for passage in ranked]
-        candidates = [to_citation(item, index=index) for index, item in enumerate(evidence, start=1)]
+        candidates = [
+            to_citation(item, index=index) for index, item in enumerate(evidence, start=1)
+        ]
         answer = str(state.get("final_answer") or state.get("draft_answer") or "")
         links = state.get("support_links") or []
         assessment_complete = bool(links) and all(link.status != "pending" for link in links)
@@ -35,9 +37,7 @@ def build_citations_node():
             }
             citations = [
                 candidates[index - 1]
-                for index in extract_cited_indices(
-                    answer, max_index=len(candidates)
-                )
+                for index in extract_cited_indices(answer, max_index=len(candidates))
                 if evidence[index - 1].evidence_id in supported_ids
             ]
         return {

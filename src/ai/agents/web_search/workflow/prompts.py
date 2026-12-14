@@ -61,7 +61,7 @@ def build_search_planner_prompt(
         rules=(
             (
                 "Air-Gap Privacy: Emit ONLY short public keywords, technical terms, or paper "
-                "identifiers; NEVER leak private workspace text or confidential sentences."
+                "identifiers; NEVER leak private space text or confidential sentences."
             ),
             f"Generate 1 to {max_sub_queries} concise `sub_queries`.",
             (

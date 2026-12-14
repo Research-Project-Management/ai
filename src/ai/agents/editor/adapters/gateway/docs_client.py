@@ -28,7 +28,7 @@ from ai.agents.editor.adapters.gateway.scope_routes import (
     encoded_space_id,
     require_page_id,
 )
-from ai.shared.gateway.transport import BackendTransport
+from ai.shared.gateway.transport import BackendTransport, encode_seg
 
 
 def _normalize_template_type(template_type: str | None) -> Literal["blank", "example"] | None:
@@ -97,9 +97,16 @@ class EditorDocsClient:
         clean_query = query.strip()
         if not clean_query:
             return []
-        page_id = encoded_page_id(scope)
+        raw_page_id = require_page_id(scope)
+        clean_space = scope.space_id.strip()
+        space_segment = (
+            "personal"
+            if not clean_space or clean_space.lower() in {"personal", "me", "user"}
+            else encode_seg(clean_space)
+        )
         capped = max(1, min(max_results, 100))
         body: dict[str, Any] = {
+            "pageId": raw_page_id,
             "query": clean_query,
             "caseSensitive": case_sensitive,
             "wholeWord": whole_word,
@@ -111,7 +118,7 @@ class EditorDocsClient:
             body["fileIds"] = clean_ids
 
         raw = await self._transport.request(
-            "POST", f"/api/v1/pages/pages/{page_id}/search", json_body=body
+            "POST", f"/api/v1/pages/spaces/{space_segment}/search", json_body=body
         )
         return project_search_hits(raw, max_results=capped)
 

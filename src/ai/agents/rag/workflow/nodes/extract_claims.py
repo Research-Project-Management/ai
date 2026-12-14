@@ -27,9 +27,7 @@ def _claims_from_text(text: str, *, max_index: int) -> list[Claim]:
             Claim(
                 claim_id=f"claim-{len(claims) + 1}",
                 text=clean,
-                citation_indices=tuple(
-                    extract_cited_indices(raw, max_index=max_index)
-                ),
+                citation_indices=tuple(extract_cited_indices(raw, max_index=max_index)),
             )
         )
     return claims

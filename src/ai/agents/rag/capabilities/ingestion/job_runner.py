@@ -56,7 +56,9 @@ class IngestionJobRunner:
         self._external_queue = external_queue
         self._spool_dir = spool_dir
         self._write_behind = write_behind
-        wb_conc = write_behind_concurrency or resolve_adaptive_resource_profile().write_behind_concurrency
+        wb_conc = (
+            write_behind_concurrency or resolve_adaptive_resource_profile().write_behind_concurrency
+        )
         self._write_behind_sem = asyncio.Semaphore(max(1, wb_conc))
         self._write_behind_tasks: set[asyncio.Task[None]] = set()
         self._task_tracker = task_tracker
@@ -76,8 +78,22 @@ class IngestionJobRunner:
             async with self._write_behind_sem:
                 try:
                     await self._pipeline.persist_prepared(doc)
-                except (RuntimeError, OSError, TimeoutError, ValueError, TypeError, httpx.HTTPError, RedisError, ResponseHandlingException, UnexpectedResponse) as exc:
-                    logger.warning("Upload write-behind failed for source_id=%s (%s)", doc.source_id, type(exc).__name__)
+                except (
+                    RuntimeError,
+                    OSError,
+                    TimeoutError,
+                    ValueError,
+                    TypeError,
+                    httpx.HTTPError,
+                    RedisError,
+                    ResponseHandlingException,
+                    UnexpectedResponse,
+                ) as exc:
+                    logger.warning(
+                        "Upload write-behind failed for source_id=%s (%s)",
+                        doc.source_id,
+                        type(exc).__name__,
+                    )
 
         task = asyncio.create_task(persist())
         self._write_behind_tasks.add(task)
@@ -89,13 +105,17 @@ class IngestionJobRunner:
         if self._write_behind_tasks:
             await asyncio.wait(list(self._write_behind_tasks), timeout=max(0.1, timeout_seconds))
 
-    async def _execute_job(self, queued: IngestionJobRecord, request: IngestDocumentRequest) -> None:
+    async def _execute_job(
+        self, queued: IngestionJobRecord, request: IngestDocumentRequest
+    ) -> None:
         async with self._semaphore:
             active = await self._save_update(queued, status="running")
             if self._write_behind and type(self._pipeline) is IngestionPipeline:
                 persist_vectors = not bool(request.metadata.get("ephemeral"))
                 (outcome,) = await asyncio.gather(
-                    self._pipeline.parse_to_hot_cache(request, persist_to_vector_store=persist_vectors),
+                    self._pipeline.parse_to_hot_cache(
+                        request, persist_to_vector_store=persist_vectors
+                    ),
                     return_exceptions=True,
                 )
                 if isinstance(outcome, BaseException):
@@ -107,7 +127,9 @@ class IngestionJobRunner:
                 if prepared_doc is not None:
                     self._schedule_write_behind(prepared_doc)
             else:
-                (outcome,) = await asyncio.gather(self._pipeline.ingest(request), return_exceptions=True)
+                (outcome,) = await asyncio.gather(
+                    self._pipeline.ingest(request), return_exceptions=True
+                )
                 if isinstance(outcome, BaseException):
                     if not isinstance(outcome, Exception):
                         raise outcome
@@ -115,32 +137,53 @@ class IngestionJobRunner:
                     return
                 ingest_result = outcome
             await self._save_update(
-                active, status="completed", title=ingest_result.title,
+                active,
+                status="completed",
+                title=ingest_result.title,
                 pages_parsed=ingest_result.pages_parsed,
-                chunks_indexed=ingest_result.chunks_indexed, error="",
+                chunks_indexed=ingest_result.chunks_indexed,
+                error="",
             )
 
     async def enqueue(self, request: IngestDocumentRequest) -> IngestionJobRecord:
         if self._external_queue is None and len(self._tasks) >= self._max_queue_size:
-            raise IngestionQueueFullError(f"Ingestion queue full (max_queue_size={self._max_queue_size})")
+            raise IngestionQueueFullError(
+                f"Ingestion queue full (max_queue_size={self._max_queue_size})"
+            )
         now = _utc_now_iso()
         job_id = uuid.uuid4().hex
         record = IngestionJobRecord(
-            job_id=job_id, status="queued", space_id=request.space_id,
-            source_type=request.source_type, source_id=request.source_id, title=request.title,
-            created_at=now, updated_at=now,
+            job_id=job_id,
+            status="queued",
+            space_id=request.space_id,
+            source_type=request.source_type,
+            source_id=request.source_id,
+            title=request.title,
+            created_at=now,
+            updated_at=now,
         )
         await self._store.save(record)
         if self._external_queue is not None:
             spool_path = None
             if request.raw_bytes is not None:
-                spool_path = await asyncio.to_thread(write_spool_bytes, self._spool_dir, job_id, request.raw_bytes)
-            await self._external_queue.enqueue(QueuedIngestionPayload(
-                job_id=job_id, space_id=request.space_id, source_type=request.source_type,
-                source_id=request.source_id, title=request.title, filename=request.filename,
-                mime_type=request.mime_type, content=request.content, url=request.url,
-                spool_path=spool_path, metadata=dict(request.metadata),
-            ))
+                spool_path = await asyncio.to_thread(
+                    write_spool_bytes, self._spool_dir, job_id, request.raw_bytes
+                )
+            await self._external_queue.enqueue(
+                QueuedIngestionPayload(
+                    job_id=job_id,
+                    space_id=request.space_id,
+                    source_type=request.source_type,
+                    source_id=request.source_id,
+                    title=request.title,
+                    filename=request.filename,
+                    mime_type=request.mime_type,
+                    content=request.content,
+                    url=request.url,
+                    spool_path=spool_path,
+                    metadata=dict(request.metadata),
+                )
+            )
             return record
         task = asyncio.create_task(self._execute_job(record, request))
         self._tasks.add(task)

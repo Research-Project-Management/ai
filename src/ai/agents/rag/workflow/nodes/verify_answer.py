@@ -36,7 +36,9 @@ def build_verify_answer_node(*, verifier: AnswerVerifier, agent_config: RagAgent
                 query=query, answer=answer, passages=ranked, config=config, crag_verdict=verdict
             )
         else:
-            result = await verifier.verify(query=query, answer=answer, passages=ranked, config=config)
+            result = await verifier.verify(
+                query=query, answer=answer, passages=ranked, config=config
+            )
 
         return {
             "final_answer": result.answer,

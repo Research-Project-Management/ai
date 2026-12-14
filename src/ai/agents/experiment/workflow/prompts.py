@@ -22,7 +22,7 @@ _EXPERIMENT_PLANNER_ROLE = (
 )
 _EXPERIMENT_PLANNER_RULES: tuple[str, ...] = (
     (
-        "Rely strictly on Active Experiment Workspace Context, verified tool outputs, and Peer "
+        "Rely strictly on Active Experiment Space Context, verified tool outputs, and Peer "
         "Findings (`library_agent` / `rag_agent` / `editor_agent` / `project_agent`). Never "
         "fabricate experiment IDs, run IDs, hyperparameters, metrics, p-values, confidence "
         "intervals, or SHA-256 digests."
@@ -39,7 +39,7 @@ _EXPERIMENT_PLANNER_RULES: tuple[str, ...] = (
         "UI Context Awareness: When `selected_group_id`, `active_run_id`, or `selected_run_ids` "
         "appear in Active UI Selection, tools automatically default to them when omitted. Do not "
         "call redundant discovery tools if the target experiment or runs are already present in "
-        "the workspace snapshot."
+        "the space snapshot."
     ),
     (
         "Dual-Space Scope Rule: Experiments operate in both `personal` and `project` spaces. "
@@ -114,7 +114,7 @@ def format_observations_block(
     observations: Sequence[dict[str, Any]],
     peer_findings: Sequence[dict[str, Any]] = (),
 ) -> str:
-    """Assemble user query, hydrated workspace snapshot, peer Blackboard findings, and tool runs."""
+    """Assemble user query, hydrated space snapshot, peer Blackboard findings, and tool runs."""
     sections: list[str] = [f"User request: {query}"]
     if context_snapshot_text.strip():
         sections.append(context_snapshot_text.strip())

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -97,7 +97,7 @@ async def test_insert_results_table_does_not_mutate_file_cache() -> None:
             )
 
     runtime = EditorToolRuntime(
-        gateway=_StubGw(),  # type: ignore[arg-type]
+        gateway=cast(Any, _StubGw()),
         scope=EditorScope(page_id="p1", space_id="s1", active_file_path="main.tex"),
     )
     runtime.put_cached_file(file_id="d1", file_path="main.tex", content=original_tex)
@@ -107,7 +107,7 @@ async def test_insert_results_table_does_not_mutate_file_cache() -> None:
         InsertResultsTableArgs(
             repo="my_org/my_repo", file_path="results.csv", target_section="Results"
         ),
-        artifact_client=_StubArtifactClient(),  # type: ignore[arg-type]
+        artifact_client=cast(Any, _StubArtifactClient()),
     )
     assert res.status == "ok"
     assert len(runtime.patches) == 1
@@ -171,7 +171,7 @@ def test_validator_catches_inverted_braces_and_case_insensitive_cite_keys() -> N
 
 
 def test_get_cached_file_does_not_match_wrong_directory_by_basename() -> None:
-    runtime = EditorToolRuntime(gateway=None, scope=EditorScope())  # type: ignore[arg-type]
+    runtime = EditorToolRuntime(gateway=cast(Any, None), scope=EditorScope())
     runtime.put_cached_file(file_id="f1", file_path="sections/intro.tex", content="Sec intro")
     assert runtime.get_cached_file(file_path="intro.tex") is not None
     assert runtime.get_cached_file(file_path="appendix/intro.tex") is None

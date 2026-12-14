@@ -127,9 +127,7 @@ class IngestionPipeline:
 
         doc_metadata = {**parsed_metadata, **request.metadata}
         content_bytes = (
-            request.raw_bytes
-            if request.raw_bytes is not None
-            else request.content.encode("utf-8")
+            request.raw_bytes if request.raw_bytes is not None else request.content.encode("utf-8")
         )
         if content_bytes and not doc_metadata.get("content_hash"):
             doc_metadata["content_hash"] = f"sha256:{hashlib.sha256(content_bytes).hexdigest()}"

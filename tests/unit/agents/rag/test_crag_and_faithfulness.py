@@ -17,6 +17,7 @@ from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.entrypoint import build_rag_agent_definition
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
+from ai.agents.rag.workflow.nodes.answer import build_answer_node
 from ai.agents.rag.workflow.policies.confidence import (
     assess_passage_confidence,
     detect_faithfulness_risks,
@@ -69,6 +70,38 @@ def test_assess_passage_confidence_three_crag_bands() -> None:
     # Middling score (0.18 <= score < 0.45) -> ambiguous band
     mid = [_make_passage("Cross-lingual semantic paraphrase without shared words.", score=0.28)]
     assert assess_passage_confidence("độ trễ suy luận giảm bao nhiêu", mid) == "ambiguous"
+
+    full_context_distractor = [
+        _make_passage(
+            "The paper discusses a general introduction and unrelated background.",
+            score=0.06,
+        ).model_copy(update={"metadata": {"full_context_bypass": True}})
+    ]
+    assert (
+        assess_passage_confidence("exact ablation accuracy", full_context_distractor) == "incorrect"
+    )
+
+
+@pytest.mark.asyncio
+async def test_answer_node_abstains_when_generation_provider_fails() -> None:
+    class _FailingLlm:
+        async def ainvoke(self, *_args: Any, **_kwargs: Any) -> AIMessage:
+            raise RuntimeError("provider unavailable")
+
+    node = build_answer_node(llm=_FailingLlm(), agent_config=RagAgentConfig())
+    result = await node(
+        {
+            "query": "What is the exact result?",
+            "standalone_query": "What is the exact result?",
+            "ranked_desc": [_make_passage("The study reports a result.", score=0.8)],
+            "passages": [_make_passage("The study reports a result.", score=0.8)],
+            "abstain": False,
+        },
+        RunnableConfig(),
+    )
+    assert result["abstain"] is True
+    assert result["draft_answer"] == ABSTENTION_RESPONSE
+    assert result["generation_error"] == "RuntimeError"
 
 
 @pytest.mark.asyncio

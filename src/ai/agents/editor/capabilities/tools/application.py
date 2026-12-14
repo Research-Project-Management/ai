@@ -95,9 +95,9 @@ class EditorApplication:
     ) -> EditorToolRuntime:
         """Reconstruct a mutable `EditorToolRuntime` from serialized state caches."""
         raw_ctx = state.get("raw_editor_context") or {}
-        active_file_id = str(
-            state.get("active_file_id") or raw_ctx.get("active_file_id") or ""
-        ).strip() or None
+        active_file_id = (
+            str(state.get("active_file_id") or raw_ctx.get("active_file_id") or "").strip() or None
+        )
         active_file_path = str(
             state.get("active_file_path")
             or raw_ctx.get("active_file_path")

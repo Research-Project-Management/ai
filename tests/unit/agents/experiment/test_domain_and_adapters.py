@@ -188,6 +188,15 @@ async def test_http_experiment_gateway_unwraps_envelope_and_translates_errors() 
                     "data": {"runIds": body["runIds"], "paretoFrontier": ["r1"]},
                 },
             )
+        if request.url.path.endswith("/page-syncs"):
+            assert dict(request.url.params) == {"pageId": "pg-1", "experimentId": "exp-1"}
+            return httpx.Response(
+                200,
+                json={
+                    "success": True,
+                    "data": [{"runId": "r1", "status": "synced"}],
+                },
+            )
         return httpx.Response(403, json={"message": "Viewer role cannot mutate experiments"})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
@@ -205,9 +214,19 @@ async def test_http_experiment_gateway_unwraps_envelope_and_translates_errors() 
         cmp_res = await gw.analytics.compare_runs("personal", {"runIds": ["r1", "r2"]})
         assert cmp_res["paretoFrontier"] == ["r1"]
 
+        syncs = await gw.analytics.list_page_syncs(
+            "personal", page_id="pg-1", experiment_id="exp-1"
+        )
+        assert syncs == [{"runId": "r1", "status": "synced"}]
+
         with pytest.raises(ExperimentGatewayError) as exc_info:
             await gw.runs.freeze_run("personal", "r1")
         assert exc_info.value.status_code == 403
         assert "Viewer role" in exc_info.value.detail
 
     assert seen[0] == ("GET", "/api/v1/spaces/personal/experiments", "Bearer jwt-user-token")
+    assert seen[2] == (
+        "GET",
+        "/api/v1/spaces/personal/experiment-runs/page-syncs",
+        "Bearer jwt-user-token",
+    )

@@ -69,10 +69,10 @@ class MemberContributionsArgs(BaseModel):
         ge=0.0,
         description="Optional explicit rubric weight for task execution (ONLY set if user gave weights).",
     )
-    manuscript_weight: float | None = Field(
+    pages_weight: float | None = Field(
         default=None,
         ge=0.0,
-        description="Optional explicit rubric weight for manuscript pages (ONLY set if user gave weights).",
+        description="Optional explicit rubric weight for authored Flux Pages (ONLY set if user gave weights).",
     )
     literature_weight: float | None = Field(
         default=None,
@@ -288,7 +288,7 @@ async def handle_get_member_contributions(
         w is not None
         for w in (
             args.execution_weight,
-            args.manuscript_weight,
+            args.pages_weight,
             args.literature_weight,
             args.peer_review_weight,
         )
@@ -296,7 +296,7 @@ async def handle_get_member_contributions(
     rubric = (
         ContributionRubricWeights(
             execution_weight=args.execution_weight or 0.0,
-            manuscript_weight=args.manuscript_weight or 0.0,
+            pages_weight=args.pages_weight or 0.0,
             literature_weight=args.literature_weight or 0.0,
             peer_review_weight=args.peer_review_weight or 0.0,
         )
@@ -375,7 +375,7 @@ def build_analytics_tools() -> tuple[ProjectToolSpec, ...]:
             name="get_member_contributions",
             description=(
                 "Evaluate scientific member contribution matrix across 5 CRediT axes (Fractional "
-                "Execution, High-Priority Tasks, Manuscript Pages, Literature Notes, Peer-Review "
+                "Execution, High-Priority Tasks, Authored Pages, Literature Notes, Peer-Review "
                 "Comments) and optional 4-weight MCDA % score ONLY when explicit rubric weights "
                 "are supplied."
             ),

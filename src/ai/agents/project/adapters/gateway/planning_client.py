@@ -147,7 +147,7 @@ class PlanningClient:
 
     async def list_status_updates(self, project_id: str) -> list[dict[str, Any]]:
         pid = encode_seg(project_id)
-        raw = await self._transport.request("GET", f"/api/v1/projects/{pid}/updates")
+        raw = await self._transport.request("GET", f"/api/v1/spaces/{pid}/status-updates")
         return _unwrap_list(raw, "updates")
 
     async def create_status_update(
@@ -160,7 +160,7 @@ class PlanningClient:
         pid = encode_seg(project_id)
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/projects/{pid}/updates",
+            f"/api/v1/spaces/{pid}/status-updates",
             json_body={"status": status, "message": message.strip()},
         )
         return raw if isinstance(raw, dict) else {"result": raw}

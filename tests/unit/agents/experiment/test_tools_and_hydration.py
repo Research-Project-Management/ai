@@ -280,7 +280,7 @@ async def test_all_16_tools_personal_vs_project_scope_and_saga_journal() -> None
         assert samples.data["result"]["improvedCount"] == 18
 
         # Drift check & Page sync
-        drift = await _invoke(project_rt, "check_manuscript_drift", {"page_id": "page-1"})
+        drift = await _invoke(project_rt, "check_page_drift", {"page_id": "page-1"})
         assert drift.data["stale_count"] == 1
 
         synced = await _invoke(

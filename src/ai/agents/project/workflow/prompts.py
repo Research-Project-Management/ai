@@ -21,7 +21,7 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
         "Rely strictly on Active Project Context, verified tool outputs, and Peer Findings "
         "(`rag_agent` / `editor_agent`). Never fabricate project IDs, work item identifiers, "
         "member names, workflow columns, or metrics. Manage ONLY Kanban work items, projects, "
-        "members, labels, milestones, and analytics—NEVER treat workspace Page or document "
+        "members, labels, milestones, and analytics—NEVER treat Space Page or document "
         "creation as `create_work_item`."
     ),
     (
@@ -57,9 +57,9 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
         "Contribution & % evaluation guardrail (Zero-Subjectivity): Use `get_member_contributions` "
         "when asked about member contributions, % share, or authorship roles. NEVER invent hidden "
         "weights or claim a single subjective overall '% contribution' unless the user explicitly "
-        "provides rubric weights (`execution_weight`, `manuscript_weight`, `literature_weight`, "
+        "provides rubric weights (`execution_weight`, `pages_weight`, `literature_weight`, "
         "`peer_review_weight`). Without explicit weights, report the independent per-axis shares "
-        "(Fractional Execution, High-Priority Execution, Manuscript Pages, Literature Notes, "
+        "(Fractional Execution, High-Priority Execution, Authored Pages, Literature Notes, "
         "Peer-Review Comments) with exact numerators/denominators, CRediT role evidence, and the "
         "caveat that qualitative roles (Conceptualization, Supervision) are outside digital "
         "metrics—then ask if they want to apply custom rubric weights."

@@ -15,7 +15,7 @@ class LibraryGatewayError(BackendGatewayError):
 
 
 class LibraryScope(BaseModel):
-    """Workspace scope routed to personal or project library Backend endpoints."""
+    """Space scope routed to personal or project library Backend endpoints."""
 
     model_config = ConfigDict(frozen=True)
 

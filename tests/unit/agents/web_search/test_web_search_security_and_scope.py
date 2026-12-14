@@ -20,7 +20,11 @@ from ai.agents.web_search.capabilities.fetch.security import (
     validate_safe_public_url,
 )
 from ai.agents.web_search.capabilities.ranking.sanitizer import sanitize_untrusted_web_text
-from ai.agents.web_search.capabilities.search.contracts import SearchHit, SearchQuery
+from ai.agents.web_search.capabilities.search.contracts import (
+    ProviderCategory,
+    SearchHit,
+    SearchQuery,
+)
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
 from ai.agents.web_search.capabilities.search.scholar import OpenAlexSearchProvider
 
@@ -130,7 +134,7 @@ async def test_scholar_semaphore_four_and_timeout_inside_semaphore() -> None:
             return "slow_scholar"
 
         @property
-        def category(self) -> str:
+        def category(self) -> ProviderCategory:
             return "scholar"
 
         async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]:
@@ -145,7 +149,7 @@ async def test_scholar_semaphore_four_and_timeout_inside_semaphore() -> None:
                 ),
             )
 
-    reg = SearchProviderRegistry([_SlowProvider()], provider_concurrency=1)  # type: ignore[list-item]
+    reg = SearchProviderRegistry([_SlowProvider()], provider_concurrency=1)
     # 5 sequential waves of 0.05s = ~0.25s wall clock (> 0.18s), while each call is 0.05s << 0.18s
     hits = await reg.search_many(
         [SearchQuery(query=f"sub-{i}", category="scholar") for i in range(5)],
@@ -194,7 +198,7 @@ async def test_fetch_ladder_per_url_timeout_and_http_request_follows_redirects()
                 stage_resolved=self.name,
             )
 
-    ladder = UrlFetchLadder([_MixedSpeedStage()], per_url_timeout_seconds=0.05)  # type: ignore[list-item]
+    ladder = UrlFetchLadder([_MixedSpeedStage()], per_url_timeout_seconds=0.05)
     results = await ladder.fetch_many(
         [
             FetchRequest(url="https://example.org/slow"),

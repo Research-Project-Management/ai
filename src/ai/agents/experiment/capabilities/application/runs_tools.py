@@ -529,7 +529,7 @@ def build_runs_tools() -> tuple[ExperimentToolSpec, ...]:
         ExperimentToolSpec(
             name="govern_run_lifecycle",
             description=(
-                "Check downstream manuscript/capsule impact of runs, freeze a run irreversibly "
+                "Check downstream page-sync/capsule impact of runs, freeze a run irreversibly "
                 "(HITL-gated), soft-delete a run (HITL-gated), or restore a soft-deleted run."
             ),
             args_schema=GovernRunLifecycleArgs,

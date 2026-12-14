@@ -101,7 +101,10 @@ def build_assess_support_node(*, llm: ChatRunnable):
                 rationale=str(item.get("rationale") or ""),
             )
 
-        final_links = [assessed.get(link.claim_id, link.model_copy(update={"status": "insufficient"})) for link in links]
+        final_links = [
+            assessed.get(link.claim_id, link.model_copy(update={"status": "insufficient"}))
+            for link in links
+        ]
         return {
             "support_links": final_links,
             "usage": (state.get("usage") or RunUsage()).merge(RunUsage.from_message(response)),

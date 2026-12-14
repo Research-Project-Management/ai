@@ -89,7 +89,7 @@ def build_page_write_tools() -> tuple[EditorToolSpec, ...]:
             name="create_page",
             description=(
                 "HITL-gated write: create/initialize a new LaTeX Page / academic article in the active "
-                "workspace/project (works even when no existing page is currently open)."
+                "space (works even when no existing page is currently open)."
             ),
             args_schema=CreatePageArgs,
             risk_tier="write",

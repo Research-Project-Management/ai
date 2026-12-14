@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
@@ -131,7 +132,7 @@ async def test_http_file_fetcher_blocks_ssrf_redirects_and_stream_caps_bytes() -
     chunks_read = 0
 
     class _InfiniteStream(httpx.AsyncByteStream):
-        async def __aiter__(self):  # type: ignore[no-untyped-def]
+        async def __aiter__(self) -> AsyncIterator[bytes]:
             nonlocal chunks_read
             for _ in range(100):
                 chunks_read += 1
@@ -207,6 +208,7 @@ async def test_reranker_prefers_expanded_query_protocol_and_async_dns_offload() 
     from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
     from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
     from ai.agents.rag.capabilities.retrieval.reranker import HttpCrossEncoderReranker
+
     assert LexicalHybridReranker().prefers_expanded_query is True
     assert (
         HttpCrossEncoderReranker(base_url="http://rerank.invalid").prefers_expanded_query is False

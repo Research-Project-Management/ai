@@ -145,6 +145,21 @@ async def test_redis_ingestion_queue_normalizes_binary_stream_ids() -> None:
     assert decoded == [("12-0", payload)]
 
 
+async def test_redis_ingestion_queue_publishes_worker_heartbeat() -> None:
+    class _HeartbeatRedis:
+        def __init__(self) -> None:
+            self.call: tuple[str, str, int] | None = None
+
+        async def set(self, key: str, value: str, *, ex: int) -> bool:
+            self.call = (key, value, ex)
+            return True
+
+    redis = _HeartbeatRedis()
+    queue = RedisIngestionQueue(cast(Any, redis), stream_key="stream")
+    await queue.heartbeat_worker(worker_id="worker-a", ttl_seconds=20)
+    assert redis.call == ("stream:worker:worker-a", "1", 20)
+
+
 def test_ingestion_job_record_exposes_progress_and_delivery_metadata() -> None:
     record = IngestionJobRecord(
         job_id="job-1",

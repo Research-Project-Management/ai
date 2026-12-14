@@ -242,7 +242,7 @@ def _format_metrics_inline(metrics: Mapping[str, Any], *, max_items: int = 4) ->
 
 
 def format_experiment_context_snapshot(snapshot: ExperimentContextSnapshot) -> str:
-    """Render a compact, token-bounded Markdown workspace summary for planner and synthesizer."""
+    """Render a compact, token-bounded Markdown space summary for planner and synthesizer."""
     scope = snapshot.scope
     ui = snapshot.ui_context
     lines: list[str] = [

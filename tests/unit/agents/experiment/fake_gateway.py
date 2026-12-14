@@ -40,7 +40,7 @@ class InMemoryFakeExperimentGateway:
         self.protocols: dict[tuple[str, str], ProtocolRecord] = {}
         self.sweeps: dict[tuple[str, str], SweepRecord] = {}
         self.capsules: dict[tuple[str, str], CapsuleRecord] = {}
-        self.manuscript_syncs: list[dict[str, Any]] = []
+        self.page_syncs: list[dict[str, Any]] = []
         self.audit_logs: list[dict[str, Any]] = []
         self._seq = 100
 
@@ -103,7 +103,7 @@ class InMemoryFakeExperimentGateway:
         return {
             "experimentId": experiment_id,
             "runCount": len(linked_runs),
-            "manuscriptSyncCount": 1,
+            "pageSyncCount": 1,
         }
 
     async def create_experiment(
@@ -316,7 +316,7 @@ class _RunsSubAdapter:
 
     async def get_runs_impact(self, space_id: str, run_ids: Sequence[str]) -> dict[str, Any]:
         del space_id
-        return {"runIds": list(run_ids), "capsuleCount": 0, "manuscriptSyncCount": 1}
+        return {"runIds": list(run_ids), "capsuleCount": 0, "pageSyncCount": 1}
 
     async def freeze_run(
         self, space_id: str, run_id: str, *, reason: str | None = None
@@ -555,7 +555,7 @@ class FakeExperimentGateway(InMemoryFakeExperimentGateway):
             "runCount": len(payload.get("runIds") or ()),
         }
 
-    async def list_manuscript_syncs(
+    async def list_page_syncs(
         self,
         space_id: str,
         *,
@@ -564,7 +564,7 @@ class FakeExperimentGateway(InMemoryFakeExperimentGateway):
         run_id: str | None = None,
     ) -> list[dict[str, Any]]:
         del space_id, experiment_id, run_id
-        items = self.manuscript_syncs or [
+        items = self.page_syncs or [
             {
                 "id": "sync-1",
                 "pageId": page_id or "page-1",
@@ -582,7 +582,7 @@ class FakeExperimentGateway(InMemoryFakeExperimentGateway):
             "pageId": payload.get("pageId"),
             "path": payload.get("targetFilePath"),
         }
-        self.manuscript_syncs.append(rec)
+        self.page_syncs.append(rec)
         return rec
 
     async def sync_figure_to_page(

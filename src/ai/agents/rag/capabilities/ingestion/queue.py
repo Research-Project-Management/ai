@@ -178,6 +178,11 @@ class RedisIngestionQueue:
             )
         )
 
+    async def heartbeat_worker(self, *, worker_id: str, ttl_seconds: int = 15) -> None:
+        """Publish a short-lived worker liveness marker for container healthchecks."""
+        key = f"{self._stream_key}:worker:{worker_id}"
+        await await_redis(self._redis.set(key, "1", ex=max(5, ttl_seconds)))
+
     async def dead_letter(
         self,
         *,

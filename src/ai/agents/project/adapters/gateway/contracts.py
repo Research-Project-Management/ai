@@ -174,7 +174,7 @@ class ProjectAnalytics(BaseModel):
 
 
 class ActivityEntry(BaseModel):
-    """Project or workspace activity feed item."""
+    """Project or space activity feed item."""
 
     model_config = ConfigDict(frozen=True)
 

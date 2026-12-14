@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 WEIGHTABLE_AXES: tuple[str, ...] = (
     "execution",
-    "manuscript",
+    "pages",
     "literature",
     "peer_review",
 )
@@ -18,10 +18,14 @@ WEIGHTABLE_AXES: tuple[str, ...] = (
 class ContributionRubricWeights(BaseModel):
     """Explicit, user-supplied MCDA weights (must contain at least one positive weight)."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
 
     execution_weight: float = Field(default=0.0, ge=0.0)
-    manuscript_weight: float = Field(default=0.0, ge=0.0)
+    pages_weight: float = Field(
+        default=0.0,
+        ge=0.0,
+        validation_alias=AliasChoices("pages_weight", "page_weight"),
+    )
     literature_weight: float = Field(default=0.0, ge=0.0)
     peer_review_weight: float = Field(default=0.0, ge=0.0)
 
@@ -29,7 +33,7 @@ class ContributionRubricWeights(BaseModel):
     def total_raw(self) -> float:
         return (
             self.execution_weight
-            + self.manuscript_weight
+            + self.pages_weight
             + self.literature_weight
             + self.peer_review_weight
         )
@@ -92,8 +96,9 @@ def evaluate_member_contributions(
         if not uid:
             continue
         completed = _safe_int(raw.get("completed"))
-        # Fallback to full count only when legacy payload omits `fractionalCompleted`.
         frac_raw = raw.get("fractionalCompleted")
+        if frac_raw is None:
+            frac_raw = raw.get("fractional_completed")
         fractional = _safe_float(frac_raw) if frac_raw is not None else float(completed)
         normalized_rows.append(
             {
@@ -129,7 +134,7 @@ def evaluate_member_contributions(
 
     active_axes = {
         "execution": tot_fractional > 0.0,
-        "manuscript": tot_pages > 0,
+        "pages": tot_pages > 0,
         "literature": tot_notes > 0,
         "peer_review": tot_peer_review > 0,
     }
@@ -139,7 +144,7 @@ def evaluate_member_contributions(
     if weights is not None and weights.total_raw > 0.0:
         raw_map = {
             "execution": weights.execution_weight,
-            "manuscript": weights.manuscript_weight,
+            "pages": weights.pages_weight,
             "literature": weights.literature_weight,
             "peer_review": weights.peer_review_weight,
         }
@@ -171,7 +176,7 @@ def evaluate_member_contributions(
             acc_score = 0.0
             axis_shares = {
                 "execution": exec_share or 0.0,
-                "manuscript": page_share or 0.0,
+                "pages": page_share or 0.0,
                 "literature": lit_share or 0.0,
                 "peer_review": rev_share or 0.0,
             }
@@ -189,7 +194,7 @@ def evaluate_member_contributions(
                 "axis_shares_pct": {
                     "execution_fractional": exec_share,
                     "high_priority_execution": hp_share,
-                    "manuscript_pages": page_share,
+                    "pages": page_share,
                     "literature_notes": lit_share,
                     "peer_review_comments": rev_share,
                 },
@@ -213,7 +218,7 @@ def evaluate_member_contributions(
         "project_denominators": {
             "total_fractional_completed_tasks": round(tot_fractional, 2),
             "total_high_priority_completed_tasks": tot_high_prio,
-            "total_manuscript_pages": tot_pages,
+            "total_pages": tot_pages,
             "total_literature_notes": tot_notes,
             "total_peer_review_comments": tot_peer_review,
         },

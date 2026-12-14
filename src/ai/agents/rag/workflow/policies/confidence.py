@@ -112,7 +112,7 @@ def assess_passage_confidence(
     # reranking was intentionally bypassed (leaving raw RRF scores ~0.03-0.05). If the intact
     # document matches query terms or answers an overview request, all available chunks are present.
     is_full_context = all(bool(p.metadata.get("full_context_bypass")) for p in passages)
-    if is_full_context and (max_body_recall > 0.0 or bool(_OVERVIEW_QUERY_RE.search(query))):
+    if is_full_context and (bool(_OVERVIEW_QUERY_RE.search(query)) or max_body_recall >= 0.75):
         return "correct"
 
     if len(q_tokens) >= 2 and max_body_recall >= 0.75 and top_score >= incorrect_score:

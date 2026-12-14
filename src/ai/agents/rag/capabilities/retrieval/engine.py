@@ -20,7 +20,8 @@ from ai.agents.rag.capabilities.retrieval.fusion import (
     _fuse_rrf,
     _select_rerank_pool,
 )
-from ai.agents.rag.capabilities.retrieval.hot_cache import SourceChunkCache, score_hot_chunks_bm25
+from ai.agents.rag.capabilities.retrieval.hot_bm25 import score_hot_chunks_bm25
+from ai.agents.rag.capabilities.retrieval.hot_cache import SourceChunkCache
 from ai.agents.rag.capabilities.retrieval.structure_reader import (
     build_document_outline,
     detect_page_range_target,
@@ -53,6 +54,7 @@ def filter_and_repack(
     min_score: float,
     top_k: int,
     relative_ratio: float = DEFAULT_RELATIVE_CUTOFF,
+    min_keep: int = 0,
 ) -> tuple[tuple[RankedPassage, ...], tuple[RankedPassage, ...]]:
     """Filter distractors (abs + relative floor) and return `(edge_repacked, descending)` views."""
     return pack_evidence(
@@ -61,6 +63,7 @@ def filter_and_repack(
         min_score=min_score,
         relative_ratio=relative_ratio,
         max_items=max(0, top_k),
+        min_keep=max(0, min_keep),
     )
 
 
@@ -454,9 +457,10 @@ class RetrievalEngine:
             else candidate_passages[:overview_limit]
         )
         overview_passages = tuple(sorted(selected, key=lambda p: (p.source_id, p.chunk_index)))
+        ranked_passages = tuple(sorted(selected, key=lambda p: p.rerank_score, reverse=True))
         return RetrievalBatch(
             passages=overview_passages,
-            ranked_desc=overview_passages,
+            ranked_desc=ranked_passages,
             total_candidates=len(fused_candidates),
         )
 
@@ -520,6 +524,7 @@ class RetrievalEngine:
             min_score=min_score,
             top_k=top_k,
             relative_ratio=0.0 if len(distinct_sources) > 1 else DEFAULT_RELATIVE_CUTOFF,
+            min_keep=min(top_k, 4 if top_k <= 6 else 8),
         )
         if ranked_desc and self._neighbor_window > 0 and self._neighbor_max_anchors > 0:
             expanded_desc = await expand_neighbor_windows(

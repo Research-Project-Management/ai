@@ -67,7 +67,7 @@ async def handle_create_status_update(
                 entity_id=uid,
                 label=f"{args.status}: {args.message[:60]}",
                 undo_method="DELETE",
-                undo_path=f"/api/v1/projects/{encode_seg(pid)}/updates/{encode_seg(uid)}",
+                undo_path=f"/api/v1/spaces/{encode_seg(pid)}/status-updates/{encode_seg(uid)}",
             )
         )
     return ProjectToolResult(tool="create_status_update", status="ok", data={"update": created})

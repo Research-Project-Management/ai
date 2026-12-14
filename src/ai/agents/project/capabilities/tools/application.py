@@ -1,4 +1,4 @@
-"""Application facade for `project_agent` encapsulating workspace hydration and runtime wiring."""
+"""Application facade for `project_agent` encapsulating space hydration and runtime wiring."""
 
 from __future__ import annotations
 
