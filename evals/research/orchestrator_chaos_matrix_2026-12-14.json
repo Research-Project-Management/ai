@@ -1,0 +1,59 @@
+{
+  "evaluation_id": "orchestrator_chaos_matrix_2026-12-14",
+  "candidate_suite": "241 targeted tests",
+  "cases": [
+    {
+      "case": "redis_stream_cross_client_recovery",
+      "evidence": "orchestrator_runtime_recovery_2026-12-14.json",
+      "status": "PASS"
+    },
+    {
+      "case": "detached_graph_failure",
+      "evidence": "tests/unit/api/test_background_runner_recovery.py",
+      "status": "PASS"
+    },
+    {
+      "case": "redis_stream_start_failure",
+      "evidence": "tests/unit/api/test_sse_and_run_contracts.py",
+      "status": "PASS"
+    },
+    {
+      "case": "qdrant_gateway_failure",
+      "evidence": "tests/unit/api/test_sse_and_run_contracts.py",
+      "status": "PASS"
+    },
+    {
+      "case": "provider_rate_limit_failover",
+      "evidence": "tests/unit/orchestrator/test_live_multi_agent_resilience.py",
+      "status": "PASS"
+    },
+    {
+      "case": "context_overflow_compaction",
+      "evidence": "tests/unit/orchestrator/test_session_compaction.py",
+      "status": "PASS"
+    },
+    {
+      "case": "worker_process_restart",
+      "evidence": [
+        "orchestrator_process_recovery_2026-12-14.json",
+        "orchestrator_worker_queue_recovery_2026-12-14.json"
+      ],
+      "status": "PASS: checkpoint process recovery and Redis worker redelivery verified; deployment-container restart remains untested"
+    },
+    {
+      "case": "postgres_checkpoint_restart_recovery",
+      "evidence": "orchestrator_postgres_recovery_2026-12-14.json",
+      "status": "PASS"
+    },
+    {
+      "case": "real_embedding_provider_quota_exhaustion",
+      "evidence": null,
+      "status": "NOT_RUN"
+    }
+  ],
+  "gate": "PARTIAL",
+  "limitations": [
+    "The matrix combines deterministic fault injection and one local Redis recovery run.",
+    "It is not a production chaos certification until the API/worker deployment containers and provider quota cases run in the deployment topology."
+  ]
+}

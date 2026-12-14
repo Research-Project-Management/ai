@@ -12,16 +12,18 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
-from ai.agents.library.gateway.contracts import LibraryGateway
+from ai.agents.library.adapters.gateway.contracts import LibraryGateway
 from ai.agents.library.module import build_library_module
 from ai.agents.web_search.module import build_web_search_module
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.planning.synthesis import prepare_synthesis_bundle
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.orchestrator.pipeline.synthesizer.synthesis import prepare_synthesis_bundle
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.mcp import McpServerConfig, McpTransport, McpWorkspaceRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.plan import ToolAgentConfig
@@ -40,9 +42,9 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
     executed_order: list[str] = []
 
     def _make_worker(name: str) -> Any:
-        async def _worker(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
+        async def _worker(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
             executed_order.append(name)
-            return AgentOutput(
+            return AgentResult(
                 agent=name,
                 content=f"{name} completed.",
                 usage=RunUsage(input_tokens=40, output_tokens=10, total_tokens=50),
@@ -53,16 +55,16 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="rag_agent", description="RAG", handler=_make_worker("rag_agent")),
-            AgentSpec(
+            AgentDefinition(name="rag_agent", description="RAG", handler=_make_worker("rag_agent")),
+            AgentDefinition(
                 name="library_agent", description="Library", handler=_make_worker("library_agent")
             ),
-            AgentSpec(
+            AgentDefinition(
                 name="experiment_agent",
                 description="Experiments",
                 handler=_make_worker("experiment_agent"),
             ),
-            AgentSpec(
+            AgentDefinition(
                 name="editor_agent", description="Editor", handler=_make_worker("editor_agent")
             ),
         ]
@@ -129,7 +131,7 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
 
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Đã hoàn tất toàn bộ 3 chặng.")),
-        router_llm=RunnableLambda(_router_fn),
+        control_llm=RunnableLambda(_router_fn),
         registry=registry,
         max_rounds=4,
     )
@@ -172,8 +174,8 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
         agent_config=ToolAgentConfig(max_steps=3),
     )
 
-    async def _clarifying_project(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def _clarifying_project(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="project_agent",
             content="Clarification required.",
             artifacts={
@@ -186,8 +188,8 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
 
     registry = AgentRegistry(
         [
-            lib_mod.agent_spec,
-            AgentSpec(name="project_agent", description="Project", handler=_clarifying_project),
+            lib_mod.agent_definition,
+            AgentDefinition(name="project_agent", description="Project", handler=_clarifying_project),
         ]
     )
 
@@ -228,7 +230,7 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
 
     graph = build_root_graph(
         llm=RunnableLambda(_direct_or_synth_llm),
-        router_llm=RunnableLambda(_router_fn),
+        control_llm=RunnableLambda(_router_fn),
         registry=registry,
     )
 
@@ -338,13 +340,13 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
         llm=cast(ChatRunnable, RunnableLambda(lambda _: AIMessage(content="ok"))),
         allow_remote=False,
     )
-    assert web_mod.agent_spec.air_gapped is True
+    assert web_mod.agent_definition.air_gapped is True
     assert "call_workspace_mcp_tool" in lib_mod.tool_registry.names
 
     checkpointer = MemorySaver()
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="ok")),
-        router_llm=RunnableLambda(
+        control_llm=RunnableLambda(
             lambda _: AIMessage(
                 content=json.dumps(
                     {
@@ -356,7 +358,7 @@ async def test_specialist_workspace_mcp_tools_enforce_hitl_scrub_secrets_and_air
                 )
             )
         ),
-        registry=AgentRegistry([lib_mod.agent_spec, web_mod.agent_spec]),
+        registry=AgentRegistry([lib_mod.agent_definition, web_mod.agent_definition]),
         checkpointer=checkpointer,
     )
 
@@ -397,9 +399,9 @@ async def test_turn_token_ceiling_and_conflict_aware_synthesis_bundle() -> None:
     """`max_turn_tokens` cuts over gracefully to `synthesizer`, and synthesis formats discrepancy rules."""
     ran: list[str] = []
 
-    async def _heavy_stage1(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
+    async def _heavy_stage1(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
         ran.append("rag_agent")
-        return AgentOutput(
+        return AgentResult(
             agent="rag_agent",
             content="Internal report states accuracy is 91.2% [[cite:1]].",
             citations=(CitationItem(index=1, source_id="doc-int", title="Internal Eval"),),
@@ -408,15 +410,15 @@ async def test_turn_token_ceiling_and_conflict_aware_synthesis_bundle() -> None:
             is_final=False,
         )
 
-    async def _stage2(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
+    async def _stage2(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
         ran.append("web_search_agent")
-        return AgentOutput(agent="web_search_agent", content="External benchmark", is_final=True)
+        return AgentResult(agent="web_search_agent", content="External benchmark", is_final=True)
 
     graph = build_root_graph(
         llm=RunnableLambda(
             lambda _: AIMessage(content="Synthesized within token ceiling [[cite:1]].")
         ),
-        router_llm=RunnableLambda(
+        control_llm=RunnableLambda(
             lambda _: AIMessage(
                 content=json.dumps(
                     {
@@ -430,8 +432,8 @@ async def test_turn_token_ceiling_and_conflict_aware_synthesis_bundle() -> None:
         ),
         registry=AgentRegistry(
             [
-                AgentSpec(name="rag_agent", description="RAG", handler=_heavy_stage1),
-                AgentSpec(
+                AgentDefinition(name="rag_agent", description="RAG", handler=_heavy_stage1),
+                AgentDefinition(
                     name="web_search_agent",
                     description="Web",
                     handler=_stage2,
@@ -453,13 +455,13 @@ async def test_turn_token_ceiling_and_conflict_aware_synthesis_bundle() -> None:
     # Verify conflict-aware synthesis bundle structure across multiple outputs
     prompt, cites = prepare_synthesis_bundle(
         [
-            AgentOutput(
+            AgentResult(
                 agent="rag_agent",
                 content="Internal accuracy is 91.2% [[cite:1]].",
                 citations=(CitationItem(index=1, source_id="doc-1", title="Internal PDF"),),
                 artifacts={"verified_entities": {"document_id": ["doc-1"]}},
             ),
-            AgentOutput(
+            AgentResult(
                 agent="web_search_agent",
                 content="Published camera-ready accuracy is 92.8% [[cite:1]].",
                 citations=(

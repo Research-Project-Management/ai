@@ -17,15 +17,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
-from ai.agents.editor.context.builder import (
-    build_editor_context_snapshot,
-    format_context_for_prompt,
-    normalize_compile_errors,
-)
-from ai.agents.editor.context.citation_audit import audit_citation_gaps
-from ai.agents.editor.context.preamble import extract_preamble_summary
-from ai.agents.editor.context.structure_audit import audit_page_structure
-from ai.agents.editor.gateway.contracts import (
+from ai.agents.editor.adapters.gateway.contracts import (
     EditorCitationEntry,
     EditorDocument,
     EditorFileInfo,
@@ -36,10 +28,18 @@ from ai.agents.editor.gateway.contracts import (
     EditorSearchHit,
     EditorSymbolCatalog,
 )
-from ai.agents.editor.gateway.http import HttpEditorGateway
+from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
+from ai.agents.editor.capabilities.context.builder import (
+    build_editor_context_snapshot,
+    format_context_for_prompt,
+    normalize_compile_errors,
+)
+from ai.agents.editor.capabilities.context.citation_audit import audit_citation_gaps
+from ai.agents.editor.capabilities.context.preamble import extract_preamble_summary
+from ai.agents.editor.capabilities.context.structure_audit import audit_page_structure
+from ai.agents.editor.capabilities.patching.matcher import check_patch_overlap, resolve_patch
+from ai.agents.editor.capabilities.patching.validator import validate_patched_latex
 from ai.agents.editor.module import build_editor_module
-from ai.agents.editor.patching.matcher import check_patch_overlap, resolve_patch
-from ai.agents.editor.patching.validator import validate_patched_latex
 from ai.main import create_app
 from ai.shared.config.agents import EditorConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
@@ -47,7 +47,7 @@ from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import AgentSpec
+from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.auth import bind_delegation_token, get_delegation_token
 from ai.shared.llm.factory import ChatRunnable
 
@@ -810,7 +810,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=agent_stub,
-        router_llm=router_stub,
+        control_llm=router_stub,
         editor_gateway=fake_gw,
     )
     with TestClient(app) as client:
@@ -899,12 +899,12 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
         ),
         gateway=fake_gw,
     )
-    from ai.shared.contracts.orchestration import AgentRegistry
+    from ai.shared.contracts.agents.registry import AgentRegistry
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="library_agent", description="Fake lib", handler=fake_lib_handler),
-            editor_module.agent_spec,
+            AgentDefinition(name="library_agent", description="Fake lib", handler=fake_lib_handler),
+            editor_module.agent_definition,
         ]
     )
     synth_llm = _scripted_llm(["Added booktabs using peer library findings."])
@@ -912,7 +912,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=synth_llm,
-        router_llm=router_stub,
+        control_llm=router_stub,
         registry=registry,
         editor_gateway=fake_gw,
     )
@@ -1132,7 +1132,7 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
 
 
 def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> None:
-    from ai.shared.contracts.orchestration import AgentRegistry
+    from ai.shared.contracts.agents.registry import AgentRegistry
 
     headers = {"X-Internal-Key": "test-key", "Authorization": "Bearer jwt-ed-hitl"}
 
@@ -1165,7 +1165,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
     approve_app = create_app(
         settings=_test_settings(),
         llm=approve_llm,
-        registry=AgentRegistry([approve_mod.agent_spec]),
+        registry=AgentRegistry([approve_mod.agent_definition]),
         editor_gateway=approve_gw,
     )
     with TestClient(approve_app) as client:
@@ -1232,7 +1232,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
     reject_app = create_app(
         settings=_test_settings(),
         llm=reject_llm,
-        registry=AgentRegistry([reject_mod.agent_spec]),
+        registry=AgentRegistry([reject_mod.agent_definition]),
         editor_gateway=reject_gw,
     )
     with TestClient(reject_app) as client:
@@ -1270,7 +1270,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
 
 
 def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinates() -> None:
-    from ai.shared.contracts.orchestration import AgentRegistry
+    from ai.shared.contracts.agents.registry import AgentRegistry
 
     gw = InMemoryFakeEditorGateway()
     llm = _scripted_llm(
@@ -1319,7 +1319,7 @@ def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinate
     app = create_app(
         settings=_test_settings(),
         llm=llm,
-        registry=AgentRegistry([mod.agent_spec]),
+        registry=AgentRegistry([mod.agent_definition]),
         editor_gateway=gw,
     )
     headers = {"X-Internal-Key": "test-key", "Authorization": "Bearer jwt-ed-sug"}
@@ -1503,7 +1503,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
     app = create_app(
         settings=_test_settings(),
         llm=agent_stub,
-        router_llm=router_stub,
+        control_llm=router_stub,
         editor_gateway=fake_gw,
     )
     with TestClient(app) as client:
@@ -1552,11 +1552,17 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
 
 
 async def test_editor_design_patterns_extensibility() -> None:
-    from ai.agents.editor.patching.contracts import MatchStrategy
-    from ai.agents.editor.patching.matcher import DEFAULT_ANCHOR_STRATEGIES, find_unique_anchor
-    from ai.agents.editor.patching.validator import DEFAULT_VALIDATION_RULES, ValidationContext
-    from ai.agents.editor.tools.application import EditorApplication
-    from ai.agents.editor.tools.registry import build_default_editor_tool_registry
+    from ai.agents.editor.capabilities.patching.contracts import MatchStrategy
+    from ai.agents.editor.capabilities.patching.matcher import (
+        DEFAULT_ANCHOR_STRATEGIES,
+        find_unique_anchor,
+    )
+    from ai.agents.editor.capabilities.patching.validator import (
+        DEFAULT_VALIDATION_RULES,
+        ValidationContext,
+    )
+    from ai.agents.editor.capabilities.tools.application import EditorApplication
+    from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
     from ai.agents.editor.workflow.contracts import EditorAgentConfig
     from ai.agents.editor.workflow.events import NullEditorEvents
     from ai.agents.editor.workflow.nodes import build_editor_nodes
@@ -1667,9 +1673,9 @@ def test_preamble_order_validation_rejects_usepackage_before_documentclass() -> 
 async def test_http_editor_gateway_create_page_and_tool_without_open_page() -> None:
     import pytest
 
-    from ai.agents.editor.tools.contracts import EditorToolRuntime
-    from ai.agents.editor.tools.pages import CreatePageArgs, handle_create_page
-    from ai.agents.editor.tools.registry import build_default_editor_tool_registry
+    from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
+    from ai.agents.editor.capabilities.tools.pages import CreatePageArgs, handle_create_page
+    from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
 
     captured: list[tuple[str, str, dict[str, Any] | None]] = []
 

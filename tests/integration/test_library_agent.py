@@ -18,15 +18,15 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr, ValidationError
 
-from ai.agents.library.gateway.contracts import (
+from ai.agents.library.adapters.gateway.contracts import (
     ItemDetail,
     LibraryGatewayError,
     LibraryOverview,
     LibraryScope,
 )
-from ai.agents.library.gateway.http import HttpLibraryGateway
+from ai.agents.library.adapters.gateway.http import HttpLibraryGateway
+from ai.agents.library.capabilities.tools.registry import build_default_tool_registry
 from ai.agents.library.module import build_library_module
-from ai.agents.library.tools.registry import build_default_tool_registry
 from ai.main import create_app
 from ai.shared.config.agents import LibraryConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
@@ -559,7 +559,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
             ),
         ]
     )
-    from ai.shared.contracts.orchestration import AgentRegistry
+    from ai.shared.contracts.agents.registry import AgentRegistry
 
     mod = build_library_module(
         llm=llm,
@@ -569,7 +569,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
     app = create_app(
         settings=_test_settings(hitl_policy="destructive"),
         llm=llm,
-        registry=AgentRegistry([mod.agent_spec]),
+        registry=AgentRegistry([mod.agent_definition]),
     )
     with TestClient(app) as client:
         res = client.post(
@@ -607,13 +607,13 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             "Đã chuyển bài Attention Is All You Need vào thùng rác.",
         ]
     )
-    from ai.shared.contracts.orchestration import AgentRegistry
+    from ai.shared.contracts.agents.registry import AgentRegistry
 
     mod = build_library_module(llm=approve_llm, gateway=fake_gw)
     app = create_app(
         settings=_test_settings(),
         llm=approve_llm,
-        registry=AgentRegistry([mod.agent_spec]),
+        registry=AgentRegistry([mod.agent_definition]),
     )
     headers = {"X-Internal-Key": "test-key", "Authorization": "Bearer user-tok-hitl"}
 
@@ -676,7 +676,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
     reject_app = create_app(
         settings=_test_settings(),
         llm=reject_llm,
-        registry=AgentRegistry([reject_mod.agent_spec]),
+        registry=AgentRegistry([reject_mod.agent_definition]),
     )
     with TestClient(reject_app) as client:
         p1 = client.post(
@@ -720,7 +720,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
             "Không thể thêm bài vì thư viện đang ở chế độ chỉ đọc.",
         ]
     )
-    from ai.shared.contracts.orchestration import AgentRegistry
+    from ai.shared.contracts.agents.registry import AgentRegistry
 
     mod = build_library_module(
         llm=llm,
@@ -730,7 +730,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
     app = create_app(
         settings=_test_settings(hitl_policy="readonly"),
         llm=llm,
-        registry=AgentRegistry([mod.agent_spec]),
+        registry=AgentRegistry([mod.agent_definition]),
     )
     with TestClient(app) as client:
         res = client.post(
@@ -767,13 +767,13 @@ def test_library_agent_sse_stream_preserves_token_and_emits_hitl_interrupted() -
             json.dumps({"action": "respond", "answer": "Done"}),
         ]
     )
-    from ai.shared.contracts.orchestration import AgentRegistry
+    from ai.shared.contracts.agents.registry import AgentRegistry
 
     mod = build_library_module(llm=llm, gateway=fake_gw)
     app = create_app(
         settings=_test_settings(),
         llm=llm,
-        registry=AgentRegistry([mod.agent_spec]),
+        registry=AgentRegistry([mod.agent_definition]),
     )
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers={"X-Internal-Key": "test-key"})
@@ -914,7 +914,7 @@ def test_library_agent_sse_streams_incremental_tokens_and_hides_planner_json() -
     app = create_app(
         settings=_test_settings(),
         llm=agent_stub,
-        router_llm=router_stub,
+        control_llm=router_stub,
         library_gateway=fake_gw,
     )
     with TestClient(app) as client:

@@ -17,17 +17,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
-from ai.agents.project.analytics.health_audit import (
-    DEFAULT_HEALTH_RULES,
-    HealthAuditContext,
-    HealthFinding,
-    audit_project_health,
-)
-from ai.agents.project.analytics.widget_builder import (
-    build_metric_summary_widget,
-    build_work_item_overview_widget,
-)
-from ai.agents.project.gateway.contracts import (
+from ai.agents.project.adapters.gateway.contracts import (
     ActivityEntry,
     ProjectAnalytics,
     ProjectGatewayError,
@@ -39,13 +29,23 @@ from ai.agents.project.gateway.contracts import (
     WorkItemComment,
     WorkItemSummary,
 )
-from ai.agents.project.gateway.http import HttpProjectGateway
-from ai.agents.project.module import build_project_module
-from ai.agents.project.resolution.resolver import (
+from ai.agents.project.adapters.gateway.http import HttpProjectGateway
+from ai.agents.project.capabilities.analytics.health_audit import (
+    DEFAULT_HEALTH_RULES,
+    HealthAuditContext,
+    HealthFinding,
+    audit_project_health,
+)
+from ai.agents.project.capabilities.analytics.widget_builder import (
+    build_metric_summary_widget,
+    build_work_item_overview_widget,
+)
+from ai.agents.project.capabilities.resolution.resolver import (
     resolve_member,
     resolve_project,
     resolve_workflow_state,
 )
+from ai.agents.project.module import build_project_module
 from ai.main import create_app
 from ai.shared.config.agents import ProjectConfig
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
@@ -53,8 +53,8 @@ from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import get_delegation_token
-from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.llm.factory import ChatRunnable
 
 
@@ -1075,7 +1075,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=agent_stub,
-        router_llm=router_stub,
+        control_llm=router_stub,
         project_gateway=fake_gw,
     )
     with TestClient(app) as client:
@@ -1132,7 +1132,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
     approve_app = create_app(
         settings=_test_settings(hitl_policy="destructive"),
         llm=approve_llm,
-        registry=AgentRegistry([approve_mod.agent_spec]),
+        registry=AgentRegistry([approve_mod.agent_definition]),
         project_gateway=approve_gw,
     )
     with TestClient(approve_app) as client:
@@ -1190,7 +1190,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
     reject_app = create_app(
         settings=_test_settings(hitl_policy="destructive"),
         llm=reject_llm,
-        registry=AgentRegistry([reject_mod.agent_spec]),
+        registry=AgentRegistry([reject_mod.agent_definition]),
         project_gateway=reject_gw,
     )
     with TestClient(reject_app) as client:

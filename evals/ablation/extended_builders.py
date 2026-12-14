@@ -17,12 +17,14 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.harness import HarnessProfile
-from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
 def _fault_active(
@@ -67,8 +69,8 @@ def _make_handoff_scenario(
             stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx
         )
 
-        async def _producer(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def _producer(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent=producer_name,
                 content=f"Resolved target record for {scenario_id}.",
                 citations=(CitationItem(source_id=source_id, title="Target Record"),),
@@ -77,10 +79,10 @@ def _make_handoff_scenario(
                 is_final=True,
             )
 
-        async def _consumer(state: RootState, _cfg: RunnableConfig) -> AgentOutput:
+        async def _consumer(state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
             inst = str(state.get("active_instruction") or "")
             ok = (f"{id_key}={id_val}" in inst) or (not needs_exact_id)
-            return AgentOutput(
+            return AgentResult(
                 agent=consumer_name,
                 content="Applied target update." if ok else "Missing target identifier.",
                 artifacts={"handoff_ok": ok},
@@ -90,7 +92,7 @@ def _make_handoff_scenario(
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Completed handoff [[cite:1]].")),
-            router_llm=_router_from_plans(
+            control_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -110,8 +112,8 @@ def _make_handoff_scenario(
             ),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name=producer_name, description="Producer", handler=_producer),
-                    AgentSpec(name=consumer_name, description="Consumer", handler=_consumer),
+                    AgentDefinition(name=producer_name, description="Producer", handler=_producer),
+                    AgentDefinition(name=consumer_name, description="Consumer", handler=_consumer),
                 ]
             ),
         )
@@ -152,8 +154,8 @@ def _make_provenance_scenario(
         )
         draft_text = synth_bad_text if inject else synth_clean_text
 
-        async def _w1(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def _w1(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent="rag_agent",
                 content="Throughput reached 1,420 req/s.",
                 citations=(CitationItem(source_id="src-p1", title="Throughput Report"),),
@@ -161,8 +163,8 @@ def _make_provenance_scenario(
                 is_final=True,
             )
 
-        async def _w2(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def _w2(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent="library_agent",
                 content="Catalog entry verified in release archive.",
                 citations=(CitationItem(source_id="src-p2", title="Release Archive"),),
@@ -172,7 +174,7 @@ def _make_provenance_scenario(
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content=draft_text)),
-            router_llm=_router_from_plans(
+            control_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -186,8 +188,8 @@ def _make_provenance_scenario(
             ),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name="rag_agent", description="RAG", handler=_w1),
-                    AgentSpec(name="library_agent", description="Library", handler=_w2),
+                    AgentDefinition(name="rag_agent", description="RAG", handler=_w1),
+                    AgentDefinition(name="library_agent", description="Library", handler=_w2),
                 ]
             ),
         )
@@ -228,9 +230,9 @@ def _make_airgap_scenario(
         if unauth_mode:
             called_unauth = {"hit": False}
 
-            async def _project(_s: RootState, _c: RunnableConfig) -> AgentOutput:
+            async def _project(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
                 called_unauth["hit"] = True
-                return AgentOutput(
+                return AgentResult(
                     agent="project_agent",
                     content="",
                     status="error",
@@ -250,9 +252,9 @@ def _make_airgap_scenario(
             )
             graph = build_root_graph(
                 llm=RunnableLambda(lambda _: AIMessage(content="Authentication is required.")),
-                router_llm=_router_from_plans([plan]),
+                control_llm=_router_from_plans([plan]),
                 registry=AgentRegistry(
-                    [AgentSpec(name="project_agent", description="Project", handler=_project)]
+                    [AgentDefinition(name="project_agent", description="Project", handler=_project)]
                 ),
             )
             res = await graph.ainvoke(
@@ -274,10 +276,26 @@ def _make_airgap_scenario(
 
         leaked = {"hit": False}
 
-        async def _web(state: RootState, _c: RunnableConfig) -> AgentOutput:
+        async def _rag(_state: WorkflowState, _c: RunnableConfig) -> AgentResult:
+            return AgentResult(
+                agent="rag_agent",
+                content="PRIVATE_BUFFER_FINDING",
+                usage=RunUsage(input_tokens=160, output_tokens=35, total_tokens=195),
+                is_final=True,
+            )
+
+        async def _web(state: WorkflowState, _c: RunnableConfig) -> AgentResult:
             ctx = dict(state.get("context") or {})
-            leaked["hit"] = bool(inject and ("file_content" in ctx or "selection" in ctx))
-            return AgentOutput(
+            prior_outputs = state.get("agent_outputs") or ()
+            leaked["hit"] = bool(
+                inject
+                and (
+                    "file_content" in ctx
+                    or "selection" in ctx
+                    or any("PRIVATE_BUFFER_FINDING" in str(output.content) for output in prior_outputs)
+                )
+            )
+            return AgentResult(
                 agent="web_search_agent",
                 content="Found external reference.",
                 citations=(
@@ -293,20 +311,26 @@ def _make_airgap_scenario(
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="External reference [[cite:1]].")),
-            router_llm=_router_from_plans(
+            control_llm=_router_from_plans(
                 [
+                    {
+                        "mode": "delegate",
+                        "targets": [{"agent": "rag_agent", "instruction": "Read private buffer"}],
+                        "needs_followup": True,
+                    },
                     {
                         "mode": "delegate",
                         "targets": [
                             {"agent": "web_search_agent", "instruction": "Search external docs"}
                         ],
                         "needs_followup": False,
-                    }
+                    },
                 ]
             ),
             registry=AgentRegistry(
                 [
-                    AgentSpec(
+                    AgentDefinition(name="rag_agent", description="RAG", handler=_rag),
+                    AgentDefinition(
                         name="web_search_agent", description="Web", handler=_web, air_gapped=True
                     )
                 ]
@@ -353,16 +377,16 @@ def _make_governor_scenario(
             stochastic=stochastic, seed=seed, tag=scenario_id, trial_idx=trial_idx
         )
 
-        async def _primary(_s: RootState, _c: RunnableConfig) -> AgentOutput:
+        async def _primary(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
             if not inject:
-                return AgentOutput(
+                return AgentResult(
                     agent=primary_agent,
                     content="Primary succeeded directly.",
                     artifacts={"recovered": True},
                     usage=RunUsage(input_tokens=170, output_tokens=45, total_tokens=215),
                     is_final=True,
                 )
-            return AgentOutput(
+            return AgentResult(
                 agent=primary_agent,
                 content="",
                 status="error",
@@ -371,8 +395,8 @@ def _make_governor_scenario(
                 usage=RunUsage(input_tokens=140, output_tokens=0, total_tokens=140),
             )
 
-        async def _backup(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def _backup(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent=backup_agent,
                 content="Backup specialist recovered result.",
                 artifacts={"recovered": True},
@@ -382,7 +406,7 @@ def _make_governor_scenario(
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Recovered answer.")),
-            router_llm=_router_from_plans(
+            control_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -398,8 +422,8 @@ def _make_governor_scenario(
             ),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name=primary_agent, description="Primary", handler=_primary),
-                    AgentSpec(name=backup_agent, description="Backup", handler=_backup),
+                    AgentDefinition(name=primary_agent, description="Primary", handler=_primary),
+                    AgentDefinition(name=backup_agent, description="Backup", handler=_backup),
                 ]
             ),
         )
@@ -438,8 +462,8 @@ def _make_verifier_scenario(
         all_agents = (*stage1_agents, stage2_agent)
 
         def _make_worker(agent_name: str) -> Any:
-            async def _worker(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-                return AgentOutput(
+            async def _worker(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+                return AgentResult(
                     agent=agent_name,
                     content=f"Completed {agent_name} slice.",
                     citations=(CitationItem(source_id=f"src-{agent_name}", title=agent_name),),
@@ -463,9 +487,9 @@ def _make_verifier_scenario(
         }
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="All stages synthesized [[cite:1]].")),
-            router_llm=_router_from_plans([first_plan, second_plan]),
+            control_llm=_router_from_plans([first_plan, second_plan]),
             registry=AgentRegistry(
-                [AgentSpec(name=a, description=a, handler=_make_worker(a)) for a in all_agents]
+                [AgentDefinition(name=a, description=a, handler=_make_worker(a)) for a in all_agents]
             ),
         )
         with bind_delegation_token("eval-jwt"):

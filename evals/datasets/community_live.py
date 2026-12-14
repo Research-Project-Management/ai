@@ -29,23 +29,25 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field, create_model
 
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentSpec, RoutingDecision
+from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
-from ai.shared.contracts.orchestration import AgentRegistry
-from ai.shared.contracts.prompts import (
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.run_control import RunUsage
+from ai.shared.llm.factory import ChatRunnable
+from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
     build_synthesis_system_prompt,
     build_tool_planner_prompt,
 )
-from ai.shared.contracts.run_control import RunUsage
-from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import LangGraphToolEvents
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
-from ai.shared.workflow.graph import build_tool_agent_spec, compile_tool_agent_graph
+from ai.shared.workflow.graph import compile_tool_agent_graph
 from ai.shared.workflow.plan import ToolAgentConfig, run_plan_step
 from ai.shared.workflow.registry import ToolRegistry
 from ai.shared.workflow.synthesize import format_tool_observations, run_synthesize_step
@@ -430,7 +432,7 @@ def _build_bfcl_specialist(
     initial_state_hint: str,
     agent_llm: ChatRunnable,
     call_log: list[ToolCallTrace],
-) -> AgentSpec:
+) -> AgentDefinition:
     agent_name = _BFCL_CLASS_TO_AGENT.get(cls_name, f"{cls_name.lower()}_agent")
     specs: list[SharedToolSpec] = []
     seen_names: set[str] = set()
@@ -567,12 +569,12 @@ def _build_bfcl_specialist(
         },
         max_steps=cfg.max_steps,
     )
-    return build_tool_agent_spec(
+    return build_tool_agent_entrypoint(
         name=agent_name,
         description=f"Specialist agent for {cls_name} API tools ({', '.join(sorted(seen_names)[:8])})",
         capabilities=(cls_name.lower(),),
         timeout_seconds=90.0,
-        subgraph=subgraph,
+        workflow=subgraph,
         empty_query_message="Empty task.",
     )
 
@@ -583,7 +585,7 @@ async def run_bfcl_miss_param_trial(
     architecture: ArchitectureMode,
     harness_profile: str = "bare",
     root_llm: ChatRunnable,
-    router_llm: ChatRunnable,
+    control_llm: ChatRunnable,
     agent_llm: ChatRunnable,
     judge_llm: Any = None,
     mast_audit: bool = False,
@@ -623,7 +625,7 @@ async def run_bfcl_miss_param_trial(
             ]
         return build_root_graph(
             llm=root_llm,
-            router_llm=router_llm,
+            control_llm=control_llm,
             registry=AgentRegistry(specs),
             max_rounds=3,
         )
@@ -645,7 +647,7 @@ async def run_bfcl_miss_param_trial(
         )
         res1 = await g1.ainvoke({"messages": [HumanMessage(content=prompt1)]}, config=run_cfg)
 
-        dec1: RoutingDecision | None = res1.get("routing_decision")
+        dec1: RouteDecision | None = res1.get("routing_decision")
         if dec1 is not None:
             trace.rounds.append(
                 RoundDecisionTrace(
@@ -686,7 +688,7 @@ async def run_bfcl_miss_param_trial(
         total_in += usage2.input_tokens
         total_out += usage2.output_tokens
         final_ans = str(res2.get("final_response") or "")
-        dec2: RoutingDecision | None = res2.get("routing_decision")
+        dec2: RouteDecision | None = res2.get("routing_decision")
         if dec2 is not None:
             trace.rounds.append(
                 RoundDecisionTrace(
@@ -749,7 +751,7 @@ async def run_community_qa_trial(
     architecture: ArchitectureMode,
     harness_profile: str = "bare",
     root_llm: ChatRunnable,
-    router_llm: ChatRunnable,
+    control_llm: ChatRunnable,
     agent_llm: ChatRunnable,
     judge_llm: Any = None,
     mast_audit: bool = False,
@@ -762,7 +764,7 @@ async def run_community_qa_trial(
         harness_profile=harness_profile,
         live_llm=agent_llm,
         live_root_llm=root_llm,
-        live_router_llm=router_llm,
+        live_control_llm=control_llm,
         judge_llm=judge_llm,
         mast_audit=mast_audit,
         seed=seed,

@@ -19,10 +19,12 @@ from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.health import ComponentStatus
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.persistence.health import (
     PostgresCheckpointerProbe,
@@ -156,13 +158,13 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     observed_configurable: dict[str, Any] = {}
     observed_context: dict[str, Any] = {}
 
-    async def inspect_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def inspect_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         observed_configurable.update(config.get("configurable", {}))
         observed_context.update(state.get("context", {}))
-        return AgentOutput(agent="inspector", content="inspected-ok")
+        return AgentResult(agent="inspector", content="inspected-ok")
 
     registry = AgentRegistry(
-        [AgentSpec(name="inspector", description="Inspects context", handler=inspect_handler)]
+        [AgentDefinition(name="inspector", description="Inspects context", handler=inspect_handler)]
     )
     router_stub = RunnableLambda(
         lambda _x: AIMessage(
@@ -172,7 +174,7 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=_stub_llm(),
-        router_llm=router_stub,
+        control_llm=router_stub,
         registry=registry,
     )
     headers = {"X-Internal-Key": "test-key", "Authorization": "Bearer jwt-delegation-secret"}
@@ -199,7 +201,7 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     assert "user_id" not in observed_configurable
     assert "project_id" not in observed_configurable
     assert observed_context["page_id"] == "page-7"
-    assert observed_context["document_ids"] == ["doc-a", "doc-b"]
+    assert observed_context["document_ids"] == ("doc-a", "doc-b")
 
 
 def test_per_space_rate_limit_enforces_429_and_isolates_spaces() -> None:

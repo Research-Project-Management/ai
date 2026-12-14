@@ -1,0 +1,18 @@
+{
+  "evaluation_id": "paper_workload_5112142aa686",
+  "services": ["Qdrant 127.0.0.1:27519"],
+  "papers": 30,
+  "chunks_indexed": 120,
+  "ingestion_concurrency": 4,
+  "ingestion_ms": 24694.12,
+  "retrieval_queries": 8,
+  "retrieval_ms": 2969.76,
+  "retrieval_result_counts": [5, 5, 5, 5, 5, 5, 5, 5],
+  "foreign_space_result_count": 0,
+  "gate": "PASS",
+  "limitations": [
+    "Synthetic text and deterministic hash embeddings are used.",
+    "This measures Qdrant/indexing/retrieval transport, not PDF parsing or model quality.",
+    "Production SLO requires the real embedding provider and worker queue."
+  ]
+}

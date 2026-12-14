@@ -1,0 +1,13 @@
+{
+  "evaluation_id": "orchestrator_postgres_recovery_2026-12-14",
+  "case": "postgres_checkpoint_cross_lifecycle_recovery",
+  "service": "Postgres local container",
+  "first_response_present": true,
+  "recovered_response_present": true,
+  "message_count_after_restart": 2,
+  "gate": "PASS",
+  "limitations": [
+    "The test uses a temporary database and a local container, not the production database.",
+    "Worker/process crash injection and concurrent failover remain separate cases."
+  ]
+}

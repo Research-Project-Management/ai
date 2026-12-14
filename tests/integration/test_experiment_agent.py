@@ -104,7 +104,7 @@ def test_active_experiments_policy_routes_and_executes_deterministic_stats_and_s
     """`ActiveExperimentsContextPolicy` upgrades `direct` fallback to `experiment_agent` over SSE."""
     gw = _seeded_gateway()
     # Router returns `direct`, which `ActiveExperimentsContextPolicy` deterministically upgrades!
-    router_llm = _scripted_llm([json.dumps({"mode": "direct", "reasoning": "fallback"})])
+    control_llm = _scripted_llm([json.dumps({"mode": "direct", "reasoning": "fallback"})])
     agent_llm = _scripted_llm(
         [
             json.dumps(
@@ -138,7 +138,7 @@ def test_active_experiments_policy_routes_and_executes_deterministic_stats_and_s
     app = create_app(
         _test_settings(),
         llm=agent_llm,
-        router_llm=router_llm,
+        control_llm=control_llm,
         experiment_gateway=gw,
     )
     with TestClient(app) as client:
@@ -176,7 +176,7 @@ def test_active_experiments_policy_routes_and_executes_deterministic_stats_and_s
 def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> None:
     """`govern_run_lifecycle(action='freeze')` pauses for HITL approval and respects resume."""
     gw = _seeded_gateway()
-    router_llm = _scripted_llm(
+    control_llm = _scripted_llm(
         [
             json.dumps(
                 {
@@ -220,7 +220,7 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
     app = create_app(
         _test_settings(hitl_policy="destructive"),
         llm=agent_llm,
-        router_llm=router_llm,
+        control_llm=control_llm,
         experiment_gateway=gw,
     )
     with TestClient(app) as client:
@@ -265,7 +265,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
         revert_calls.append((request.method, request.url.path))
         return httpx.Response(200, json={"success": True, "data": {"reverted": True}})
 
-    router_llm = _scripted_llm([json.dumps({"mode": "direct", "reasoning": "unused"})])
+    control_llm = _scripted_llm([json.dumps({"mode": "direct", "reasoning": "unused"})])
     agent_llm = _scripted_llm(
         [
             json.dumps(
@@ -298,7 +298,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
     app = create_app(
         _test_settings(backend_url="http://revert.backend.test"),
         llm=agent_llm,
-        router_llm=router_llm,
+        control_llm=control_llm,
         experiment_gateway=gw,
     )
     with TestClient(app) as client:
@@ -344,7 +344,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
 def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
     """Round 1 `experiment_agent` exports LaTeX table -> Round 2 `editor_agent` proposes `.tex` diff."""
     gw = _seeded_gateway()
-    router_llm = _scripted_llm(
+    control_llm = _scripted_llm(
         [
             json.dumps(
                 {
@@ -430,7 +430,7 @@ def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
     app = create_app(
         _test_settings(),
         llm=shared_llm,
-        router_llm=router_llm,
+        control_llm=control_llm,
         experiment_gateway=gw,
     )
     with TestClient(app) as client:

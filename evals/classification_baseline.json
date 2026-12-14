@@ -1,0 +1,12 @@
+[
+  {"text": "Xin chào", "intent": "conversation"},
+  {"text": "Tìm paper về multi-agent", "intent": "research"},
+  {"text": "Nghiên cứu tài liệu về RAG", "intent": "research"},
+  {"text": "Sửa lại tài liệu này", "intent": "edit_document"},
+  {"text": "Viết lại đoạn này bằng tiếng Anh", "intent": "edit_document"},
+  {"text": "Theo dõi milestone của dự án", "intent": "manage_project"},
+  {"text": "Tạo task cho dự án", "intent": "manage_project"},
+  {"text": "Chạy benchmark và phân tích kết quả", "intent": "analyze_experiment"},
+  {"text": "Kiểm tra kết quả experiment", "intent": "analyze_experiment"},
+  {"text": "Giúp tôi với việc này", "intent": "general_request"}
+]

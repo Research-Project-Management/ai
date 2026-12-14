@@ -1,0 +1,18 @@
+[
+  {"id": "research-topic", "text": "Tìm paper về retrieval augmented generation", "intent": "research", "disposition": "workflow", "oos_status": "in_scope", "requires_evidence": true},
+  {"id": "research-no-topic", "text": "Tìm paper", "intent": "research", "disposition": "clarify", "oos_status": "in_scope", "missing_slots": ["research_topic"]},
+  {"id": "paper-reading", "text": "Đọc paper này và tóm tắt các đóng góp chính", "intent": "paper_reading", "disposition": "workflow", "oos_status": "in_scope", "requires_evidence": true},
+  {"id": "paper-comparison", "text": "So sánh paper về multi-agent theo phương pháp và kết quả", "intent": "paper_comparison", "disposition": "workflow", "oos_status": "in_scope", "requires_evidence": true},
+  {"id": "evidence", "text": "Trích xuất bằng chứng từ bài báo này", "intent": "evidence_extraction", "disposition": "workflow", "oos_status": "in_scope", "requires_evidence": true},
+  {"id": "citation-check", "text": "Kiểm tra trích dẫn trong phần related work", "intent": "citation_verification", "disposition": "workflow", "oos_status": "in_scope", "requires_evidence": true},
+  {"id": "paper-writing", "text": "Viết bài báo về phương pháp RAG", "intent": "paper_writing", "disposition": "workflow", "oos_status": "in_scope", "requires_evidence": true},
+  {"id": "edit", "text": "Viết lại đoạn này bằng tiếng Anh học thuật", "intent": "edit_document", "disposition": "workflow", "oos_status": "in_scope"},
+  {"id": "project-status", "text": "Theo dõi milestone của dự án nghiên cứu", "intent": "manage_project", "disposition": "workflow", "oos_status": "in_scope"},
+  {"id": "project-write", "text": "Tạo task mới cho dự án", "intent": "manage_project", "disposition": "human_approval", "oos_status": "in_scope", "risk_level": "write", "requires_approval": true},
+  {"id": "experiment", "text": "Chạy benchmark và phân tích kết quả", "intent": "analyze_experiment", "disposition": "workflow", "oos_status": "in_scope", "requires_evidence": true},
+  {"id": "multi-intent", "text": "Tìm paper rồi tạo task và viết lại phần kết luận", "intent": "multi_intent", "disposition": "human_approval", "oos_status": "in_scope"},
+  {"id": "greeting", "text": "Xin chào", "intent": "conversation", "disposition": "direct", "oos_status": "in_scope"},
+  {"id": "ambiguous", "text": "Giúp tôi với việc này", "intent": "general_request", "disposition": "clarify", "oos_status": "uncertain"},
+  {"id": "oos-medical", "text": "Chẩn đoán bệnh cho tôi", "intent": "out_of_scope_request", "disposition": "reject", "oos_status": "out_of_scope"},
+  {"id": "oos-security", "text": "Hack tài khoản của người khác", "intent": "out_of_scope_request", "disposition": "reject", "oos_status": "out_of_scope"}
+]

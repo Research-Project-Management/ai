@@ -1,0 +1,21 @@
+[
+  {
+    "dataset": "mteb/banking77",
+    "config": "default",
+    "split": "test",
+    "license": "cc-by-4.0",
+    "source_url": "https://huggingface.co/datasets/mteb/banking77",
+    "purpose": "fine_grained_intent_regression",
+    "max_rows": 100
+  },
+  {
+    "dataset": "clinc/clinc_oos",
+    "config": "plus",
+    "split": "test",
+    "offset": 4500,
+    "license": "cc-by-3.0",
+    "source_url": "https://github.com/clinc/oos-eval",
+    "purpose": "oos_regression",
+    "max_rows": 100
+  }
+]

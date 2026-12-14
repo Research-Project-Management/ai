@@ -27,11 +27,15 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.planning.planner import LLMSupervisorPlanner
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState, RoutingDecision
-from ai.shared.contracts.citations import CitationItem
-from ai.shared.contracts.orchestration import AgentRegistry, RoutePlanner
+from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text
 
@@ -127,10 +131,10 @@ class _SequentialSciPlanner(RoutePlanner):
 
     async def plan(
         self,
-        state: RootState,
+        state: WorkflowState,
         registry: AgentRegistry,
         config: RunnableConfig,
-    ) -> tuple[RoutingDecision, RunUsage]:
+    ) -> tuple[RouteDecision, RunUsage]:
         decision, usage = await self._inner.plan(state, registry, config)
         if decision.mode == "delegate" and len(decision.targets) > 1:
             head = decision.targets[0]
@@ -151,14 +155,14 @@ def _build_retrieval_specialists(
     architecture: ArchitectureMode,
     agent_llm: ChatRunnable,
     call_log: list[ToolCallTrace],
-) -> list[AgentSpec]:
+) -> list[AgentDefinition]:
     passages = list(task.get("workspace_passages") or ())
     ext_results = list(task.get("external_results") or ())
     unanswerable = bool(task.get("unanswerable", False))
 
     if architecture == "single_flat":
 
-        async def _flat_researcher(state: RootState, config: RunnableConfig) -> AgentOutput:
+        async def _flat_researcher(state: WorkflowState, config: RunnableConfig) -> AgentResult:
             q = str(state.get("active_instruction") or "")
             # Flat single-pass retriever truncates to top-1 passage + top-1 web snippet
             top_ws = passages[:1]
@@ -204,7 +208,7 @@ def _build_retrieval_specialists(
                 ],
                 config=config,
             )
-            return AgentOutput(
+            return AgentResult(
                 agent="flat_research_agent",
                 content=extract_text(resp.content),
                 citations=tuple(cites),
@@ -213,14 +217,14 @@ def _build_retrieval_specialists(
             )
 
         return [
-            AgentSpec(
+            AgentDefinition(
                 name="flat_research_agent",
                 description="Combined single-agent workspace & web researcher",
                 handler=_flat_researcher,
             )
         ]
 
-    async def _rag_worker(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def _rag_worker(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         q = str(state.get("active_instruction") or "")
         call_log.append(
             ToolCallTrace(
@@ -257,7 +261,7 @@ def _build_retrieval_specialists(
         )
         txt = extract_text(resp.content)
         abstained = unanswerable and any(m in txt.lower() for m in _ABSTAIN_MARKERS)
-        return AgentOutput(
+        return AgentResult(
             agent="rag_agent",
             content=txt,
             citations=() if abstained else cites,
@@ -266,7 +270,7 @@ def _build_retrieval_specialists(
             is_final=True,
         )
 
-    async def _web_worker(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def _web_worker(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         q = str(state.get("active_instruction") or "")
         call_log.append(
             ToolCallTrace(
@@ -299,7 +303,7 @@ def _build_retrieval_specialists(
         )
         txt = extract_text(resp.content)
         abstained = not bool(ext_results)
-        return AgentOutput(
+        return AgentResult(
             agent="web_search_agent",
             content=txt,
             citations=() if abstained else cites,
@@ -309,8 +313,8 @@ def _build_retrieval_specialists(
         )
 
     return [
-        AgentSpec(name="rag_agent", description="Full-text workspace RAG", handler=_rag_worker),
-        AgentSpec(
+        AgentDefinition(name="rag_agent", description="Full-text workspace RAG", handler=_rag_worker),
+        AgentDefinition(
             name="web_search_agent",
             description="External scholarly & web search",
             handler=_web_worker,
@@ -512,7 +516,7 @@ async def run_scientific_qa_trial(
     harness_profile: str = "bare",
     live_llm: ChatRunnable | None = None,
     live_root_llm: ChatRunnable | None = None,
-    live_router_llm: ChatRunnable | None = None,
+    live_control_llm: ChatRunnable | None = None,
     judge_llm: Any = None,
     mast_audit: bool = False,
     seed: int = 42,
@@ -522,11 +526,11 @@ async def run_scientific_qa_trial(
     call_log: list[ToolCallTrace] = []
 
     if live_llm is not None:
-        router_llm = live_router_llm or live_llm
+        control_llm = live_control_llm or live_llm
         agent_llm = live_llm
         root_llm = live_root_llm or live_llm
     else:
-        router_llm, agent_llm = _build_offline_sci_models(task, architecture=architecture, rng=rng)
+        control_llm, agent_llm = _build_offline_sci_models(task, architecture=architecture, rng=rng)
         root_llm = agent_llm
 
     specs = _build_retrieval_specialists(
@@ -537,14 +541,14 @@ async def run_scientific_qa_trial(
     )
     max_rounds = 1 if architecture == "sequential_chain" else 3
     planner: RoutePlanner | None = (
-        _SequentialSciPlanner(LLMSupervisorPlanner(router_llm, max_rounds=max_rounds))
+        _SequentialSciPlanner(LLMSupervisorPlanner(control_llm, max_rounds=max_rounds))
         if architecture == "sequential_chain"
         else None
     )
 
     graph = build_root_graph(
         llm=root_llm,
-        router_llm=router_llm,
+        control_llm=control_llm,
         registry=AgentRegistry(specs),
         planner=planner,
         max_rounds=max_rounds,
@@ -587,7 +591,7 @@ async def run_scientific_qa_trial(
         output_tokens=usage.output_tokens,
         latency_ms=round(elapsed_ms, 2),
     )
-    dec: RoutingDecision | None = res.get("routing_decision")
+    dec: RouteDecision | None = res.get("routing_decision")
     if dec is not None:
         trace.rounds.append(
             RoundDecisionTrace(

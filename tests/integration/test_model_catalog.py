@@ -19,6 +19,7 @@ from ai.shared.llm.catalog import (
     DEFAULT_CATALOG,
     list_model_catalog,
     resolve_catalog_override,
+    resolve_user_model,
 )
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.override import parse_llm_override
@@ -38,8 +39,8 @@ def _test_settings() -> Settings:
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform-secret"),
             model="gemini-2.5-flash",
-            router_model="deepseek-v4-flash",
-            agent_model="deepseek-v4-pro",
+            control_model="deepseek-v4-flash",
+            specialist_model="deepseek-v4-pro",
         ),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
@@ -84,6 +85,10 @@ def test_resolve_catalog_override_enforces_whitelist_and_byok_precedence() -> No
     assert resolve_catalog_override("gpt-4-unlisted-hack", cfg) is None
     assert resolve_catalog_override("deepseek-chat", cfg) is None
     assert resolve_catalog_override("deepseek-reasoner", cfg) is None
+    assert resolve_user_model("deepseek-v4-flash") is not None
+    assert resolve_user_model("auto") is None
+    with pytest.raises(ValueError, match="Unknown or unavailable model"):
+        resolve_user_model("deepseek-chat")
 
     selected = resolve_catalog_override("deepseek-v4-flash", cfg)
     assert selected is not None
@@ -95,6 +100,7 @@ def test_resolve_catalog_override_enforces_whitelist_and_byok_precedence() -> No
     ctx = {
         "llm_override": {
             "api_key": "sk-user-byok",
+            "credential_id": "openrouter",
             "model": "custom-model",
             "base_url": "https://byok.example/v1",
         },
@@ -102,6 +108,7 @@ def test_resolve_catalog_override_enforces_whitelist_and_byok_precedence() -> No
     chosen = parse_llm_override(ctx) or resolve_catalog_override("deepseek-v4-flash", cfg)
     assert chosen is not None
     assert chosen.api_key.get_secret_value() == "sk-user-byok"
+    assert chosen.credential_id == "openrouter"
     assert chosen.model == "custom-model"
 
 

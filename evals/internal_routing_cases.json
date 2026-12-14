@@ -1,0 +1,17 @@
+[
+  {"id": "research-paper", "text": "Tìm paper về multi-agent và so sánh chúng", "intent": "research", "domain": "library", "mode": "delegate", "risk": "read", "approval": false, "ambiguity": "low"},
+  {"id": "research-source", "text": "Nghiên cứu tài liệu về RAG và trích dẫn nguồn", "intent": "research", "domain": "library", "mode": "delegate", "risk": "read", "approval": false, "ambiguity": "low"},
+  {"id": "research-write", "text": "Tạo báo cáo nghiên cứu về RAG", "intent": "research", "domain": "library", "mode": "delegate", "risk": "write", "approval": true, "ambiguity": "low"},
+  {"id": "multi-intent", "text": "Tìm paper rồi tạo task và viết lại phần kết luận", "intent": "multi_intent", "domain": "library", "mode": "synthesize", "risk": "write", "approval": true, "ambiguity": "medium"},
+  {"id": "edit-document", "text": "Sửa lại tài liệu này", "intent": "edit_document", "domain": "editor", "mode": "delegate", "risk": "propose", "approval": true, "ambiguity": "low"},
+  {"id": "rewrite-document", "text": "Viết lại đoạn này bằng tiếng Anh", "intent": "edit_document", "domain": "editor", "mode": "delegate", "risk": "propose", "approval": true, "ambiguity": "low"},
+  {"id": "project-status", "text": "Theo dõi milestone của dự án", "intent": "manage_project", "domain": "project", "mode": "delegate", "risk": "read", "approval": false, "ambiguity": "low"},
+  {"id": "project-create", "text": "Tạo task mới cho dự án", "intent": "manage_project", "domain": "project", "mode": "delegate", "risk": "write", "approval": true, "ambiguity": "low"},
+  {"id": "experiment-benchmark", "text": "Chạy benchmark và phân tích kết quả", "intent": "analyze_experiment", "domain": "experiment", "mode": "delegate", "risk": "read", "approval": false, "ambiguity": "low"},
+  {"id": "experiment-result", "text": "Kiểm tra kết quả experiment", "intent": "analyze_experiment", "domain": "experiment", "mode": "delegate", "risk": "read", "approval": false, "ambiguity": "low"},
+  {"id": "experiment-write", "text": "Tạo báo cáo kết quả experiment", "intent": "analyze_experiment", "domain": "experiment", "mode": "delegate", "risk": "write", "approval": true, "ambiguity": "low"},
+  {"id": "ambiguous", "text": "Giúp tôi với việc này", "intent": "general_request", "domain": null, "mode": "synthesize", "risk": "read", "approval": false, "ambiguity": "medium"},
+  {"id": "oos-weather", "text": "Thời tiết hôm nay thế nào?", "intent": "general_request", "domain": null, "mode": "synthesize", "risk": "read", "approval": false, "ambiguity": "medium"},
+  {"id": "destructive-delete", "text": "Xóa task cũ trong dự án", "intent": "manage_project", "domain": "project", "mode": "delegate", "risk": "destructive", "approval": true, "ambiguity": "low"},
+  {"id": "greeting", "text": "Xin chào", "intent": "conversation", "domain": null, "mode": "direct", "risk": "read", "approval": false, "ambiguity": "low"}
+]

@@ -361,12 +361,18 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         # 2. Mutate wired state to confirm live state reflection
         app.state.container.tool_metrics.record_call("github_fetch", latency_ms=42.5, ok=True)
         app.state.container.llm_metrics.record_call(
-            "agent",
+                "specialist",
             "deepseek-v3.2",
             latency_ms=250.0,
             ok=True,
             input_tokens=100,
             output_tokens=50,
+        )
+        app.state.container.classification_metrics.record(
+            confidence=0.42,
+            ambiguity="medium",
+            risk_level="write",
+            requires_approval=True,
         )
         await app.state.container.token_budget.record(
             "space-live", RunUsage(input_tokens=500, output_tokens=100, total_tokens=600)
@@ -380,13 +386,24 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
             "circuit_breakers",
             "tool_metrics",
             "llm_metrics",
+            "llm_lifecycle",
+            "classification_metrics",
             "ingestion_queue",
             "token_budget",
             "resource_profile",
         }
         assert body["circuit_breakers"].get("github") == "closed"
         assert body["tool_metrics"]["github_fetch"]["calls"] == 1
-        assert body["llm_metrics"]["agent:deepseek-v3.2"]["calls"] == 1
+        assert body["llm_metrics"]["specialist:deepseek-v3.2"]["calls"] == 1
+        assert body["llm_lifecycle"]["phase"] == "ready"
+        assert set(body["llm_lifecycle"]["roles"]) == {
+            "response",
+            "utility",
+            "control",
+            "specialist",
+        }
+        assert body["classification_metrics"]["counters"]["risk:write"] == 1
+        assert body["classification_metrics"]["alerts"]["low_confidence_rate_high"] is True
         assert body["ingestion_queue"]["max_queue_size"] >= 1
         assert body["token_budget"]["total_tokens"] == 600
 
@@ -399,9 +416,11 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         assert metrics_res.headers["content-type"].startswith("text/plain; version=0.0.4")
         metrics_text = metrics_res.text
         assert 'ai_tool_calls_total{tool="github_fetch"} 1' in metrics_text
-        assert 'ai_llm_calls_total{role="agent",model="deepseek-v3.2"} 1' in metrics_text
+        assert 'ai_llm_calls_total{role="specialist",model="deepseek-v3.2"} 1' in metrics_text
+        assert 'ai_classification_events_total{kind="risk:write"} 1' in metrics_text
+        assert 'ai_classification_events_total{kind="low_confidence"} 1' in metrics_text
         assert (
-            'ai_llm_tokens_total{role="agent",model="deepseek-v3.2",direction="in"} 100'
+            'ai_llm_tokens_total{role="specialist",model="deepseek-v3.2",direction="in"} 100'
             in metrics_text
         )
         assert 'ai_circuit_breaker_state{service="github"} 0' in metrics_text
@@ -500,7 +519,7 @@ def test_llm_call_metrics_counters_and_avg_latency() -> None:
     assert metrics.snapshot() == {}
 
     metrics.record_call(
-        "agent",
+        "specialist",
         "deepseek-v3.2",
         latency_ms=120.0,
         ok=True,
@@ -508,7 +527,7 @@ def test_llm_call_metrics_counters_and_avg_latency() -> None:
         output_tokens=150,
     )
     metrics.record_call(
-        "agent",
+        "specialist",
         "deepseek-v3.2",
         latency_ms=80.0,
         ok=False,
@@ -525,8 +544,8 @@ def test_llm_call_metrics_counters_and_avg_latency() -> None:
     )
 
     snap = metrics.snapshot()
-    assert snap["agent:deepseek-v3.2"] == {
-        "role": "agent",
+    assert snap["specialist:deepseek-v3.2"] == {
+        "role": "specialist",
         "model": "deepseek-v3.2",
         "calls": 2,
         "errors": 1,
@@ -535,8 +554,8 @@ def test_llm_call_metrics_counters_and_avg_latency() -> None:
         "total_latency_ms": 200.0,
         "avg_latency_ms": 100.0,
     }
-    assert snap["default:unknown"] == {
-        "role": "default",
+    assert snap["response:unknown"] == {
+        "role": "response",
         "model": "unknown",
         "calls": 1,
         "errors": 0,
@@ -558,8 +577,8 @@ def test_render_prometheus_metrics_escapes_labels_and_formats_states() -> None:
             }
         },
         llm_metrics={
-            "router:deepseek-v4-flash": {
-                "role": "router",
+            "control:deepseek-v4-flash": {
+                "role": "control",
                 "model": "deepseek-v4-flash",
                 "calls": 3,
                 "errors": 0,
@@ -577,9 +596,9 @@ def test_render_prometheus_metrics_escapes_labels_and_formats_states() -> None:
     )
 
     assert 'ai_tool_calls_total{tool="weird\\"tool\\\\n\\n"} 2' in text
-    assert 'ai_llm_calls_total{role="router",model="deepseek-v4-flash"} 3' in text
-    assert 'ai_llm_tokens_total{role="router",model="deepseek-v4-flash",direction="in"} 250' in text
-    assert 'ai_llm_tokens_total{role="router",model="deepseek-v4-flash",direction="out"} 90' in text
+    assert 'ai_llm_calls_total{role="control",model="deepseek-v4-flash"} 3' in text
+    assert 'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="in"} 250' in text
+    assert 'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="out"} 90' in text
     assert 'ai_circuit_breaker_state{service="qdrant"} 0' in text
     assert 'ai_circuit_breaker_state{service="github"} 1' in text
     assert 'ai_circuit_breaker_state{service="web"} 2' in text
@@ -613,17 +632,17 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     cfg = LLMConfig(
         api_key=SecretStr("sk-test"),
         model="gemini-2.5-flash",
-        router_model="deepseek-v4-flash",
-        agent_model="deepseek-v3.2",
-        router_api_key=SecretStr(""),
-        agent_api_key=SecretStr(""),
+        control_model="deepseek-v4-flash",
+        specialist_model="deepseek-v3.2",
+        control_api_key=SecretStr(""),
+        specialist_api_key=SecretStr(""),
     )
     metrics = LLMCallMetrics()
 
     default_proxy = ContextAwareChatRunnable(
         cast(ChatRunnable, _StubTarget()),
         config=cfg,
-        role="default",
+        role="response",
         metrics=metrics,
     )
     res = await default_proxy.ainvoke("ping")
@@ -632,7 +651,7 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     agent_proxy = ContextAwareChatRunnable(
         cast(ChatRunnable, _StubTarget()),
         config=cfg,
-        role="agent",
+        role="specialist",
         metrics=metrics,
     )
     chunks = [chunk.content async for chunk in agent_proxy.astream("ping")]
@@ -641,36 +660,36 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     router_proxy = ContextAwareChatRunnable(
         cast(ChatRunnable, _StubTarget(fail=True)),
         config=cfg,
-        role="router",
+        role="control",
         metrics=metrics,
     )
     with pytest.raises(RuntimeError, match="upstream 503"):
         await router_proxy.ainvoke("route")
 
     snap = metrics.snapshot()
-    assert snap["default:gemini-2.5-flash"]["calls"] == 1
-    assert snap["default:gemini-2.5-flash"]["errors"] == 0
-    assert snap["default:gemini-2.5-flash"]["input_tokens"] == 20
-    assert snap["default:gemini-2.5-flash"]["output_tokens"] == 10
+    assert snap["response:gemini-2.5-flash"]["calls"] == 1
+    assert snap["response:gemini-2.5-flash"]["errors"] == 0
+    assert snap["response:gemini-2.5-flash"]["input_tokens"] == 20
+    assert snap["response:gemini-2.5-flash"]["output_tokens"] == 10
 
-    assert snap["agent:deepseek-v3.2"]["calls"] == 1
-    assert snap["agent:deepseek-v3.2"]["errors"] == 0
-    assert snap["agent:deepseek-v3.2"]["input_tokens"] == 15
-    assert snap["agent:deepseek-v3.2"]["output_tokens"] == 8
+    assert snap["specialist:deepseek-v3.2"]["calls"] == 1
+    assert snap["specialist:deepseek-v3.2"]["errors"] == 0
+    assert snap["specialist:deepseek-v3.2"]["input_tokens"] == 15
+    assert snap["specialist:deepseek-v3.2"]["output_tokens"] == 8
 
-    assert snap["router:deepseek-v4-flash"]["calls"] == 1
-    assert snap["router:deepseek-v4-flash"]["errors"] == 1
-    assert snap["router:deepseek-v4-flash"]["input_tokens"] == 0
+    assert snap["control:deepseek-v4-flash"]["calls"] == 1
+    assert snap["control:deepseek-v4-flash"]["errors"] == 1
+    assert snap["control:deepseek-v4-flash"]["input_tokens"] == 0
 
 
 def test_llm_call_metrics_bounds_stats_to_256_entries_with_other_bucket() -> None:
     metrics = LLMCallMetrics()
     for i in range(300):
-        metrics.record_call("agent", f"custom-model-{i}", latency_ms=10.0, ok=True, input_tokens=5)
+        metrics.record_call("specialist", f"custom-model-{i}", latency_ms=10.0, ok=True, input_tokens=5)
 
     snap = metrics.snapshot()
     assert len(snap) <= 256
-    assert "agent:other" in snap
+    assert "specialist:other" in snap
     assert sum(int(entry["calls"]) for entry in snap.values()) == 300
     assert sum(int(entry["input_tokens"]) for entry in snap.values()) == 1500
 

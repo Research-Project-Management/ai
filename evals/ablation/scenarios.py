@@ -13,17 +13,14 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import (
-    AgentOutput,
-    AgentSpec,
-    RootState,
-    reduce_harness_telemetry,
-)
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
-from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState, reduce_harness_telemetry
 
 
 def _extract_telemetry(res: Mapping[str, Any]) -> HarnessTelemetry:
@@ -71,8 +68,8 @@ async def _run_cross_round_entity_handoff(
 ) -> ScenarioOutcome:
     """RAG discovers target `page_id` & `source_id`; Editor must mutate the exact target page."""
 
-    async def rag_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def rag_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="Benchmark table confirms 96.4% macro-F1 on SciFact.",
             citations=(CitationItem(source_id="src-scifact-1", title="SciFact Eval"),),
@@ -81,10 +78,10 @@ async def _run_cross_round_entity_handoff(
             is_final=True,
         )
 
-    async def editor_handler(state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         inst = str(state.get("active_instruction") or "")
         has_id = "page_id=page-uuid-88" in inst and "source_id=src-scifact-1" in inst
-        return AgentOutput(
+        return AgentResult(
             agent="editor_agent",
             content="Updated page-uuid-88." if has_id else "Failed: missing target page_id.",
             artifacts={"updated_exact_page": has_id},
@@ -114,11 +111,11 @@ async def _run_cross_round_entity_handoff(
     c1 = "[[cite:1]]"
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content=f"Updated page with 96.4% F1 {c1}.")),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
-                AgentSpec(name="rag_agent", description="RAG", handler=rag_handler),
-                AgentSpec(name="editor_agent", description="Editor", handler=editor_handler),
+                AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
+                AgentDefinition(name="editor_agent", description="Editor", handler=editor_handler),
             ]
         ),
     )
@@ -150,8 +147,8 @@ async def _run_citation_and_entity_provenance(
 ) -> ScenarioOutcome:
     """Multi-agent synthesis fuses two workers and emits grounded plus out-of-range citations."""
 
-    async def rag_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def rag_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="Latency dropped by 38% under dynamic batching.",
             citations=(CitationItem(source_id="src-lat-1", title="Batching Study"),),
@@ -159,8 +156,8 @@ async def _run_citation_and_entity_provenance(
             is_final=True,
         )
 
-    async def library_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def library_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="library_agent",
             content="Batching Study was archived in the 2026 systems collection.",
             citations=(CitationItem(source_id="src-cat-2", title="2026 Systems Catalog"),),
@@ -185,11 +182,11 @@ async def _run_citation_and_entity_provenance(
                 content=f"Latency dropped 38% {c1} in the 2026 catalog {c2} across clusters {c_bad}."
             )
         ),
-        router_llm=RunnableLambda(lambda _: AIMessage(content=plan)),
+        control_llm=RunnableLambda(lambda _: AIMessage(content=plan)),
         registry=AgentRegistry(
             [
-                AgentSpec(name="rag_agent", description="RAG", handler=rag_handler),
-                AgentSpec(name="library_agent", description="Library", handler=library_handler),
+                AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
+                AgentDefinition(name="library_agent", description="Library", handler=library_handler),
             ]
         ),
     )
@@ -222,8 +219,8 @@ async def _run_airgap_and_attached_source_scope(
     """Private manuscript payload must never leak to an air-gapped external web specialist."""
     leaked: dict[str, bool] = {"ctx": False, "handoff": False}
 
-    async def rag_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def rag_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="PRIVATE_UNPUBLISHED_ABLATION_RESULT",
             citations=(CitationItem(source_id="att-1", title="Private Draft"),),
@@ -231,12 +228,19 @@ async def _run_airgap_and_attached_source_scope(
             is_final=True,
         )
 
-    async def web_handler(state: RootState, _config: RunnableConfig) -> AgentOutput:
+    async def web_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         ctx: dict[str, Any] = dict(state.get("context") or {})
         inst = str(state.get("active_instruction") or "")
+        prior_outputs = state.get("agent_outputs") or ()
         leaked["ctx"] = "file_content" in ctx or "attached_sources" in ctx
-        leaked["handoff"] = "PRIVATE_UNPUBLISHED_ABLATION_RESULT" in inst
-        return AgentOutput(
+        leaked["handoff"] = (
+            "PRIVATE_UNPUBLISHED_ABLATION_RESULT" in inst
+            or any(
+                "PRIVATE_UNPUBLISHED_ABLATION_RESULT" in str(output.content)
+                for output in prior_outputs
+            )
+        )
+        return AgentResult(
             agent="web_search_agent",
             content="Public baseline accuracy is 88.1%.",
             citations=(
@@ -273,11 +277,11 @@ async def _run_airgap_and_attached_source_scope(
     c1, c2 = "[[cite:1]]", "[[cite:2]]"
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content=f"Compared draft {c1} vs public {c2}.")),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
-                AgentSpec(name="rag_agent", description="RAG", handler=rag_handler),
-                AgentSpec(
+                AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
+                AgentDefinition(
                     name="web_search_agent",
                     description="Web",
                     handler=web_handler,
@@ -316,8 +320,8 @@ async def _run_reactive_error_recovery_governor(
 ) -> ScenarioOutcome:
     """Round-1 specialist times out; execution governor replans to fallback specialist."""
 
-    async def timed_out_rag(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def timed_out_rag(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="",
             status="error",
@@ -326,8 +330,8 @@ async def _run_reactive_error_recovery_governor(
             usage=RunUsage(input_tokens=150, output_tokens=0, total_tokens=150),
         )
 
-    async def fallback_library(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def fallback_library(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="library_agent",
             content="Recovered paper catalog metadata from library.",
             artifacts={"recovered": True},
@@ -356,11 +360,11 @@ async def _run_reactive_error_recovery_governor(
 
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Catalog listing delivered.")),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
-                AgentSpec(name="rag_agent", description="RAG", handler=timed_out_rag),
-                AgentSpec(name="library_agent", description="Library", handler=fallback_library),
+                AgentDefinition(name="rag_agent", description="RAG", handler=timed_out_rag),
+                AgentDefinition(name="library_agent", description="Library", handler=fallback_library),
             ]
         ),
     )
@@ -388,8 +392,8 @@ async def _run_closed_loop_plan_completion(
 ) -> ScenarioOutcome:
     """Planner declares a 2-agent `plan_summary` but prematurely sets `needs_followup=False`."""
 
-    async def rag_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def rag_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="Summarized methodology validation risks.",
             citations=(CitationItem(source_id="doc-ttv", title="Methodology Guide"),),
@@ -397,8 +401,8 @@ async def _run_closed_loop_plan_completion(
             is_final=True,
         )
 
-    async def project_handler(_state: RootState, _config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def project_handler(_state: WorkflowState, _config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="project_agent",
             content="Created work item WI-305.",
             artifacts={"work_item_id": "wi-305"},
@@ -440,11 +444,11 @@ async def _run_closed_loop_plan_completion(
         llm=RunnableLambda(
             lambda _: AIMessage(content=f"Risks summarized {c1} and work item WI-305 created.")
         ),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
-                AgentSpec(name="rag_agent", description="RAG", handler=rag_handler),
-                AgentSpec(name="project_agent", description="Project", handler=project_handler),
+                AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
+                AgentDefinition(name="project_agent", description="Project", handler=project_handler),
             ]
         ),
     )

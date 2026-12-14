@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
@@ -15,28 +16,29 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.library.gateway.contracts import (
+from ai.agents.library.adapters.gateway.contracts import (
     ItemDetail,
     LibraryOverview,
     LibraryScope,
 )
 from ai.agents.library.module import build_library_module
-from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.file_fetcher import HttpFileContentFetcher
-from ai.agents.rag.ingestion.lazy_indexer import LazyPdfIndexer
-from ai.agents.rag.ingestion.parsers import build_default_parser_registry
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
+from ai.agents.rag.capabilities.ingestion.file_fetcher import HttpFileContentFetcher
+from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
+from ai.agents.rag.capabilities.ingestion.parsers import build_default_parser_registry
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.module import build_rag_module
-from ai.orchestrator.prompts import build_supervisor_prompt
-from ai.shared.contracts.agent_spec import AgentSpec, RootState
+from ai.orchestrator.prompting.prompts import build_supervisor_prompt
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput
-from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.sources import (
     AttachedSource,
     collect_rag_source_ids,
     parse_attached_sources,
 )
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore
@@ -55,7 +57,31 @@ def _make_pdf_bytes(*, title: str, text: str) -> bytes:
 def _scripted_llm(responses: Sequence[str]) -> ChatRunnable:
     it = iter(responses)
 
-    def _reply(_msg: LanguageModelInput) -> AIMessage:
+    def _reply(msg: LanguageModelInput) -> AIMessage:
+        is_assessment = (
+            isinstance(msg, list)
+            and bool(msg)
+            and "strict scientific claim-to-evidence assessor" in str(msg[0].content)
+        )
+        if is_assessment:
+            user_text = str(msg[-1].content)
+            evidence_ids = re.findall(r"^(\S+) \| source=", user_text, re.MULTILINE)
+            claim_ids = re.findall(r"^(claim-\d+): ", user_text, re.MULTILINE)
+            return AIMessage(
+                content=json.dumps(
+                    {
+                        "claims": [
+                            {
+                                "claim_id": claim_id,
+                                "status": "supported",
+                                "evidence_ids": evidence_ids,
+                                "confidence": 0.95,
+                            }
+                            for claim_id in claim_ids
+                        ]
+                    }
+                )
+            )
         return AIMessage(content=next(it))
 
     return RunnableLambda(_reply)
@@ -119,11 +145,33 @@ async def test_qdrant_has_source_is_space_isolated() -> None:
                 source_id="file-1",
                 title="Paper",
                 content="Sparse attention improves memory efficiency by 60 percent.",
+                metadata={
+                    "source_revision": "rev-1",
+                    "content_hash": "sha256:paper-1",
+                },
             )
         )
         assert await store.has_source(space_id="sp-1", source_id="file-1") is True
         assert await store.has_source(space_id="sp-2", source_id="file-1") is False
         assert await store.has_source(space_id="sp-1", source_id="file-missing") is False
+        assert (
+            await store.has_source_snapshot(
+                space_id="sp-1",
+                source_id="file-1",
+                source_revision="rev-1",
+                content_hash="sha256:paper-1",
+            )
+            is True
+        )
+        assert (
+            await store.has_source_snapshot(
+                space_id="sp-1",
+                source_id="file-1",
+                source_revision="rev-stale",
+                content_hash="sha256:paper-1",
+            )
+            is False
+        )
     finally:
         await qdrant.close()
 
@@ -167,6 +215,8 @@ async def test_lazy_pdf_indexer_cache_aside_limits_and_error_isolation() -> None
                 title="Paper One",
                 item_id="item-1",
                 file_id="file-1",
+                source_revision="rev-1",
+                content_hash="sha256:paper-1",
                 has_pdf=True,
             ),
             AttachedSource(
@@ -218,6 +268,8 @@ async def test_lazy_pdf_indexer_cache_aside_limits_and_error_isolation() -> None
         assert hits[0].source_type == "file"
         assert hits[0].metadata.get("item_id") == "item-1"
         assert hits[0].metadata.get("file_id") == "file-1"
+        assert hits[0].metadata.get("source_revision") == "rev-1"
+        assert hits[0].metadata.get("content_hash") == "sha256:paper-1"
 
         # Turn 2: Cache-Aside hit for file-1 & file-2 -> ZERO fetches for those two
         fetch_calls.clear()
@@ -300,7 +352,7 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
                         "search_queries": ["Flux Attention recall LongBench"],
                     }
                 ),
-                "Flux Attention đạt 94.2% recall trên LongBench với độ phức tạp tuyến tính [1].",
+                "Flux Attention đạt 94.2% recall trên LongBench với độ phức tạp tuyến tính [[cite:1]].",
             ]
         )
 
@@ -312,7 +364,7 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
         )
 
         # Unindexed Library PDF: source_id=None at attach time, resolved & indexed lazily via file_id
-        state: RootState = {
+        state: WorkflowState = {
             "messages": [HumanMessage(content="Recall trên LongBench là bao nhiêu?")],
             "context": {
                 "attached_sources": [
@@ -327,7 +379,7 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
                 ]
             },
         }
-        out = await rag_mod.agent_spec.handler(state, {"configurable": {"space_id": "sp-e2e"}})
+        out = await rag_mod.agent_definition.handler(state, {"configurable": {"space_id": "sp-e2e"}})
         assert out.status == "ok"
         assert "94.2%" in out.content
         assert fetched == ["file-99"]
@@ -336,7 +388,7 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
         assert out.citations[0].source_id == "file-99"
 
         # Metadata-only attachment must abstain cleanly instead of running unfiltered workspace search
-        meta_state: RootState = {
+        meta_state: WorkflowState = {
             "messages": [HumanMessage(content="Nội dung chương 3 nói gì?")],
             "context": {
                 "attached_sources": [
@@ -350,11 +402,12 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
                 ]
             },
         }
-        meta_out = await rag_mod.agent_spec.handler(
+        meta_out = await rag_mod.agent_definition.handler(
             meta_state,
             {"configurable": {"space_id": "sp-e2e"}},
         )
         assert meta_out.artifacts.get("abstained") is True
+        assert meta_out.artifacts.get("answer_outcome") == "insufficient"
         assert "metadata" in meta_out.content.lower()
     finally:
         await qdrant.close()
@@ -526,7 +579,7 @@ async def test_library_agent_uses_attached_item_ids_directly() -> None:
         llm=RunnableLambda(_recording_llm),
         gateway=gateway,
     )
-    out = await lib_mod.agent_spec.handler(
+    out = await lib_mod.agent_definition.handler(
         {
             "messages": [HumanMessage(content="Xem abstract của bài tôi vừa đính kèm")],
             "context": {
@@ -550,13 +603,13 @@ async def test_library_agent_uses_attached_item_ids_directly() -> None:
 
 
 def test_supervisor_prompt_renders_attached_sources_with_routing_guidance() -> None:
-    async def _noop(state: RootState, cfg: Any) -> Any:
+    async def _noop(state: WorkflowState, cfg: Any) -> Any:
         raise NotImplementedError
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="rag_agent", description="Search indexed PDFs", handler=_noop),
-            AgentSpec(name="library_agent", description="Manage Library items", handler=_noop),
+            AgentDefinition(name="rag_agent", description="Search indexed PDFs", handler=_noop),
+            AgentDefinition(name="library_agent", description="Manage Library items", handler=_noop),
         ]
     )
     prompt = build_supervisor_prompt(

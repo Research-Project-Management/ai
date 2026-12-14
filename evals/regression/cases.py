@@ -11,9 +11,11 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.context.compaction import RollingSummaryCompactor
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.planning.planner import parse_routing_decision
-from ai.shared.contracts.agent_spec import AgentSpec
-from ai.shared.contracts.citations import CitationItem, select_indexed_citations
+from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
+from ai.shared.citations.markers import select_indexed_citations
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.contracts.interaction import (
     ClarificationQuestion,
@@ -22,7 +24,6 @@ from ai.shared.contracts.interaction import (
     TodoItem,
     validate_todo_list,
 )
-from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.session import CompactionConfig
 from ai.shared.extensions.commands import CommandRegistry
 from ai.shared.extensions.mcp import (
@@ -54,11 +55,11 @@ def _sample_registry() -> AgentRegistry:
 
     return AgentRegistry(
         [
-            AgentSpec(name="editor_agent", description="LaTeX editor", handler=_noop),
-            AgentSpec(name="project_agent", description="Kanban tasks", handler=_noop),
-            AgentSpec(name="rag_agent", description="Document QA", handler=_noop),
-            AgentSpec(name="library_agent", description="Paper library", handler=_noop),
-            AgentSpec(name="web_search_agent", description="Web search", handler=_noop),
+            AgentDefinition(name="editor_agent", description="LaTeX editor", handler=_noop),
+            AgentDefinition(name="project_agent", description="Kanban tasks", handler=_noop),
+            AgentDefinition(name="rag_agent", description="Document QA", handler=_noop),
+            AgentDefinition(name="library_agent", description="Paper library", handler=_noop),
+            AgentDefinition(name="web_search_agent", description="Web search", handler=_noop),
         ]
     )
 
@@ -110,7 +111,6 @@ async def _eval_citations_keep_valid_and_drop_hallucinated() -> bool:
     kept = select_indexed_citations(
         "Transformers rely on self-attention [[cite:1]] and ignore [[cite:99]].",
         pool,
-        allow_legacy_fallback=False,
     )
     return len(kept) == 1 and kept[0].source_id == "doc-1"
 

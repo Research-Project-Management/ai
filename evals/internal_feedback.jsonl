@@ -1,0 +1,1 @@
+{"classifier_version": "rules-v2", "gold_approval": true, "gold_domain": "project", "gold_intent": "manage_project", "gold_risk": "write", "predicted_approval": true, "predicted_domain": "project", "predicted_intent": "manage_project", "predicted_risk": "write", "request_id": "trace-example-1"}

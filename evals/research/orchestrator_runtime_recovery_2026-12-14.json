@@ -1,0 +1,16 @@
+{
+  "evaluation_id": "orchestrator_runtime_recovery_2026-12-14",
+  "case": "redis_stream_cross_client_recovery",
+  "services": ["Redis 127.0.0.1:31942"],
+  "published_sequences": [1, 2, 3],
+  "replayed_sequences": [1, 2, 3],
+  "resumed_after_seq_2": [3],
+  "request_binding_recovered": true,
+  "terminal_status_recovered": "completed",
+  "gate": "PASS",
+  "limitations": [
+    "This verifies Redis stream replay and request binding across two clients.",
+    "It does not prove Postgres checkpoint recovery or process crash recovery.",
+    "The test uses a unique namespace and deletes only its own keys."
+  ]
+}

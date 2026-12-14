@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import statistics
 import time
 import tracemalloc
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -25,12 +27,11 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from pydantic import SecretStr
 
-from ai.main import create_app
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.agents.registry import AgentRegistry
 
 
 class SimulatedStreamingLLM(BaseChatModel):
@@ -135,33 +136,44 @@ async def _run_one_sse(
     *,
     idx: int,
     api_key: str,
+    timeout_seconds: float,
+    stateless: bool,
 ) -> RequestResult:
     t_start = time.perf_counter()
     ttft_ms: float | None = None
     headers = {"X-Internal-Key": api_key}
     payload = {
         "space_id": f"bench-space-{idx % 8}",
-        "chat_id": f"bench-chat-{idx}",
+        "chat_id": "" if stateless else f"bench-chat-{idx}",
+        "stateless": stateless,
         "messages": [{"role": "user", "content": f"Benchmark question #{idx}"}],
         "intent_hint": "direct",
     }
     try:
-        async with client.stream("POST", "/chat", json=payload, headers=headers) as resp:
-            if resp.status_code != 200:
-                await resp.aread()
+        async with asyncio.timeout(timeout_seconds):
+            async with client.stream("POST", "/chat", json=payload, headers=headers) as resp:
+                if resp.status_code != 200:
+                    await resp.aread()
+                    return RequestResult(
+                        status_code=resp.status_code,
+                        ttft_ms=None,
+                        total_ms=(time.perf_counter() - t_start) * 1000.0,
+                    )
+                async for line in resp.aiter_lines():
+                    if ttft_ms is None and line.startswith("data:"):
+                        ttft_ms = (time.perf_counter() - t_start) * 1000.0
                 return RequestResult(
-                    status_code=resp.status_code,
-                    ttft_ms=None,
+                    status_code=200,
+                    ttft_ms=ttft_ms,
                     total_ms=(time.perf_counter() - t_start) * 1000.0,
                 )
-            async for line in resp.aiter_lines():
-                if ttft_ms is None and line.startswith("data:"):
-                    ttft_ms = (time.perf_counter() - t_start) * 1000.0
-            return RequestResult(
-                status_code=200,
-                ttft_ms=ttft_ms,
-                total_ms=(time.perf_counter() - t_start) * 1000.0,
-            )
+    except TimeoutError:
+        return RequestResult(
+            status_code=0,
+            ttft_ms=ttft_ms,
+            total_ms=(time.perf_counter() - t_start) * 1000.0,
+            error=f"TimeoutError: request exceeded {timeout_seconds}s",
+        )
     except Exception as exc:  # noqa: BLE001 - benchmark records all transport errors
         return RequestResult(
             status_code=0,
@@ -171,7 +183,18 @@ async def _run_one_sse(
         )
 
 
-def _build_inprocess_app(max_concurrent_runs: int, ttft_ms: float, chunks: int, chunk_ms: float):
+def _build_inprocess_app(
+    max_concurrent_runs: int,
+    ttft_ms: float,
+    chunks: int,
+    chunk_ms: float,
+    *,
+    redis_url: str,
+    qdrant_url: str,
+    postgres_url: str,
+):
+    from ai.main import create_app
+
     settings = Settings(
         server=ServerConfig(
             app_env=AppEnvironment.DEVELOPMENT,
@@ -181,16 +204,16 @@ def _build_inprocess_app(max_concurrent_runs: int, ttft_ms: float, chunks: int, 
         ),
         llm=LLMConfig(api_key=SecretStr("bench-llm-key")),
         database=DatabaseConfig(
-            postgres=PostgresConfig(url=SecretStr("")),
-            redis=RedisConfig(url=SecretStr("")),
-            qdrant=QdrantConfig(url=""),
+            postgres=PostgresConfig(database_url=SecretStr(postgres_url)),
+            redis=RedisConfig(redis_url=SecretStr(redis_url)),
+            qdrant=QdrantConfig(qdrant_url=qdrant_url),
         ),
     )
     mock_llm = SimulatedStreamingLLM(ttft_ms=ttft_ms, chunks=chunks, chunk_interval_ms=chunk_ms)
     return create_app(
         settings=settings,
         llm=mock_llm,
-        router_llm=mock_llm,
+        control_llm=mock_llm,
         registry=AgentRegistry(),
     )
 
@@ -204,52 +227,103 @@ async def run_benchmark(
     ttft_ms: float,
     chunks: int,
     chunk_ms: float,
-) -> None:
+    request_timeout_seconds: float,
+    redis_url: str,
+    qdrant_url: str,
+    postgres_url: str,
+    memory_profile: bool = False,
+    stateless: bool = False,
+) -> list[dict[str, float | int]]:
     print(
         f"Benchmark config: mode={'live:' + url if url else 'in-process'}, "
         f"max_concurrent_runs={max_concurrent_runs}, sim_ttft={ttft_ms}ms, "
         f"sim_stream={chunks}x{chunk_ms}ms"
     )
     print(
-        "| Concurrency (L) | OK | 429 (Shed) | Err | p50 TTFT (ms) | p95 TTFT (ms) | "
+        "| Concurrency (L) | OK | Shed (429/503) | Err | p50 TTFT (ms) | p95 TTFT (ms) | "
         "p95 Total W (ms) | Loop Lag Max (ms) | Throughput (req/s) | Peak Mem Δ (MB) |"
     )
     print("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    results: list[dict[str, float | int]] = []
 
     if url:
         async with httpx.AsyncClient(base_url=url, timeout=60.0) as client:
             for level in levels:
-                await _bench_level(client, level=level, api_key=api_key)
+                results.append(await _bench_level(
+                    client,
+                    level=level,
+                    api_key=api_key,
+                    request_timeout_seconds=request_timeout_seconds,
+                    memory_profile=memory_profile,
+                    stateless=stateless,
+                ))
     else:
-        app = _build_inprocess_app(max_concurrent_runs, ttft_ms, chunks, chunk_ms)
+        app = _build_inprocess_app(
+            max_concurrent_runs,
+            ttft_ms,
+            chunks,
+            chunk_ms,
+            redis_url=redis_url,
+            qdrant_url=qdrant_url,
+            postgres_url=postgres_url,
+        )
         async with app.router.lifespan_context(app):
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(
                 transport=transport, base_url="http://bench.local", timeout=60.0
             ) as client:
                 for level in levels:
-                    await _bench_level(client, level=level, api_key="bench-key")
+                    results.append(await _bench_level(
+                        client,
+                        level=level,
+                        api_key="bench-key",
+                        request_timeout_seconds=request_timeout_seconds,
+                        memory_profile=memory_profile,
+                        stateless=stateless,
+                    ))
+    return results
 
 
-async def _bench_level(client: httpx.AsyncClient, *, level: int, api_key: str) -> None:
-    tracemalloc.start()
+async def _bench_level(
+    client: httpx.AsyncClient,
+    *,
+    level: int,
+    api_key: str,
+    request_timeout_seconds: float,
+    memory_profile: bool,
+    stateless: bool,
+) -> dict[str, float | int]:
+    if memory_profile:
+        tracemalloc.start()
     stop_lag = asyncio.Event()
     lag_task = asyncio.create_task(_measure_loop_lag(stop_lag))
 
     t0 = time.perf_counter()
     results = await asyncio.gather(
-        *[_run_one_sse(client, idx=i, api_key=api_key) for i in range(level)]
+        *[
+            _run_one_sse(
+                client,
+                idx=i,
+                api_key=api_key,
+                timeout_seconds=request_timeout_seconds,
+                stateless=stateless,
+            )
+            for i in range(level)
+        ]
     )
     wall_s = max(0.001, time.perf_counter() - t0)
 
     stop_lag.set()
     max_lag_ms = await lag_task
-    _, peak_bytes = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
+    if memory_profile:
+        _, peak_bytes = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+    else:
+        peak_bytes = 0
 
     ok = [r for r in results if r.status_code == 200]
-    shed = [r for r in results if r.status_code == 429]
-    errs = [r for r in results if r.status_code not in (200, 429)]
+    shed = [r for r in results if r.status_code in (429, 503)]
+    errs = [r for r in results if r.status_code not in (200, 429, 503)]
     ttfts = [r.ttft_ms for r in ok if r.ttft_ms is not None]
     totals = [r.total_ms for r in ok]
     throughput = len(ok) / wall_s
@@ -263,6 +337,18 @@ async def _bench_level(client: httpx.AsyncClient, *, level: int, api_key: str) -
         f"{p50_ttft:.1f} | {p95_ttft:.1f} | {p95_w:.1f} | "
         f"{max_lag_ms:.1f} | {throughput:.1f} | {peak_mb:.2f} |"
     )
+    return {
+        "concurrency": level,
+        "ok": len(ok),
+        "shed_429_or_503": len(shed),
+        "errors": len(errs),
+        "p50_ttft_ms": round(p50_ttft, 1),
+        "p95_ttft_ms": round(p95_ttft, 1),
+        "p95_total_ms": round(p95_w, 1),
+        "loop_lag_max_ms": round(max_lag_ms, 1),
+        "throughput_requests_per_second": round(throughput, 1),
+        "peak_memory_delta_mb": round(peak_mb, 2),
+    }
 
 
 def main() -> None:
@@ -276,9 +362,24 @@ def main() -> None:
     parser.add_argument("--ttft-ms", type=float, default=120.0)
     parser.add_argument("--chunks", type=int, default=16)
     parser.add_argument("--chunk-ms", type=float, default=12.0)
+    parser.add_argument("--request-timeout", type=float, default=60.0)
+    parser.add_argument("--redis-url", default="", help="Redis URL for in-process service-backed runs")
+    parser.add_argument("--qdrant-url", default="", help="Qdrant URL for in-process service-backed runs")
+    parser.add_argument("--postgres-url", default="", help="Postgres URL for in-process checkpoint runs")
+    parser.add_argument("--output", default=None, help="Write machine-readable benchmark output to JSON")
+    parser.add_argument(
+        "--memory-profile",
+        action="store_true",
+        help="Enable tracemalloc; disabled by default because it distorts latency and loop-lag metrics",
+    )
+    parser.add_argument(
+        "--stateless",
+        action="store_true",
+        help="Benchmark direct stateless graph streaming instead of the stateful background-run path",
+    )
     args = parser.parse_args()
     levels = [int(x.strip()) for x in args.levels.split(",") if x.strip()]
-    asyncio.run(
+    results = asyncio.run(
         run_benchmark(
             levels=levels,
             url=args.url,
@@ -287,8 +388,35 @@ def main() -> None:
             ttft_ms=args.ttft_ms,
             chunks=args.chunks,
             chunk_ms=args.chunk_ms,
+            request_timeout_seconds=args.request_timeout,
+            redis_url=args.redis_url,
+            qdrant_url=args.qdrant_url,
+            postgres_url=args.postgres_url,
+            memory_profile=args.memory_profile,
+            stateless=args.stateless,
         )
     )
+    if args.output:
+        Path(args.output).write_text(
+            json.dumps(
+                {
+                    "levels": levels,
+                    "max_concurrent_runs": args.max_concurrent_runs,
+                    "request_timeout_seconds": args.request_timeout,
+                    "simulated_llm": {
+                        "ttft_ms": args.ttft_ms,
+                        "chunks": args.chunks,
+                        "chunk_interval_ms": args.chunk_ms,
+                    },
+                "memory_profile": args.memory_profile,
+                "stateless": args.stateless,
+                    "results": results,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
 
 
 if __name__ == "__main__":

@@ -13,17 +13,15 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
-from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
-from ai.agents.rag.ingestion.jobs import (
-    IngestionJobRecord,
-    IngestionJobRunner,
+from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
+from ai.agents.rag.capabilities.ingestion.job_runner import IngestionJobRunner
+from ai.agents.rag.capabilities.ingestion.job_store import (
     InMemoryIngestionJobStore,
     RedisIngestionJobStore,
     build_ingestion_job_store,
 )
-from ai.agents.rag.ingestion.parsers import build_default_parser_registry
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.ingestion.parsers import build_default_parser_registry
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
 from ai.main import create_app
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
@@ -31,6 +29,7 @@ from ai.shared.config.rag import IngestionConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput, KnowledgeHit
+from ai.shared.contracts.knowledge_ports import IngestDocumentRequest, IngestionJobRecord
 from ai.shared.llm.factory import ChatRunnable
 
 

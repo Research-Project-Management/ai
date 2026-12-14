@@ -1,0 +1,55 @@
+{
+  "schema": "flux.rag.scientific_acceptance.v1",
+  "cases": [
+    {
+      "case_id": "table-complete",
+      "query": "What exact retention ratio did paper-a report in its ablation table?",
+      "space_id": "eval-scientific",
+      "expected_outcome": "complete",
+      "expected_source_ids": ["paper-a"],
+      "expected_evidence_ids": ["paper-a@rev-1:4"],
+      "expected_abstained": false,
+      "expected_grounding_status": "grounded"
+    },
+    {
+      "case_id": "comparison-partial",
+      "query": "Compare the reported retention ratios in paper-a and paper-b.",
+      "space_id": "eval-scientific",
+      "expected_outcome": "partial",
+      "expected_source_ids": ["paper-a", "paper-b"],
+      "expected_evidence_ids": ["paper-a@rev-1:4", "paper-b@rev-2:7"],
+      "expected_abstained": false,
+      "expected_grounding_status": "partial"
+    },
+    {
+      "case_id": "missing-fact-insufficient",
+      "query": "What optimizer did the paper use for an experiment not present in the source?",
+      "space_id": "eval-scientific",
+      "expected_outcome": "insufficient",
+      "expected_source_ids": [],
+      "expected_evidence_ids": [],
+      "expected_abstained": true,
+      "expected_grounding_status": "unsupported"
+    },
+    {
+      "case_id": "stale-snapshot-insufficient",
+      "query": "What exact result is in the stale paper snapshot?",
+      "space_id": "eval-scientific",
+      "expected_outcome": "insufficient",
+      "expected_source_ids": [],
+      "expected_evidence_ids": [],
+      "expected_abstained": true,
+      "expected_grounding_status": "unsupported"
+    },
+    {
+      "case_id": "unsupported-citation-insufficient",
+      "query": "Does paper-a support the unrelated claim?",
+      "space_id": "eval-scientific",
+      "expected_outcome": "insufficient",
+      "expected_source_ids": ["paper-a"],
+      "expected_evidence_ids": ["paper-a@rev-1:4"],
+      "expected_abstained": true,
+      "expected_grounding_status": "unsupported"
+    }
+  ]
+}

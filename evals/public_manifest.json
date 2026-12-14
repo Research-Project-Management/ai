@@ -1,0 +1,29 @@
+[
+  {
+    "dataset": "mteb/banking77",
+    "config": "default",
+    "split": "test",
+    "license": "cc-by-4.0",
+    "source_url": "https://huggingface.co/datasets/mteb/banking77",
+    "purpose": "fine_grained_intent_regression",
+    "max_rows": 100,
+    "retrieved_at": "2026-12-12T10:23:07.554081+00:00",
+    "sha256": "dbb945ca6d70d2396a01055a334c37571b672bcadc94d57437a29daad7182bfa",
+    "row_count": 100,
+    "artifact": "evals/public_samples/mteb__banking77__test.json"
+  },
+  {
+    "dataset": "clinc/clinc_oos",
+    "config": "plus",
+    "split": "test",
+    "offset": 4500,
+    "license": "cc-by-3.0",
+    "source_url": "https://github.com/clinc/oos-eval",
+    "purpose": "oos_regression",
+    "max_rows": 100,
+    "retrieved_at": "2026-12-12T10:23:08.315507+00:00",
+    "sha256": "7b57de13471a530c295266b9c3ddd635c1fc3580b4ddfa58a05655ed484d33bb",
+    "row_count": 100,
+    "artifact": "evals/public_samples/clinc__clinc_oos__test.json"
+  }
+]

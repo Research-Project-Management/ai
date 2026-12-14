@@ -23,9 +23,11 @@ from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConf
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
-from ai.shared.contracts.citations import CitationItem
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
 @pytest.mark.asyncio
@@ -127,16 +129,16 @@ async def test_extended_24_scenario_ablation_and_stochastic_reliability_gap() ->
 def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> None:
     """Verify `/chat/sync` and `/chat` SSE honor `context.harness_profile` and return `harness_telemetry`."""
 
-    async def _rag_worker(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def _rag_worker(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag_agent",
             content="Verified finding.",
             citations=(CitationItem(source_id="src-1", title="Verified Doc"),),
             is_final=True,
         )
 
-    async def _lib_worker(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def _lib_worker(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="library_agent",
             content="Catalog entry.",
             citations=(CitationItem(source_id="src-2", title="Catalog"),),
@@ -176,11 +178,11 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
     app = create_app(
         settings=settings,
         llm=RunnableLambda(lambda _: AIMessage(content="Combined [[cite:1]] [[cite:99]].")),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
-                AgentSpec(name="rag_agent", description="RAG", handler=_rag_worker),
-                AgentSpec(name="library_agent", description="Library", handler=_lib_worker),
+                AgentDefinition(name="rag_agent", description="RAG", handler=_rag_worker),
+                AgentDefinition(name="library_agent", description="Library", handler=_lib_worker),
             ]
         ),
     )

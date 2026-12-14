@@ -16,14 +16,21 @@ from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_
 from ai.harness.blackboard import extract_blackboard_entries
 from ai.harness.governance.governor import should_reactively_replan
 from ai.harness.verification.contract import verify_turn_completion
+from ai.orchestrator.governance.guards import GroundednessIntegrityGuard
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.guards import GroundednessIntegrityGuard
-from ai.orchestrator.planning.synthesis import merge_specialist_artifacts, prepare_synthesis_bundle
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.orchestrator.pipeline.synthesizer.synthesis import (
+    merge_specialist_artifacts,
+    prepare_synthesis_bundle,
+)
+from ai.shared.agent_runtime.observations import harvest_tool_observations
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
-from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.output import DraftOutput
 from ai.shared.contracts.session import SessionSummary
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.resilience.mutations import (
     CompensatingTransport,
@@ -36,7 +43,6 @@ from ai.shared.resilience.mutations import (
     revert_turn_mutations,
 )
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
-from ai.shared.workflow.graph import harvest_tool_observations
 
 
 def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() -> None:
@@ -95,7 +101,7 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
     assert len(harvest.todos) == 2
 
     # Verify Blackboard picks up list-valued verified_entities automatically
-    out = AgentOutput(
+    out = AgentResult(
         agent="library_agent",
         content="Imported paper.",
         artifacts={"verified_entities": harvest.verified_entities},
@@ -118,7 +124,7 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
     )
     assert failed_harvest.all_tools_failed is True
     assert len(failed_harvest.unresolved_questions) == 1
-    failed_out = AgentOutput(
+    failed_out = AgentResult(
         agent="experiment_agent",
         content="",
         artifacts={
@@ -128,8 +134,8 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
     )
     reg = AgentRegistry(
         [
-            AgentSpec(name="experiment_agent", description="Exp", handler=lambda s, c: s),
-            AgentSpec(name="project_agent", description="Proj", handler=lambda s, c: s),
+            AgentDefinition(name="experiment_agent", description="Exp", handler=lambda s, c: s),
+            AgentDefinition(name="project_agent", description="Proj", handler=lambda s, c: s),
         ]
     )
     assert should_reactively_replan(
@@ -143,12 +149,12 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
 @pytest.mark.asyncio
 async def test_level1_merge_artifacts_clears_stale_low_evidence_and_concats_widgets() -> None:
     """Round-2 web fallback clears Round-1 RAG `low_evidence`, and multi-agent widgets union."""
-    rag_abstained = AgentOutput(
+    rag_abstained = AgentResult(
         agent="rag_agent",
         content="Not found in workspace.",
         artifacts={"abstained": True, "low_evidence": True, "steps": 1, "tool_calls_executed": 1},
     )
-    web_rescued = AgentOutput(
+    web_rescued = AgentResult(
         agent="web_search_agent",
         content="Found benchmark result [[cite:1]].",
         citations=(
@@ -185,12 +191,12 @@ async def test_level1_merge_artifacts_clears_stale_low_evidence_and_concats_widg
     assert verdict.approved is True
 
     # Widget union across project_agent + experiment_agent + dynamic anonymization rule
-    proj_out = AgentOutput(
+    proj_out = AgentResult(
         agent="project_agent",
         content="Tasks ready.",
         artifacts={"widgets": [{"type": "kanban", "title": "Tasks"}]},
     )
-    exp_out = AgentOutput(
+    exp_out = AgentResult(
         agent="experiment_agent",
         content="Runs compared.",
         artifacts={"widgets": [{"type": "metrics", "title": "Welford"}]},
@@ -206,8 +212,8 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
     """Turn-1 verified entities & LaTeX assets survive into Turn-2 while scrubbing air-gapped web."""
     received_instructions: dict[str, str] = {}
 
-    async def _exp_worker(_state: RootState, _cfg: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def _exp_worker(_state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="experiment_agent",
             content="Exported Welford table.",
             artifacts={
@@ -225,15 +231,15 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
             is_final=True,
         )
 
-    async def _editor_worker(state: RootState, _cfg: RunnableConfig) -> AgentOutput:
+    async def _editor_worker(state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
         received_instructions["editor"] = str(state.get("active_instruction") or "")
-        return AgentOutput(
+        return AgentResult(
             agent="editor_agent", content="Inserted table into main.tex.", is_final=True
         )
 
-    async def _web_worker(state: RootState, _cfg: RunnableConfig) -> AgentOutput:
+    async def _web_worker(state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
         received_instructions["web"] = str(state.get("active_instruction") or "")
-        return AgentOutput(
+        return AgentResult(
             agent="web_search_agent", content="Public baseline is 91.0.", is_final=True
         )
 
@@ -265,12 +271,12 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
 
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Synthesized turn.")),
-        router_llm=RunnableLambda(_router),
+        control_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
-                AgentSpec(name="experiment_agent", description="Exp", handler=_exp_worker),
-                AgentSpec(name="editor_agent", description="Editor", handler=_editor_worker),
-                AgentSpec(
+                AgentDefinition(name="experiment_agent", description="Exp", handler=_exp_worker),
+                AgentDefinition(name="editor_agent", description="Editor", handler=_editor_worker),
+                AgentDefinition(
                     name="web_search_agent",
                     description="Web",
                     handler=_web_worker,

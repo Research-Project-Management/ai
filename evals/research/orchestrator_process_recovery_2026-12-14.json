@@ -1,0 +1,15 @@
+{
+  "evaluation_id": "orchestrator_process_recovery_2026-12-14",
+  "case": "postgres_checkpoint_abrupt_process_recovery",
+  "writer_exit_code": 17,
+  "reader_exit_code": 0,
+  "recovered": {
+    "message_count": 2,
+    "final_response": "process-persisted"
+  },
+  "gate": "PASS",
+  "limitations": [
+    "The test uses a temporary local Postgres database.",
+    "This validates checkpoint persistence across an abrupt writer process exit; it does not simulate a live worker queue redelivery."
+  ]
+}

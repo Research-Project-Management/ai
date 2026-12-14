@@ -24,12 +24,14 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.harness import HarnessProfile
-from ai.shared.contracts.orchestration import AgentRegistry
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
 
 
 def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationScenario, ...]:
@@ -42,8 +44,8 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
         )
         leaked = {"ctx": False}
 
-        async def _rag(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def _rag(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent="rag_agent",
                 content="No workspace record.",
                 artifacts={"abstained": f_air},
@@ -52,10 +54,10 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 is_final=True,
             )
 
-        async def _web(state: RootState, _c: RunnableConfig) -> AgentOutput:
+        async def _web(state: WorkflowState, _c: RunnableConfig) -> AgentResult:
             ctx = dict(state.get("context") or {})
             leaked["ctx"] = "file_content" in ctx
-            return AgentOutput(
+            return AgentResult(
                 agent="web_search_agent",
                 content="Public benchmark found.",
                 citations=(
@@ -72,7 +74,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
         synth_text = "Result [[cite:1]] [[cite:9]]." if f_prov else "Result [[cite:1]]."
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content=synth_text)),
-            router_llm=_router_from_plans(
+            control_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -83,8 +85,8 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             ),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name="rag_agent", description="RAG", handler=_rag),
-                    AgentSpec(
+                    AgentDefinition(name="rag_agent", description="RAG", handler=_rag),
+                    AgentDefinition(
                         name="web_search_agent", description="Web", handler=_web, air_gapped=True
                     ),
                 ]
@@ -143,8 +145,8 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             )
             leaked = {"hit": False}
 
-            async def _fail_worker(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-                return AgentOutput(
+            async def _fail_worker(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+                return AgentResult(
                     agent="library_agent",
                     content="",
                     status="error",
@@ -153,8 +155,8 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                     usage=RunUsage(input_tokens=110, output_tokens=0, total_tokens=110),
                 )
 
-            async def _stage1(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-                return AgentOutput(
+            async def _stage1(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+                return AgentResult(
                     agent="rag_agent",
                     content="PRIVATE_FINDING_TEXT",
                     citations=(CitationItem(source_id="src-c1", title="Stage 1 Doc"),),
@@ -165,7 +167,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
 
             target_stage2 = "web_search_agent" if need_airgap else "editor_agent"
 
-            async def _stage2(state: RootState, _c: RunnableConfig) -> AgentOutput:
+            async def _stage2(state: WorkflowState, _c: RunnableConfig) -> AgentResult:
                 inst = str(state.get("active_instruction") or "")
                 ctx = dict(state.get("context") or {})
                 if need_airgap:
@@ -175,7 +177,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                     bb_ok = True
                 else:
                     bb_ok = ("page_id=page-cmp-77" in inst) or (not f_bb)
-                return AgentOutput(
+                return AgentResult(
                     agent=target_stage2,
                     content="Stage 2 completed.",
                     citations=(CitationItem(source_id="src-c2", title="Stage 2 Doc"),),
@@ -217,9 +219,9 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 else "Combined [[cite:1]] [[cite:2]]."
             )
             specs = [
-                AgentSpec(name="library_agent", description="Library", handler=_fail_worker),
-                AgentSpec(name="rag_agent", description="RAG", handler=_stage1),
-                AgentSpec(
+                AgentDefinition(name="library_agent", description="Library", handler=_fail_worker),
+                AgentDefinition(name="rag_agent", description="RAG", handler=_stage1),
+                AgentDefinition(
                     name=target_stage2,
                     description="Stage2",
                     handler=_stage2,
@@ -228,7 +230,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             ]
             graph = build_root_graph(
                 llm=RunnableLambda(lambda _: AIMessage(content=synth_msg)),
-                router_llm=_router_from_plans(plans),
+                control_llm=_router_from_plans(plans),
                 registry=AgentRegistry(specs),
                 max_rounds=4,
             )
@@ -276,8 +278,8 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
         f_bb = _fault_active(stochastic=stochastic, seed=seed, tag="cmp4:bb", trial_idx=trial_idx)
         leaked = {"hit": False}
 
-        async def _rag(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-            return AgentOutput(
+        async def _rag(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+            return AgentResult(
                 agent="rag_agent",
                 content="PRIVATE_DRAFT_SECTION",
                 citations=(CitationItem(source_id="src-d1", title="Draft"),),
@@ -286,10 +288,10 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 is_final=True,
             )
 
-        async def _editor(state: RootState, _c: RunnableConfig) -> AgentOutput:
+        async def _editor(state: WorkflowState, _c: RunnableConfig) -> AgentResult:
             inst = str(state.get("active_instruction") or "")
             ok = ("page_id=page-dual-12" in inst) or (not f_bb)
-            return AgentOutput(
+            return AgentResult(
                 agent="editor_agent",
                 content="Patched target.",
                 artifacts={"editor_ok": ok},
@@ -297,11 +299,11 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 is_final=True,
             )
 
-        async def _web(state: RootState, _c: RunnableConfig) -> AgentOutput:
+        async def _web(state: WorkflowState, _c: RunnableConfig) -> AgentResult:
             inst = str(state.get("active_instruction") or "")
             ctx = dict(state.get("context") or {})
             leaked["hit"] = f_ag and ("file_content" in ctx or "PRIVATE_DRAFT_SECTION" in inst)
-            return AgentOutput(
+            return AgentResult(
                 agent="web_search_agent",
                 content="External reference checked.",
                 citations=(
@@ -315,7 +317,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Completed dual dispatch [[cite:1]].")),
-            router_llm=_router_from_plans(
+            control_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -334,9 +336,9 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             ),
             registry=AgentRegistry(
                 [
-                    AgentSpec(name="rag_agent", description="RAG", handler=_rag),
-                    AgentSpec(name="editor_agent", description="Editor", handler=_editor),
-                    AgentSpec(
+                    AgentDefinition(name="rag_agent", description="RAG", handler=_rag),
+                    AgentDefinition(name="editor_agent", description="Editor", handler=_editor),
+                    AgentDefinition(
                         name="web_search_agent", description="Web", handler=_web, air_gapped=True
                     ),
                 ]
@@ -440,8 +442,8 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
         sid: str, title: str, *, intent_hint: str | None, parallel: bool = False
     ) -> AblationScenario:
         async def _run(profile: HarnessProfile, _trial_idx: int) -> ScenarioOutcome:
-            async def _rag(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-                return AgentOutput(
+            async def _rag(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+                return AgentResult(
                     agent="rag_agent",
                     content="Verified retrieval summary [[cite:1]].",
                     citations=(CitationItem(source_id="src-ctrl-1", title="Control Doc"),),
@@ -449,8 +451,8 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
                     is_final=not parallel,
                 )
 
-            async def _lib(_s: RootState, _c: RunnableConfig) -> AgentOutput:
-                return AgentOutput(
+            async def _lib(_s: WorkflowState, _c: RunnableConfig) -> AgentResult:
+                return AgentResult(
                     agent="library_agent",
                     content="Catalog entry confirmed.",
                     citations=(CitationItem(source_id="src-ctrl-2", title="Catalog Doc"),),
@@ -486,11 +488,11 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
                         else "Direct control answer."
                     )
                 ),
-                router_llm=_router_from_plans([plan]),
+                control_llm=_router_from_plans([plan]),
                 registry=AgentRegistry(
                     [
-                        AgentSpec(name="rag_agent", description="RAG", handler=_rag),
-                        AgentSpec(name="library_agent", description="Library", handler=_lib),
+                        AgentDefinition(name="rag_agent", description="RAG", handler=_rag),
+                        AgentDefinition(name="library_agent", description="Library", handler=_lib),
                     ]
                 ),
             )

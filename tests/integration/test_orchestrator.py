@@ -25,15 +25,19 @@ from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.main import create_app
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.planning.planner import parse_routing_decision
-from ai.orchestrator.prompts import build_supervisor_prompt
+from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
+from ai.orchestrator.prompting.prompts import build_supervisor_prompt
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState, RoutingDecision
-from ai.shared.contracts.citations import CitationItem
-from ai.shared.contracts.orchestration import AgentRegistry, DraftOutput
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.output import DraftOutput
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 
 
@@ -122,33 +126,34 @@ def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, Any]]]:
 
 
 def test_agent_registry_validates_names_and_duplicates() -> None:
-    async def _noop(state: RootState, config: RunnableConfig) -> str:
+    async def _noop(state: WorkflowState, config: RunnableConfig) -> str:
         return "ok"
 
     for invalid in (
-        "turn_init",
-        "supervisor",
-        "round_gate",
-        "direct_respond",
+        "initializer",
+        "planner",
+        "termination",
+        "direct_executor",
         "synthesizer",
-        "output_guard",
+        "validator",
+        "direct_tool_executor",
         "direct",
         "BadName",
     ):
         with pytest.raises(ValueError):
-            AgentSpec(name=invalid, description="invalid", handler=_noop)
+            AgentDefinition(name=invalid, description="invalid", handler=_noop)
 
-    spec = AgentSpec(name="research_agent", description="Finds facts", handler=_noop)
+    spec = AgentDefinition(name="research_agent", description="Finds facts", handler=_noop)
     with pytest.raises(ValueError, match="Duplicate"):
         AgentRegistry([spec, spec])
 
 
-async def test_empty_registry_skips_router_llm() -> None:
+async def test_empty_registry_skips_control_llm() -> None:
     router_calls: list[int] = []
     main_calls: list[int] = []
     graph = build_root_graph(
         llm=_make_stub("direct answer", main_calls),
-        router_llm=_make_stub("should not run", router_calls),
+        control_llm=_make_stub("should not run", router_calls),
         registry=AgentRegistry(),
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Hi")]})
@@ -162,8 +167,8 @@ async def test_intent_hint_fast_path_bypasses_router_and_synthesizer() -> None:
     router_calls: list[int] = []
     synth_calls: list[int] = []
 
-    async def research_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def research_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="research",
             content=f"Handled: {state.get('active_instruction')}",
             citations=(CitationItem(source_id="D1", title="Paper 1", page=2),),
@@ -171,11 +176,11 @@ async def test_intent_hint_fast_path_bypasses_router_and_synthesizer() -> None:
         )
 
     registry = AgentRegistry(
-        [AgentSpec(name="research", description="Reads papers", handler=research_handler)]
+        [AgentDefinition(name="research", description="Reads papers", handler=research_handler)]
     )
     graph = build_root_graph(
         llm=_make_stub("should not synthesize", synth_calls),
-        router_llm=_make_stub("should not route", router_calls),
+        control_llm=_make_stub("should not route", router_calls),
         registry=registry,
     )
     result = await graph.ainvoke(
@@ -195,17 +200,17 @@ async def test_intent_hint_fast_path_bypasses_router_and_synthesizer() -> None:
 async def test_parallel_fan_out_and_multi_turn_state_reset() -> None:
     seen_instructions: list[tuple[str, str]] = []
 
-    async def alpha_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def alpha_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         seen_instructions.append(("alpha", state.get("active_instruction", "")))
-        return AgentOutput(
+        return AgentResult(
             agent="alpha",
             content="Alpha finding",
             citations=(CitationItem(source_id="A1", title="Source A"),),
         )
 
-    async def beta_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def beta_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         seen_instructions.append(("beta", state.get("active_instruction", "")))
-        return AgentOutput(
+        return AgentResult(
             agent="beta",
             content="Beta finding",
             citations=(CitationItem(source_id="B1", title="Source B"),),
@@ -214,8 +219,8 @@ async def test_parallel_fan_out_and_multi_turn_state_reset() -> None:
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="alpha", description="Alpha specialist", handler=alpha_handler),
-            AgentSpec(name="beta", description="Beta specialist", handler=beta_handler),
+            AgentDefinition(name="alpha", description="Alpha specialist", handler=alpha_handler),
+            AgentDefinition(name="beta", description="Beta specialist", handler=beta_handler),
         ]
     )
 
@@ -248,7 +253,7 @@ async def test_parallel_fan_out_and_multi_turn_state_reset() -> None:
 
     graph = build_root_graph(
         llm=_make_stub("Synthesized output [[cite:1]][[cite:2]]"),
-        router_llm=RunnableLambda(_router_fn),
+        control_llm=RunnableLambda(_router_fn),
         registry=registry,
         checkpointer=MemorySaver(),
     )
@@ -275,13 +280,13 @@ async def test_parallel_fan_out_and_multi_turn_state_reset() -> None:
 
 
 async def test_router_malformed_output_falls_back_to_direct() -> None:
-    async def worker(state: RootState, config: RunnableConfig) -> str:
+    async def worker(state: WorkflowState, config: RunnableConfig) -> str:
         raise AssertionError("Worker should not run on malformed router fallback")
 
-    registry = AgentRegistry([AgentSpec(name="worker", description="Does work", handler=worker)])
+    registry = AgentRegistry([AgentDefinition(name="worker", description="Does work", handler=worker)])
     graph = build_root_graph(
         llm=_make_stub("Fallback direct answer"),
-        router_llm=_make_stub("not valid json at all"),
+        control_llm=_make_stub("not valid json at all"),
         registry=registry,
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Hi")]})
@@ -290,14 +295,14 @@ async def test_router_malformed_output_falls_back_to_direct() -> None:
 
 
 def test_hitl_interrupt_and_resume_via_api() -> None:
-    async def ops_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def ops_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         decision = interrupt({"action": "delete_task", "task_id": "T-42"})
         if isinstance(decision, dict) and decision.get("approved"):
-            return AgentOutput(agent="ops", content="Task T-42 deleted.", is_final=True)
-        return AgentOutput(agent="ops", content="Cancelled.", is_final=True)
+            return AgentResult(agent="ops", content="Task T-42 deleted.", is_final=True)
+        return AgentResult(agent="ops", content="Cancelled.", is_final=True)
 
     registry = AgentRegistry(
-        [AgentSpec(name="ops", description="Workspace CRUD operations", handler=ops_handler)]
+        [AgentDefinition(name="ops", description="Workspace CRUD operations", handler=ops_handler)]
     )
     router_json = json.dumps(
         {
@@ -309,7 +314,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=_make_stub("unused"),
-        router_llm=_make_stub(router_json),
+        control_llm=_make_stub(router_json),
         registry=registry,
     )
     headers = {"X-Internal-Key": "test-key"}
@@ -344,15 +349,15 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
 
 
 def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
-    async def analyst_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def analyst_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="analyst",
             content="Key finding",
             citations=(CitationItem(source_id="P1", title="Study 2026"),),
         )
 
     registry = AgentRegistry(
-        [AgentSpec(name="analyst", description="Analyzes data", handler=analyst_handler)]
+        [AgentDefinition(name="analyst", description="Analyzes data", handler=analyst_handler)]
     )
     router_json = json.dumps(
         {
@@ -361,13 +366,13 @@ def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
             "reasoning": "needs analysis",
         }
     )
-    router_model = _StreamingStubChatModel(tokens=[router_json])
+    control_model = _StreamingStubChatModel(tokens=[router_json])
     synth_model = _StreamingStubChatModel(tokens=["Hello ", "Synthesized [[cite:1]]"])
 
     app = create_app(
         settings=_test_settings(),
         llm=synth_model,
-        router_llm=router_model,
+        control_llm=control_model,
         registry=registry,
     )
 
@@ -402,13 +407,13 @@ def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
 async def test_multi_round_sequential_chaining_and_max_rounds_cap() -> None:
     seen_prior_in_step2: list[str] = []
 
-    async def reader_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(agent="reader", content="Extracted spec: build 2 endpoints")
+    async def reader_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
+        return AgentResult(agent="reader", content="Extracted spec: build 2 endpoints")
 
-    async def writer_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def writer_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         prior = [out.content for out in state.get("agent_outputs", [])]
         seen_prior_in_step2.extend(prior)
-        return AgentOutput(
+        return AgentResult(
             agent="writer",
             content=f"Created tasks from: {prior[0]}",
             is_final=True,
@@ -416,8 +421,8 @@ async def test_multi_round_sequential_chaining_and_max_rounds_cap() -> None:
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="reader", description="Reads docs", handler=reader_handler),
-            AgentSpec(name="writer", description="Creates tasks", handler=writer_handler),
+            AgentDefinition(name="reader", description="Reads docs", handler=reader_handler),
+            AgentDefinition(name="writer", description="Creates tasks", handler=writer_handler),
         ]
     )
 
@@ -456,7 +461,7 @@ async def test_multi_round_sequential_chaining_and_max_rounds_cap() -> None:
 
     graph = build_root_graph(
         llm=RunnableLambda(_synth_fn),
-        router_llm=RunnableLambda(_router_fn),
+        control_llm=RunnableLambda(_router_fn),
         registry=registry,
         max_rounds=2,
     )
@@ -472,20 +477,20 @@ async def test_multi_round_sequential_chaining_and_max_rounds_cap() -> None:
 
 
 async def test_bulkhead_isolates_failing_parallel_agent_while_preserving_healthy_branch() -> None:
-    async def healthy_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def healthy_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="healthy",
             content="Healthy data ready",
             citations=(CitationItem(source_id="H1", title="Healthy Ref"),),
         )
 
-    async def broken_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def broken_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         raise RuntimeError("Upstream 502 Bad Gateway")
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="healthy", description="Healthy source", handler=healthy_handler),
-            AgentSpec(name="broken", description="Flaky source", handler=broken_handler),
+            AgentDefinition(name="healthy", description="Healthy source", handler=healthy_handler),
+            AgentDefinition(name="broken", description="Flaky source", handler=broken_handler),
         ]
     )
 
@@ -507,7 +512,7 @@ async def test_bulkhead_isolates_failing_parallel_agent_while_preserving_healthy
     )
     graph = build_root_graph(
         llm=RunnableLambda(_synth_fn),
-        router_llm=_make_stub(router_json),
+        control_llm=_make_stub(router_json),
         registry=registry,
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Fetch both")]})
@@ -546,8 +551,8 @@ async def test_sliding_window_context_policy_bounds_long_history() -> None:
 
 
 async def test_output_guard_pipeline_transforms_and_filters_citations() -> None:
-    async def rag_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
-        return AgentOutput(
+    async def rag_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
+        return AgentResult(
             agent="rag",
             content="Claim [D1] and hallucinated [FAKE]",
             citations=(CitationItem(source_id="D1", title="Verified Paper"),),
@@ -565,7 +570,7 @@ async def test_output_guard_pipeline_transforms_and_filters_citations() -> None:
             return draft.model_copy(update={"content": f"{cleaned} [verified]"})
 
     registry = AgentRegistry(
-        [AgentSpec(name="rag", description="Document QA", handler=rag_handler)]
+        [AgentDefinition(name="rag", description="Document QA", handler=rag_handler)]
     )
     graph = build_root_graph(
         llm=_make_stub("unused"),
@@ -595,14 +600,14 @@ def test_supervisor_prompt_surfaces_context_and_planner_strips_think_blocks() ->
     assert "fastapi.tiangolo.com" in prompt
     assert "web_search_agent" in prompt
 
-    async def _noop(state: RootState, config: RunnableConfig) -> str:
+    async def _noop(state: WorkflowState, config: RunnableConfig) -> str:
         del state, config
         return "ok"
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="rag_agent", description="Docs", handler=_noop),
-            AgentSpec(name="web_search_agent", description="Web", handler=_noop),
+            AgentDefinition(name="rag_agent", description="Docs", handler=_noop),
+            AgentDefinition(name="web_search_agent", description="Web", handler=_noop),
         ]
     )
     decision = parse_routing_decision(
@@ -615,18 +620,18 @@ def test_supervisor_prompt_surfaces_context_and_planner_strips_think_blocks() ->
 
 
 def test_enforce_routing_invariants_requires_reading_attached_sources_first() -> None:
-    from ai.shared.contracts.agent_spec import AgentTaskAssignment
+    from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 
-    async def _noop(state: RootState, config: RunnableConfig) -> str:
+    async def _noop(state: WorkflowState, config: RunnableConfig) -> str:
         del state, config
         return "ok"
 
     registry = AgentRegistry(
         [
-            AgentSpec(name="rag_agent", description="Docs", handler=_noop),
-            AgentSpec(name="library_agent", description="Library", handler=_noop),
-            AgentSpec(name="project_agent", description="Projects", handler=_noop),
-            AgentSpec(name="editor_agent", description="Editor", handler=_noop),
+            AgentDefinition(name="rag_agent", description="Docs", handler=_noop),
+            AgentDefinition(name="library_agent", description="Library", handler=_noop),
+            AgentDefinition(name="project_agent", description="Projects", handler=_noop),
+            AgentDefinition(name="editor_agent", description="Editor", handler=_noop),
         ]
     )
 
@@ -654,7 +659,7 @@ def test_enforce_routing_invariants_requires_reading_attached_sources_first() ->
     }
 
     # 1. Attached PDF/indexed paper + project_agent alone on round 1 -> rag_agent + needs_followup=True
-    proj_decision = RoutingDecision(
+    proj_decision = RouteDecision(
         mode="delegate",
         targets=(AgentTaskAssignment(agent="project_agent", instruction="Create 5 tasks"),),
         needs_followup=False,
@@ -674,7 +679,7 @@ def test_enforce_routing_invariants_requires_reading_attached_sources_first() ->
     assert "MeshGraphNets" in enforced_1.targets[0].instruction
 
     # 2. Direct (No-Retrieval) on round 1 is preserved untouched even when papers are attached
-    direct_decision = RoutingDecision(mode="direct", reasoning="no retrieval needed")
+    direct_decision = RouteDecision(mode="direct", reasoning="no retrieval needed")
     enforced_2a = DEFAULT_POLICIES.apply(
         direct_decision,
         PolicyContext(
@@ -721,7 +726,7 @@ def test_enforce_routing_invariants_requires_reading_attached_sources_first() ->
             PolicyContext(
                 query="tạo 5 tasks từ tài liệu trên",
                 request_context=indexed_ctx,
-                prior_outputs=(AgentOutput(agent="rag_agent", content="Summary of paper"),),
+                prior_outputs=(AgentResult(agent="rag_agent", content="Summary of paper"),),
                 registry=registry,
             ),
         )

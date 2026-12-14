@@ -12,34 +12,47 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr, ValidationError
 
-from ai.agents.web_search.fetch.client_stage import ClientSuppliedFetchStage
-from ai.agents.web_search.fetch.contracts import ClientSourcePayload
-from ai.agents.web_search.fetch.extractor import (
+from ai.agents.web_search.capabilities.fetch.client_stage import ClientSuppliedFetchStage
+from ai.agents.web_search.capabilities.fetch.contracts import ClientSourcePayload
+from ai.agents.web_search.capabilities.fetch.extractor import (
     extract_academic_identifiers,
     extract_markdown_from_html,
 )
-from ai.agents.web_search.fetch.http_stage import SafeHttpFetchStage
-from ai.agents.web_search.fetch.ladder import UrlFetchLadder
-from ai.agents.web_search.fetch.mirror_stage import OpenAcademicMirrorStage
-from ai.agents.web_search.fetch.security import SsrfBlockedError, validate_safe_public_url
-from ai.agents.web_search.module import build_web_search_module
-from ai.agents.web_search.ranking.deduplicator import deduplicate_hits
-from ai.agents.web_search.ranking.sanitizer import sanitize_untrusted_web_text
-from ai.agents.web_search.ranking.scorer import score_search_hit, select_urls_for_deep_fetch
-from ai.agents.web_search.ranking.triage import curate_evidence_batch
-from ai.agents.web_search.search.cache import ToolCacheSearchCache
-from ai.agents.web_search.search.contracts import SearchHit, SearchQuery, normalize_domain_entry
-from ai.agents.web_search.search.providers import (
+from ai.agents.web_search.capabilities.fetch.http_stage import SafeHttpFetchStage
+from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
+from ai.agents.web_search.capabilities.fetch.mirror_stage import OpenAcademicMirrorStage
+from ai.agents.web_search.capabilities.fetch.security import (
+    SsrfBlockedError,
+    validate_safe_public_url,
+)
+from ai.agents.web_search.capabilities.ranking.deduplicator import deduplicate_hits
+from ai.agents.web_search.capabilities.ranking.sanitizer import sanitize_untrusted_web_text
+from ai.agents.web_search.capabilities.ranking.scorer import (
+    score_search_hit,
+    select_urls_for_deep_fetch,
+)
+from ai.agents.web_search.capabilities.ranking.triage import curate_evidence_batch
+from ai.agents.web_search.capabilities.search.cache import ToolCacheSearchCache
+from ai.agents.web_search.capabilities.search.contracts import (
+    SearchHit,
+    SearchQuery,
+    normalize_domain_entry,
+)
+from ai.agents.web_search.capabilities.search.providers import (
     CachedSearchProvider,
     FallbackSearchProvider,
     SearXNGSearchProvider,
     TavilySearchProvider,
 )
-from ai.agents.web_search.search.registry import (
+from ai.agents.web_search.capabilities.search.registry import (
     SearchProviderRegistry,
     build_default_search_registry,
 )
-from ai.agents.web_search.search.scholar import ArxivSearchProvider, OpenAlexSearchProvider
+from ai.agents.web_search.capabilities.search.scholar import (
+    ArxivSearchProvider,
+    OpenAlexSearchProvider,
+)
+from ai.agents.web_search.module import build_web_search_module
 from ai.agents.web_search.workflow.contracts import WEB_ABSTENTION_RESPONSE, WebSearchAgentConfig
 from ai.agents.web_search.workflow.graph import build_web_search_subgraph
 from ai.main import create_app
@@ -612,7 +625,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
     app = create_app(
         settings=_test_settings(),
         llm=stub,
-        router_llm=stub,
+        control_llm=stub,
         search_registry=module.search_registry,
         fetch_ladder=module.fetch_ladder,
     )

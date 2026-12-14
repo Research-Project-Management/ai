@@ -1,0 +1,35 @@
+{
+  "evaluation_id": "orchestrator_baseline_2026-12-13",
+  "system": "flux-orchestrator",
+  "evaluator": "deterministic-rule-and-policy-path",
+  "note": "This is a baseline contract/policy result, not an end-to-end production certification or an LLM semantic-classification result.",
+  "datasets": {
+    "l5_classification_cases": {
+      "cases": 16,
+      "intent_accuracy": 1.0,
+      "disposition_accuracy": 1.0,
+      "oos_status_accuracy": 1.0,
+      "evidence_accuracy": 1.0,
+      "missing_slots_accuracy": 1.0,
+      "confidence_ece": 0.072,
+      "gate": "PASS"
+    },
+    "public_oos": {
+      "cases": 200,
+      "abstention_rate": 0.99,
+      "gate": "PASS"
+    },
+    "internal_routing": {
+      "cases": 120,
+      "routing_accuracy": 1.0,
+      "approval_recall": 1.0,
+      "ambiguous_false_direct_rate": 0.0,
+      "gate": "PASS"
+    }
+  },
+  "limitations": [
+    "No stochastic repetition or confidence interval was computed.",
+    "No semantic LLM classification quality was measured in this run.",
+    "No multi-agent end-to-end task-success, latency, cost, recovery, or security attack rate was measured."
+  ]
+}

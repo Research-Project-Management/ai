@@ -77,14 +77,14 @@ async def run_dataset_experiment(
     """Run controlled Multi-Agent experiments across selected datasets and architectures."""
     live_root_llm: ChatRunnable | None = None
     live_agent_llm: ChatRunnable | None = None
-    live_router_llm: ChatRunnable | None = None
+    live_control_llm: ChatRunnable | None = None
     judge_llm: Any = None
     if live:
         settings = Settings()
         models = build_models(settings)
-        live_root_llm = models.default
-        live_agent_llm = models.agent
-        live_router_llm = models.router
+        live_root_llm = models.response
+        live_agent_llm = models.specialist
+        live_control_llm = models.control
         if mast_audit:
             judge_llm = live_root_llm
 
@@ -125,7 +125,7 @@ async def run_dataset_experiment(
                                 harness_profile=harness_profile,
                                 live_llm=live_agent_llm,
                                 live_root_llm=live_root_llm,
-                                live_router_llm=live_router_llm,
+                                live_control_llm=live_control_llm,
                                 judge_llm=judge_llm,
                                 mast_audit=mast_audit,
                                 seed=trial_seed,
@@ -137,7 +137,7 @@ async def run_dataset_experiment(
                                 harness_profile=harness_profile,
                                 live_llm=live_agent_llm,
                                 live_root_llm=live_root_llm,
-                                live_router_llm=live_router_llm,
+                                live_control_llm=live_control_llm,
                                 judge_llm=judge_llm,
                                 mast_audit=mast_audit,
                                 seed=trial_seed,
@@ -145,7 +145,7 @@ async def run_dataset_experiment(
                         elif ds_name in {"faitheval", "frames"}:
                             if (
                                 live_agent_llm is None
-                                or live_router_llm is None
+                                or live_control_llm is None
                                 or live_root_llm is None
                             ):
                                 raise RuntimeError(f"Dataset '{ds_name}' requires --live mode.")
@@ -155,7 +155,7 @@ async def run_dataset_experiment(
                                 architecture=arch,
                                 harness_profile=harness_profile,
                                 root_llm=live_root_llm,
-                                router_llm=live_router_llm,
+                                control_llm=live_control_llm,
                                 agent_llm=live_agent_llm,
                                 judge_llm=judge_llm,
                                 mast_audit=mast_audit,
@@ -164,7 +164,7 @@ async def run_dataset_experiment(
                         else:
                             if (
                                 live_agent_llm is None
-                                or live_router_llm is None
+                                or live_control_llm is None
                                 or live_root_llm is None
                             ):
                                 raise RuntimeError(
@@ -175,7 +175,7 @@ async def run_dataset_experiment(
                                 architecture=arch,
                                 harness_profile=harness_profile,
                                 root_llm=live_root_llm,
-                                router_llm=live_router_llm,
+                                control_llm=live_control_llm,
                                 agent_llm=live_agent_llm,
                                 judge_llm=judge_llm,
                                 mast_audit=mast_audit,

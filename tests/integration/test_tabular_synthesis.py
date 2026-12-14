@@ -8,15 +8,18 @@ import json
 import httpx
 import pytest
 
-from ai.agents.editor.gateway.contracts import EditorDocument, EditorFileInfo, EditorScope
-from ai.agents.editor.github.client import HttpGitHubArtifactClient
-from ai.agents.editor.github.contracts import GitHubArtifactContent, GitHubArtifactError
-from ai.agents.editor.tabular.builder import render_latex_booktabs
-from ai.agents.editor.tabular.contracts import MetricDirection, TableStyleOptions
-from ai.agents.editor.tabular.heuristics import infer_metric_direction, is_proposed_method_name
-from ai.agents.editor.tabular.parser import TabularDataParser
-from ai.agents.editor.tools.contracts import EditorToolRuntime
-from ai.agents.editor.tools.table import (
+from ai.agents.editor.adapters.gateway.contracts import EditorDocument, EditorFileInfo, EditorScope
+from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
+from ai.agents.editor.adapters.github.contracts import GitHubArtifactContent, GitHubArtifactError
+from ai.agents.editor.capabilities.tabular.builder import render_latex_booktabs
+from ai.agents.editor.capabilities.tabular.contracts import MetricDirection, TableStyleOptions
+from ai.agents.editor.capabilities.tabular.heuristics import (
+    infer_metric_direction,
+    is_proposed_method_name,
+)
+from ai.agents.editor.capabilities.tabular.parser import TabularDataParser
+from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
+from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
     build_table_tools,
     handle_insert_results_table,
@@ -299,7 +302,7 @@ def test_build_table_tools_registry() -> None:
 
 
 def test_editor_graph_extracts_provenance_artifacts_from_observations() -> None:
-    from ai.agents.editor.workflow.graph import _extract_provenance_artifacts
+    from ai.agents.editor.entrypoint import _extract_provenance_artifacts
 
     observations = [
         {"tool": "read_file", "status": "ok", "data": {"content": "..."}},

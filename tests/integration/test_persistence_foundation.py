@@ -14,17 +14,19 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import SecretStr
 
 from ai.main import create_app
+from ai.orchestrator.governance.guards import CitationIntegrityGuard, DefaultInputGuard
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.guards import CitationIntegrityGuard, DefaultInputGuard
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.agent_spec import AgentOutput, AgentSpec, RootState
-from ai.shared.contracts.citations import CitationItem
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.tool_runner import execute_tool_safely
 
@@ -347,14 +349,14 @@ def test_qdrant_hybrid_knowledge_upsert_idempotency_search_and_delete() -> None:
 
 
 async def test_agents_discovery_specialist_timeout_and_tool_runner() -> None:
-    async def slow_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def slow_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         del state, config
         await asyncio.sleep(0.3)
-        return AgentOutput(agent="slow_rag", content="never reached")
+        return AgentResult(agent="slow_rag", content="never reached")
 
     registry = AgentRegistry(
         [
-            AgentSpec(
+            AgentDefinition(
                 name="slow_rag",
                 description="Hybrid document researcher",
                 handler=slow_handler,
@@ -401,10 +403,10 @@ async def test_agents_discovery_specialist_timeout_and_tool_runner() -> None:
 
 
 def test_input_guard_citation_guard_and_token_usage() -> None:
-    async def citing_handler(state: RootState, config: RunnableConfig) -> AgentOutput:
+    async def citing_handler(state: WorkflowState, config: RunnableConfig) -> AgentResult:
         del state, config
         dup = CitationItem(source_id="doc-1", title="Spec", page=2, snippet="key clause")
-        return AgentOutput(
+        return AgentResult(
             agent="researcher",
             content="Verified result",
             citations=(dup, dup, CitationItem(source_id="doc-2", title="Notes")),
@@ -412,7 +414,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
         )
 
     registry = AgentRegistry(
-        [AgentSpec(name="researcher", description="Cited worker", handler=citing_handler)]
+        [AgentDefinition(name="researcher", description="Cited worker", handler=citing_handler)]
     )
     router_stub = RunnableLambda(
         lambda _x: AIMessage(
@@ -423,7 +425,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=_stub_llm("unused"),
-        router_llm=router_stub,
+        control_llm=router_stub,
         registry=registry,
         input_guards=(DefaultInputGuard(max_message_chars=25),),
         output_guards=(CitationIntegrityGuard(),),

@@ -2,22 +2,22 @@
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.rag.retrieval.contracts import RankedPassage
-from ai.agents.rag.retrieval.reranker import LexicalHybridReranker
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
+from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.workflow.prompts import build_grounded_answer_prompt, format_evidence_block
 from ai.agents.web_search.workflow.prompts import build_web_synthesis_prompt
-from ai.orchestrator.guards import CitationIntegrityGuard
-from ai.orchestrator.planning.synthesis import prepare_synthesis_bundle
-from ai.shared.contracts.agent_spec import AgentOutput
-from ai.shared.contracts.citations import (
-    CitationItem,
+from ai.orchestrator.governance.guards import CitationIntegrityGuard
+from ai.orchestrator.pipeline.synthesizer.synthesis import prepare_synthesis_bundle
+from ai.shared.citations.markers import (
     extract_cited_indices,
-    format_citation_snippet,
     sanitize_citation_markers,
     select_indexed_citations,
 )
+from ai.shared.citations.snippets import format_citation_snippet
+from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.knowledge import KnowledgeHit
-from ai.shared.contracts.orchestration import DraftOutput
+from ai.shared.contracts.output import DraftOutput
 
 
 def test_extract_cited_indices_prefers_canonical_over_paper_brackets() -> None:
@@ -28,9 +28,13 @@ def test_extract_cited_indices_prefers_canonical_over_paper_brackets() -> None:
     assert extract_cited_indices(text, max_index=6) == [6, 1, 2]
 
 
-def test_extract_cited_indices_falls_back_to_legacy_brackets_when_no_canonical() -> None:
+def test_extract_cited_indices_rejects_noncanonical_brackets() -> None:
     text = "The resonator reaches 97.2% fidelity at 4K [1] and scales cleanly [3]."
-    assert extract_cited_indices(text, max_index=4) == [1, 3]
+    assert extract_cited_indices(text, max_index=4) == []
+
+
+def test_extract_cited_indices_is_strict_by_default() -> None:
+    assert extract_cited_indices("The result is reported [1].", max_index=1) == []
 
 
 def test_select_indexed_citations_preserves_canonical_sparse_index() -> None:
@@ -127,7 +131,7 @@ def test_all_synthesis_prompts_enforce_canonical_cites_and_no_leak() -> None:
     web_prompt = build_web_synthesis_prompt()
     synth_prompt, _ = prepare_synthesis_bundle(
         [
-            AgentOutput(
+            AgentResult(
                 agent="rag_agent",
                 content="Summary [[cite:1]]",
                 citations=(CitationItem(index=1, source_id="doc-1", title="ResNet", page=6),),

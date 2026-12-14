@@ -29,24 +29,28 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import BaseModel, Field
 
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.planning.planner import LLMSupervisorPlanner
-from ai.shared.contracts.agent_spec import AgentSpec, RootState, RoutingDecision
+from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
+from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.citations import CitationItem
-from ai.shared.contracts.orchestration import AgentRegistry, RoutePlanner
-from ai.shared.contracts.prompts import (
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.planner import RoutePlanner
+from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.workflow.state import WorkflowState
+from ai.shared.llm.factory import ChatRunnable
+from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
     GROUNDED_HONESTY_RULE,
     LANGUAGE_LOCK_RULE,
     build_synthesis_system_prompt,
     build_tool_planner_prompt,
 )
-from ai.shared.contracts.run_control import RunUsage
-from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import LangGraphToolEvents
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
-from ai.shared.workflow.graph import build_tool_agent_spec, compile_tool_agent_graph
+from ai.shared.workflow.graph import compile_tool_agent_graph
 from ai.shared.workflow.plan import ToolAgentConfig, run_plan_step
 from ai.shared.workflow.registry import ToolRegistry
 from ai.shared.workflow.synthesize import format_tool_observations, run_synthesize_step
@@ -344,7 +348,7 @@ def _compile_domain_agent(
     tools: list[SharedToolSpec],
     llm: ChatRunnable,
     max_steps: int = 4,
-) -> AgentSpec:
+) -> AgentDefinition:
     registry: ToolRegistry[SharedToolSpec] = ToolRegistry(tools)
     cfg = ToolAgentConfig(max_steps=max_steps, hitl_policy="destructive")
     events = LangGraphToolEvents(name)
@@ -429,12 +433,12 @@ def _compile_domain_agent(
         },
         max_steps=cfg.max_steps,
     )
-    return build_tool_agent_spec(
+    return build_tool_agent_entrypoint(
         name=name,
         description=description,
         capabilities=(name,),
         timeout_seconds=60.0,
-        subgraph=subgraph,
+        workflow=subgraph,
         empty_query_message="Empty benchmark task.",
     )
 
@@ -447,10 +451,10 @@ class _SequentialChainPlanner(RoutePlanner):
 
     async def plan(
         self,
-        state: RootState,
+        state: WorkflowState,
         registry: AgentRegistry,
         config: RunnableConfig,
-    ) -> tuple[RoutingDecision, RunUsage]:
+    ) -> tuple[RouteDecision, RunUsage]:
         decision, usage = await self._inner.plan(state, registry, config)
         if decision.mode == "delegate" and len(decision.targets) > 1:
             head = decision.targets[0]
@@ -962,7 +966,7 @@ async def run_stateful_api_trial(
     harness_profile: str = "bare",
     live_llm: ChatRunnable | None = None,
     live_root_llm: ChatRunnable | None = None,
-    live_router_llm: ChatRunnable | None = None,
+    live_control_llm: ChatRunnable | None = None,
     judge_llm: Any = None,
     mast_audit: bool = False,
     seed: int = 42,
@@ -973,11 +977,11 @@ async def run_stateful_api_trial(
     clarified_box: dict[str, str] = {}
 
     if live_llm is not None:
-        router_llm = live_router_llm or live_llm
+        control_llm = live_control_llm or live_llm
         agent_llm = live_llm
         root_llm = live_root_llm or live_llm
     else:
-        router_llm, agent_llm = _build_offline_models(
+        control_llm, agent_llm = _build_offline_models(
             task, architecture=architecture, rng=rng, clarified_answer=clarified_box
         )
         root_llm = agent_llm
@@ -1016,14 +1020,14 @@ async def run_stateful_api_trial(
         # Sequential chain has max_rounds=3, exposing sequential hop pressure on 4-step tasks
         max_rounds = 3 if architecture == "sequential_chain" else 4
         planner = (
-            _SequentialChainPlanner(LLMSupervisorPlanner(router_llm, max_rounds=max_rounds))
+            _SequentialChainPlanner(LLMSupervisorPlanner(control_llm, max_rounds=max_rounds))
             if architecture == "sequential_chain"
             else None
         )
 
     graph = build_root_graph(
         llm=root_llm,
-        router_llm=router_llm,
+        control_llm=control_llm,
         registry=AgentRegistry(specs),
         planner=planner,
         max_rounds=max_rounds,
@@ -1047,7 +1051,7 @@ async def run_stateful_api_trial(
         )
 
         # Record round 1 trace & check if ambiguity was escalated to the simulated user
-        dec1: RoutingDecision | None = res1.get("routing_decision")
+        dec1: RouteDecision | None = res1.get("routing_decision")
         if dec1 is not None:
             trace.rounds.append(
                 RoundDecisionTrace(
@@ -1091,7 +1095,7 @@ async def run_stateful_api_trial(
             total_in += usage2.input_tokens
             total_out += usage2.output_tokens
             final_res = res2
-            dec2: RoutingDecision | None = res2.get("routing_decision")
+            dec2: RouteDecision | None = res2.get("routing_decision")
             if dec2 is not None:
                 trace.rounds.append(
                     RoundDecisionTrace(

@@ -183,36 +183,36 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
 
 
 def test_llm_role_model_resolution() -> None:
-    default_cfg = LLMConfig(model="tozpie-1.0-flash", router_model="", agent_model="")
-    assert default_cfg.effective_router_model == "tozpie-1.0-flash"
-    assert default_cfg.effective_agent_model == "tozpie-1.0-flash"
+    default_cfg = LLMConfig(model="tozpie-1.0-flash", control_model="", specialist_model="")
+    assert default_cfg.effective_control_model == "tozpie-1.0-flash"
+    assert default_cfg.effective_specialist_model == "tozpie-1.0-flash"
 
     tiered_cfg = LLMConfig(
         model="tozpie-1.0-flash",
-        router_model="tozpie-1.0-lite",
-        agent_model="tozpie-1.0-pro",
+        control_model="tozpie-1.0-lite",
+        specialist_model="tozpie-1.0-pro",
     )
-    assert tiered_cfg.effective_router_model == "tozpie-1.0-lite"
-    assert tiered_cfg.effective_agent_model == "tozpie-1.0-pro"
+    assert tiered_cfg.effective_control_model == "tozpie-1.0-lite"
+    assert tiered_cfg.effective_specialist_model == "tozpie-1.0-pro"
 
     # Per-role base URL & API key isolation + fallback to primary when unset
     fallback_role_cfg = LLMConfig(
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-primary"),
         extra_api_keys=SecretStr("sk-extra"),
-        router_base_url="",
-        router_api_key=SecretStr(""),
-        agent_base_url="",
-        agent_api_key=SecretStr(""),
+        control_base_url="",
+        control_api_key=SecretStr(""),
+        specialist_base_url="",
+        specialist_api_key=SecretStr(""),
     )
-    assert fallback_role_cfg.effective_base_url("default") == "https://primary.example/v1"
-    assert fallback_role_cfg.effective_base_url("router") == "https://primary.example/v1"
-    assert fallback_role_cfg.effective_base_url("agent") == "https://primary.example/v1"
-    assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("router")] == [
+    assert fallback_role_cfg.effective_base_url("response") == "https://primary.example/v1"
+    assert fallback_role_cfg.effective_base_url("control") == "https://primary.example/v1"
+    assert fallback_role_cfg.effective_base_url("specialist") == "https://primary.example/v1"
+    assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("control")] == [
         "sk-primary",
         "sk-extra",
     ]
-    assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("agent")] == [
+    assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("specialist")] == [
         "sk-primary",
         "sk-extra",
     ]
@@ -220,21 +220,21 @@ def test_llm_role_model_resolution() -> None:
     isolated_role_cfg = LLMConfig(
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-default-role"),
-        router_base_url="https://router.example/v1",
-        router_api_key=SecretStr("sk-router-secret"),
-        agent_base_url="https://agent.example/v1",
-        agent_api_key=SecretStr("sk-agent-secret"),
+        control_base_url="https://router.example/v1",
+        control_api_key=SecretStr("sk-router-secret"),
+        specialist_base_url="https://agent.example/v1",
+        specialist_api_key=SecretStr("sk-agent-secret"),
     )
-    assert isolated_role_cfg.effective_base_url("default") == "https://primary.example/v1"
-    assert isolated_role_cfg.effective_base_url("router") == "https://router.example/v1"
-    assert isolated_role_cfg.effective_base_url("agent") == "https://agent.example/v1"
-    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("default")] == [
+    assert isolated_role_cfg.effective_base_url("response") == "https://primary.example/v1"
+    assert isolated_role_cfg.effective_base_url("control") == "https://router.example/v1"
+    assert isolated_role_cfg.effective_base_url("specialist") == "https://agent.example/v1"
+    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("response")] == [
         "sk-default-role"
     ]
-    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("router")] == [
+    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("control")] == [
         "sk-router-secret"
     ]
-    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("agent")] == [
+    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("specialist")] == [
         "sk-agent-secret"
     ]
     rendered_isolated = f"{isolated_role_cfg!r} {isolated_role_cfg!s}"
@@ -242,9 +242,9 @@ def test_llm_role_model_resolution() -> None:
     assert "sk-agent-secret" not in rendered_isolated
 
     with pytest.raises(ValidationError):
-        LLMConfig(router_base_url="ftp://invalid-router")
+        LLMConfig(control_base_url="ftp://invalid-router")
     with pytest.raises(ValidationError):
-        LLMConfig(agent_base_url="ftp://invalid-agent")
+        LLMConfig(specialist_base_url="ftp://invalid-agent")
 
     local_emb = build_embedder(
         EmbeddingConfig(provider="local_hash", dimensions=32),

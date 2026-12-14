@@ -1,6 +1,8 @@
 """Comprehensive tests for `rag_agent` (`ingestion`, `retrieval`, `workflow`) and wiring."""
 
 import io
+import json
+import re
 import time
 from pathlib import Path
 
@@ -8,6 +10,7 @@ import httpx
 import pymupdf
 import pytest
 from docx import Document
+from evals.rag.acceptance import RagAcceptanceCase, run_rag_acceptance_suite
 from fastapi.testclient import TestClient
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage
@@ -15,15 +18,22 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 from qdrant_client import AsyncQdrantClient
 
-from ai.agents.rag.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.ingestion.contracts import UnsupportedDocumentFormatError
-from ai.agents.rag.ingestion.parsers import MarkdownTextParser, build_default_parser_registry
-from ai.agents.rag.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.retrieval.engine import RetrievalEngine, filter_and_repack
-from ai.agents.rag.retrieval.reranker import HttpCrossEncoderReranker, LexicalHybridReranker
+from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
+from ai.agents.rag.capabilities.ingestion.contracts import UnsupportedDocumentFormatError
+from ai.agents.rag.capabilities.ingestion.parsers import (
+    MarkdownTextParser,
+    build_default_parser_registry,
+)
+from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine, filter_and_repack
+from ai.agents.rag.capabilities.retrieval.reranker import (
+    HttpCrossEncoderReranker,
+    LexicalHybridReranker,
+)
+from ai.agents.rag.entrypoint import build_rag_agent_definition
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
-from ai.agents.rag.workflow.graph import build_rag_subgraph
+from ai.agents.rag.workflow.graph import build_rag_graph
 from ai.main import create_app
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
@@ -78,6 +88,26 @@ def _make_docx_bytes(*, title: str, section: str, body: str) -> bytes:
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
+
+
+def _support_response(user_text: str) -> AIMessage:
+    evidence_ids = re.findall(r"^(\S+) \| source=", user_text, re.MULTILINE)
+    claim_ids = re.findall(r"^(claim-\d+): ", user_text, re.MULTILINE)
+    return AIMessage(
+        content=json.dumps(
+            {
+                "claims": [
+                    {
+                        "claim_id": claim_id,
+                        "status": "supported",
+                        "evidence_ids": evidence_ids,
+                        "confidence": 0.95,
+                    }
+                    for claim_id in claim_ids
+                ]
+            }
+        )
+    )
 
 
 def test_markdown_pdf_and_docx_parsers_and_structure_chunker() -> None:
@@ -246,7 +276,7 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
             "# Methods\nOur cryogenic resonator achieves 97.2 percent fidelity at 4 Kelvin.",
         ],
     )
-    from ai.agents.rag.ingestion.contracts import IngestDocumentRequest
+    from ai.shared.contracts.knowledge_ports import IngestDocumentRequest
 
     ingest_res = await pipeline.ingest(
         IngestDocumentRequest(
@@ -275,6 +305,8 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
         user_text = str(msgs[-1].content)
         call_prompts.append(sys_text + "\n" + user_text)
 
+        if "strict scientific claim-to-evidence assessor" in sys_text:
+            return _support_response(user_text)
         if "Return strict JSON only" in sys_text:
             if "insufficient evidence" in sys_text:
                 return AIMessage(
@@ -289,9 +321,9 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
                     '"search_queries": ["zzxxyy_nonexistent_token"]}'
                 )
             )
-        return AIMessage(content="The cryogenic resonator reaches 97.2% fidelity at 4K [1].")
+        return AIMessage(content="The cryogenic resonator reaches 97.2% fidelity at 4K [[cite:1]].")
 
-    subgraph = build_rag_subgraph(
+    subgraph = build_rag_graph(
         RunnableLambda(_crag_llm),
         engine,
         config=RagAgentConfig(max_attempts=2, min_passages=1),
@@ -311,7 +343,7 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
     assert retry_state["citations"][0].source_id == "photon-1"
     assert retry_state["citations"][0].page == 1
     # Verify reverse-repacked evidence block placed passage before question
-    assert "Question: cryogenic resonator fidelity 4 Kelvin" in call_prompts[-1]
+    assert any("Question: cryogenic resonator fidelity 4 Kelvin" in prompt for prompt in call_prompts)
 
     empty_state = await subgraph.ainvoke(
         {
@@ -330,6 +362,9 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
     def _chat_and_rag_stub(inp: LanguageModelInput) -> AIMessage:
         msgs: list[BaseMessage] = list(inp)  # type: ignore[arg-type]
         sys_text = str(msgs[0].content)
+        user_text = str(msgs[-1].content)
+        if "strict scientific claim-to-evidence assessor" in sys_text:
+            return _support_response(user_text)
         if "Return strict JSON only" in sys_text:
             return AIMessage(
                 content=(
@@ -338,11 +373,11 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
                 )
             )
         return AIMessage(
-            content="According to the paper, sparse routing reduces latency by 42% [1]."
+            content="According to the paper, sparse routing reduces latency by 42% [[cite:1]]."
         )
 
     stub: ChatRunnable = RunnableLambda(_chat_and_rag_stub)
-    app = create_app(settings=_test_settings(), llm=stub, router_llm=stub)
+    app = create_app(settings=_test_settings(), llm=stub, control_llm=stub)
     headers = {"X-Internal-Key": "test-key"}
 
     pdf_bytes = _make_pdf_bytes(
@@ -511,3 +546,65 @@ def test_ranked_passage_to_citation_cleans_markdown_tables_and_html() -> None:
     assert len(truncated.snippet) <= 95
     assert truncated.snippet.endswith("…")
     assert "<br" not in truncated.snippet.lower()
+
+
+@pytest.mark.asyncio
+async def test_acceptance_runner_executes_composed_rag_agent() -> None:
+    qdrant = AsyncQdrantClient(location=":memory:")
+    try:
+        store = QdrantKnowledgeStore(qdrant, DeterministicHashEmbedder(dimensions=64))
+        await store.upsert(
+            KnowledgeDocumentInput(
+                space_id="acceptance-real",
+                source_type="file",
+                source_id="paper-a",
+                title="Attention Paper",
+                content="Sparse routing cuts attention latency by 42 percent.",
+            )
+        )
+        engine = RetrievalEngine(
+            knowledge_store=store,
+            reranker=LexicalHybridReranker(),
+            default_min_score=0.0,
+        )
+
+        def _acceptance_llm(inp: LanguageModelInput) -> AIMessage:
+            messages: list[BaseMessage] = list(inp)  # type: ignore[arg-type]
+            system_text = str(messages[0].content)
+            user_text = str(messages[-1].content)
+            if "strict scientific claim-to-evidence assessor" in system_text:
+                return _support_response(user_text)
+            if "Return strict JSON only" in system_text:
+                return AIMessage(
+                    content=(
+                        '{"standalone_query":"attention latency 42 percent",'
+                        '"search_queries":["attention latency 42 percent"]}'
+                    )
+                )
+            return AIMessage(
+                content="Sparse routing cuts attention latency by 42 percent [[cite:1]]."
+            )
+
+        agent = build_rag_agent_definition(
+            RunnableLambda(_acceptance_llm),
+            engine,
+            config=RagAgentConfig(max_attempts=1),
+        )
+        cases = [
+            RagAcceptanceCase(
+                case_id="composed-table-answer",
+                query="How much latency does sparse routing cut?",
+                space_id="acceptance-real",
+                configurable={"document_ids": ["paper-a"]},
+                expected_outcome="complete",
+                expected_source_ids=("paper-a",),
+                expected_grounding_status="grounded",
+            )
+        ]
+
+        results, summary = await run_rag_acceptance_suite(agent, cases)
+
+        assert results[0].passed is True, results[0].error
+        assert summary.passed_cases == 1
+    finally:
+        await qdrant.close()

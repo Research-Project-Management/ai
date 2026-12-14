@@ -12,16 +12,17 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda, RunnableWit
 from pydantic import SecretStr
 from redis.asyncio import Redis
 
-from ai.agents.editor.github.client import HttpGitHubArtifactClient
-from ai.agents.editor.github.contracts import GitHubArtifactError
+from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
+from ai.agents.editor.adapters.github.contracts import GitHubArtifactError
 from ai.agents.editor.workflow.prompts import build_planner_prompt as build_editor_planner_prompt
 from ai.agents.library.workflow.prompts import build_planner_prompt as build_library_planner_prompt
 from ai.agents.project.workflow.prompts import build_planner_prompt as build_project_planner_prompt
-from ai.orchestrator.planning.planner import LLMSupervisorPlanner
-from ai.orchestrator.prompts import build_supervisor_prompt
+from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
+from ai.orchestrator.prompting.prompts import build_supervisor_prompt
 from ai.shared.config.llm import LLMConfig
-from ai.shared.contracts.agent_spec import AgentSpec, RootState
-from ai.shared.contracts.orchestration import AgentRegistry
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import build_chat_model
 from ai.shared.llm.override import (
     LLMOverride,
@@ -397,8 +398,8 @@ def test_llm_config_extra_api_keys_and_fallback_chain() -> None:
     assert parsed is not None
     assert parsed.api_key.get_secret_value() == "sk-ctx-user"
 
-    proxy_agent = ContextAwareChatRunnable(r0, config=cfg, role="agent")
-    proxy_router = ContextAwareChatRunnable(r0, config=cfg, role="router")
+    proxy_agent = ContextAwareChatRunnable(r0, config=cfg, role="specialist")
+    proxy_router = ContextAwareChatRunnable(r0, config=cfg, role="control")
     assert proxy_agent._active_target() is r0
 
     with bind_llm_override(parsed):
@@ -415,20 +416,20 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-default-key"),
         model="model-default",
-        router_model="model-router",
-        router_base_url="https://router.example/v1",
-        router_api_key=SecretStr("sk-router-key"),
-        agent_model="model-agent",
-        agent_base_url="",
-        agent_api_key=SecretStr("sk-agent-key"),
+        control_model="model-router",
+        control_base_url="https://router.example/v1",
+        control_api_key=SecretStr("sk-router-key"),
+        specialist_model="model-agent",
+        specialist_base_url="",
+        specialist_api_key=SecretStr("sk-agent-key"),
         fallback_base_url="https://fallback.example/v1",
         fallback_api_key=SecretStr("sk-fallback-key"),
         fallback_model="model-fallback",
     )
 
-    default_client = build_chat_model(cfg, role="default")
-    router_client = build_chat_model(cfg, role="router")
-    agent_client = build_chat_model(cfg, role="agent")
+    default_client = build_chat_model(cfg, role="response")
+    router_client = build_chat_model(cfg, role="control")
+    agent_client = build_chat_model(cfg, role="specialist")
 
     for client, expected_key, expected_base, expected_model in (
         (default_client, "sk-default-key", "https://primary.example/v1", "model-default"),
@@ -451,14 +452,14 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
         api_key=SecretStr("sk-shared-key"),
         extra_api_keys=SecretStr(""),
         model="model-shared",
-        router_model="model-shared-router",
-        router_base_url="",
-        router_api_key=SecretStr(""),
-        agent_base_url="",
-        agent_api_key=SecretStr(""),
+        control_model="model-shared-router",
+        control_base_url="",
+        control_api_key=SecretStr(""),
+        specialist_base_url="",
+        specialist_api_key=SecretStr(""),
         fallback_api_key=SecretStr(""),
     )
-    shared_router = build_chat_model(shared_cfg, role="router")
+    shared_router = build_chat_model(shared_cfg, role="control")
     shared_key = getattr(shared_router, "openai_api_key", None)
     assert isinstance(shared_key, SecretStr) and shared_key.get_secret_value() == "sk-shared-key"
     assert getattr(shared_router, "openai_api_base", None) == "https://shared.example/v1"
@@ -507,14 +508,14 @@ async def test_supervisor_planner_deterministic_router_cache() -> None:
     planner = LLMSupervisorPlanner(RunnableLambda(_router_fn))
     registry = AgentRegistry(
         [
-            AgentSpec(
+            AgentDefinition(
                 name="library_agent",
                 description="Library manager",
                 handler=RunnableLambda(lambda s: s),
             )
         ]
     )
-    state: RootState = {
+    state: WorkflowState = {
         "messages": [HumanMessage(content="Find Attention paper in my library")],
         "round_count": 1,
         "agent_outputs": [],
