@@ -315,7 +315,6 @@ def pack_ordered_hits_within_budget(
     token_budget: int,
     mode: str,
     outline: Sequence[SectionOutlineItem],
-    rerank_score: float,
     total_candidates: int,
 ) -> RetrievalBatch:
     """Pack hits in natural intra-document reading order within `token_budget` (`OP-RAG`)."""
@@ -341,10 +340,12 @@ def pack_ordered_hits_within_budget(
                         **h.metadata,
                         "full_context_bypass": True,
                         "self_route_mode": mode,
+                        "evidence_role": "context",
+                        "score_semantics": "retrieval_score",
                     }
                 }
             ),
-            rerank_score=max(h.score, rerank_score),
+            rerank_score=h.score,
         )
         for h in chosen
     ]

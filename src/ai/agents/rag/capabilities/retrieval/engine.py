@@ -22,6 +22,10 @@ from ai.agents.rag.capabilities.retrieval.fusion import (
 )
 from ai.agents.rag.capabilities.retrieval.hot_bm25 import score_hot_chunks_bm25
 from ai.agents.rag.capabilities.retrieval.hot_cache import SourceChunkCache
+from ai.agents.rag.capabilities.retrieval.selection import (
+    RetrievalSelectionPolicy,
+    select_ranked_passages,
+)
 from ai.agents.rag.capabilities.retrieval.structure_reader import (
     build_document_outline,
     detect_page_range_target,
@@ -42,9 +46,7 @@ from ai.shared.contracts.knowledge import KnowledgeHit, KnowledgeStore, SourceDo
 from ai.shared.contracts.session import estimate_tokens
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.retrieval.ordering import (
-    DEFAULT_RELATIVE_CUTOFF,
     edge_priority_reorder,
-    pack_evidence,
 )
 
 
@@ -53,18 +55,20 @@ def filter_and_repack(
     *,
     min_score: float,
     top_k: int,
-    relative_ratio: float = DEFAULT_RELATIVE_CUTOFF,
+    relative_ratio: float = 0.0,
     min_keep: int = 0,
 ) -> tuple[tuple[RankedPassage, ...], tuple[RankedPassage, ...]]:
     """Filter distractors (abs + relative floor) and return `(edge_repacked, descending)` views."""
-    return pack_evidence(
-        ranked_desc,
-        score_fn=lambda p: p.rerank_score,
-        min_score=min_score,
-        relative_ratio=relative_ratio,
-        max_items=max(0, top_k),
-        min_keep=max(0, min_keep),
+    result = select_ranked_passages(
+        list(ranked_desc),
+        RetrievalSelectionPolicy(
+            absolute_floor=min_score,
+            relative_ratio=relative_ratio,
+            max_items=max(0, top_k),
+            min_keep=max(0, min_keep),
+        ),
     )
+    return result.repacked, result.ranked_desc
 
 
 class RetrievalEngine:
@@ -77,7 +81,8 @@ class RetrievalEngine:
         reranker: Reranker,
         candidate_pool_size: int = 48,
         default_top_k: int = 6,
-        default_min_score: float = 0.05,
+        default_min_score: float = 0.0,
+        default_relative_cutoff: float = 0.0,
         min_chunks_per_scoped_doc: int = _MIN_CHUNKS_PER_SCOPED_DOC,
         max_multi_doc_top_k: int = _MAX_MULTI_DOC_TOP_K,
         full_context_max_tokens: int = 0,
@@ -93,6 +98,7 @@ class RetrievalEngine:
         self._candidate_pool_size = candidate_pool_size
         self._default_top_k = default_top_k
         self._default_min_score = default_min_score
+        self._default_relative_cutoff = default_relative_cutoff
         self._min_chunks_per_scoped_doc = max(1, min_chunks_per_scoped_doc)
         self._max_multi_doc_top_k = max(2, max_multi_doc_top_k)
         self._full_context_max_tokens = max(0, full_context_max_tokens)
@@ -186,7 +192,6 @@ class RetrievalEngine:
                             combined_query=combined_query,
                             distinct_sources=distinct_sources,
                             escalate_context=query.escalate_context,
-                            min_score=min_score,
                         )
                         if structured_batch is not None:
                             return structured_batch
@@ -201,7 +206,6 @@ class RetrievalEngine:
                             token_budget=self._full_context_max_tokens,
                             mode="hot_full_context",
                             outline=build_document_outline(hot_hits),
-                            rerank_score=max(0.65, min_score),
                             total_candidates=len(hot_hits),
                         )
 
@@ -227,7 +231,6 @@ class RetrievalEngine:
                     combined_query=combined_query,
                     distinct_sources=distinct_sources,
                     escalate_context=query.escalate_context,
-                    min_score=min_score,
                 )
                 if structured_batch is not None:
                     return structured_batch
@@ -320,7 +323,6 @@ class RetrievalEngine:
         combined_query: str,
         distinct_sources: Sequence[str],
         escalate_context: bool,
-        min_score: float,
     ) -> RetrievalBatch | None:
         if not source_hits:
             return None
@@ -339,7 +341,6 @@ class RetrievalEngine:
                     token_budget=self._self_route_max_tokens,
                     mode="page_lookup",
                     outline=outline,
-                    rerank_score=0.85,
                     total_candidates=len(source_hits),
                 )
 
@@ -361,7 +362,6 @@ class RetrievalEngine:
                     token_budget=self._self_route_max_tokens,
                     mode="section_lookup",
                     outline=outline,
-                    rerank_score=0.85,
                     total_candidates=len(source_hits),
                 )
 
@@ -372,7 +372,6 @@ class RetrievalEngine:
                 token_budget=self._self_route_max_tokens,
                 mode="overview_full",
                 outline=outline,
-                rerank_score=max(0.55, min_score),
                 total_candidates=len(source_hits),
             )
 
@@ -385,7 +384,6 @@ class RetrievalEngine:
                     token_budget=self._self_route_max_tokens,
                     mode="full_doc_escalation",
                     outline=outline,
-                    rerank_score=0.75,
                     total_candidates=len(source_hits),
                 )
         return None
@@ -452,8 +450,17 @@ class RetrievalEngine:
         overview_limit = max(top_k, self._max_multi_doc_top_k)
         candidate_passages = [
             RankedPassage.from_hit(
-                h.model_copy(update={"metadata": {**h.metadata, "full_context_bypass": True}}),
-                rerank_score=max(h.score, min_score),
+                h.model_copy(
+                    update={
+                        "metadata": {
+                            **h.metadata,
+                            "full_context_bypass": True,
+                            "evidence_role": "context",
+                            "score_semantics": "retrieval_score",
+                        }
+                    }
+                ),
+                rerank_score=h.score,
             )
             for h in fused_candidates
         ]
@@ -536,7 +543,9 @@ class RetrievalEngine:
             final_candidates,
             min_score=min_score,
             top_k=top_k,
-            relative_ratio=0.0 if len(distinct_sources) > 1 else DEFAULT_RELATIVE_CUTOFF,
+            relative_ratio=0.0
+            if len(distinct_sources) > 1
+            else self._default_relative_cutoff,
             min_keep=min(top_k, 4 if top_k <= 6 else 8),
         )
         if ranked_desc and self._neighbor_window > 0 and self._neighbor_max_anchors > 0:

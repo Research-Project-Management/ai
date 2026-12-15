@@ -1,14 +1,15 @@
 """Assess each answer claim against its linked evidence."""
 
-from typing import Any, cast
+from typing import Any
 
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.rag.grounding.support import SupportLink, SupportStatus
 from ai.agents.rag.workflow.prompts import build_support_prompt
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.grounding.policy import normalize_support_link
+from ai.shared.grounding.support import SupportLink
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 from ai.shared.prompting.composer import build_prompt_message
@@ -79,33 +80,18 @@ def build_assess_support_node(*, llm: ChatRunnable):
             return {"support_links": fallback_links(state)}
 
         allowed = {link.claim_id: set(link.evidence_ids) for link in links}
-        statuses = {"supported", "partial", "contradicted", "insufficient"}
         assessed: dict[str, SupportLink] = {}
         for item in raw_claims:
             if not isinstance(item, dict):
                 continue
             claim_id = str(item.get("claim_id") or "")
-            raw_status = str(item.get("status") or "insufficient")
-            if claim_id not in allowed or raw_status not in statuses:
+            if claim_id not in allowed:
                 continue
-            status = cast(SupportStatus, raw_status)
-            raw_ids = item.get("evidence_ids")
-            evidence_ids = (
-                tuple(evidence_id for evidence_id in raw_ids if evidence_id in allowed[claim_id])
-                if isinstance(raw_ids, list)
-                else ()
-            )
-            raw_confidence = item.get("confidence")
-            confidence = (
-                float(raw_confidence)
-                if isinstance(raw_confidence, (int, float)) and 0.0 <= raw_confidence <= 1.0
-                else None
-            )
-            assessed[claim_id] = SupportLink(
+            assessed[claim_id] = normalize_support_link(
                 claim_id=claim_id,
-                evidence_ids=evidence_ids,
-                status=status,
-                confidence=confidence,
+                raw_status=str(item.get("status") or "insufficient"),
+                raw_evidence_ids=item.get("evidence_ids"),
+                allowed_evidence_ids=allowed[claim_id],
                 rationale=str(item.get("rationale") or ""),
             )
 

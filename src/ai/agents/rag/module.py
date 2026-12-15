@@ -117,7 +117,6 @@ def build_rag_module(
         reranker=active_reranker,
         candidate_pool_size=rnk_cfg.candidate_pool_size,
         default_top_k=rnk_cfg.top_k,
-        default_min_score=rnk_cfg.min_score,
         min_chunks_per_scoped_doc=rnk_cfg.min_chunks_per_scoped_doc,
         max_multi_doc_top_k=rnk_cfg.max_multi_doc_top_k,
         full_context_max_tokens=rnk_cfg.full_context_max_tokens,

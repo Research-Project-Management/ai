@@ -144,7 +144,7 @@ def build_support_prompt() -> str:
         role="You are a strict scientific claim-to-evidence assessor.",
         schema=(
             '{"claims": [{"claim_id": "claim-1", "status": "supported", '
-            '"evidence_ids": ["source:0"], "confidence": 0.9, "rationale": "..."}]}'
+            '"evidence_ids": ["source:0"], "rationale": "..."}]}'
         ),
         rules=(
             (

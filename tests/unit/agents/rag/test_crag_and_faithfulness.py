@@ -205,6 +205,14 @@ async def test_adaptive_faithfulness_verifier_catches_ungrounded_numbers_with_ze
     assert hallucinated_res.issues == ("Hallucinated 99.8% accuracy not in evidence",)
 
 
+def test_adaptive_faithfulness_takes_precedence_over_full_check() -> None:
+    verifier = build_verifier(
+        RunnableLambda(lambda _inp: AIMessage(content='{"faithful": true}')),
+        RagAgentConfig(enable_faithfulness_check=True, enable_adaptive_faithfulness=True),
+    )
+    assert isinstance(verifier, AdaptiveFaithfulnessVerifier)
+
+
 @pytest.mark.asyncio
 async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_to_web() -> None:
     qdrant = AsyncQdrantClient(location=":memory:")
@@ -295,7 +303,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
         # Now run inside RootGraph with `search_mode: "web"`: CRAG `incorrect` deterministically escalates to web_search_agent!
         router_calls = 0
 
-        def _control_llm(_inp: LanguageModelInput) -> AIMessage:
+        def _orchestrator_llm(_inp: LanguageModelInput) -> AIMessage:
             nonlocal router_calls
             router_calls += 1
             return AIMessage(
@@ -333,7 +341,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
                     content="Phở bò truyền thống ninh xương ống với quế, hồi, thảo quả [[cite:1]]."
                 )
             ),
-            control_llm=RunnableLambda(_control_llm),
+            orchestrator_llm=RunnableLambda(_orchestrator_llm),
             registry=AgentRegistry(
                 [
                     rag_spec,

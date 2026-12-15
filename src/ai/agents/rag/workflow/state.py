@@ -5,13 +5,13 @@ from typing import Literal
 from typing_extensions import TypedDict
 
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
-from ai.agents.rag.grounding.claim import Claim
-from ai.agents.rag.grounding.evidence import Evidence
-from ai.agents.rag.grounding.policy import GroundingStatus
-from ai.agents.rag.grounding.support import SupportLink
 from ai.agents.rag.workflow.contracts import CragConfidence
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.grounding.claim import Claim
+from ai.shared.grounding.evidence import Evidence
+from ai.shared.grounding.policy import GroundingStatus
+from ai.shared.grounding.support import SupportLink
 
 
 class RagState(TypedDict, total=False):
@@ -51,4 +51,5 @@ class RagState(TypedDict, total=False):
     evidence: list[Evidence]
     claims: list[Claim]
     support_links: list[SupportLink]
+    grounding_counts: dict[str, int]
     grounding_status: GroundingStatus

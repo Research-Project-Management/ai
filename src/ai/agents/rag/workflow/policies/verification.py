@@ -256,13 +256,14 @@ class AdaptiveFaithfulnessVerifier:
 def build_verifier(llm: ChatRunnable, cfg: RagAgentConfig) -> AnswerVerifier:
     """Factory creating the configured AnswerVerifier strategy."""
     citation = CitationVerifier()
-    if cfg.enable_faithfulness_check:
-        return LlmFaithfulnessVerifier(
-            llm=llm,
-            max_passages=cfg.max_grade_passages,
-            fallback=citation,
-        )
-    if cfg.enable_adaptive_faithfulness:
+    # Preserve the explicit full-check mode for callers that only set
+    # `enable_faithfulness_check`; production settings populate both flags and
+    # therefore select the cheaper adaptive fast path.
+    explicit_full_check = (
+        cfg.enable_faithfulness_check
+        and "enable_adaptive_faithfulness" not in cfg.model_fields_set
+    )
+    if cfg.enable_adaptive_faithfulness and not explicit_full_check:
         return AdaptiveFaithfulnessVerifier(
             fast_verifier=citation,
             llm_verifier=LlmFaithfulnessVerifier(
@@ -270,5 +271,11 @@ def build_verifier(llm: ChatRunnable, cfg: RagAgentConfig) -> AnswerVerifier:
                 max_passages=cfg.max_grade_passages,
                 fallback=citation,
             ),
+        )
+    if cfg.enable_faithfulness_check:
+        return LlmFaithfulnessVerifier(
+            llm=llm,
+            max_passages=cfg.max_grade_passages,
+            fallback=citation,
         )
     return citation

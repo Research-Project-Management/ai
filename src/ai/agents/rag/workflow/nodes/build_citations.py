@@ -4,12 +4,16 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.rag.grounding.citation import to_citation
-from ai.agents.rag.grounding.evidence import from_passage
-from ai.agents.rag.grounding.policy import is_citeable, resolve_grounding_status
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.citations.markers import extract_cited_indices
 from ai.shared.contracts.citation_integrity import sanitize_citation_markers
+from ai.shared.grounding.citation import to_citation
+from ai.shared.grounding.evidence import from_passage
+from ai.shared.grounding.policy import (
+    is_citeable,
+    resolve_grounding_status,
+    summarize_support_links,
+)
 
 
 def build_citations_node():
@@ -81,6 +85,7 @@ def build_citations_node():
             "citations": citations,
             "final_answer": cleaned_answer,
             "grounding_status": resolve_grounding_status(links),
+            "grounding_counts": summarize_support_links(links),
             "citation_markers_requested": len(requested_indices),
             "citation_markers_emitted": len(citations),
             "citation_markers_removed": removed_count,

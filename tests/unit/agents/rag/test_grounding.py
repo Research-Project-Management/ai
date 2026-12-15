@@ -5,21 +5,34 @@ import json
 
 from langchain_core.messages import AIMessage
 
-from ai.agents.rag.grounding.citation import to_citation
-from ai.agents.rag.grounding.claim import Claim
-from ai.agents.rag.grounding.evidence import Evidence, SourceLocator, from_passage
-from ai.agents.rag.grounding.policy import (
-    is_citeable,
-    is_supported,
-    resolve_answer_outcome,
-    resolve_grounding_status,
-    resolve_release_decision,
-)
-from ai.agents.rag.grounding.support import SupportLink
 from ai.agents.rag.workflow.nodes.assess_support import build_assess_support_node
 from ai.agents.rag.workflow.nodes.build_citations import build_citations_node
 from ai.agents.rag.workflow.nodes.extract_claims import build_extract_claims_node
 from ai.shared.contracts.knowledge_ports import RankedPassage
+from ai.shared.grounding.citation import to_citation
+from ai.shared.grounding.claim import Claim
+from ai.shared.grounding.evidence import Evidence, SourceLocator, from_passage
+from ai.shared.grounding.policy import (
+    is_citeable,
+    is_supported,
+    normalize_support_link,
+    resolve_answer_outcome,
+    resolve_grounding_status,
+    resolve_release_decision,
+)
+from ai.shared.grounding.support import SupportLink
+
+
+def test_supported_without_valid_evidence_is_downgraded_to_insufficient() -> None:
+    link = normalize_support_link(
+        claim_id="claim-1",
+        raw_status="supported",
+        raw_evidence_ids=["unknown"],
+        allowed_evidence_ids={"ev-1"},
+    )
+
+    assert link.status == "insufficient"
+    assert link.evidence_ids == ()
 
 
 def test_supported_claim_projects_evidence_to_shared_citation() -> None:

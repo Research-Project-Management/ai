@@ -9,11 +9,6 @@ from ai.agents.rag.cache.port import ResponseCache
 from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.rag.capabilities.retrieval.reader_context import hydrate_and_extract_reader_context
-from ai.agents.rag.grounding.policy import (
-    GroundingStatus,
-    resolve_answer_outcome,
-    resolve_release_decision,
-)
 from ai.agents.rag.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_graph
@@ -25,6 +20,11 @@ from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
 from ai.shared.contracts.workflow.state import WorkflowState
+from ai.shared.grounding.policy import (
+    GroundingStatus,
+    resolve_answer_outcome,
+    resolve_release_decision,
+)
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.turn import latest_query, recent_tail
 
@@ -224,6 +224,7 @@ def build_rag_agent_definition(
                 "complexity": str(result.get("complexity") or "simple"),
                 "verified": verified,
                 "grounding_status": grounding_status,
+                "grounding_counts": dict(result.get("grounding_counts") or {}),
                 "answer_outcome": answer_outcome,
                 "release_decision": release_decision,
                 "attempts": int(result.get("attempt", 1)),

@@ -5,9 +5,9 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.rag.grounding.claim import Claim
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.citations.markers import extract_cited_indices
+from ai.shared.grounding.claim import Claim
 
 _CITATION_RE = re.compile(r"\[\[?cite:\s*[^\]]+\]\]", re.IGNORECASE)
 _SENTENCE_RE = re.compile(r"(?<=[.!?。！？])\s+|\n+")

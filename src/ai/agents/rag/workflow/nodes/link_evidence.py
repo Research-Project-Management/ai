@@ -4,9 +4,9 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.rag.grounding.evidence import from_passage
-from ai.agents.rag.grounding.support import SupportLink
 from ai.agents.rag.workflow.state import RagState
+from ai.shared.grounding.evidence import from_passage
+from ai.shared.grounding.support import SupportLink
 
 
 def build_link_evidence_node():
