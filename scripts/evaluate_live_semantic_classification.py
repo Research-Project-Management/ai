@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from ai.orchestrator.pipeline.classifier.semantic import LLMSemanticClassifier
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
-from ai.shared.llm.factory import build_chat_model
+from ai.shared.llm.gateway import build_llm_gateway
 
 
 def _envelope(text: str, index: int) -> InputEnvelope:
@@ -25,7 +25,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         request_id=f"live-eval-{index}",
         trace_id=f"live-eval-{index}",
         conversation_id=f"live-eval-{index}",
-        received_at=datetime.now(UTC).isoformat(),
+        received_at=datetime.now(UTC),
         channel="chat",
         stateless=True,
         space=EnvelopeSpace(space_id="live-eval"),
@@ -45,7 +45,7 @@ async def _run(limit: int, output: Path) -> int:
     settings = Settings()
     if not settings.llm.api_key.get_secret_value().strip():
         raise RuntimeError("LLM_API_KEY is not configured")
-    model = build_chat_model(settings.llm, role="control", timeout=45)
+    model = build_llm_gateway(settings.llm, role="orchestrator", timeout=45)
     classifier = LLMSemanticClassifier(model)
     cases_path = Path(__file__).resolve().parents[1] / "evals" / "classification_baseline.json"
     cases = json.loads(cases_path.read_text(encoding="utf-8"))[:limit]
@@ -89,7 +89,7 @@ async def _run(limit: int, output: Path) -> int:
     summary = {
         "evaluation_id": "live_semantic_classification_2026-12-14",
         "provider": "configured_openai_compatible_endpoint",
-        "model": settings.llm.effective_control_model,
+        "model": settings.llm.effective_orchestrator_model,
         "cases": len(rows),
         "successful": len(successful),
         "errors": len(rows) - len(successful),

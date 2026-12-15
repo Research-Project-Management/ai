@@ -166,7 +166,7 @@ jobs:
 
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
 
-            PREVIOUS_API_ID="$(docker compose -f docker-compose.prod.yml ps -q ai-api | head -n 1 || true)"
+            PREVIOUS_API_ID="$(docker compose -f docker-compose.yml ps -q ai-api | head -n 1 || true)"
             PREVIOUS_IMAGE_ID=""
             if [ -n "$PREVIOUS_API_ID" ]; then
               PREVIOUS_IMAGE_ID="$(docker inspect --format '{{.Image}}' "$PREVIOUS_API_ID" || true)"
@@ -175,8 +175,8 @@ jobs:
             export AI_IMAGE="$DEPLOY_IMAGE"
             export AI_IMAGE_TAG="$DEPLOY_TAG"
 
-            docker compose -f docker-compose.prod.yml pull ai-api ai-worker
-            docker compose -f docker-compose.prod.yml up -d --no-build ai-api ai-worker ai-nginx
+            docker compose -f docker-compose.yml pull ai-api ai-worker
+            docker compose -f docker-compose.yml up -d --no-build ai-api ai-worker ai-nginx
 
             echo "Waiting for AI readiness probe (/health/ready)..."
             for i in $(seq 1 40); do
@@ -193,7 +193,7 @@ jobs:
               ROLLBACK_TAG="rollback-$(date +%s)"
               docker tag "$PREVIOUS_IMAGE_ID" "${DEPLOY_IMAGE}:${ROLLBACK_TAG}"
               export AI_IMAGE_TAG="$ROLLBACK_TAG"
-              docker compose -f docker-compose.prod.yml up -d --no-build ai-api ai-worker ai-nginx
+              docker compose -f docker-compose.yml up -d --no-build ai-api ai-worker ai-nginx
               for i in $(seq 1 40); do
                 if curl -fsS http://127.0.0.1:18420/health/ready > /dev/null; then
                   echo "Rollback image is ready; deployment remains failed."
@@ -202,5 +202,5 @@ jobs:
                 sleep 3
               done
             fi
-            docker compose -f docker-compose.prod.yml logs --tail=60 ai-api ai-worker
+            docker compose -f docker-compose.yml logs --tail=60 ai-api ai-worker
             exit 1

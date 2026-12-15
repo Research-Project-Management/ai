@@ -6,140 +6,207 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+x-security: &default-security
+  security_opt:
+    - no-new-privileges:true
+
 services:
   ai-api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: ai_api
+    <<: *default-security
+    image: ${AI_IMAGE:-ghcr.io/research-project-management/ai}:${AI_IMAGE_TAG:-latest}
+    build: {context: ., dockerfile: Dockerfile}
     restart: unless-stopped
-    mem_limit: ${AI_API_MEM_LIMIT:-1024m}
-    cpus: ${AI_API_CPU_LIMIT:-1.5}
+    stop_grace_period: 35s
+    mem_limit: ${AI_API_MEM_LIMIT:-2048m}
+    cpus: ${AI_API_CPU_LIMIT:-2.0}
     logging: *default-logging
-    env_file:
-      - path: .env
-        required: false
+    env_file: [{path: .env, required: false}]
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      HOST: 0.0.0.0
       PORT: ${PORT:-18420}
-      DATABASE_URL: "postgresql://${POSTGRES_USER:-ai_user}:${POSTGRES_PASSWORD:-ai_password}@ai-postgres:5432/${POSTGRES_DB:-ai_db}"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-ai_user}:${POSTGRES_PASSWORD:-ai_password}@ai-pgbouncer:5432/${POSTGRES_DB:-ai_db}"
       REDIS_URL: "redis://ai-redis:6379"
+      REDIS_CACHE_URL: "redis://ai-redis-cache:6379"
       QDRANT_URL: "http://ai-qdrant:6333"
+      QDRANT_PREFER_GRPC: "${QDRANT_PREFER_GRPC:-true}"
       QDRANT_GRPC_PORT: "6334"
-      WEB_SEARCH_SEARXNG_URL: "http://ai-searxng:8080"
+      INGESTION_WORKER_MODE: "${INGESTION_WORKER_MODE:-worker}"
+      INGESTION_SPOOL_DIR: "/tmp/ai-ingest-spool"
       BACKEND_URL: "${BACKEND_URL:-http://host.docker.internal:18300}"
-    ports:
-      - "127.0.0.1:18420:18420"
+    expose: ["18420"]
+    volumes: [ai_ingest_spool:/tmp/ai-ingest-spool]
     depends_on:
-      ai-postgres:
-        condition: service_healthy
-      ai-redis:
-        condition: service_healthy
-      ai-qdrant:
-        condition: service_healthy
-      ai-searxng:
-        condition: service_healthy
-    networks:
-      - ai_network
+      ai-pgbouncer: {condition: service_healthy}
+      ai-postgres: {condition: service_healthy}
+      ai-redis: {condition: service_healthy}
+      ai-redis-cache: {condition: service_healthy}
+      ai-qdrant: {condition: service_healthy}
+    networks: [ai_network]
+
+  ai-worker:
+    <<: *default-security
+    image: ${AI_IMAGE:-ghcr.io/research-project-management/ai}:${AI_IMAGE_TAG:-latest}
+    build: {context: ., dockerfile: Dockerfile}
+    restart: unless-stopped
+    stop_grace_period: 35s
+    command: ["python", "-m", "ai.worker"]
+    mem_limit: ${AI_WORKER_MEM_LIMIT:-1024m}
+    cpus: ${AI_WORKER_CPU_LIMIT:-1.0}
+    logging: *default-logging
+    env_file: [{path: .env, required: false}]
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-ai_user}:${POSTGRES_PASSWORD:-ai_password}@ai-pgbouncer:5432/${POSTGRES_DB:-ai_db}"
+      REDIS_URL: "redis://ai-redis:6379"
+      REDIS_CACHE_URL: "redis://ai-redis-cache:6379"
+      QDRANT_URL: "http://ai-qdrant:6333"
+      QDRANT_PREFER_GRPC: "${QDRANT_PREFER_GRPC:-true}"
+      QDRANT_GRPC_PORT: "6334"
+      INGESTION_WORKER_MODE: "worker"
+      INGESTION_SPOOL_DIR: "/tmp/ai-ingest-spool"
+      BACKEND_URL: "${BACKEND_URL:-http://host.docker.internal:18300}"
+    volumes: [ai_ingest_spool:/tmp/ai-ingest-spool]
+    depends_on:
+      ai-pgbouncer: {condition: service_healthy}
+      ai-postgres: {condition: service_healthy}
+      ai-redis: {condition: service_healthy}
+      ai-redis-cache: {condition: service_healthy}
+      ai-qdrant: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, socket, redis; key = f'ai:ingest:queue:worker:{socket.gethostname()}'; client = redis.Redis.from_url(os.environ['REDIS_URL'], socket_timeout=2); raise SystemExit(0 if client.exists(key) else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks: [ai_network]
+
+  ai-nginx:
+    <<: *default-security
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    mem_limit: ${NGINX_MEM_LIMIT:-128m}
+    cpus: ${NGINX_CPU_LIMIT:-0.5}
+    logging: *default-logging
+    ports: ["127.0.0.1:${AI_HOST_PORT:-18420}:8080"]
+    volumes: [./infra/nginx/ai-sse.conf:/etc/nginx/conf.d/default.conf:ro]
+    depends_on: {ai-api: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks: [ai_network]
+
+  ai-pgbouncer:
+    <<: *default-security
+    image: edoburu/pgbouncer:latest
+    restart: unless-stopped
+    mem_limit: ${PGBOUNCER_MEM_LIMIT:-128m}
+    cpus: ${PGBOUNCER_CPU_LIMIT:-0.5}
+    logging: *default-logging
+    environment:
+      DB_HOST: ai-postgres
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-ai_user}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-ai_password}
+      DB_NAME: ${POSTGRES_DB:-ai_db}
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: ${PGBOUNCER_MAX_CLIENT_CONN:-1000}
+      DEFAULT_POOL_SIZE: ${PGBOUNCER_DEFAULT_POOL_SIZE:-40}
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
+    depends_on: {ai-postgres: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5432 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks: [ai_network]
 
   ai-postgres:
+    <<: *default-security
     image: postgres:16-alpine
-    container_name: ai_postgres
     restart: unless-stopped
-    mem_limit: ${POSTGRES_MEM_LIMIT:-384m}
+    mem_limit: ${POSTGRES_MEM_LIMIT:-512m}
     cpus: ${POSTGRES_CPU_LIMIT:-1.0}
     logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ai_db}
       POSTGRES_USER: ${POSTGRES_USER:-ai_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ai_password}
-    ports:
-      - "127.0.0.1:24781:5432"
-    volumes:
-      - ai_postgres_data:/var/lib/postgresql/data
+    volumes: [ai_postgres_data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_user} -d ${POSTGRES_DB:-ai_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - ai_network
+    networks: [ai_network]
 
   ai-qdrant:
+    <<: *default-security
     image: qdrant/qdrant:latest
-    container_name: ai_qdrant
     restart: unless-stopped
-    mem_limit: ${QDRANT_MEM_LIMIT:-512m}
-    cpus: ${QDRANT_CPU_LIMIT:-1.0}
+    mem_limit: ${QDRANT_MEM_LIMIT:-1024m}
+    cpus: ${QDRANT_CPU_LIMIT:-1.5}
     logging: *default-logging
-    ports:
-      - "127.0.0.1:27519:6333"
-      - "127.0.0.1:29413:6334"
-    volumes:
-      - ai_qdrant_data:/qdrant/storage
+    volumes: [ai_qdrant_data:/qdrant/storage]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/6333' || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - ai_network
+    networks: [ai_network]
 
   ai-redis:
+    <<: *default-security
     image: redis:7-alpine
-    container_name: ai_redis
     restart: unless-stopped
     mem_limit: ${REDIS_STATE_MEM_LIMIT:-128m}
-    cpus: ${REDIS_CPU_LIMIT:-0.5}
+    cpus: ${REDIS_STATE_CPU_LIMIT:-0.5}
     logging: *default-logging
-    command:
-      - redis-server
-      - --appendonly
-      - "yes"
-      - --appendfsync
-      - everysec
-      - --maxmemory
-      - ${REDIS_STATE_MAXMEMORY:-96mb}
-      - --maxmemory-policy
-      - noeviction
-    ports:
-      - "127.0.0.1:31942:6379"
-    volumes:
-      - ai_redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-    networks:
-      - ai_network
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "${REDIS_STATE_MAXMEMORY:-96mb}", "--maxmemory-policy", "noeviction"]
+    volumes: [ai_redis_data:/data]
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 10s, timeout: 3s, retries: 5}
+    networks: [ai_network]
+
+  ai-redis-cache:
+    <<: *default-security
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: ${REDIS_CACHE_MEM_LIMIT:-256m}
+    cpus: ${REDIS_CACHE_CPU_LIMIT:-0.5}
+    logging: *default-logging
+    command: ["redis-server", "--appendonly", "no", "--save", "", "--maxmemory", "${REDIS_CACHE_MAXMEMORY:-200mb}", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 10s, timeout: 3s, retries: 5}
+    networks: [ai_network]
 
   ai-searxng:
+    <<: *default-security
     image: searxng/searxng:latest
-    container_name: ai_searxng
     restart: unless-stopped
     mem_limit: ${SEARXNG_MEM_LIMIT:-384m}
     cpus: ${SEARXNG_CPU_LIMIT:-0.75}
     logging: *default-logging
-    ports:
-      - "127.0.0.1:28640:8080"
-    volumes:
-      - ./infra/searxng:/etc/searxng:rw
+    volumes: [./infra/searxng:/etc/searxng:rw]
     environment:
       SEARXNG_BASE_URL: "http://localhost:28640/"
-      SEARXNG_SECRET: "${SEARXNG_SECRET:-flux-searxng-dev-secret-change-in-prod}"
+      SEARXNG_SECRET: "${SEARXNG_SECRET:-change-me}"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/healthz"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 15s
-    networks:
-      - ai_network
+    networks: [ai_network]
 
 volumes:
   ai_postgres_data:
   ai_qdrant_data:
   ai_redis_data:
+  ai_ingest_spool:
 
 networks:
   ai_network:

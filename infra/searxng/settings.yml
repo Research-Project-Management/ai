@@ -15,7 +15,7 @@ search:
 server:
   bind_address: "0.0.0.0"
   port: 8080
-  secret_key: "flux-searxng-dev-secret-change-in-prod"
+  secret_key: "change-me"
   limiter: false
   image_proxy: false
 
