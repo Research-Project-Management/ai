@@ -99,3 +99,16 @@ def test_versioned_prompt_preserves_builder_output() -> None:
     assert message.additional_kwargs["prompt_id"] == "orchestrator.direct"
     assert message.additional_kwargs["version"] == "1"
     assert len(message.additional_kwargs["prompt_hash"]) == 64
+
+
+def test_prompt_retry_suffix_preserves_registry_metadata() -> None:
+    @versioned_prompt("orchestrator.supervisor")
+    def build_prompt() -> str:
+        return "Route the request."
+
+    prompt = build_prompt()
+    message = build_prompt_message(prompt, suffix="Return JSON only.")
+    assert message.content == "Route the request.\n\nReturn JSON only."
+    assert message.additional_kwargs["prompt_id"] == "orchestrator.supervisor"
+    assert message.additional_kwargs["version"] == "1"
+    assert len(message.additional_kwargs["prompt_hash"]) == 64

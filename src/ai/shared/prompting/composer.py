@@ -26,11 +26,19 @@ class VersionedPromptText(str):
     metadata: PromptMetadata
 
 
-def build_prompt_message(prompt: str) -> SystemMessage:
-    """Create a system message and preserve prompt metadata when available."""
+def build_prompt_message(prompt: str, *, suffix: str | None = None) -> SystemMessage:
+    """Create a system message and preserve prompt metadata when available.
+
+    ``suffix`` is used for bounded retry instructions. Keeping it at this seam
+    prevents retry messages from dropping the registry metadata attached to the
+    original production prompt.
+    """
     metadata = getattr(prompt, "metadata", None)
     additional_kwargs = metadata.model_dump() if isinstance(metadata, PromptMetadata) else {}
-    return SystemMessage(content=str(prompt), additional_kwargs=additional_kwargs)
+    content = str(prompt)
+    if suffix:
+        content = f"{content}\n\n{suffix.strip()}"
+    return SystemMessage(content=content, additional_kwargs=additional_kwargs)
 
 
 def versioned_text(rendered: RenderedPrompt) -> VersionedPromptText:

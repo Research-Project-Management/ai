@@ -7,7 +7,7 @@ import logging
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from ai.shared.config.llm import LLMConfig
 from ai.shared.llm.override import LLMOverride
@@ -33,6 +33,9 @@ class ModelCatalogEntry(BaseModel):
     capabilities: tuple[str, ...] = ()
     supports_tools: bool = True
     supports_reasoning: bool = False
+    input_cost_per_1k_usd: float | None = Field(default=None, ge=0.0)
+    cached_input_cost_per_1k_usd: float | None = Field(default=None, ge=0.0)
+    output_cost_per_1k_usd: float | None = Field(default=None, ge=0.0)
 
 
 DEFAULT_CATALOG: tuple[ModelCatalogEntry, ...] = (
@@ -131,6 +134,32 @@ def resolve_catalog_entry(raw_model_id: str | None) -> ModelCatalogEntry | None:
     if resolved is None:
         return None
     return next((entry for entry in _load_active_catalog() if entry.id == resolved), None)
+
+
+def estimate_model_cost(
+    model_id: str | None,
+    *,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    cached_input_tokens: int = 0,
+) -> float | None:
+    """Estimate one call's USD cost from configured catalog pricing."""
+    entry = resolve_catalog_entry(model_id)
+    if entry is None or entry.input_cost_per_1k_usd is None or entry.output_cost_per_1k_usd is None:
+        return None
+    total_input = max(0, int(input_tokens))
+    cached = min(total_input, max(0, int(cached_input_tokens)))
+    uncached = total_input - cached
+    cached_rate = entry.cached_input_cost_per_1k_usd
+    if cached and cached_rate is None:
+        return None
+    cost = (uncached / 1000.0) * entry.input_cost_per_1k_usd
+    if cached:
+        if cached_rate is None:
+            return None
+        cost += (cached / 1000.0) * cached_rate
+    cost += (max(0, int(output_tokens)) / 1000.0) * entry.output_cost_per_1k_usd
+    return round(cost, 8)
 
 
 def resolve_user_model(

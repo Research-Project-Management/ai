@@ -24,6 +24,9 @@ class PromptDefinition(BaseModel):
     output_schema: str = "text"
     eval_suite: str = ""
     risk_level: Literal["low", "medium", "high", "critical"] = "medium"
+    regression_threshold: float = Field(default=1.0, ge=0.0, le=1.0)
+    rollback_threshold: float = Field(default=0.8, ge=0.0, le=1.0)
+    rollback_min_samples: int = Field(default=3, ge=1, le=1000)
     status: PromptStatus = "active"
 
     @model_validator(mode="before")

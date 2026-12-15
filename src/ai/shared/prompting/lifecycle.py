@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ai.shared.prompting.contracts import PromptDefinition
+from ai.shared.prompting.evaluation import PromptEvaluation, require_prompt_regression_pass
 from ai.shared.prompting.registry import PromptRegistry
 
 PromptReleasePhase = Literal["draft", "canary", "active", "deprecated"]
@@ -18,6 +19,19 @@ class PromptFeedback:
     version: str
     score: float
     source: str
+
+
+@dataclass(frozen=True)
+class PromptRollbackSignal:
+    """Auditable quality signal; it never mutates the active release itself."""
+
+    prompt_id: str
+    version: str
+    observed_score: float | None
+    threshold: float
+    sample_count: int
+    triggered: bool
+    reason: str
 
 
 class PromptReleaseManager:
@@ -35,12 +49,44 @@ class PromptReleaseManager:
     def phase(self, prompt_id: str, version: str) -> PromptReleasePhase:
         return self._phases[(prompt_id, version)]
 
-    def promote_to_canary(self, prompt_id: str, version: str) -> None:
-        self._require(prompt_id, version)
+    def promote_to_canary(
+        self,
+        prompt_id: str,
+        version: str,
+        *,
+        evaluation: PromptEvaluation,
+        minimum_score: float | None = None,
+    ) -> None:
+        """Promote only after a matching offline regression evaluation passes."""
+        definition = self._require(prompt_id, version)
+        self._require_promotion_evidence(
+            prompt_id,
+            version,
+            evaluation=evaluation,
+            minimum_score=(
+                definition.regression_threshold if minimum_score is None else minimum_score
+            ),
+        )
         self._phases[(prompt_id, version)] = "canary"
 
-    def promote_to_active(self, prompt_id: str, version: str) -> None:
-        self._require(prompt_id, version)
+    def promote_to_active(
+        self,
+        prompt_id: str,
+        version: str,
+        *,
+        evaluation: PromptEvaluation,
+        minimum_score: float | None = None,
+    ) -> None:
+        """Promote only after a matching offline regression evaluation passes."""
+        definition = self._require(prompt_id, version)
+        self._require_promotion_evidence(
+            prompt_id,
+            version,
+            evaluation=evaluation,
+            minimum_score=(
+                definition.regression_threshold if minimum_score is None else minimum_score
+            ),
+        )
         current = self._active_version(prompt_id)
         if current is not None and current != version:
             self._previous_active[prompt_id] = current
@@ -71,6 +117,37 @@ class PromptReleaseManager:
     def feedback(self) -> tuple[PromptFeedback, ...]:
         return tuple(self._feedback)
 
+    def rollback_signal(self, prompt_id: str, version: str) -> PromptRollbackSignal:
+        """Return a deterministic rollback signal from reviewed feedback samples."""
+        definition = self._require(prompt_id, version)
+        samples = [
+            item.score
+            for item in self._feedback
+            if item.prompt_id == prompt_id and item.version == version
+        ]
+        if len(samples) < definition.rollback_min_samples:
+            return PromptRollbackSignal(
+                prompt_id=prompt_id,
+                version=version,
+                observed_score=None,
+                threshold=definition.rollback_threshold,
+                sample_count=len(samples),
+                triggered=False,
+                reason="insufficient_feedback_samples",
+            )
+        observed = sum(samples) / len(samples)
+        return PromptRollbackSignal(
+            prompt_id=prompt_id,
+            version=version,
+            observed_score=observed,
+            threshold=definition.rollback_threshold,
+            sample_count=len(samples),
+            triggered=observed < definition.rollback_threshold,
+            reason="quality_below_threshold"
+            if observed < definition.rollback_threshold
+            else "quality_within_threshold",
+        )
+
     def select_version(
         self,
         prompt_id: str,
@@ -95,6 +172,24 @@ class PromptReleaseManager:
         self._phases.setdefault((prompt_id, version), "draft")
         return definition
 
+    def _require_promotion_evidence(
+        self,
+        prompt_id: str,
+        version: str,
+        *,
+        evaluation: PromptEvaluation,
+        minimum_score: float,
+    ) -> None:
+        if evaluation.prompt_id != prompt_id or evaluation.version != version:
+            raise ValueError(
+                "Prompt promotion evidence does not match the candidate: "
+                f"expected {prompt_id}@{version}, got "
+                f"{evaluation.prompt_id}@{evaluation.version}"
+            )
+        if evaluation.cases < 1:
+            raise ValueError("Prompt promotion requires at least one offline regression case")
+        require_prompt_regression_pass(evaluation, minimum_score=minimum_score)
+
     def _active_version(self, prompt_id: str) -> str | None:
         versions = [
             version
@@ -104,4 +199,9 @@ class PromptReleaseManager:
         return sorted(versions)[-1] if versions else None
 
 
-__all__ = ["PromptFeedback", "PromptReleaseManager", "PromptReleasePhase"]
+__all__ = [
+    "PromptFeedback",
+    "PromptReleaseManager",
+    "PromptReleasePhase",
+    "PromptRollbackSignal",
+]

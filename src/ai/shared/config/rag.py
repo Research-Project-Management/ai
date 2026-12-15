@@ -56,7 +56,7 @@ class RerankConfig(EnvConfigBase):
     failure_threshold: int = Field(default=3, ge=1, le=20)
     cooldown_seconds: float = Field(default=30.0, ge=0.0, le=3600.0)
     candidate_pool_size: int = Field(default=48, ge=5, le=100)
-    top_k: int = Field(default=6, ge=1, le=30)
+    top_k: int = Field(default=8, ge=1, le=30)
     min_score: float = Field(default=0.05, ge=0.0, le=1.0)
     min_chunks_per_scoped_doc: int = Field(default=2, ge=1, le=10)
     max_multi_doc_top_k: int = Field(default=16, ge=2, le=64)
@@ -83,21 +83,13 @@ class RagConfig(EnvConfigBase):
     timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
     enable_adaptive_routing: bool = Field(default=True)
     enable_semantic_grading: bool = Field(default=False)
-    enable_faithfulness_check: bool = Field(default=False)
+    enable_faithfulness_check: bool = Field(default=True)
     enable_adaptive_faithfulness: bool = Field(default=True)
     response_cache_enabled: bool = Field(default=True)
     response_cache_ttl_seconds: int = Field(default=300, ge=10, le=86400)
     response_cache_key_prefix: str = Field(default="ai:rag:resp", min_length=1)
-    crag_correct_score: float = Field(default=0.45, ge=0.0, le=1.0)
-    crag_incorrect_score: float = Field(default=0.18, ge=0.0, le=1.0)
-    max_grade_passages: int = Field(default=5, ge=1, le=10)
+    max_grade_passages: int = Field(default=8, ge=1, le=10)
     max_merged_passages: int = Field(default=10, ge=1, le=20)
-
-    @model_validator(mode="after")
-    def _validate_crag_thresholds(self) -> Self:
-        if self.crag_incorrect_score > self.crag_correct_score:
-            raise ValueError("RAG_CRAG_INCORRECT_SCORE must be <= RAG_CRAG_CORRECT_SCORE")
-        return self
 
 
 __all__ = ["IngestionConfig", "RagConfig", "RerankConfig"]

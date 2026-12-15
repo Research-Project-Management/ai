@@ -104,6 +104,7 @@ class _LLMStat:
     errors: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    estimated_cost_usd: float = 0.0
     total_latency_ms: float = 0.0
     latency_samples: deque[float] = field(
         default_factory=lambda: deque(maxlen=_MAX_LATENCY_SAMPLES)
@@ -127,6 +128,7 @@ class LLMCallMetrics:
         ok: bool,
         input_tokens: int = 0,
         output_tokens: int = 0,
+        estimated_cost_usd: float | None = None,
     ) -> None:
         """Record a single LLM invocation by `(role, model)` with latency and token usage."""
         clean_role = role.strip() or "response"
@@ -153,6 +155,7 @@ class LLMCallMetrics:
                         stat.errors = evicted.errors
                         stat.input_tokens = evicted.input_tokens
                         stat.output_tokens = evicted.output_tokens
+                        stat.estimated_cost_usd = evicted.estimated_cost_usd
                         stat.total_latency_ms = evicted.total_latency_ms
                         stat.latency_samples.extend(evicted.latency_samples)
                     self._stats[key] = stat
@@ -164,6 +167,8 @@ class LLMCallMetrics:
                 stat.errors += 1
             stat.input_tokens += in_tok
             stat.output_tokens += out_tok
+            if estimated_cost_usd is not None:
+                stat.estimated_cost_usd += max(0.0, float(estimated_cost_usd))
             stat.total_latency_ms += bounded_latency
             stat.latency_samples.append(bounded_latency)
 
@@ -180,6 +185,7 @@ class LLMCallMetrics:
                     "errors": stat.errors,
                     "input_tokens": stat.input_tokens,
                     "output_tokens": stat.output_tokens,
+                    "estimated_cost_usd": round(stat.estimated_cost_usd, 8),
                     "total_latency_ms": round(stat.total_latency_ms, 2),
                     "avg_latency_ms": round(avg, 2),
                 }

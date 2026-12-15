@@ -224,6 +224,30 @@ async def test_redis_token_budget_batches_record_and_check_into_single_round_tri
     assert (await budget.snapshot())["active_scopes"] == 0
 
 
+async def test_redis_token_budget_enforces_optional_usd_ceiling() -> None:
+    fake = _PipelineFakeRedis()
+    budget = RedisTokenBudget(
+        cast(Redis, fake),
+        max_tokens_per_window=10_000,
+        max_cost_usd=0.001,
+        cost_per_1k_input_usd=0.001,
+        cost_per_1k_output_usd=0.002,
+    )
+
+    status = await budget.record(
+        "space-cost", RunUsage(input_tokens=400, output_tokens=200, total_tokens=600)
+    )
+    assert status.allowed is True
+    assert status.remaining_cost_usd == pytest.approx(0.0002)
+
+    exceeded = await budget.record(
+        "space-cost", RunUsage(input_tokens=100, output_tokens=100, total_tokens=200)
+    )
+    assert exceeded.allowed is False
+    assert exceeded.max_cost_usd == pytest.approx(0.001)
+    assert exceeded.remaining_cost_usd == pytest.approx(0.0)
+
+
 async def test_redis_token_budget_zset_prunes_expired_and_caps_snapshot_at_500(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

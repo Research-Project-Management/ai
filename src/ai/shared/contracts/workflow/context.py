@@ -26,10 +26,27 @@ class WorkflowContext(TypedDict, total=False):
     project_id: str
     project_name: str
     user_id: str
+    active_file_id: str | None
     active_file_path: str
     filename: str
     file_content: str
     selection: str
+    user_selection: str | dict[str, Any]
+    cursor_line: int
+    cursor_column: int
+    cursor_context: str
+    selection_start_line: int
+    selection_end_line: int
+    selection_start_column: int
+    selection_end_column: int
+    context_before: str
+    context_after: str
+    current_section: str
+    current_environment: str
+    document_structure: str | list[dict[str, Any]]
+    document_structure_summary: str
+    compile_errors: Any
+    use_rag: bool
     active_module: str
     allowed_domains: tuple[str, ...]
     blocked_domains: tuple[str, ...]
@@ -42,7 +59,13 @@ class WorkflowContext(TypedDict, total=False):
     space_constraints: tuple[str, ...]
     dialogue_slots: dict[str, Any]
     intent_hint: str
-    plan_mode: str
+    plan_mode: bool | str
+    preset_id: str
+    search_mode: str
+    scope_type: str
+    source_types: list[str] | tuple[str, ...]
+    experiments: dict[str, Any]
+    reader_context: dict[str, Any]
     user_profile: dict[str, Any]
     extensions: dict[str, Any]
 

@@ -80,6 +80,7 @@ def _append_llm_metrics(
     llm_calls: list[tuple[dict[str, str], int | float]] = []
     llm_errors: list[tuple[dict[str, str], int | float]] = []
     llm_tokens: list[tuple[dict[str, str], int | float]] = []
+    llm_cost: list[tuple[dict[str, str], int | float]] = []
     llm_latency: list[tuple[dict[str, str], int | float]] = []
     for _key, stat in sorted(llm_metrics.items()):
         role = str(stat.get("role", "response"))
@@ -89,6 +90,7 @@ def _append_llm_metrics(
         llm_errors.append((base_lbl, int(stat.get("errors", 0))))
         llm_tokens.append(({**base_lbl, "direction": "in"}, int(stat.get("input_tokens", 0))))
         llm_tokens.append(({**base_lbl, "direction": "out"}, int(stat.get("output_tokens", 0))))
+        llm_cost.append((base_lbl, float(stat.get("estimated_cost_usd", 0.0))))
         llm_latency.append((base_lbl, float(stat.get("total_latency_ms", 0.0))))
 
     _append_metric_family(lines, "ai_llm_calls_total", "counter", "Total AI LLM calls", llm_calls)
@@ -104,10 +106,83 @@ def _append_llm_metrics(
     )
     _append_metric_family(
         lines,
+        "ai_llm_estimated_cost_usd_total",
+        "counter",
+        "Estimated LLM cost in USD by role and model",
+        llm_cost,
+    )
+    _append_metric_family(
+        lines,
         "ai_llm_latency_ms_sum",
         "counter",
         "Cumulative AI LLM call latency in milliseconds",
         llm_latency,
+    )
+
+
+def _append_stage_metrics(
+    lines: list[str],
+    stage_metrics: Mapping[str, Mapping[str, Any]],
+    stage_latency_quantiles: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Expose bounded control-plane stage counters and latency quantiles."""
+    calls: list[tuple[dict[str, str], int | float]] = []
+    errors: list[tuple[dict[str, str], int | float]] = []
+    latency_sum: list[tuple[dict[str, str], int | float]] = []
+    p50: list[tuple[dict[str, str], int | float]] = []
+    p95: list[tuple[dict[str, str], int | float]] = []
+    maximum: list[tuple[dict[str, str], int | float]] = []
+    for stage, stat in sorted(stage_metrics.items()):
+        labels = {"stage": str(stage)}
+        calls.append((labels, int(stat.get("calls", 0))))
+        errors.append((labels, int(stat.get("errors", 0))))
+        latency_sum.append((labels, float(stat.get("total_latency_ms", 0.0))))
+        quantiles = stage_latency_quantiles.get(stage, {})
+        p50.append((labels, float(quantiles.get("p50_latency_ms", 0.0))))
+        p95.append((labels, float(quantiles.get("p95_latency_ms", 0.0))))
+        maximum.append((labels, float(quantiles.get("max_latency_ms", 0.0))))
+
+    _append_metric_family(
+        lines,
+        "ai_orchestrator_stage_calls_total",
+        "counter",
+        "Total orchestrator control-plane stage executions",
+        calls,
+    )
+    _append_metric_family(
+        lines,
+        "ai_orchestrator_stage_errors_total",
+        "counter",
+        "Total failed orchestrator control-plane stage executions",
+        errors,
+    )
+    _append_metric_family(
+        lines,
+        "ai_orchestrator_stage_latency_ms_sum",
+        "counter",
+        "Cumulative orchestrator control-plane stage latency in milliseconds",
+        latency_sum,
+    )
+    _append_metric_family(
+        lines,
+        "ai_orchestrator_stage_latency_ms_p50",
+        "gauge",
+        "P50 orchestrator control-plane stage latency in milliseconds",
+        p50,
+    )
+    _append_metric_family(
+        lines,
+        "ai_orchestrator_stage_latency_ms_p95",
+        "gauge",
+        "P95 orchestrator control-plane stage latency in milliseconds",
+        p95,
+    )
+    _append_metric_family(
+        lines,
+        "ai_orchestrator_stage_latency_ms_max",
+        "gauge",
+        "Maximum orchestrator control-plane stage latency in milliseconds",
+        maximum,
     )
 
 
@@ -173,8 +248,10 @@ def render_prometheus_metrics(
     active_background_runs: int = 0,
     worker_pid: int | None = None,
     classification_metrics: Mapping[str, int] | None = None,
+    stage_metrics: Mapping[str, Mapping[str, Any]] | None = None,
+    stage_latency_quantiles: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> str:
-    """Render tool, LLM, circuit breaker, and ingestion queue stats in Prometheus 0.0.4 format."""
+    """Render runtime and orchestrator stage stats in Prometheus 0.0.4 format."""
     lines: list[str] = []
     _append_tool_metrics(lines, tool_metrics)
     _append_llm_metrics(lines, llm_metrics)
@@ -185,6 +262,7 @@ def render_prometheus_metrics(
         active_background_runs=active_background_runs,
         worker_pid=worker_pid,
     )
+    _append_stage_metrics(lines, stage_metrics or {}, stage_latency_quantiles or {})
     _append_metric_family(
         lines,
         "ai_classification_events_total",

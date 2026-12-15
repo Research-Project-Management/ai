@@ -13,6 +13,7 @@ from langchain_core.runnables import RunnableWithFallbacks
 from pydantic import SecretStr
 
 from ai.shared.config.llm import LLMConfig
+from ai.shared.llm.catalog import estimate_model_cost
 from ai.shared.llm.factory import (
     ModelRole,
     build_chat_model,
@@ -371,6 +372,11 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
             ok=ok,
             input_tokens=in_tokens,
             output_tokens=out_tokens,
+            estimated_cost_usd=estimate_model_cost(
+                model_name,
+                input_tokens=in_tokens,
+                output_tokens=out_tokens,
+            ),
         )
 
     def _resolve_target(self) -> ChatRunnable:

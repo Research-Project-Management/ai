@@ -29,6 +29,8 @@ class AgentDefinition(BaseModel):
     handler: Any
     capabilities: tuple[str, ...] = ()
     timeout_seconds: float = Field(default=60.0, gt=0.0, le=600.0)
+    retry_max_attempts: int = Field(default=2, ge=1, le=5)
+    retry_base_delay_seconds: float = Field(default=1.0, ge=0.0, le=60.0)
     air_gapped: bool = False
 
     @field_validator("name")

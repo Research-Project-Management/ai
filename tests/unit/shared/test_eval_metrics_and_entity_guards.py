@@ -27,6 +27,7 @@ def test_pass_hat_k_and_convex_pareto_frontier() -> None:
         ParetoPoint,
         TrialRecord,
         convex_pareto_frontier,
+        mean_ci95,
         pass_hat_k,
         summarize_eval_run,
     )
@@ -63,10 +64,13 @@ def test_pass_hat_k_and_convex_pareto_frontier() -> None:
     )
     assert summary.pass_at_1 == 0.75
     assert summary.pass_hat_k == 0.5
+    assert summary.pass_at_1_ci95[0] <= summary.pass_at_1 <= summary.pass_at_1_ci95[1]
+    assert summary.pass_hat_k_ci95[0] <= summary.pass_hat_k <= summary.pass_hat_k_ci95[1]
     assert summary.p50_latency_ms == 20.0
     assert summary.p95_latency_ms == 40.0
     assert summary.max_latency_ms == 40.0
     assert summary.mast_counts == {"FM-2.4": 1, "FM-3.2": 1}
+    assert mean_ci95((1.0,)) == (1.0, 1.0)
 
 
 def test_distractor_gate_and_edge_priority_reordering() -> None:
@@ -90,6 +94,47 @@ def test_distractor_gate_and_edge_priority_reordering() -> None:
         min_keep=3,
     )
     assert [x[0] for x in kept_with_floor] == ["p1", "p2", "p3"]
+
+
+def test_evaluation_separates_provider_failures_from_mast_behavior() -> None:
+    from evals.bench.metrics import TrialRecord, summarize_eval_run
+
+    summary = summarize_eval_run(
+        [
+            TrialRecord("ok", "live", True),
+            TrialRecord(
+                "provider-error",
+                "live",
+                False,
+                error="OpenAIConnectionError: Connection error",
+                error_category="provider_failure",
+            ),
+        ]
+    )
+    assert summary.mast_counts == {}
+    assert summary.error_category_counts == {"provider_failure": 1}
+    assert summary.failure_class_counts == {"transient_infrastructure": 1}
+
+
+def test_evaluation_classifies_business_and_permanent_failures() -> None:
+    from evals.bench.metrics import TrialRecord, summarize_eval_run
+
+    summary = summarize_eval_run(
+        [
+            TrialRecord("business", "offline", False),
+            TrialRecord(
+                "runtime",
+                "offline",
+                False,
+                error="ValueError: malformed plan",
+                error_category="runtime_failure",
+            ),
+        ]
+    )
+    assert summary.failure_class_counts == {
+        "business_negative": 1,
+        "permanent_execution": 1,
+    }
 
 
 def test_structured_handoff_preserves_verified_ids_and_findings() -> None:

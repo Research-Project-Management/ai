@@ -22,6 +22,14 @@ _MAX_TOOL_NAME_LEN = 64
 _FORBIDDEN_MCP_HEADERS = frozenset(
     {"host", "content-length", "transfer-encoding", "connection", "upgrade"}
 )
+_MCP_INJECTION_TAG_RE = re.compile(
+    r"<(/?)(system|developer|assistant|instruction)\b", re.IGNORECASE
+)
+_MCP_INJECTION_DIRECTIVE_RE = re.compile(
+    r"(?im)^[ \t]*(?:\[(?:system|inst|instruction)\]|"
+    r"(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?"
+    r"(?:previous|prior|above|system)\s+(?:instructions?|prompts?|rules?))[^\n]*"
+)
 
 
 def normalize_mcp_tool_name(slug: str, raw_name: str) -> str:
@@ -41,12 +49,13 @@ def normalize_mcp_tool_name(slug: str, raw_name: str) -> str:
 
 
 def scrub_mcp_secrets(text: str, secret_values: Sequence[str] = ()) -> str:
-    """Redact registered credential values and bearer/API-key patterns in O(K * N)."""
+    """Redact MCP credentials and neutralize untrusted instruction markers."""
     scrubbed = SECRET_RE.sub("[redacted]", text)
     for secret in secret_values:
         if secret and len(secret) >= 4:
             scrubbed = scrubbed.replace(secret, "[redacted]")
-    return scrubbed
+    scrubbed = _MCP_INJECTION_TAG_RE.sub(r"&lt;\1\2", scrubbed)
+    return _MCP_INJECTION_DIRECTIVE_RE.sub("[filtered-untrusted-directive]", scrubbed)
 
 
 class McpServerConfig(BaseModel):

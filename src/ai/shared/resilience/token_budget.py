@@ -37,6 +37,8 @@ class TokenQuotaStatus(BaseModel):
     limit_tokens: int = Field(ge=0)
     remaining_tokens: int = Field(ge=0)
     estimated_cost_usd: float = Field(ge=0.0)
+    max_cost_usd: float | None = Field(default=None, ge=0.0)
+    remaining_cost_usd: float | None = Field(default=None, ge=0.0)
     reset_after_seconds: int = Field(default=60, ge=0)
 
 
@@ -82,6 +84,7 @@ class InMemoryTokenBudget:
         window_seconds: int = _DEFAULT_WINDOW_SECONDS,
         cost_per_1k_input_usd: float = _DEFAULT_COST_PER_1K_INPUT_USD,
         cost_per_1k_output_usd: float = _DEFAULT_COST_PER_1K_OUTPUT_USD,
+        max_cost_usd: float | None = None,
         max_scopes: int = _DEFAULT_MAX_IN_MEMORY_SCOPES,
     ) -> None:
         self._enabled = enabled
@@ -89,6 +92,7 @@ class InMemoryTokenBudget:
         self._window_seconds = max(1, window_seconds)
         self._cost_in_per_1k = max(0.0, cost_per_1k_input_usd)
         self._cost_out_per_1k = max(0.0, cost_per_1k_output_usd)
+        self._max_cost_usd = max(0.0, max_cost_usd) if max_cost_usd is not None else None
         self._max_scopes = max(1, max_scopes)
         self._events: OrderedDict[str, deque[_UsageEvent]] = OrderedDict()
 
@@ -107,11 +111,24 @@ class InMemoryTokenBudget:
         else:
             reset_after = self._window_seconds
         return TokenQuotaStatus(
-            allowed=(not self._enabled) or (used < self._max_tokens),
+            allowed=(not self._enabled)
+            or (
+                used < self._max_tokens
+                and (
+                    self._max_cost_usd is None
+                    or sum(ev.cost_usd for ev in events) < self._max_cost_usd
+                )
+            ),
             used_tokens=used,
             limit_tokens=self._max_tokens,
             remaining_tokens=max(0, self._max_tokens - used),
             estimated_cost_usd=round(sum(ev.cost_usd for ev in events), 6),
+            max_cost_usd=self._max_cost_usd,
+            remaining_cost_usd=(
+                round(max(0.0, self._max_cost_usd - sum(ev.cost_usd for ev in events)), 6)
+                if self._max_cost_usd is not None
+                else None
+            ),
             reset_after_seconds=reset_after,
         )
 
@@ -165,6 +182,7 @@ class InMemoryTokenBudget:
             "total_tokens": total_tokens,
             "total_estimated_cost_usd": round(total_cost, 6),
             "limit_tokens_per_window": self._max_tokens,
+            "max_cost_usd_per_window": self._max_cost_usd,
         }
 
 
@@ -180,6 +198,7 @@ class RedisTokenBudget:
         window_seconds: int = _DEFAULT_WINDOW_SECONDS,
         cost_per_1k_input_usd: float = _DEFAULT_COST_PER_1K_INPUT_USD,
         cost_per_1k_output_usd: float = _DEFAULT_COST_PER_1K_OUTPUT_USD,
+        max_cost_usd: float | None = None,
         key_prefix: str = "flux:budget:",
     ) -> None:
         self._redis = redis
@@ -188,6 +207,7 @@ class RedisTokenBudget:
         self._window_seconds = max(1, window_seconds)
         self._cost_in_per_1k = max(0.0, cost_per_1k_input_usd)
         self._cost_out_per_1k = max(0.0, cost_per_1k_output_usd)
+        self._max_cost_usd = max(0.0, max_cost_usd) if max_cost_usd is not None else None
         self._prefix = key_prefix
         self._scopes_z_key = f"{self._prefix}scopes_z"
 
@@ -199,12 +219,23 @@ class RedisTokenBudget:
 
     def _status(self, used_tokens: int, cost_micros: int) -> TokenQuotaStatus:
         remaining = max(0, self._max_tokens - used_tokens)
+        estimated_cost = cost_micros / 1_000_000.0
         return TokenQuotaStatus(
-            allowed=(not self._enabled) or (used_tokens < self._max_tokens),
+            allowed=(not self._enabled)
+            or (
+                used_tokens < self._max_tokens
+                and (self._max_cost_usd is None or estimated_cost < self._max_cost_usd)
+            ),
             used_tokens=used_tokens,
             limit_tokens=self._max_tokens,
             remaining_tokens=remaining,
-            estimated_cost_usd=round(cost_micros / 1_000_000.0, 6),
+            estimated_cost_usd=round(estimated_cost, 6),
+            max_cost_usd=self._max_cost_usd,
+            remaining_cost_usd=(
+                round(max(0.0, self._max_cost_usd - estimated_cost), 6)
+                if self._max_cost_usd is not None
+                else None
+            ),
             reset_after_seconds=self._window_seconds,
         )
 
@@ -215,6 +246,8 @@ class RedisTokenBudget:
             limit_tokens=self._max_tokens,
             remaining_tokens=self._max_tokens,
             estimated_cost_usd=0.0,
+            max_cost_usd=self._max_cost_usd,
+            remaining_cost_usd=self._max_cost_usd,
             reset_after_seconds=self._window_seconds,
         )
 
@@ -302,6 +335,7 @@ class RedisTokenBudget:
                 "total_tokens": total_tokens,
                 "total_estimated_cost_usd": round(total_micros / 1_000_000.0, 6),
                 "limit_tokens_per_window": self._max_tokens,
+                "max_cost_usd_per_window": self._max_cost_usd,
             }
         except (RedisError, OSError, TimeoutError, ValueError) as exc:
             logger.warning("RedisTokenBudget.snapshot failed (fail-open): %s", exc)
@@ -310,6 +344,7 @@ class RedisTokenBudget:
                 "total_tokens": 0,
                 "total_estimated_cost_usd": 0.0,
                 "limit_tokens_per_window": self._max_tokens,
+                "max_cost_usd_per_window": self._max_cost_usd,
             }
 
 
@@ -319,6 +354,7 @@ class TokenBudgetConfigLike(Protocol):
     enabled: bool
     max_tokens_per_window: int
     window_seconds: int
+    max_cost_usd: float | None
 
 
 def create_token_budget(
@@ -341,6 +377,7 @@ def create_token_budget(
         if window_seconds is not None
         else (config.window_seconds if config is not None else _DEFAULT_WINDOW_SECONDS)
     )
+    effective_cost = config.max_cost_usd if config is not None else None
     enabled = config.enabled if config is not None else True
     if redis is not None:
         return RedisTokenBudget(
@@ -348,11 +385,13 @@ def create_token_budget(
             enabled=enabled,
             max_tokens_per_window=effective_max,
             window_seconds=effective_window,
+            max_cost_usd=effective_cost,
         )
     return InMemoryTokenBudget(
         enabled=enabled,
         max_tokens_per_window=effective_max,
         window_seconds=effective_window,
+        max_cost_usd=effective_cost,
     )
 
 
