@@ -68,6 +68,35 @@ class LLMSemanticClassifier:
                 execution[field] = field_aliases.get(value.strip().lower(), value)
         normalized["execution"] = execution
         task = dict(normalized.get("task") or {})
+        confidence = task.get("confidence")
+        if isinstance(confidence, str):
+            task["confidence"] = {
+                "high": 0.9,
+                "medium": 0.65,
+                "low": 0.3,
+            }.get(confidence.strip().lower(), confidence)
+        raw_domains = task.get("domains")
+        if isinstance(raw_domains, list | tuple):
+            domain_aliases = {
+                "academic literature": "library",
+                "literature": "library",
+                "papers": "library",
+                "paper": "library",
+                "multi-agent systems": "library",
+                "web": "web_search",
+                "internet": "web_search",
+                "search": "web_search",
+                "manuscript": "editor",
+                "writing": "editor",
+                "documents": "rag",
+            }
+            domains: list[str] = []
+            for raw_domain in raw_domains:
+                domain = str(raw_domain or "").strip().lower()
+                canonical = domain_aliases.get(domain, domain)
+                if canonical and canonical not in domains:
+                    domains.append(canonical)
+            task["domains"] = tuple(domains)
         evidence = task.get("classification_evidence")
         if isinstance(evidence, list):
             task["classification_evidence"] = tuple(evidence)

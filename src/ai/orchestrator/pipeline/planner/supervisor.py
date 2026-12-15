@@ -89,12 +89,15 @@ class LLMSupervisorPlanner:
             raise
         except Exception as exc:
             if is_unexpected_tool_call_error(exc):
-                retry_prompt = (
-                    f"{system_prompt}\n\nCRITICAL: Native tool calling is disabled. "
-                    "Respond ONLY with the raw JSON routing object as plain text."
-                )
                 response = await self._control_llm.ainvoke(
-                    [build_prompt_message(retry_prompt), *recent], config=call_cfg
+                    [
+                        build_prompt_message(
+                            system_prompt,
+                            suffix="CRITICAL: Native tool calling is disabled. Respond ONLY with the raw JSON routing object as plain text.",
+                        ),
+                        *recent,
+                    ],
+                    config=call_cfg,
                 )
             elif is_context_overflow_error(exc) and len(recent) > 2:
                 response = await self._control_llm.ainvoke(

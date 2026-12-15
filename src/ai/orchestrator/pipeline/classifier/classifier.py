@@ -124,6 +124,67 @@ def _is_follow_up(text: str) -> bool:
 
 def _hint_classification(hint: str) -> ClassificationResult | None:
     normalized = hint.strip().lower()
+    if normalized in {"library_agent", "library"}:
+        return ClassificationResult.from_flat(
+            intent="research",
+            domains=("library",),
+            capabilities=("library", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="complex",
+            requires_evidence=True,
+            confidence=0.95,
+        )
+    if normalized in {"rag_agent", "rag"}:
+        return ClassificationResult.from_flat(
+            intent="research",
+            domains=("rag",),
+            capabilities=("rag", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="complex",
+            requires_evidence=True,
+            confidence=0.95,
+        )
+    if normalized in {"web_search_agent", "web_search", "web"}:
+        return ClassificationResult.from_flat(
+            intent="research",
+            domains=("web_search",),
+            capabilities=("web_search", "citation"),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            requires_evidence=True,
+            confidence=0.95,
+        )
+    if normalized in {"project_agent", "project"}:
+        return ClassificationResult.from_flat(
+            intent="manage_project",
+            domains=("project",),
+            capabilities=("project",),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            risk_level="write",
+            requires_approval=True,
+            confidence=0.95,
+        )
+    if normalized in {"experiment_agent", "experiment", "experiments"}:
+        return ClassificationResult.from_flat(
+            intent="analyze_experiment",
+            domains=("experiment",),
+            capabilities=("experiment",),
+            execution_mode="delegate",
+            disposition="workflow",
+            topology="sequential",
+            complexity="moderate",
+            requires_evidence=True,
+            confidence=0.95,
+        )
     if normalized in {"edit", "editor", "writing"}:
         return ClassificationResult.from_flat(
             intent="edit_document",

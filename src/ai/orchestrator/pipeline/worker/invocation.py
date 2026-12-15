@@ -35,7 +35,10 @@ def make_specialist_node(
     retry_policy: RetryPolicy | None = None,
 ) -> SpecialistNode:
     """Wrap an agent with bounded retry, timeout isolation, and error normalization."""
-    active_retry_policy = retry_policy or RetryPolicy()
+    active_retry_policy = retry_policy or RetryPolicy(
+        max_attempts=agent_definition.retry_max_attempts,
+        base_delay_seconds=agent_definition.retry_base_delay_seconds,
+    )
 
     async def _run_specialist(state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         can_stream = not has_guards and bool(state.get("agent_streaming_allowed"))

@@ -16,6 +16,7 @@ from ai.orchestrator.runtime.round import (
 from ai.shared.contracts.agents.handoff import AgentHandoff
 from ai.shared.contracts.agents.invocation import project_agent_state
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
+from ai.shared.contracts.control_plane import ContextSelectionMode, FanoutMode, ReplanMode
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
@@ -35,11 +36,13 @@ class SpecialistNodeRunner:
         harness: MultiAgentHarness,
         max_rounds: int,
         max_turn_tokens: int | None = None,
+        context_selection_mode: ContextSelectionMode = "scoped",
     ) -> None:
         self._registry = registry
         self._harness = harness
         self._max_rounds = max_rounds
         self._max_turn_tokens = max_turn_tokens
+        self._context_selection_mode: ContextSelectionMode = context_selection_mode
 
     @staticmethod
     def _latest_round_has_unresolved(state: WorkflowState) -> bool:
@@ -51,10 +54,18 @@ class SpecialistNodeRunner:
         batch_len = max(1, len([part for part in last_spec.split(",") if part.strip()]))
         return any(bool(o.artifacts.get("unresolved_questions")) for o in outputs[-batch_len:])
 
-    def dispatch(self, state: WorkflowState, profile: HarnessProfile) -> str | list[Send]:
+    def dispatch(
+        self,
+        state: WorkflowState,
+        profile: HarnessProfile,
+        *,
+        fanout_mode: FanoutMode = "planned",
+    ) -> str | list[Send]:
         """Fan out `Send` commands to selected specialist slices, or route to direct/synthesizer."""
         decision = state.get("routing_decision")
         targets = planned_targets(state)
+        if fanout_mode == "single_target":
+            targets = targets[:1]
         if decision is None or decision.mode != "delegate" or not targets:
             prior_outputs = state.get("agent_outputs") or ()
             if (
@@ -123,6 +134,7 @@ class SpecialistNodeRunner:
                 target.agent,
                 task_id=target.task_id,
                 plan=state.get("context_plan"),
+                mode=self._context_selection_mode,
             )
             base_context = context_scope.get("values") or {}
             projected_state = project_agent_state(
@@ -159,7 +171,13 @@ class SpecialistNodeRunner:
             registry=self._registry,
         )
 
-    def route_after_round(self, state: WorkflowState, profile: HarnessProfile) -> str:
+    def route_after_round(
+        self,
+        state: WorkflowState,
+        profile: HarnessProfile,
+        *,
+        replan_mode: ReplanMode = "enabled",
+    ) -> str:
         """Continue to next supervisor round on planned stages, escalation, or reactive fallback."""
         decision = state.get("routing_decision")
         current_round = state.get("round_count", 1)
@@ -178,7 +196,7 @@ class SpecialistNodeRunner:
             return "planner"
         if decision is not None and decision.needs_followup:
             return "planner"
-        if self._harness.should_replan_after_round(
+        if replan_mode == "enabled" and self._harness.should_replan_after_round(
             prior_outputs=state.get("agent_outputs") or (),
             executed_rounds=state.get("executed_rounds") or (),
             request_context=state.get("context"),

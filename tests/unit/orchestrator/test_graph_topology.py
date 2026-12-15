@@ -38,3 +38,31 @@ def test_root_graph_keeps_control_plane_nodes_and_edges_explicit() -> None:
     assert ("coordinator", "synthesizer") in edges
     assert ("synthesizer", "validator") in edges
     assert ("validator", "__end__") in edges
+
+
+def test_root_graph_static_edges_match_the_transition_inventory() -> None:
+    graph = build_root_graph(
+        llm=RunnableLambda(lambda _: AIMessage(content="ok")),
+        registry=AgentRegistry(),
+    ).get_graph()
+
+    edges = {(edge.source, edge.target) for edge in graph.edges}
+    assert edges == {
+        ("__start__", "initializer"),
+        ("initializer", "classifier"),
+        ("classifier", "context_planner"),
+        ("context_planner", "selector"),
+        ("selector", "selection_plan"),
+        ("selection_plan", "planner"),
+        ("selection_plan", "direct_executor"),
+        ("selection_plan", "synthesizer"),
+        ("planner", "coordinator"),
+        ("coordinator", "direct_executor"),
+        ("coordinator", "synthesizer"),
+        ("direct_executor", "direct_tool_executor"),
+        ("direct_executor", "validator"),
+        ("direct_tool_executor", "direct_executor"),
+        ("synthesizer", "validator"),
+        ("validator", "planner"),
+        ("validator", "__end__"),
+    }

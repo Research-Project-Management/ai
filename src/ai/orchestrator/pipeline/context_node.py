@@ -9,6 +9,7 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.context.planner import ContextPlanner, default_context_plan
+from ai.shared.contracts.control_plane import ContextPlanningMode
 from ai.shared.contracts.workflow.state import WorkflowState
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,7 @@ async def plan_context(
     config: RunnableConfig,
     *,
     planner: ContextPlanner | None,
+    mode: ContextPlanningMode = "adaptive",
 ) -> dict[str, Any]:
     """Plan the bounded context window, falling back to deterministic selection."""
     envelope = state.get("input_envelope")
@@ -41,7 +43,7 @@ async def plan_context(
                 available_keys=available_keys, classification=classification
             )
         }
-    if planner is None:
+    if mode == "default" or planner is None:
         return {
             "context_plan": default_context_plan(
                 available_keys=available_keys, classification=classification

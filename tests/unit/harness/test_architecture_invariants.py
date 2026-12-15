@@ -458,6 +458,8 @@ async def test_rag_graph_skips_attempt1_query_rewrite_when_query_prepared() -> N
         msgs: list[BaseMessage] = list(inp) if isinstance(inp, list) else []
         sys_prompt = str(msgs[0].content) if msgs else str(inp)
         llm_calls.append(sys_prompt)
+        if "claim-to-evidence assessor" in sys_prompt.lower():
+            return AIMessage(content='{"claims": []}')
         return AIMessage(content="Latency reduced by 40% [[cite:1]].")
 
     from typing import cast

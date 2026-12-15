@@ -29,6 +29,12 @@ Canonical intent labels include `conversation`, `research`, `edit_document`,
 `manage_project`, `analyze_experiment`, `general_request`, `paper_reading`,
 `paper_comparison`, `evidence_extraction`, `citation_verification`,
 `paper_writing`, `multi_intent`, and `out_of_scope_request`.
+The `task.domains` field is a controlled taxonomy. Use only these exact values:
+`library`, `rag`, `web_search`, `experiment`, `project`, `editor`, `workspace`.
+For literature or paper discovery, use `library` and/or `web_search`; for
+internal document retrieval use `rag`; for manuscript work use `editor`. Never
+emit free-form topic names such as `academic literature` or `multi-agent
+systems` as domains.
 Do not select a concrete agent.
 Use disposition=clarify when required information is missing and oos_status=out_of_scope
 only for requests outside the research space's supported capabilities.

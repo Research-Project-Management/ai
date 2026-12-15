@@ -48,6 +48,14 @@ from ai.orchestrator.pipeline.validator import validate as validate_output
 from ai.orchestrator.runtime.round import resolve_active_profile
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
+from ai.shared.contracts.control_plane import (
+    ContextCompactionMode,
+    ContextPlanningMode,
+    ContextSelectionMode,
+    CoordinatorMode,
+    FanoutMode,
+    ReplanMode,
+)
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.output import OutputGuard
@@ -96,6 +104,12 @@ class RootGraphNodes:
         classification_metrics: ClassificationMetrics | None = None,
         semantic_classifier: SemanticClassifier | None = None,
         context_planner: ContextPlanner | None = None,
+        context_planning_mode: ContextPlanningMode = "adaptive",
+        context_compaction_mode: ContextCompactionMode = "enabled",
+        context_selection_mode: ContextSelectionMode = "scoped",
+        coordinator_mode: CoordinatorMode = "validated",
+        fanout_mode: FanoutMode = "planned",
+        replan_mode: ReplanMode = "enabled",
     ) -> None:
         self._llm = llm
         self._registry = registry
@@ -110,7 +124,11 @@ class RootGraphNodes:
         self._max_rounds = max_rounds
         self._max_turn_tokens = max_turn_tokens
         self._policies = policies
-        self._compactor: ContextCompactor = compactor or NullCompactor()
+        self._compactor: ContextCompactor = (
+            (compactor or NullCompactor())
+            if context_compaction_mode == "enabled"
+            else NullCompactor()
+        )
         self._harness: MultiAgentHarness = harness or MultiAgentHarness(policies=policies)
         self._invoker = OverflowResilientInvoker(
             llm=llm,
@@ -138,6 +156,11 @@ class RootGraphNodes:
         self._classification_metrics = classification_metrics
         self._semantic_classifier = semantic_classifier
         self._context_planner = context_planner
+        self._context_planning_mode: ContextPlanningMode = context_planning_mode
+        self._context_compaction_mode: ContextCompactionMode = context_compaction_mode
+        self._coordinator_mode: CoordinatorMode = coordinator_mode
+        self._fanout_mode: FanoutMode = fanout_mode
+        self._replan_mode: ReplanMode = replan_mode
         self._direct = DirectNodeRunner(
             invoker=self._invoker,
             fast_invoker=self._fast_invoker,
@@ -153,6 +176,7 @@ class RootGraphNodes:
             harness=self._harness,
             max_rounds=self._max_rounds,
             max_turn_tokens=self._max_turn_tokens,
+            context_selection_mode=context_selection_mode,
         )
 
     @property
@@ -171,7 +195,12 @@ class RootGraphNodes:
         )
 
     async def plan_context(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
-        return await plan_context_node(state, config, planner=self._context_planner)
+        return await plan_context_node(
+            state,
+            config,
+            planner=self._context_planner,
+            mode=self._context_planning_mode,
+        )
 
     def _active_profile(
         self,
@@ -198,20 +227,29 @@ class RootGraphNodes:
         """Dispatch a deterministic selection or fall through to the LLM planner."""
         if state.get("routing_decision") is None:
             return "planner"
-        return self._specialist.dispatch(state, self._active_profile(state))
+        return self._specialist.dispatch(
+            state,
+            self._active_profile(state),
+            fanout_mode=self._fanout_mode,
+        )
 
     async def plan(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         return await supervise(self, state, config)
 
     def coordinator(self, state: WorkflowState) -> dict[str, Any]:
         """Validate the planner output before the dispatch branch executes."""
-        updates = coordinate(state)
+        updates = coordinate(state, mode=self._coordinator_mode)
         next_state = cast(WorkflowState, {**state, **updates})
         return {**updates, "governance_events": [execution_event(next_state)]}
 
     def dispatch_from_coordinator(self, state: WorkflowState) -> str | list[Send]:
         """Dispatch validated specialist slices or route to direct/synthesizer."""
-        return dispatch_from_coordinator(state, specialist=self._specialist, harness=self._harness)
+        return dispatch_from_coordinator(
+            state,
+            specialist=self._specialist,
+            harness=self._harness,
+            fanout_mode=self._fanout_mode,
+        )
 
     async def terminate(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Synchronization barrier recording structured Blackboard entries and worker telemetry."""
@@ -221,7 +259,12 @@ class RootGraphNodes:
 
     def route_after_round(self, state: WorkflowState) -> str:
         """Continue to next supervisor round on planned follow-up or reactive failure/fallback."""
-        return route_after_round_node(state, specialist=self._specialist, harness=self._harness)
+        return route_after_round_node(
+            state,
+            specialist=self._specialist,
+            harness=self._harness,
+            replan_mode=self._replan_mode,
+        )
 
     async def direct_executor(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Generate a direct chat answer or emit pending direct tool calls."""

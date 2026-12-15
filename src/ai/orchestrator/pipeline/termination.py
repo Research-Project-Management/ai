@@ -9,6 +9,7 @@ from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.pipeline.specialist import SpecialistNodeRunner
 from ai.orchestrator.runtime.round import resolve_active_profile
 from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.control_plane import FanoutMode, ReplanMode
 from ai.shared.contracts.workflow.state import WorkflowState
 
 
@@ -17,11 +18,16 @@ def dispatch_from_coordinator(
     *,
     specialist: SpecialistNodeRunner,
     harness: MultiAgentHarness,
+    fanout_mode: FanoutMode = "planned",
 ) -> str | list[Send]:
     """Dispatch coordinator-approved assignments or terminal routes."""
     if state.get("coordination_status") == "blocked":
         return "synthesizer" if state.get("agent_outputs") else "direct_executor"
-    return specialist.dispatch(state, resolve_active_profile(harness, state))
+    return specialist.dispatch(
+        state,
+        resolve_active_profile(harness, state),
+        fanout_mode=fanout_mode,
+    )
 
 
 async def terminate(
@@ -40,9 +46,14 @@ def route_after_round(
     *,
     specialist: SpecialistNodeRunner,
     harness: MultiAgentHarness,
+    replan_mode: ReplanMode = "enabled",
 ) -> str:
     """Choose another planning round or synthesis after specialist execution."""
-    return specialist.route_after_round(state, resolve_active_profile(harness, state))
+    return specialist.route_after_round(
+        state,
+        resolve_active_profile(harness, state),
+        replan_mode=replan_mode,
+    )
 
 
 def route_after_validation(state: WorkflowState, *, registry: AgentRegistry) -> str:

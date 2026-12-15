@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, cast
 
+from ai.shared.contracts.control_plane import ContextSelectionMode
 from ai.shared.contracts.workflow.context import (
     AgentScopedContext,
     WorkflowContext,
@@ -33,33 +34,57 @@ _COMMON_KEYS = frozenset(
 _AGENT_KEYS: dict[str, frozenset[str]] = {
     "editor_agent": frozenset(
         {
+            "active_file_id",
             "active_file_path",
             "filename",
             "file_content",
             "selection",
+            "user_selection",
             "cursor_line",
+            "cursor_column",
+            "cursor_context",
+            "selection_start_line",
+            "selection_end_line",
+            "selection_start_column",
+            "selection_end_column",
+            "context_before",
+            "context_after",
+            "current_section",
+            "current_environment",
+            "document_structure",
+            "document_structure_summary",
             "compile_errors",
+            "use_rag",
             "preset_id",
+            "space_memory",
         }
     ),
     "rag_agent": frozenset(
         {
+            "documents",
             "attached_sources",
+            "images",
             "external_sources",
+            "scope_type",
+            "source_types",
+            "reader_context",
             "space_memory",
             "search_mode",
             "allowed_domains",
             "blocked_domains",
             "target_urls",
+            "preset_id",
         }
     ),
     "web_search_agent": frozenset(
-        {"external_sources", "allowed_domains", "blocked_domains", "target_urls", "search_mode"}
+        {"external_sources", "allowed_domains", "blocked_domains", "target_urls", "search_mode", "preset_id"}
     ),
-    "library_agent": frozenset({"attached_sources", "space_memory", "search_mode"}),
-    "project_agent": frozenset({"project_id", "project_name", "active_module", "experiments"}),
+    "library_agent": frozenset({"documents", "attached_sources", "space_memory", "search_mode", "preset_id"}),
+    "project_agent": frozenset(
+        {"project_id", "project_name", "active_module", "scope_type", "experiments", "space_memory", "preset_id"}
+    ),
     "experiment_agent": frozenset(
-        {"project_id", "active_module", "experiments", "space_memory"}
+        {"project_id", "active_module", "scope_type", "experiments", "space_memory", "preset_id"}
     ),
 }
 
@@ -70,13 +95,14 @@ def scope_agent_context(
     *,
     task_id: str = "",
     plan: ContextPlan | None = None,
+    mode: ContextSelectionMode = "scoped",
 ) -> AgentScopedContext:
     """Return a scoped context together with redaction metadata."""
 
     normalized = normalize_workflow_context(context)
     role_keys = _AGENT_KEYS.get(agent, frozenset())
     planned_keys = frozenset(plan.agent_keys.get(agent, ())) if plan is not None else frozenset()
-    allowed = _COMMON_KEYS | role_keys | (planned_keys & role_keys)
+    allowed = _COMMON_KEYS if mode == "common_only" else _COMMON_KEYS | role_keys | (planned_keys & role_keys)
     selected = {key: value for key, value in normalized.items() if key in allowed}
     extension_values = normalized.get("extensions")
     if isinstance(extension_values, Mapping):
@@ -106,10 +132,11 @@ def select_agent_context(
     *,
     task_id: str = "",
     plan: ContextPlan | None = None,
+    mode: ContextSelectionMode = "scoped",
 ) -> WorkflowContext:
     """Return only common and role-relevant context for one agent."""
 
-    scoped = scope_agent_context(context, agent, task_id=task_id, plan=plan)
+    scoped = scope_agent_context(context, agent, task_id=task_id, plan=plan, mode=mode)
     return cast(WorkflowContext, scoped.get("values") or {})
 
 

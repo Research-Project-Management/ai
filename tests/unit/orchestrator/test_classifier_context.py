@@ -162,3 +162,32 @@ async def test_llm_classifier_normalizes_provider_aliases_at_contract_boundary()
         "The request is conversational.",
         "semantic_llm",
     )
+
+
+@pytest.mark.asyncio
+async def test_llm_classifier_normalizes_confidence_and_domain_aliases() -> None:
+    def respond(messages: LanguageModelInput) -> AIMessage:
+        del messages
+        return AIMessage(
+            content=json.dumps(
+                {
+                    "task": {
+                        "intent": "research",
+                        "domains": ["academic literature", "web", "academic literature"],
+                        "confidence": "high",
+                    },
+                    "execution": {
+                        "execution_mode": "delegate",
+                        "disposition": "workflow",
+                        "topology": "sequential",
+                        "complexity": "moderate",
+                        "risk_level": "read",
+                    },
+                }
+            )
+        )
+
+    result = await LLMSemanticClassifier(RunnableLambda(respond)).classify(_envelope(), {})
+
+    assert result.task.confidence == 0.9
+    assert result.task.domains == ("library", "web_search")

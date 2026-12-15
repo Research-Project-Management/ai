@@ -30,3 +30,10 @@ def test_coordinator_accepts_a_schema_validated_plan() -> None:
     assert coordinate(
         {"routing_decision": RouteDecision(mode="delegate"), "delegation_plan": plan.model_dump()}
     ) == {"coordination_status": "ready"}
+
+
+def test_coordinator_pass_through_is_an_explicit_ablation_mode() -> None:
+    assert coordinate(
+        {"routing_decision": RouteDecision(mode="delegate"), "delegation_plan": {"invalid": True}},
+        mode="pass_through",
+    ) == {"coordination_status": "ready"}

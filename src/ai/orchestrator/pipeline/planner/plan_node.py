@@ -97,6 +97,8 @@ def _enforce_classified_stage_plan(
     planned = tuple(tuple(stage) for stage in (remaining_stages or ()))
     if not planned and not prior_outputs:
         planned = _required_domain_stages(domains, registry)
+        if execution.topology == "parallel" and planned:
+            planned = (tuple(agent for stage in planned for agent in stage),)
     if not planned:
         return decision
     head = planned[0]

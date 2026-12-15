@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
-from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
@@ -18,6 +18,7 @@ from ai.shared.contracts.session import ContextBudget, ContextCompactor, Session
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import is_unexpected_tool_call_error
+from ai.shared.prompting.composer import build_prompt_message
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ class OverflowResilientInvoker:
         summary = state.get("session_summary")
         windowed = self._context_policy.select_messages(messages, summary=summary, budget=budget)
         prompt_messages: list[BaseMessage] = [
-            SystemMessage(content=system_prompt),
+            build_prompt_message(system_prompt),
             *windowed,
             *extra_messages,
         ]
@@ -69,9 +70,9 @@ class OverflowResilientInvoker:
         except Exception as exc:
             if not tools and is_unexpected_tool_call_error(exc):
                 retry_no_tool: list[BaseMessage] = [
-                    SystemMessage(
-                        content=system_prompt
-                        + "\n\nCRITICAL: Respond in plain text only. Do NOT invoke any function or tool."
+                    build_prompt_message(
+                        system_prompt,
+                        suffix="CRITICAL: Respond in plain text only. Do NOT invoke any function or tool.",
                     ),
                     *windowed,
                     *extra_messages,
@@ -101,7 +102,7 @@ class OverflowResilientInvoker:
                 messages, summary=forced, budget=budget
             )
             retry_prompt: list[BaseMessage] = [
-                SystemMessage(content=system_prompt),
+                build_prompt_message(system_prompt),
                 *retry_windowed,
                 *extra_messages,
             ]

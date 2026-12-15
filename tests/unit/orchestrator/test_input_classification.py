@@ -172,6 +172,18 @@ def test_classifier_honors_explicit_intent_hint() -> None:
     assert result.task.confidence == 0.95
 
 
+def test_classifier_honors_concrete_agent_hints_without_clarification() -> None:
+    library = classify_input(_envelope("Làm việc này", intent_hint="library_agent"))
+    project = classify_input(_envelope("Làm việc này", intent_hint="project_agent"))
+
+    assert library.task.domains == ("library",)
+    assert library.execution.execution_mode == "delegate"
+    assert library.execution.disposition == "workflow"
+    assert project.task.domains == ("project",)
+    assert project.execution.risk_level == "write"
+    assert project.execution.requires_approval is True
+
+
 def test_supervisor_prompt_receives_classification_facts() -> None:
     classification = classify_input(_envelope("Tìm paper về multi-agent"))
     prompt = build_supervisor_prompt(

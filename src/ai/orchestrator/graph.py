@@ -24,6 +24,14 @@ from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
 from ai.orchestrator.pipeline.worker.invocation import SpecialistNode, make_specialist_node
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
+from ai.shared.contracts.control_plane import (
+    ContextCompactionMode,
+    ContextPlanningMode,
+    ContextSelectionMode,
+    CoordinatorMode,
+    FanoutMode,
+    ReplanMode,
+)
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.planner import RoutePlanner
@@ -63,6 +71,12 @@ def build_root_graph(
     enable_semantic_classification: bool = False,
     context_planner: ContextPlanner | None = None,
     enable_semantic_context_planning: bool = False,
+    context_planning_mode: ContextPlanningMode = "adaptive",
+    context_compaction_mode: ContextCompactionMode = "enabled",
+    context_selection_mode: ContextSelectionMode = "scoped",
+    coordinator_mode: CoordinatorMode = "validated",
+    fanout_mode: FanoutMode = "planned",
+    replan_mode: ReplanMode = "enabled",
     stage_metrics: StageExecutionMetrics | None = None,
 ) -> CompiledStateGraph:
     """Build and compile the root orchestration StateGraph."""
@@ -115,6 +129,12 @@ def build_root_graph(
             context_planner
             or (LLMContextPlanner(control_llm or llm) if enable_semantic_context_planning else None)
         ),
+        context_planning_mode=context_planning_mode,
+        context_compaction_mode=context_compaction_mode,
+        context_selection_mode=context_selection_mode,
+        coordinator_mode=coordinator_mode,
+        fanout_mode=fanout_mode,
+        replan_mode=replan_mode,
     )
 
     def _timed(stage: str, node):
