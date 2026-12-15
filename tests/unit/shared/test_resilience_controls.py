@@ -173,7 +173,7 @@ async def test_schedule_close_unwraps_fallbacks_and_context_aware_aclose_drains_
     proxy = ContextAwareChatRunnable(
         pool_0,
         config=LLMConfig(api_key=SecretStr("sk-plat")),
-        role="specialist",
+        role="agent",
         platform_pool=(pool_0, pool_1),
     )
     byok_stub = _make_stub("byok0")
@@ -190,3 +190,23 @@ async def test_schedule_close_unwraps_fallbacks_and_context_aware_aclose_drains_
     }
     assert proxy._byok_cache == {}
     assert proxy._close_tasks == set()
+
+
+async def test_context_aware_gateway_enforces_per_call_timeout() -> None:
+    async def _slow(_: Any) -> Any:
+        await asyncio.sleep(0.2)
+        return "late"
+
+    slow = RunnableLambda(_slow)
+    proxy = ContextAwareChatRunnable(
+        slow,
+        config=LLMConfig(api_key=SecretStr("sk-plat"), timeout_seconds=0.01),
+        role="orchestrator",
+        platform_pool=(slow,),
+    )
+    try:
+        await proxy.ainvoke([])
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("gateway returned after its configured per-call timeout")

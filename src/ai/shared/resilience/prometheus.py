@@ -83,7 +83,7 @@ def _append_llm_metrics(
     llm_cost: list[tuple[dict[str, str], int | float]] = []
     llm_latency: list[tuple[dict[str, str], int | float]] = []
     for _key, stat in sorted(llm_metrics.items()):
-        role = str(stat.get("role", "response"))
+        role = str(stat.get("role", "default"))
         model = str(stat.get("model", "unknown"))
         base_lbl = {"role": role, "model": model}
         llm_calls.append((base_lbl, int(stat.get("calls", 0))))

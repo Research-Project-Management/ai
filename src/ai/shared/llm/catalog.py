@@ -29,7 +29,7 @@ class ModelCatalogEntry(BaseModel):
     context_window: int = 128_000
     is_default: bool = False
     user_selectable: bool = True
-    allowed_roles: tuple[str, ...] = ("response", "specialist")
+    allowed_roles: tuple[str, ...] = ("default", "agent")
     capabilities: tuple[str, ...] = ()
     supports_tools: bool = True
     supports_reasoning: bool = False
@@ -163,7 +163,7 @@ def estimate_model_cost(
 
 
 def resolve_user_model(
-    raw_model_id: str | None, *, role: str = "response"
+    raw_model_id: str | None, *, role: str = "default"
 ) -> ModelCatalogEntry | None:
     """Validate a user-selected catalog model and return its public policy metadata."""
     clean = (raw_model_id or "").strip()

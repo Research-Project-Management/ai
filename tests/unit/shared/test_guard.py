@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from ai.api.stream.translator import SseTranslator
+from ai.api.kernel.streaming.translator import SseTranslator
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.hooks import HookContext, HookPatch, RepeatToolGuardConfig
 from ai.shared.workflow.events import NullToolEvents

@@ -24,7 +24,8 @@ def _classify_upstream_error(exc: BaseException) -> tuple[bool, bool]:
     status_code = getattr(exc, "status_code", None)
     is_429 = status_code == 429 or "ratelimit" in type(exc).__name__.lower()
     is_5xx = isinstance(status_code, int) and 500 <= status_code < 600
-    return is_429, (is_429 or is_5xx)
+    is_timeout = isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower()
+    return is_429, (is_429 or is_5xx or is_timeout)
 
 
 def _extract_token_counts(message: Any) -> tuple[int, int]:
@@ -109,6 +110,10 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
     def _concurrency_semaphore(self) -> asyncio.Semaphore | None:
         return None
 
+    def _request_timeout_seconds(self) -> float | None:
+        """Return the hard per-call timeout enforced at the gateway seam."""
+        return None
+
     def _on_rate_limit(self, target: ChatRunnable) -> None:
         del target
 
@@ -132,6 +137,16 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         kwargs: dict[str, Any],
     ) -> AIMessage:
         sem = self._concurrency_semaphore()
+        timeout_seconds = self._request_timeout_seconds()
+
+        async def _invoke() -> AIMessage:
+            if sem is not None:
+                async with sem:
+                    return await target.ainvoke(input, config=config, **kwargs)
+            return await target.ainvoke(input, config=config, **kwargs)
+
+        if timeout_seconds is not None:
+            return await asyncio.wait_for(_invoke(), timeout=timeout_seconds)
         if sem is not None:
             async with sem:
                 return await target.ainvoke(input, config=config, **kwargs)

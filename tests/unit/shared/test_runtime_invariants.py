@@ -96,7 +96,7 @@ def test_bound_context_aware_runnable_caps_bound_cache_size() -> None:
             return self
 
     cfg = LLMConfig(api_key=SecretStr("sk-plat"))
-    wrapper = ContextAwareChatRunnable(_StubToolModel(), config=cfg, role="specialist")
+    wrapper = ContextAwareChatRunnable(_StubToolModel(), config=cfg, role="agent")
     bound: Any = wrapper.bind_tools([{"type": "function", "function": {"name": "t"}}])
 
     for i in range(90):

@@ -17,7 +17,7 @@ from ai.agents.editor.capabilities.context.audit_models import (
 )
 from ai.agents.editor.capabilities.context.audit_rules import DEFAULT_AUDIT_RULES
 from ai.agents.editor.capabilities.context.structure_audit import StructureAuditor
-from ai.api.stream.translator import SseTranslator
+from ai.api.kernel.streaming.translator import SseTranslator
 from ai.harness.governance.policy import (
     AttachedSourcePolicy,
     PolicyChain,

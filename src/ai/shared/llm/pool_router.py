@@ -27,7 +27,7 @@ from ai.shared.resilience.metrics import LLMCallMetrics
 _BYOK_CLIENT_CACHE_CAPACITY = 64
 _CATALOG_POOL_CACHE_CAPACITY = 16
 _BOUND_CACHE_CAPACITY = 64
-_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"response", "specialist"})
+_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
 
 
 def _iter_close_targets(root: Any) -> list[Any]:
@@ -138,6 +138,10 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
 
     def _concurrency_semaphore(self) -> asyncio.Semaphore | None:
         return self._sem
+
+    def _request_timeout_seconds(self) -> float | None:
+        """Enforce the configured provider timeout around every routed invocation."""
+        return max(0.1, self._timeout or self._config.timeout_seconds)
 
     def _on_rate_limit(self, target: ChatRunnable, *, cooldown_seconds: float = 60.0) -> None:
         deadline = time.monotonic() + cooldown_seconds
@@ -293,7 +297,7 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         return list(getattr(self._platform, "fallbacks", ()))
 
     def _active_override(self) -> LLMOverride | None:
-        if self._role == "control":
+        if self._role == "orchestrator":
             return None
         override = get_llm_override()
         if override is None:
@@ -458,6 +462,9 @@ class _BoundContextAwareRunnable(_MeteredProxyRunnable):
 
     def _concurrency_semaphore(self) -> asyncio.Semaphore | None:
         return self._parent._concurrency_semaphore()
+
+    def _request_timeout_seconds(self) -> float | None:
+        return self._parent._request_timeout_seconds()
 
     def _on_rate_limit(self, target: ChatRunnable) -> None:
         parent_target = self._bound_to_parent.get(id(target))

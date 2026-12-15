@@ -11,12 +11,12 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
     config = LLMConfig(
         api_key=SecretStr("response-key"),
         model="response-model",
-        control_model="openai/gpt-oss-20b",
-        specialist_model="specialist-model",
+            orchestrator_model="openai/gpt-oss-20b",
+            agent_model="specialist-model",
     )
     metrics = LLMCallMetrics()
     metrics.record_call(
-        "control",
+            "orchestrator",
         "openai/gpt-oss-20b",
         latency_ms=10,
         ok=False,
@@ -24,7 +24,7 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
     lifecycle = LLMLifecycle(config, metrics)
     lifecycle.record_feedback(
         LLMQualityFeedback(
-            role="specialist",
+            role="agent",
             model="specialist-model",
             score=0.6,
             source="reviewer",
@@ -33,10 +33,10 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
 
     snapshot = lifecycle.snapshot()
     assert snapshot["phase"] == "ready"
-    assert set(snapshot["roles"]) == {"response", "utility", "control", "specialist"}
-    assert snapshot["roles"]["control"]["phase"] == "degraded"
-    assert snapshot["roles"]["specialist"]["quality_score"] == 0.6
-    assert "review quality" in snapshot["roles"]["specialist"]["recommendation"]
+    assert set(snapshot["roles"]) == {"default", "orchestrator", "agent", "fallback"}
+    assert snapshot["roles"]["orchestrator"]["phase"] == "degraded"
+    assert snapshot["roles"]["agent"]["quality_score"] == 0.6
+    assert "review quality" in snapshot["roles"]["agent"]["recommendation"]
 
 
 def test_lifecycle_close_is_terminal_and_does_not_rewrite_routing() -> None:

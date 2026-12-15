@@ -11,29 +11,31 @@ from ai.shared.config.llm import LLMConfig, supports_reasoning_effort
 from ai.shared.llm.override import LLMOverride
 from ai.shared.llm.proxy import ChatRunnable
 
-ModelRole = Literal["response", "utility", "control", "specialist"]
+ModelRole = Literal[
+    "default", "orchestrator", "agent", "fallback"
+]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
-_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"response", "specialist"})
+_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
 
 
 def resolve_role_model(config: LLMConfig, role: ModelRole, model: str | None) -> str:
     """Resolve effective model identifier for `role` when `model` is not explicitly set."""
     if model is not None and model.strip():
         return model.strip()
-    if role == "control":
-        return config.effective_control_model
-    if role == "utility":
-        return config.effective_utility_model
-    if role == "specialist":
-        return config.effective_specialist_model
-    return config.model
+    if role == "orchestrator":
+        return config.effective_orchestrator_model
+    if role == "agent":
+        return config.effective_agent_model
+    if role == "fallback":
+        return config.effective_fallback_model
+    return config.effective_default_model
 
 
 def _resolve_temperature(config: LLMConfig, role: ModelRole, temperature: float | None) -> float:
     if temperature is not None:
         return temperature
-    if role == "control":
+    if role == "orchestrator":
         return 0.0
     return config.temperature
 
@@ -41,9 +43,9 @@ def _resolve_temperature(config: LLMConfig, role: ModelRole, temperature: float 
 def _resolve_max_tokens(config: LLMConfig, role: ModelRole, model_name: str) -> int | None:
     """Resolve `max_completion_tokens`, capping reasoning-role models below strict OTPM tiers."""
     if config.max_tokens > 0:
-        return min(config.max_tokens, 600) if role == "control" else config.max_tokens
+        return min(config.max_tokens, 600) if role == "orchestrator" else config.max_tokens
     if (
-        role in {"control", "specialist", "utility"}
+        role in {"orchestrator", "agent"}
         and config.reasoning_max_tokens > 0
         and supports_reasoning_effort(model_name)
     ):
@@ -118,8 +120,8 @@ def build_primary_platform_fallback(
     temperature: float | None = None,
     timeout: float | None = None,
 ) -> ChatRunnable | None:
-    """Build cross-provider fallback to the primary response model when a role endpoint is distinct."""
-    if role == "response":
+    """Build cross-provider fallback to the default model when a role endpoint is distinct."""
+    if role == "default":
         return None
     primary_raw_key = config.api_key.get_secret_value().strip()
     if not primary_raw_key:
@@ -146,7 +148,7 @@ def build_primary_platform_fallback(
 def build_chat_model(
     config: LLMConfig,
     *,
-    role: ModelRole = "response",
+    role: ModelRole = "default",
     model: str | None = None,
     temperature: float | None = None,
     timeout: float | None = None,
@@ -156,6 +158,21 @@ def build_chat_model(
     """Build an OpenAI-compatible chat model with Key Pool rotation, BYOK override, and fallbacks."""
     active_temp = _resolve_temperature(config, role, temperature)
     active_timeout = config.timeout_seconds if timeout is None else timeout
+
+    if role == "fallback":
+        fallback_key = config.fallback_api_key
+        fallback_model = config.effective_fallback_model
+        fallback_base = config.fallback_base_url.strip() or config.base_url or None
+        return _make_chat_openai(
+            model=fallback_model,
+            api_key=fallback_key,
+            base_url=fallback_base,
+            temperature=active_temp,
+            timeout=active_timeout,
+            max_retries=config.fallback_max_retries,
+            max_completion_tokens=_resolve_max_tokens(config, role, fallback_model),
+            reasoning_effort=config.effective_reasoning_effort(role, fallback_model),
+        )
 
     if override is not None and override.is_byok and override.api_key.get_secret_value().strip():
         byok_model = resolve_role_model(config, role, override.model or model)
@@ -172,7 +189,7 @@ def build_chat_model(
 
     effective_model_arg = (
         (override.model.strip() or model)
-        if (override is not None and not override.is_byok and role in _CATALOG_OVERRIDE_ROLES)
+        if (override is not None and not override.is_byok and role in {"default", "agent"})
         else model
     )
     active_model = resolve_role_model(config, role, effective_model_arg)

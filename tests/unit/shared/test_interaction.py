@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from ai.api.stream.translator import SseTranslator
+from ai.api.kernel.streaming.translator import SseTranslator
 from ai.shared.contracts.interaction import (
     ClarificationAnswer,
     ClarificationQuestion,

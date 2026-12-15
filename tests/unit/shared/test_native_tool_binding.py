@@ -59,7 +59,7 @@ async def test_context_aware_runnable_forwards_bind_tools_and_rotates_pool() -> 
     wrapper = ContextAwareChatRunnable(
         m1,
         config=LLMConfig(model="test-model"),
-        role="specialist",
+        role="agent",
         model="test-model",
         metrics=metrics,
         platform_pool=[m1, m2],
@@ -139,7 +139,7 @@ async def test_run_plan_step_supports_prebound_llm_with_native_tools_bound() -> 
     wrapper = ContextAwareChatRunnable(
         fake_llm,
         config=LLMConfig(model="test-model"),
-        role="specialist",
+        role="agent",
         model="test-model",
     )
     tools = [{"type": "function", "function": {"name": "list_items", "parameters": {}}}]

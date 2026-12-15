@@ -52,7 +52,7 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
         extra_api_keys=SecretStr("key-2, key-3"),
         fallback_api_key=SecretStr(""),
         model="gemini-2.5-flash",
-        utility_model="gemini-2.5-flash-lite",
+        orchestrator_model="gemini-2.5-flash-lite",
         reasoning_effort="medium",
         max_retries=3,
     )
@@ -61,14 +61,14 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
     assert override.is_byok is False
 
     default_proxy = ContextAwareChatRunnable(
-        build_chat_model(cfg, role="response"),
+            build_chat_model(cfg, role="default"),
         config=cfg,
-        role="response",
+            role="default",
     )
     fast_proxy = ContextAwareChatRunnable(
-        build_chat_model(cfg, role="utility"),
+            build_chat_model(cfg, role="orchestrator"),
         config=cfg,
-        role="utility",
+            role="orchestrator",
     )
 
     seen_keys: list[str] = []
@@ -83,7 +83,7 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
             seen_retries.append(primary.max_retries)
             seen_keys.append(primary.openai_api_key.get_secret_value())
 
-        # `fast` role stays on `utility_model` when platform catalog override (`is_byok=False`) is active
+        # The orchestrator role stays on its configured model under a default-only catalog override.
         fast_target = fast_proxy._active_target()
         fast_primary = getattr(fast_target, "runnable", fast_target)
         assert fast_primary.model_name == "gemini-2.5-flash-lite"

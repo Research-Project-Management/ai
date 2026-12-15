@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 ModelSource = Literal["platform", "byok"]
-ModelBindingRole = Literal["response", "utility", "control", "specialist"]
+ModelBindingRole = Literal["default", "orchestrator", "agent", "fallback"]
 
 
 class ResolvedModelBinding(BaseModel):

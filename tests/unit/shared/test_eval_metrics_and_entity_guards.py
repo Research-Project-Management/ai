@@ -69,8 +69,25 @@ def test_pass_hat_k_and_convex_pareto_frontier() -> None:
     assert summary.p50_latency_ms == 20.0
     assert summary.p95_latency_ms == 40.0
     assert summary.max_latency_ms == 40.0
+    assert summary.successful_trials == 3
+    assert summary.cost_per_successful_task is None
     assert summary.mast_counts == {"FM-2.4": 1, "FM-3.2": 1}
     assert mean_ci95((1.0,)) == (1.0, 1.0)
+
+
+def test_evaluation_reports_cost_per_successful_task() -> None:
+    from evals.bench.metrics import TrialRecord, summarize_eval_run
+
+    summary = summarize_eval_run(
+        [
+            TrialRecord("ok-1", "cost", True, usd_cost=0.004),
+            TrialRecord("ok-2", "cost", True, usd_cost=0.006),
+            TrialRecord("failed", "cost", False, usd_cost=0.002),
+        ]
+    )
+    assert summary.total_usd_cost == pytest.approx(0.012)
+    assert summary.successful_trials == 2
+    assert summary.cost_per_successful_task == pytest.approx(0.006)
 
 
 def test_distractor_gate_and_edge_priority_reordering() -> None:

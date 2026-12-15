@@ -131,7 +131,7 @@ class LLMCallMetrics:
         estimated_cost_usd: float | None = None,
     ) -> None:
         """Record a single LLM invocation by `(role, model)` with latency and token usage."""
-        clean_role = role.strip() or "response"
+        clean_role = role.strip() or "default"
         clean_model = model.strip() or "unknown"
         key = f"{clean_role}:{clean_model}"
         bounded_latency = max(0.0, float(latency_ms))

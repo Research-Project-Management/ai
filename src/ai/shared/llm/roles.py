@@ -2,19 +2,20 @@
 
 from typing import Final, Literal
 
-LLMProfile = Literal["control", "specialist", "response", "utility", "embedding"]
+LLMProfile = Literal["orchestrator", "agent", "default", "fallback", "embedding"]
 LLMUseCase = Literal[
-    "classifier", "context", "supervisor", "coordinator", "specialist", "response", "utility"
+    "classifier", "context", "supervisor", "coordinator", "agent", "default", "orchestrator", "fallback"
 ]
 
 USE_CASE_PROFILE: Final[dict[LLMUseCase, LLMProfile]] = {
-    "classifier": "control",
-    "context": "control",
-    "supervisor": "control",
-    "coordinator": "control",
-    "specialist": "specialist",
-    "response": "response",
-    "utility": "utility",
+    "classifier": "orchestrator",
+    "context": "orchestrator",
+    "supervisor": "orchestrator",
+    "coordinator": "orchestrator",
+    "agent": "agent",
+    "default": "default",
+    "orchestrator": "orchestrator",
+    "fallback": "fallback",
 }
 
 

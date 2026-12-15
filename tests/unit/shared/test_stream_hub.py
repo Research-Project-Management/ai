@@ -9,8 +9,8 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 
-from ai.api.runtime.runner import BackgroundRunRunner
-from ai.api.stream.translator import SseTranslator
+from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
+from ai.api.kernel.streaming.translator import SseTranslator
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.persistence.stream_memory import MemoryStreamHub
@@ -217,7 +217,7 @@ async def test_background_run_runner_streams_to_hub_and_releases_lease() -> None
             del messages, config
             return AIMessage(content="detached reply")
 
-    graph = build_root_graph(llm=_DirectLLM(), checkpointer=MemorySaver())
+    graph = build_root_graph(default_llm=_DirectLLM(), checkpointer=MemorySaver())
     hub = MemoryStreamHub()
     leases = MemoryLeaseStore(ttl_seconds=30)
     runner = BackgroundRunRunner()

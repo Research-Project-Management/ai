@@ -57,7 +57,6 @@ class RerankConfig(EnvConfigBase):
     cooldown_seconds: float = Field(default=30.0, ge=0.0, le=3600.0)
     candidate_pool_size: int = Field(default=48, ge=5, le=100)
     top_k: int = Field(default=8, ge=1, le=30)
-    min_score: float = Field(default=0.05, ge=0.0, le=1.0)
     min_chunks_per_scoped_doc: int = Field(default=2, ge=1, le=10)
     max_multi_doc_top_k: int = Field(default=16, ge=2, le=64)
     full_context_max_tokens: int = Field(default=12_000, ge=500, le=32_000)
