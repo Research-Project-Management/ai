@@ -150,18 +150,28 @@ stopped. This confirms intermittent provider availability rather than a stable
 batch-evaluation environment; the one-query result is recorded as a smoke
 signal only and does not close the paper-grade generation gate.
 
-The implemented safety correction tightens the full-context confidence shortcut:
-non-overview queries now require at least 0.75 query-token coverage before an
-intact full-context package is called `correct`; a few shared tokens no longer
-count as sufficient evidence. This is covered by a regression test. The rule
-is conservative and should be recalibrated on a larger UAEval4RAG-style slice,
-not tuned from the 10-query generation pilot.
+The implemented safety correction removes the uncalibrated CRAG score bands
+from runtime. Reranker scores no longer decide evidence sufficiency. Complete
+lexical coverage may fast-path the deterministic grader; partial or zero
+lexical overlap is sent to semantic adjudication. After bounded retries,
+ambiguous evidence may produce a partial-answer candidate, while independent
+faithfulness and claim-support verification fail closed on invalid verification
+or unsupported claims. This keeps paraphrase recall available while preventing
+unsupported publication.
 
 Provider failures are now part of the product contract: the answer node turns
 API/runtime/timeout failures into an explicit abstention with a
 credential-free `generation_error` artifact instead of failing the whole RAG
 invocation. This separates provider availability from model abstention in
 future reports and is covered by a regression test.
+
+A fresh 10-query real-provider run with semantic grading enabled completed with
+zero provider errors: nine answerable and one unanswerable query. It measured
+answer token-F1 0.149554, citation evidence overlap 0.251505, source citation
+recall 0.555556, answerable abstention 0.444444, and unanswerable abstention
+1.0. This is a completed engineering smoke/evidence run, not a statistically
+powered scientific accuracy claim; it exposed remaining retrieval/semantic
+coverage limits rather than just transport failures.
 
 ## Evidence-selection survey and rejected ablation
 
@@ -174,10 +184,13 @@ reuse of the existing multi-source coverage selector for single-source QASPER
 was tested, but it left Recall unchanged and slightly reduced MRR/nDCG. It was
 reverted; the current selector remains evidence-backed adaptive floor only.
 
-The current stop decision is therefore to keep the production configuration
-unchanged. Further weight or threshold tuning without fixing/isolating the
-remote reranker and expanding the hybrid evaluation would risk overfitting and
-would not be an evidence-based improvement.
+The current engineering stop decision is to keep the measured hybrid retrieval
+configuration, remove uncalibrated score cutoffs, and run semantic grading plus
+faithfulness verification in the operational profile. Further reranker-weight
+tuning without a controlled ablation and expanded generation evaluation would
+risk overfitting and would not be an evidence-based improvement. The 10-query
+generation result above is therefore recorded as a release diagnostic, not as
+a paper-grade quality claim.
 
 ## Controlled ablation evidence
 

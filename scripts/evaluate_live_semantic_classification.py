@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from ai.orchestrator.pipeline.classifier.semantic import LLMSemanticClassifier
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeWorkspace, InputEnvelope
+from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 from ai.shared.llm.factory import build_chat_model
 
 
@@ -28,7 +28,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at=datetime.now(UTC).isoformat(),
         channel="chat",
         stateless=True,
-        workspace=EnvelopeWorkspace(space_id="live-eval"),
+        space=EnvelopeSpace(space_id="live-eval"),
         raw_messages=(message,),
         messages=(message,),
     )

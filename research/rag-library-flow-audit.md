@@ -1,6 +1,6 @@
 # Library → RAG → citation: audit before implementation
 
-Date: 2026-12-12. Scope: read-only code trace against [RAG design plan](rag-design-plan.md). No application code changed. No real PDF upload/query was executed; this is an implemented-path audit, not an end-to-end runtime pass. The workspace has concurrent changes, so findings describe files read at audit time.
+Date: 2026-12-12. Scope: read-only code trace against the later [RAG decision policy](rag-decision-policy-design-2026-12-15.md). No application code changed. No real PDF upload/query was executed; this is an implemented-path audit, not an end-to-end runtime pass. The workspace has concurrent changes, so findings describe files read at audit time.
 
 Follow-up: [two-PDF extraction diagnostic](rag-two-pdf-audit.md) subsequently executed actual Library/storage reads, same-page rendering/extraction and local chunking. It supersedes the earlier pending-sample status, but does not establish successful deployed retrieval or final chat citation navigation.
 

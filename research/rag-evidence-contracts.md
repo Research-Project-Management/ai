@@ -1,6 +1,6 @@
 # RAG source and evidence contracts
 
-Design only, 2026-12-12. Companion to [design plan](rag-design-plan.md), [code-flow audit](rag-library-flow-audit.md) and [two-PDF diagnostic](rag-two-pdf-audit.md). No application schema or code is implemented here. Contract semantics below incorporate observed Library data and same-page extraction failures. Neither current extractor is selected as sufficient for all modalities.
+Design only, 2026-12-12. Companion to the later [decision policy](rag-decision-policy-design-2026-12-15.md), [code-flow audit](rag-library-flow-audit.md) and [two-PDF diagnostic](rag-two-pdf-audit.md). No application schema or code is implemented here. Contract semantics below incorporate observed Library data and same-page extraction failures. Neither current extractor is selected as sufficient for all modalities.
 
 ## Existing records and their limits
 
