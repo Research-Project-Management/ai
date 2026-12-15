@@ -18,14 +18,16 @@ from pydantic import SecretStr
 from redis.exceptions import RedisError
 
 from ai.agents.rag.capabilities.ingestion.queue import QueuedIngestionPayload
-from ai.api.gate.auth import (
+from ai.api.domains.conversation import threads
+from ai.api.kernel.admission.dependencies import (
     get_checkpointer,
     get_container,
     get_mutation_journal,
+)
+from ai.api.kernel.admission.security import (
     verify_internal_key,
 )
-from ai.api.routes import threads
-from ai.api.runtime.execution import PreparedRun, start_background_run
+from ai.api.kernel.lifecycle.execution import PreparedRun, start_background_run
 from ai.composition.bootstrap import AppContainer
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
@@ -84,7 +86,7 @@ async def test_delete_and_rewind_thread_return_409_when_thread_busy_and_use_get_
     saver = MemorySaver()
     graph = build_root_graph(
         llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
-        control_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
+        orchestrator_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
         checkpointer=saver,
     )
     cfg: RunnableConfig = {
@@ -161,7 +163,7 @@ async def test_start_background_run_releases_permit_and_lease_on_clear_failure()
         stateless=False,
         model_binding=ResolvedModelBinding(
             source="platform",
-            role="response",
+            role="default",
             model="test-model",
             provider="test-provider",
         ),

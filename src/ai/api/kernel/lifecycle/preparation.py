@@ -10,17 +10,19 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
-from ai.api.container import RuntimeContainerPort
-from ai.api.gate.auth import (
+from ai.api.kernel.admission.context import (
     build_space_context,
+)
+from ai.api.kernel.admission.limits import (
     enforce_space_rate_limit,
     enforce_space_token_budget,
 )
-from ai.api.runtime.commands import execute_slash_command
-from ai.api.runtime.diff import resolve_graph_messages, to_langchain_messages
-from ai.api.runtime.execution import PreparedRun, acquire_thread_lease, budget_scope
-from ai.api.runtime.reception import build_input_envelope
-from ai.api.schemas import ChatRequest, ResumeRequest
+from ai.api.kernel.container import RuntimeContainerPort
+from ai.api.kernel.lifecycle.commands import execute_slash_command
+from ai.api.kernel.lifecycle.execution import PreparedRun, acquire_thread_lease, budget_scope
+from ai.api.kernel.lifecycle.message_diff import resolve_graph_messages, to_langchain_messages
+from ai.api.kernel.lifecycle.reception import build_input_envelope
+from ai.api.kernel.schemas import ChatRequest, ResumeRequest
 from ai.shared.config.server import AppEnvironment
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.harness import HarnessProfile
@@ -146,7 +148,7 @@ async def prepare_run_request(
         scope_label="BYOK credential" if byok_override is not None else "Workspace",
     )
     try:
-        resolve_user_model(payload.model_id, role="response")
+        resolve_user_model(payload.model_id, role="default")
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -157,7 +159,7 @@ async def prepare_run_request(
     )
     model_binding = resolve_model_binding(
         container.settings.llm,
-        role="response",
+        role="default",
         override=llm_override,
         user_selected=bool(payload.model_id or byok_override),
     )

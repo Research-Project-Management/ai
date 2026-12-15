@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from ai.api.runtime import runner as runner_module
-from ai.api.runtime.runner import BackgroundRunRunner
-from ai.api.stream.sse import RunSpec
+from ai.api.kernel.lifecycle import runner as runner_module
+from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
+from ai.api.kernel.streaming.sse import RunSpec
 
 
 @pytest.mark.asyncio

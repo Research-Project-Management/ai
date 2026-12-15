@@ -19,9 +19,10 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.types import interrupt
 from pydantic import SecretStr
 
-from ai.api.gate.auth import get_mutation_journal, verify_internal_key
-from ai.api.routes import threads
-from ai.api.stream.sse import stream_graph_events
+from ai.api.domains.conversation import threads
+from ai.api.kernel.admission.dependencies import get_mutation_journal
+from ai.api.kernel.admission.security import verify_internal_key
+from ai.api.kernel.streaming.sse import stream_graph_events
 from ai.main import create_app
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig

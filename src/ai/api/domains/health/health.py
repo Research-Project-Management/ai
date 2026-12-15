@@ -5,16 +5,18 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response, status
 
-from ai.api.container import RuntimeContainerPort
-from ai.api.gate.auth import (
+from ai.api.kernel.admission.dependencies import (
     get_container,
     get_health_probes,
     get_server_config,
     get_token_budget,
+)
+from ai.api.kernel.admission.security import (
     verify_internal_key,
     verify_metrics_key,
 )
-from ai.api.schemas import HealthResponse
+from ai.api.kernel.container import RuntimeContainerPort
+from ai.api.kernel.schemas import HealthResponse
 from ai.shared.config.server import ServerConfig
 from ai.shared.contracts.health import HealthProbe
 from ai.shared.resilience.health_runner import evaluate_health

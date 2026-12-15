@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from ai.api.stream.sse import RunSpec, iter_graph_events
+from ai.api.kernel.streaming.sse import RunSpec, iter_graph_events
 from ai.harness.governance.signals import ControlSignal, RunControlBus
 from ai.harness.verification.trace import RunTraceRecorder
 from ai.shared.contracts.stream import (

@@ -13,11 +13,11 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.api.gate.auth import bind_run_context
-from ai.api.gate.errors import classify_upstream_error
-from ai.api.gate.errors import sanitize_error_message as _sanitize_sse_error
-from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
-from ai.api.stream.translator import (
+from ai.api.kernel.admission.context import bind_run_context
+from ai.api.kernel.admission.errors import classify_upstream_error
+from ai.api.kernel.admission.errors import sanitize_error_message as _sanitize_sse_error
+from ai.api.kernel.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
+from ai.api.kernel.streaming.translator import (
     SseTranslator,
     format_sse,
     serialize_artifacts,

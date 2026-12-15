@@ -9,9 +9,9 @@ from fastapi import HTTPException, status
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.api.container import RuntimeContainerPort, resolve_cache_redis
-from ai.api.runtime.runner import BackgroundRunRunner
-from ai.api.stream.sse import RunSpec
+from ai.api.kernel.container import RuntimeContainerPort, resolve_cache_redis
+from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
+from ai.api.kernel.streaming.sse import RunSpec
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult

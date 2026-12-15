@@ -7,8 +7,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from ai.api.container import RuntimeContainerPort
-from ai.api.gate.auth import get_container, verify_internal_key
+from ai.api.kernel.admission.dependencies import get_container
+from ai.api.kernel.admission.security import verify_internal_key
+from ai.api.kernel.container import RuntimeContainerPort
 from ai.shared.contracts.memory import MemoryEntry, SpaceMemory
 
 router = APIRouter(tags=["memory"], dependencies=[Depends(verify_internal_key)])

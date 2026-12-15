@@ -10,21 +10,25 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from ai.api.container import RuntimeContainerPort
-from ai.api.gate.auth import (
+from ai.api.kernel.admission.dependencies import (
     get_cancel_registry,
     get_container,
     get_input_guards,
     get_mutation_journal,
     get_rate_limiter,
     get_token_budget,
+)
+from ai.api.kernel.admission.limits import (
     rate_limit_headers,
+)
+from ai.api.kernel.admission.security import (
     verify_internal_key,
 )
-from ai.api.runtime.commands import build_command_events
-from ai.api.runtime.execution import acquire_thread_lease, start_background_run
-from ai.api.runtime.preparation import prepare_run_input
-from ai.api.schemas import ChatRequest, ResumeRequest
+from ai.api.kernel.container import RuntimeContainerPort
+from ai.api.kernel.lifecycle.commands import build_command_events
+from ai.api.kernel.lifecycle.execution import acquire_thread_lease, start_background_run
+from ai.api.kernel.lifecycle.preparation import prepare_run_input
+from ai.api.kernel.schemas import ChatRequest, ResumeRequest
 from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry

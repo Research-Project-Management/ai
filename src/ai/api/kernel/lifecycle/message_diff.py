@@ -14,7 +14,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.api.schemas import ChatMessageInput
+from ai.api.kernel.schemas import ChatMessageInput
 from ai.shared.llm.output import extract_text
 
 

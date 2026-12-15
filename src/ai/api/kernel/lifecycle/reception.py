@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from langchain_core.messages import BaseMessage
 
-from ai.api.schemas import ChatRequest, ResumeRequest
+from ai.api.kernel.schemas import ChatRequest, ResumeRequest
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 

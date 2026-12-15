@@ -11,18 +11,22 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.exceptions import RedisError
 
-from ai.api.container import RuntimeContainerPort, resolve_cache_redis
-from ai.api.gate.auth import (
-    enforce_space_rate_limit,
+from ai.api.kernel.admission.dependencies import (
     get_container,
     get_ingestion_job_runner,
     get_ingestion_pipeline,
     get_knowledge_store,
     get_rate_limiter,
     get_retrieval_engine,
+)
+from ai.api.kernel.admission.limits import (
+    enforce_space_rate_limit,
+)
+from ai.api.kernel.admission.security import (
     verify_internal_key,
 )
-from ai.api.schemas import (
+from ai.api.kernel.container import RuntimeContainerPort, resolve_cache_redis
+from ai.api.kernel.schemas import (
     KnowledgeDeleteResponse,
     KnowledgeIngestResponse,
     KnowledgeSearchRequest,

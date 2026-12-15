@@ -8,18 +8,22 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, sta
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver, CheckpointTuple
 
-from ai.api.container import RuntimeContainerPort
-from ai.api.gate.auth import (
+from ai.api.kernel.admission.context import (
     bind_run_context,
-    extract_bearer_token,
+)
+from ai.api.kernel.admission.dependencies import (
     get_cancel_registry,
     get_checkpointer,
     get_container,
     get_mutation_journal,
+)
+from ai.api.kernel.admission.security import (
+    extract_bearer_token,
     verify_internal_key,
 )
-from ai.api.runtime.execution import acquire_thread_lease
-from ai.api.schemas import (
+from ai.api.kernel.container import RuntimeContainerPort
+from ai.api.kernel.lifecycle.execution import acquire_thread_lease
+from ai.api.kernel.schemas import (
     SpaceThreadsDeleteResponse,
     ThreadCancelResponse,
     ThreadCheckpointsResponse,

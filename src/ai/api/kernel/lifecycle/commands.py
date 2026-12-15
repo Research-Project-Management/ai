@@ -8,10 +8,10 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.api.container import RuntimeContainerPort
-from ai.api.gate.auth import bind_run_context
-from ai.api.gate.errors import translate_upstream_errors
-from ai.api.schemas import ChatRequest
+from ai.api.kernel.admission.context import bind_run_context
+from ai.api.kernel.admission.errors import translate_upstream_errors
+from ai.api.kernel.container import RuntimeContainerPort
+from ai.api.kernel.schemas import ChatRequest
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.run_control import RunUsage, ThreadLease

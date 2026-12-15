@@ -9,31 +9,37 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
-from ai.api.container import RuntimeContainerPort, resolve_cache_redis
-from ai.api.gate.auth import (
+from ai.api.kernel.admission.context import (
     bind_run_context,
+)
+from ai.api.kernel.admission.dependencies import (
     get_cancel_registry,
     get_container,
     get_input_guards,
     get_mutation_journal,
     get_rate_limiter,
     get_token_budget,
+)
+from ai.api.kernel.admission.errors import translate_upstream_errors
+from ai.api.kernel.admission.limits import (
     rate_limit_headers,
+)
+from ai.api.kernel.admission.security import (
     verify_internal_key,
 )
-from ai.api.gate.errors import translate_upstream_errors
-from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
-from ai.api.runtime.commands import build_command_events
-from ai.api.runtime.execution import (
+from ai.api.kernel.container import RuntimeContainerPort, resolve_cache_redis
+from ai.api.kernel.lifecycle.commands import build_command_events
+from ai.api.kernel.lifecycle.execution import (
     PreparedRun,
     acquire_run_slots,
     build_run_spec,
     effective_token_budget,
     start_background_run,
 )
-from ai.api.runtime.preparation import prepare_run_input
-from ai.api.schemas import ChatRequest, ChatResponse, ResumeRequest
-from ai.api.stream.sse import (
+from ai.api.kernel.lifecycle.preparation import prepare_run_input
+from ai.api.kernel.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
+from ai.api.kernel.schemas import ChatRequest, ChatResponse, ResumeRequest
+from ai.api.kernel.streaming.sse import (
     format_sse,
     serialize_artifacts,
     serialize_citations,

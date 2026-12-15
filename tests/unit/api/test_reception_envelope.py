@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from langchain_core.messages import HumanMessage
 
-from ai.api.runtime.preparation import build_chat_graph_input
-from ai.api.runtime.reception import build_input_envelope
-from ai.api.schemas import ChatRequest
+from ai.api.kernel.lifecycle.preparation import build_chat_graph_input
+from ai.api.kernel.lifecycle.reception import build_input_envelope
+from ai.api.kernel.schemas import ChatRequest
 from ai.shared.contracts.context import SpaceContext
 
 

@@ -416,13 +416,13 @@ async def run_worker(settings: Settings | None = None) -> None:
 
         models = build_models(cfg)
         seen_models: set[int] = set()
-        for m in (models.response, models.utility, models.control, models.specialist):
+        for m in (models.default, models.orchestrator, models.agent):
             if isinstance(m, ContextAwareChatRunnable) and id(m) not in seen_models:
                 seen_models.add(id(m))
                 stack.push_async_callback(m.aclose)
         allow_remote = cfg.server.app_env != AppEnvironment.TEST
         rag = build_rag_module(
-            llm=models.specialist,
+            llm=models.agent,
             knowledge_store=infra.knowledge_store,
             ingestion_config=cfg.ingestion,
             rerank_config=cfg.rerank,
