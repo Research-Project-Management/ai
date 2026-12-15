@@ -1,8 +1,8 @@
 """Contracts and configuration value objects for the `rag_agent` reasoning workflow."""
 
-from typing import Final, Literal, Self
+from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from ai.shared.contracts.run_control import RunUsage
 
@@ -26,16 +26,8 @@ class RagAgentConfig(BaseModel):
     enable_adaptive_routing: bool = Field(default=False)
     enable_faithfulness_check: bool = Field(default=False)
     enable_adaptive_faithfulness: bool = Field(default=True)
-    crag_correct_score: float = Field(default=0.45, ge=0.0, le=1.0)
-    crag_incorrect_score: float = Field(default=0.18, ge=0.0, le=1.0)
-    max_grade_passages: int = Field(default=5, ge=1, le=10)
+    max_grade_passages: int = Field(default=8, ge=1, le=10)
     max_merged_passages: int = Field(default=10, ge=1, le=20)
-
-    @model_validator(mode="after")
-    def _validate_crag_thresholds(self) -> Self:
-        if self.crag_incorrect_score > self.crag_correct_score:
-            raise ValueError("crag_incorrect_score must be <= crag_correct_score")
-        return self
 
 
 class VerifyResult(BaseModel):

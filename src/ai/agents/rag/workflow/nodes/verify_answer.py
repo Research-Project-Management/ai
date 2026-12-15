@@ -40,6 +40,15 @@ def build_verify_answer_node(*, verifier: AnswerVerifier, agent_config: RagAgent
                 query=query, answer=answer, passages=ranked, config=config
             )
 
+        if not result.faithful:
+            return {
+                "final_answer": ABSTENTION_RESPONSE,
+                "abstain": True,
+                "verified": False,
+                "evidence_verdict": "insufficient",
+                "faithfulness_issues": list(result.issues),
+                "usage": (state.get("usage") or RunUsage()).merge(result.usage),
+            }
         return {
             "final_answer": result.answer,
             "abstain": False,

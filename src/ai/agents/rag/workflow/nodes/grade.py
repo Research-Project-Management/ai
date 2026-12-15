@@ -106,6 +106,9 @@ def build_grade_node(
                 "follow_up_queries": list(verdict.follow_up_queries),
                 "usage": usage,
             }
+        # Ambiguous evidence may still support a useful partial answer; the
+        # answer/faithfulness/support stages must qualify or reject its claims.
+        # Only no evidence or explicitly incorrect evidence is an abstention.
         abstain = not bool(ranked) or confidence == "incorrect"
         return {
             "abstain": abstain,

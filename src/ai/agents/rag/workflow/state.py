@@ -45,6 +45,9 @@ class RagState(TypedDict, total=False):
     final_answer: str
     draft_answer: str
     citations: list[CitationItem]
+    citation_markers_requested: int
+    citation_markers_emitted: int
+    citation_markers_removed: int
     evidence: list[Evidence]
     claims: list[Claim]
     support_links: list[SupportLink]

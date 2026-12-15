@@ -7,6 +7,12 @@ from .support import SupportLink
 
 GroundingStatus = Literal["grounded", "partial", "unsupported", "not_assessed"]
 AnswerOutcome = Literal["complete", "partial", "insufficient"]
+ReleaseDecision = Literal[
+    "release_complete",
+    "release_partial",
+    "abstain",
+    "operational_error",
+]
 
 
 def is_supported(link: SupportLink) -> bool:
@@ -50,11 +56,30 @@ def resolve_answer_outcome(
     return "complete"
 
 
+def resolve_release_decision(
+    *,
+    answer_outcome: AnswerOutcome,
+    abstained: bool,
+    verified: bool,
+    provider_failed: bool = False,
+) -> ReleaseDecision:
+    """Resolve one caller-facing release decision from the verified policy state."""
+    if provider_failed:
+        return "operational_error"
+    if abstained or not verified or answer_outcome == "insufficient":
+        return "abstain"
+    if answer_outcome == "partial":
+        return "release_partial"
+    return "release_complete"
+
+
 __all__ = [
     "AnswerOutcome",
     "GroundingStatus",
+    "ReleaseDecision",
     "is_citeable",
     "is_supported",
     "resolve_answer_outcome",
     "resolve_grounding_status",
+    "resolve_release_decision",
 ]

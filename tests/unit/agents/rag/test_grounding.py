@@ -13,6 +13,7 @@ from ai.agents.rag.grounding.policy import (
     is_supported,
     resolve_answer_outcome,
     resolve_grounding_status,
+    resolve_release_decision,
 )
 from ai.agents.rag.grounding.support import SupportLink
 from ai.agents.rag.workflow.nodes.assess_support import build_assess_support_node
@@ -83,6 +84,33 @@ def test_answer_outcome_distinguishes_complete_partial_and_insufficient() -> Non
             verified=True,
         )
         == "complete"
+    )
+
+
+def test_release_decision_is_the_single_final_policy() -> None:
+    assert (
+        resolve_release_decision(
+            answer_outcome="complete", abstained=False, verified=True
+        )
+        == "release_complete"
+    )
+    assert (
+        resolve_release_decision(
+            answer_outcome="partial", abstained=False, verified=True
+        )
+        == "release_partial"
+    )
+    assert (
+        resolve_release_decision(
+            answer_outcome="complete", abstained=False, verified=False
+        )
+        == "abstain"
+    )
+    assert (
+        resolve_release_decision(
+            answer_outcome="insufficient", abstained=True, verified=True, provider_failed=True
+        )
+        == "operational_error"
     )
     assert (
         resolve_answer_outcome(
@@ -276,6 +304,55 @@ def test_support_assessor_returns_claim_scoped_status_and_filters_unknown_eviden
     assert state["support_links"][0].evidence_ids == ("ev-1",)
 
 
+def test_support_assessor_retries_invalid_structured_output() -> None:
+    class FlakyLlm:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, _messages, *, config):
+            del config
+            self.calls += 1
+            if self.calls == 1:
+                return AIMessage(content="not-json")
+            return AIMessage(
+                content=json.dumps(
+                    {
+                        "claims": [
+                            {
+                                "claim_id": "claim-1",
+                                "status": "supported",
+                                "evidence_ids": ["ev-1"],
+                            }
+                        ]
+                    }
+                )
+            )
+
+    llm = FlakyLlm()
+    node = build_assess_support_node(llm=llm)
+    state = asyncio.run(
+        node(
+            {
+                "claims": [Claim(claim_id="claim-1", text="Accuracy is 92%.")],
+                "evidence": [
+                    Evidence(
+                        evidence_id="ev-1",
+                        locator=SourceLocator(source_id="paper-1"),
+                        content="Accuracy is 92%.",
+                    )
+                ],
+                "support_links": [
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="pending")
+                ],
+            },
+            {},
+        )
+    )
+
+    assert llm.calls == 2
+    assert state["support_links"][0].status == "supported"
+
+
 def test_citation_builder_reports_grounding_status() -> None:
     node = build_citations_node()
     result = asyncio.run(
@@ -301,6 +378,32 @@ def test_citation_builder_reports_grounding_status() -> None:
     assert [citation.evidence_id for citation in result["citations"]] == ["ev-1"]
 
 
+def test_citation_builder_repairs_missing_marker_from_supported_claim() -> None:
+    node = build_citations_node()
+    result = asyncio.run(
+        node(
+            {
+                "final_answer": "Accuracy is 92%.",
+                "claims": [Claim(claim_id="claim-1", text="Accuracy is 92%.")],
+                "evidence": [
+                    Evidence(
+                        evidence_id="ev-1",
+                        locator=SourceLocator(source_id="paper-1", page=2),
+                        content="Accuracy is 92%.",
+                    )
+                ],
+                "support_links": [
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="supported")
+                ],
+            },
+            {},
+        )
+    )
+
+    assert result["citations"][0].evidence_id == "ev-1"
+    assert "[[cite:1]]" in result["final_answer"]
+
+
 def test_citation_builder_does_not_promote_unassessed_sources() -> None:
     node = build_citations_node()
     result = asyncio.run(
@@ -324,3 +427,31 @@ def test_citation_builder_does_not_promote_unassessed_sources() -> None:
 
     assert result["grounding_status"] == "not_assessed"
     assert result["citations"] == []
+
+
+def test_citation_builder_removes_dangling_markers_for_unassessed_support() -> None:
+    node = build_citations_node()
+    result = asyncio.run(
+        node(
+            {
+                "final_answer": "Accuracy is 92%. [[cite:1]]",
+                "evidence": [
+                    Evidence(
+                        evidence_id="ev-1",
+                        locator=SourceLocator(source_id="paper-1", page=2),
+                        content="Accuracy is 92%.",
+                    )
+                ],
+                "support_links": [
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="pending")
+                ],
+            },
+            {},
+        )
+    )
+
+    assert result["citations"] == []
+    assert "[[cite:" not in result["final_answer"]
+    assert result["citation_markers_requested"] == 1
+    assert result["citation_markers_emitted"] == 0
+    assert result["citation_markers_removed"] == 1

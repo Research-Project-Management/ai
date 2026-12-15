@@ -212,6 +212,8 @@ class HttpCrossEncoderReranker:
         self._cooldown_seconds = max(0.0, cooldown_seconds)
         self._consecutive_failures = 0
         self._circuit_open_until = 0.0
+        self._remote_successes = 0
+        self._fallback_count = 0
 
     def health_snapshot(self) -> dict[str, float | int | bool]:
         """Expose bounded reranker health telemetry without provider credentials."""
@@ -219,11 +221,14 @@ class HttpCrossEncoderReranker:
             "consecutive_failures": self._consecutive_failures,
             "circuit_open": time.monotonic() < self._circuit_open_until,
             "cooldown_seconds": self._cooldown_seconds,
+            "remote_successes": self._remote_successes,
+            "fallback_count": self._fallback_count,
         }
 
     def _record_success(self) -> None:
         self._consecutive_failures = 0
         self._circuit_open_until = 0.0
+        self._remote_successes += 1
 
     async def _fallback_after_failure(
         self,
@@ -233,6 +238,7 @@ class HttpCrossEncoderReranker:
         top_k: int,
     ) -> list[RankedPassage]:
         self._consecutive_failures += 1
+        self._fallback_count += 1
         if self._consecutive_failures >= self._failure_threshold:
             self._circuit_open_until = time.monotonic() + self._cooldown_seconds
             logger.warning(

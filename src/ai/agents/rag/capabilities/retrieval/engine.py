@@ -111,6 +111,19 @@ class RetrievalEngine:
         """Return bounded L1 hot-document cache occupancy telemetry."""
         return self._source_chunk_cache.snapshot()
 
+    def reranker_health_snapshot(self) -> dict[str, float | int | bool]:
+        """Return bounded reranker telemetry when the adapter exposes it."""
+        snapshot = getattr(self._reranker, "health_snapshot", None)
+        if callable(snapshot):
+            raw = snapshot()
+            if isinstance(raw, dict):
+                return {
+                    str(key): value
+                    for key, value in raw.items()
+                    if isinstance(value, (bool, int, float))
+                }
+        return {"remote_successes": 0, "fallback_count": 0, "circuit_open": False}
+
     async def invalidate_space(self, space_id: str) -> None:
         """Evict hot-document cache entries and advance local corpus epoch for `space_id`."""
         await self._source_chunk_cache.invalidate_space(space_id)

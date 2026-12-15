@@ -73,8 +73,8 @@ async def test_heuristic_grader_and_factory() -> None:
     assert low.sufficient is False
 
     ok = await grader.grade(
-        query="q",
-        passages=[_passage("d1", 0, "a"), _passage("d2", 0, "b")],
+        query="alpha",
+        passages=[_passage("d1", 0, "alpha evidence"), _passage("d2", 0, "more alpha evidence")],
         attempt=1,
         config={},
     )
@@ -119,7 +119,7 @@ async def test_llm_grader_parses_multihop_gap_and_falls_back_on_error() -> None:
         attempt=1,
         config={},
     )
-    assert fb_verdict.sufficient is True
+    assert fb_verdict.sufficient is False
 
 
 async def test_multihop_subgraph_accumulates_evidence_across_hops() -> None:
@@ -347,7 +347,7 @@ async def test_coverage_matrix_rescues_missing_attached_source_in_crag_round_two
         coverage_matrix=matrix,
         scoped_source_titles=("Paper Alpha", "Paper Beta Quantization"),
     )
-    assert h_r2.sufficient is True
+    assert h_r2.sufficient is False
 
     # End-to-end subgraph: Attempt 1 misses doc-b due to narrow query; CRAG Round 2 rescues doc-b
     qdrant = AsyncQdrantClient(location=":memory:")
@@ -415,8 +415,10 @@ async def test_coverage_matrix_rescues_missing_attached_source_in_crag_round_two
             }
         )
         assert out["attempt"] == 2
-        assert out["abstain"] is False
-        cited_ids = {c.source_id for c in out["citations"]}
-        assert cited_ids == {"doc-a", "doc-b"}
+        # Ambiguous evidence may reach generation, but an invalid verifier
+        # response must still fail closed rather than publish an unverified answer.
+        assert out["abstain"] is True
+        assert out["grounding_status"] == "unsupported"
+        assert out["citations"] == []
     finally:
         await qdrant.close()

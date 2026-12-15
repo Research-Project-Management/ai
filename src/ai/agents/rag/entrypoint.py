@@ -9,7 +9,11 @@ from ai.agents.rag.cache.port import ResponseCache
 from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.rag.capabilities.retrieval.reader_context import hydrate_and_extract_reader_context
-from ai.agents.rag.grounding.policy import GroundingStatus, resolve_answer_outcome
+from ai.agents.rag.grounding.policy import (
+    GroundingStatus,
+    resolve_answer_outcome,
+    resolve_release_decision,
+)
 from ai.agents.rag.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_graph
@@ -199,6 +203,12 @@ def build_rag_agent_definition(
             grounding_status=grounding_status,
             verified=verified,
         )
+        release_decision = resolve_release_decision(
+            answer_outcome=answer_outcome,
+            abstained=abstained,
+            verified=verified,
+            provider_failed=bool(result.get("generation_error")),
+        )
         output = AgentResult(
             agent=AGENT_NAME,
             task_id=str(state.get("active_task_id") or ""),
@@ -215,8 +225,12 @@ def build_rag_agent_definition(
                 "verified": verified,
                 "grounding_status": grounding_status,
                 "answer_outcome": answer_outcome,
+                "release_decision": release_decision,
                 "attempts": int(result.get("attempt", 1)),
                 "total_candidates": int(result.get("total_candidates", 0)),
+                "citation_markers_requested": int(result.get("citation_markers_requested", 0)),
+                "citation_markers_emitted": int(result.get("citation_markers_emitted", 0)),
+                "citation_markers_removed": int(result.get("citation_markers_removed", 0)),
                 **lazy_report_artifacts,
             },
             usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),

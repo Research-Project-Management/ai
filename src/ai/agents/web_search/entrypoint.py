@@ -173,5 +173,9 @@ def build_web_search_agent_definition(
         handler=_run_web_search_agent,
         capabilities=AGENT_CAPABILITIES,
         timeout_seconds=cfg.timeout_seconds,
+        # The web-search subgraph already owns query retry/deepening. Retrying
+        # the entire specialist would duplicate that budget and can double the
+        # wall-clock deadline after an upstream LLM timeout.
+        retry_max_attempts=1,
         air_gapped=True,
     )

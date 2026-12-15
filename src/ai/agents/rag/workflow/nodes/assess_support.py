@@ -50,25 +50,33 @@ def build_assess_support_node(*, llm: ChatRunnable):
             f"{item.evidence_id} | source={item.locator.source_id} | page={item.locator.page}\n{item.content}"
             for item in evidence
         )
-        try:
-            response = await llm.ainvoke(
-                [
-                    build_prompt_message(build_support_prompt()),
-                    HumanMessage(content=f"Claims:\n{claim_lines}\n\nEvidence:\n{evidence_lines}"),
-                ],
-                config=with_nostream(config),
-            )
-        except (RuntimeError, ValueError, TypeError, TimeoutError, OSError):
+        messages = [
+            build_prompt_message(build_support_prompt()),
+            HumanMessage(content=f"Claims:\n{claim_lines}\n\nEvidence:\n{evidence_lines}"),
+        ]
+        response = None
+        payload: dict[str, Any] | None = None
+        for _attempt in range(2):
+            try:
+                candidate = await llm.ainvoke(messages, config=with_nostream(config))
+                candidate_payload = parse_json_object(extract_text(candidate.content))
+                candidate_claims = candidate_payload.get("claims") if candidate_payload else None
+                if not isinstance(candidate_claims, list):
+                    raise ValueError("support assessor returned no claims list")
+                response = candidate
+                payload = candidate_payload
+                break
+            except (RuntimeError, ValueError, TypeError, TimeoutError, OSError):
+                # Retry once for transient provider/structured-output failures; final failure
+                # remains conservative and leaves links pending rather than inventing support.
+                continue
+        if response is None or payload is None:
             # Assessment is best-effort; preserve the verified pipeline with conservative links.
             return {"support_links": fallback_links(state)}
 
-        payload = parse_json_object(extract_text(response.content))
-        raw_claims = payload.get("claims") if payload else None
+        raw_claims = payload.get("claims")
         if not isinstance(raw_claims, list):
-            return {
-                "support_links": fallback_links(state),
-                "usage": (state.get("usage") or RunUsage()).merge(RunUsage.from_message(response)),
-            }
+            return {"support_links": fallback_links(state)}
 
         allowed = {link.claim_id: set(link.evidence_ids) for link in links}
         statuses = {"supported", "partial", "contradicted", "insufficient"}

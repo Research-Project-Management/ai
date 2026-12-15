@@ -58,16 +58,16 @@ def test_assess_passage_confidence_three_crag_bands() -> None:
     high = [_make_passage("Quantum resonator reaches 97.2% fidelity.", score=0.72)]
     assert assess_passage_confidence("quantum fidelity", high) == "correct"
 
-    # Off-topic distractor: low score (< 0.18) and zero body overlap (synthetic header ignored)
+    # Off-topic distractor: zero meaningful body overlap (synthetic header ignored).
     distractor = [
         _make_passage(
             "[Document: Culinary Recipe | Section: Soup]\nSparse routing cuts attention latency.",
             score=0.08,
         )
     ]
-    assert assess_passage_confidence("traditional culinary soup recipe", distractor) == "incorrect"
+    assert assess_passage_confidence("traditional culinary soup recipe", distractor) == "ambiguous"
 
-    # Middling score (0.18 <= score < 0.45) -> ambiguous band
+    # Lexical mismatch is ambiguous and must be adjudicated semantically.
     mid = [_make_passage("Cross-lingual semantic paraphrase without shared words.", score=0.28)]
     assert assess_passage_confidence("độ trễ suy luận giảm bao nhiêu", mid) == "ambiguous"
 
@@ -78,7 +78,7 @@ def test_assess_passage_confidence_three_crag_bands() -> None:
         ).model_copy(update={"metadata": {"full_context_bypass": True}})
     ]
     assert (
-        assess_passage_confidence("exact ablation accuracy", full_context_distractor) == "incorrect"
+        assess_passage_confidence("exact ablation accuracy", full_context_distractor) == "ambiguous"
     )
 
 
@@ -135,7 +135,7 @@ async def test_adaptive_grader_escalates_simple_ambiguous_queries_and_fast_paths
     assert fast_res.effective_confidence == "correct"
     assert llm_grader_calls == 0
 
-    # 2. Ambiguous simple query -> escalates to LlmEvidenceGrader for semantic check & follow-up queries
+    # 2. Zero lexical overlap escalates to semantic grading.
     amb_res = await grader.grade_for_complexity(
         complexity="simple",
         query="What is the warmup learning rate?",
@@ -239,8 +239,19 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
                         }
                     )
                 )
+            if "evidence sufficiency grader" in sys_text:
+                return AIMessage(
+                    content=json.dumps(
+                        {
+                            "sufficient": False,
+                            "confidence": "incorrect",
+                            "missing": "The retrieved passage is unrelated to the question.",
+                            "follow_up_queries": [],
+                        }
+                    )
+                )
             raise AssertionError(
-                "Generator LLM must NOT be called when all passages are CRAG incorrect!"
+                "Generator LLM must NOT be called when evidence is insufficient!"
             )
 
         rag_spec = build_rag_agent_definition(

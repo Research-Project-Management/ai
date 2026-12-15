@@ -97,6 +97,12 @@ def build_grade_prompt(*, max_queries: int) -> str:
                 '`"incorrect"` when the passages are completely unrelated/off-topic.'
             ),
             (
+                "Do not mark evidence sufficient merely because it discusses the same broad topic. "
+                "If the passages do not directly answer the specific Question, or only provide "
+                "nearby background from which an answer would have to be inferred, set `sufficient` "
+                "to false and identify the missing fact."
+            ),
+            (
                 "If 'Missing attached sources (0 passages)' are listed under Scoped source coverage "
                 "or evidence is partial/off-topic, set `sufficient` to false, explain what is "
                 f"missing in `missing`, and propose 1 to {max_queries} targeted `follow_up_queries`."
@@ -115,6 +121,12 @@ def build_verify_prompt() -> str:
             (
                 "Check whether every factual claim and number in Draft Answer is directly "
                 "supported by the numbered Evidence passages."
+            ),
+            (
+                "Also check question-answer alignment: the Draft Answer must directly answer the "
+                "specific Question. If the passages only discuss a related topic or the draft "
+                "would require inferring an answer that the document does not state, mark it "
+                "unfaithful and revise it to the configured abstention response."
             ),
             (
                 'If all claims are supported, set `faithful` to true and `revised_answer` to ""; '

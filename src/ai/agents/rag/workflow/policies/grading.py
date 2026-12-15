@@ -53,13 +53,9 @@ class HeuristicGrader:
         *,
         min_passages: int = 1,
         max_queries: int = 3,
-        correct_score: float = 0.45,
-        incorrect_score: float = 0.18,
     ) -> None:
         self._min_passages = max(1, min_passages)
         self._max_queries = max(1, max_queries)
-        self._correct_score = correct_score
-        self._incorrect_score = min(incorrect_score, correct_score)
 
     async def grade(
         self,
@@ -115,12 +111,7 @@ class HeuristicGrader:
                 follow_up_queries=follow_ups,
             )
 
-        confidence = assess_passage_confidence(
-            query,
-            passages,
-            correct_score=self._correct_score,
-            incorrect_score=self._incorrect_score,
-        )
+        confidence = assess_passage_confidence(query, passages)
         if confidence == "correct":
             return GradeResult(sufficient=True, confidence="correct", missing="")
 
@@ -248,19 +239,13 @@ class LlmEvidenceGrader:
         llm: ChatRunnable,
         max_passages: int = 5,
         max_queries: int = 3,
-        correct_score: float = 0.45,
-        incorrect_score: float = 0.18,
         fallback: EvidenceGrader | None = None,
     ) -> None:
         self._llm = llm
         self._max_passages = max(1, max_passages)
         self._max_queries = max(1, max_queries)
-        self._correct_score = correct_score
-        self._incorrect_score = min(incorrect_score, correct_score)
         self._fallback: EvidenceGrader = fallback or HeuristicGrader(
             max_queries=self._max_queries,
-            correct_score=self._correct_score,
-            incorrect_score=self._incorrect_score,
         )
 
     async def _call_fallback(
@@ -342,12 +327,7 @@ class LlmEvidenceGrader:
             )
 
         usage = RunUsage.from_message(response)
-        heuristic_conf = assess_passage_confidence(
-            query,
-            passages,
-            correct_score=self._correct_score,
-            incorrect_score=self._incorrect_score,
-        )
+        heuristic_conf = assess_passage_confidence(query, passages)
         default_insuff: CragConfidence = (
             "incorrect" if heuristic_conf == "incorrect" else "ambiguous"
         )
@@ -507,16 +487,12 @@ def build_grader(
     heuristic = HeuristicGrader(
         min_passages=cfg.min_passages,
         max_queries=cfg.max_queries,
-        correct_score=cfg.crag_correct_score,
-        incorrect_score=cfg.crag_incorrect_score,
     )
     if cfg.enable_adaptive_routing:
         semantic: EvidenceGrader = complex_grader or LlmEvidenceGrader(
             llm=llm,
             max_passages=cfg.max_grade_passages,
             max_queries=cfg.max_queries,
-            correct_score=cfg.crag_correct_score,
-            incorrect_score=cfg.crag_incorrect_score,
             fallback=heuristic,
         )
         return AdaptiveEvidenceGrader(simple_grader=heuristic, complex_grader=semantic)
@@ -528,7 +504,5 @@ def build_grader(
         llm=llm,
         max_passages=cfg.max_grade_passages,
         max_queries=cfg.max_queries,
-        correct_score=cfg.crag_correct_score,
-        incorrect_score=cfg.crag_incorrect_score,
         fallback=heuristic,
     )

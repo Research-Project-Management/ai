@@ -28,10 +28,6 @@ _ABSTENTION_CUES: Final[tuple[str, ...]] = (
     "no information",
     "insufficient evidence",
 )
-_OVERVIEW_QUERY_RE: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:tóm\s+tắt|tổng\s+quan|nội\s+dung\s+chính|ý\s+chính|summarize|summary|overview|outline|key\s+takeaways)\b",
-    re.IGNORECASE,
-)
 _STOPWORDS: Final[frozenset[str]] = frozenset(
     {
         "a",
@@ -83,43 +79,32 @@ _STOPWORDS: Final[frozenset[str]] = frozenset(
 def assess_passage_confidence(
     query: str,
     passages: Sequence[RankedPassage],
-    *,
-    correct_score: float = 0.45,
-    incorrect_score: float = 0.18,
 ) -> CragConfidence:
-    """Classify retrieved passages into 3 CRAG bands (`correct`, `ambiguous`, `incorrect`)."""
+    """Classify evidence shape, never a reranker-score cutoff.
+
+    Lexical mismatch is only an ambiguity signal because semantic paraphrases
+    can be valid evidence; the semantic grader owns the final decision.
+    """
     if not passages:
         return "incorrect"
-
-    top_score = max(p.rerank_score for p in passages)
-    if top_score >= correct_score:
+    if any(bool(p.metadata.get("reader_viewport")) for p in passages):
         return "correct"
 
     raw_q = _WORD_RE.findall(query.lower())
     q_tokens = {tok for tok in raw_q if tok not in _STOPWORDS and (len(tok) > 1 or tok.isdigit())}
     if not q_tokens:
-        return "incorrect" if top_score < incorrect_score else "ambiguous"
+        return "ambiguous"
 
-    max_body_recall = 0.0
+    max_overlap = 0
     for passage in passages:
         body = _HEADER_PREFIX_RE.sub("", passage.content, count=1).lower()
         body_tokens = set(_WORD_RE.findall(body))
-        recall = len(q_tokens & body_tokens) / len(q_tokens)
-        if recall > max_body_recall:
-            max_body_recall = recall
+        max_overlap = max(max_overlap, len(q_tokens & body_tokens))
 
-    # When 1-2 short scoped documents fit 100% intact in context (`full_context_bypass`),
-    # reranking was intentionally bypassed (leaving raw RRF scores ~0.03-0.05). If the intact
-    # document matches query terms or answers an overview request, all available chunks are present.
-    is_full_context = all(bool(p.metadata.get("full_context_bypass")) for p in passages)
-    if is_full_context and (bool(_OVERVIEW_QUERY_RE.search(query)) or max_body_recall >= 0.75):
+    if max_overlap == len(q_tokens):
         return "correct"
-
-    if len(q_tokens) >= 2 and max_body_recall >= 0.75 and top_score >= incorrect_score:
-        return "correct"
-
-    if top_score < incorrect_score and max_body_recall == 0.0:
-        return "incorrect"
+    if max_overlap == 0:
+        return "ambiguous"
     return "ambiguous"
 
 
