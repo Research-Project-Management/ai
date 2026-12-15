@@ -47,7 +47,7 @@ async def test_root_graph_includes_router_usage_in_delegated_turn() -> None:
     )
     graph = build_root_graph(
         llm=RunnableLambda(_main),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=registry,
     )
 
@@ -77,7 +77,7 @@ async def test_root_graph_includes_router_usage_in_direct_turn() -> None:
     registry = AgentRegistry([AgentDefinition(name="helper", description="Helper", handler=_noop)])
     graph = build_root_graph(
         llm=RunnableLambda(_main),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=registry,
     )
 

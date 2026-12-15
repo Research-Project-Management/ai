@@ -75,7 +75,7 @@ async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streami
     )
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Combined final answer")),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=registry,
         max_rounds=3,
     )
@@ -247,7 +247,7 @@ async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
     saver = MemorySaver()
     graph = build_root_graph(
         llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
-        control_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
+        orchestrator_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
         checkpointer=saver,
     )
     cfg: RunnableConfig = {

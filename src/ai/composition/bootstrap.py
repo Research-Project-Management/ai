@@ -138,10 +138,8 @@ class AppContainer:
 class RuntimeOverrides:
     """Optional dependency and configuration overrides for application startup."""
 
-    llm: ChatRunnable | None = None
-    utility_llm: ChatRunnable | None = None
-    control_llm: ChatRunnable | None = None
-    classifier_llm: ChatRunnable | None = None
+    default_llm: ChatRunnable | None = None
+    orchestrator_llm: ChatRunnable | None = None
     registry: AgentRegistry | None = None
     context_policy: ContextWindowPolicy | None = None
     compactor: ContextCompactor | None = None
@@ -233,9 +231,8 @@ def build_lifespan(
         llm_lifecycle = LLMLifecycle(settings.llm, llm_metrics)
         models = build_models(
             settings,
-            llm=ov.llm,
-            utility_llm=ov.utility_llm,
-            control_llm=ov.control_llm,
+            default_llm=ov.default_llm,
+            orchestrator_llm=ov.orchestrator_llm,
             llm_metrics=llm_metrics,
         )
         input_guards: tuple[InputGuard, ...] = (
@@ -250,7 +247,7 @@ def build_lifespan(
         async with AsyncExitStack() as stack:
             stack.callback(llm_lifecycle.close)
             seen_models: set[int] = set()
-            for m in (models.response, models.utility, models.control, models.specialist):
+            for m in (models.default, models.orchestrator, models.agent):
                 if isinstance(m, ContextAwareChatRunnable) and id(m) not in seen_models:
                     seen_models.add(id(m))
                     stack.push_async_callback(m.aclose)
@@ -367,9 +364,8 @@ def build_lifespan(
                 compactor: ContextCompactor,
             ) -> CompiledStateGraph:
                 return build_root_graph(
-                    llm=models.response,
-                    utility_llm=models.utility,
-                    control_llm=models.control,
+                    default_llm=models.default,
+                    orchestrator_llm=models.orchestrator,
                     registry=active_registry,
                     context_policy=active_context_policy,
                     compactor=compactor,
@@ -383,30 +379,15 @@ def build_lifespan(
                     mcp_registry=mcp_registry,
                     http_client=infra.http,
                     classification_metrics=classification_metrics,
-                    # A caller-provided control runnable is commonly a scripted
-                    # supervisor in tests or an explicitly scoped deployment.
-                    # Keep classifier and supervisor dependencies separate so a
-                    # planner response can never be consumed as classifier data.
-                    classifier_llm=(
-                        ov.classifier_llm
-                        if ov.classifier_llm is not None
-                        else (models.control if ov.llm is None and ov.control_llm is None else None)
-                    ),
-                    enable_semantic_classification=(
-                        ov.classifier_llm is not None or (ov.llm is None and ov.control_llm is None)
-                    ),
-                    # Context planning is another control-plane LLM call.  Do
-                    # not silently multiplex it onto a caller's custom
-                    # supervisor stub; production wiring still enables it for
-                    # the managed control model.
-                    enable_semantic_context_planning=(ov.llm is None and ov.control_llm is None),
+                    enable_semantic_classification=True,
+                    enable_semantic_context_planning=True,
                     stage_metrics=stage_metrics,
                 )
 
             session_compactor: ContextCompactor = (
                 ov.compactor
                 if ov.compactor is not None
-                else RollingSummaryCompactor.from_budget(models.control, context_budget)
+                else RollingSummaryCompactor.from_budget(models.orchestrator, context_budget)
             )
             app.state.container = AppContainer(
                 settings=settings,

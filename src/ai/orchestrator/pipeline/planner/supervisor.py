@@ -32,13 +32,13 @@ class LLMSupervisorPlanner:
 
     def __init__(
         self,
-        control_llm: ChatRunnable,
+        orchestrator_llm: ChatRunnable,
         *,
         context_policy: ContextWindowPolicy | None = None,
         max_rounds: int = 4,
         skill_registry: SkillRegistry | None = None,
     ) -> None:
-        self._control_llm = control_llm
+        self._orchestrator_llm = orchestrator_llm
         self._context_policy: ContextWindowPolicy = context_policy or SlidingWindowContextPolicy(
             max_messages=6, max_chars=12_000
         )
@@ -84,12 +84,12 @@ class LLMSupervisorPlanner:
         call_cfg = with_nostream(config)
         prompt_messages: list[BaseMessage] = [build_prompt_message(system_prompt), *recent]
         try:
-            response = await self._control_llm.ainvoke(prompt_messages, config=call_cfg)
+            response = await self._orchestrator_llm.ainvoke(prompt_messages, config=call_cfg)
         except GraphBubbleUp:
             raise
         except Exception as exc:
             if is_unexpected_tool_call_error(exc):
-                response = await self._control_llm.ainvoke(
+                response = await self._orchestrator_llm.ainvoke(
                     [
                         build_prompt_message(
                             system_prompt,
@@ -100,7 +100,7 @@ class LLMSupervisorPlanner:
                     config=call_cfg,
                 )
             elif is_context_overflow_error(exc) and len(recent) > 2:
-                response = await self._control_llm.ainvoke(
+                response = await self._orchestrator_llm.ainvoke(
                     [build_prompt_message(system_prompt), *recent[-2:]], config=call_cfg
                 )
             else:

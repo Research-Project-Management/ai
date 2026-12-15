@@ -37,8 +37,8 @@ from ai.shared.contracts.session import ContextBudget
 from ai.shared.extensions.mcp import McpSpaceRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
-from ai.shared.llm.factory import ChatRunnable, build_chat_model
-from ai.shared.llm.pool_router import ContextAwareChatRunnable
+from ai.shared.llm.factory import ChatRunnable
+from ai.shared.llm.gateway import build_llm_gateway
 from ai.shared.persistence.checkpointer import create_checkpointer, create_postgres_pool
 from ai.shared.persistence.knowledge import create_knowledge_store
 from ai.shared.persistence.memory import StoreSpaceMemory
@@ -64,10 +64,9 @@ from ai.shared.workflow.tools import (
 class ModelBundle:
     """Chat runnables resolved by canonical platform role."""
 
-    response: ChatRunnable
-    control: ChatRunnable
-    specialist: ChatRunnable
-    utility: ChatRunnable | None = None
+    default: ChatRunnable
+    orchestrator: ChatRunnable
+    agent: ChatRunnable
 
 
 @dataclass(frozen=True)
@@ -98,52 +97,25 @@ class AgentBundle:
 def build_models(
     settings: Settings,
     *,
-    llm: ChatRunnable | None = None,
-    utility_llm: ChatRunnable | None = None,
-    control_llm: ChatRunnable | None = None,
+    default_llm: ChatRunnable | None = None,
+    orchestrator_llm: ChatRunnable | None = None,
     llm_metrics: LLMCallMetrics | None = None,
     temperature: float | None = None,
 ) -> ModelBundle:
-    """Construct response, utility, control, and specialist chat runnables."""
-    response_llm: ChatRunnable = llm or ContextAwareChatRunnable(
-        build_chat_model(settings.llm, role="response", temperature=temperature),
-        config=settings.llm,
-        role="response",
-        metrics=llm_metrics,
+    """Construct the default, orchestrator, and agent chat runnables."""
+    default: ChatRunnable = default_llm or build_llm_gateway(
+        settings.llm, role="default", temperature=temperature, metrics=llm_metrics
     )
-    utility_override = utility_llm or llm
-    active_utility: ChatRunnable = (
-        utility_override
-        if utility_override is not None
-        else ContextAwareChatRunnable(
-            build_chat_model(settings.llm, role="utility", temperature=temperature),
-            config=settings.llm,
-            role="utility",
-            metrics=llm_metrics,
-        )
+    orchestrator: ChatRunnable = orchestrator_llm or default_llm or build_llm_gateway(
+        settings.llm, role="orchestrator", temperature=temperature, metrics=llm_metrics
     )
-    control_override = control_llm or llm
-    active_control: ChatRunnable = (
-        control_override
-        if control_override is not None
-        else ContextAwareChatRunnable(
-            build_chat_model(settings.llm, role="control", temperature=temperature),
-            config=settings.llm,
-            role="control",
-            metrics=llm_metrics,
-        )
-    )
-    specialist_llm: ChatRunnable = llm or ContextAwareChatRunnable(
-        build_chat_model(settings.llm, role="specialist", temperature=temperature),
-        config=settings.llm,
-        role="specialist",
-        metrics=llm_metrics,
+    agent: ChatRunnable = default_llm or build_llm_gateway(
+        settings.llm, role="agent", temperature=temperature, metrics=llm_metrics
     )
     return ModelBundle(
-        response=response_llm,
-        utility=active_utility,
-        control=active_control,
-        specialist=specialist_llm,
+        default=default,
+        orchestrator=orchestrator,
+        agent=agent,
     )
 
 
@@ -246,7 +218,7 @@ def build_agents(
 
     cache_redis = infra.redis_cache or infra.redis
     rag = build_rag_module(
-        llm=models.specialist,
+        llm=models.agent,
         knowledge_store=infra.knowledge_store,
         ingestion_config=settings.ingestion,
         rerank_config=settings.rerank,
@@ -264,7 +236,7 @@ def build_agents(
         task_tracker=task_tracker,
     )
     web_search = build_web_search_module(
-        llm=models.specialist,
+        llm=models.agent,
         config=settings.web_search,
         redis_client=cache_redis,
         search_registry=search_registry,
@@ -302,7 +274,7 @@ def build_agents(
     definitions: list[AgentDefinition] = [rag.agent_definition, web_search.agent_definition]
     if settings.library.enabled:
         library = build_library_module(
-            llm=models.specialist,
+            llm=models.agent,
             config=settings.library,
             gateway=library_gateway,
             http_client=infra.http,
@@ -315,7 +287,7 @@ def build_agents(
         definitions.append(library.agent_definition)
     if settings.editor.enabled:
         editor = build_editor_module(
-            llm=models.specialist,
+            llm=models.agent,
             config=settings.editor,
             gateway=editor_gateway,
             http_client=infra.http,
@@ -329,7 +301,7 @@ def build_agents(
         definitions.append(editor.agent_definition)
     if settings.project.enabled:
         project = build_project_module(
-            llm=models.specialist,
+            llm=models.agent,
             config=settings.project,
             gateway=project_gateway,
             http_client=infra.http,
@@ -342,7 +314,7 @@ def build_agents(
         definitions.append(project.agent_definition)
     if settings.experiment.enabled:
         experiment = build_experiment_module(
-            llm=models.specialist,
+            llm=models.agent,
             config=settings.experiment,
             gateway=experiment_gateway,
             http_client=infra.http,

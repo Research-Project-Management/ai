@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ai.api.stream.sse import _record_graph_span
+from ai.api.kernel.streaming.sse import _record_graph_span
 from ai.harness.engine import MultiAgentHarness
 from ai.harness.verification.trace import RunTraceRecorder
 from ai.shared.contracts.harness import VerificationVerdict

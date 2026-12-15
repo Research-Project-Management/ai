@@ -82,8 +82,7 @@ class RootGraphNodes:
     def __init__(
         self,
         *,
-        llm: ChatRunnable,
-        utility_llm: ChatRunnable | None = None,
+        default_llm: ChatRunnable,
         registry: AgentRegistry,
         planner: RoutePlanner,
         context_policy: ContextWindowPolicy,
@@ -111,7 +110,7 @@ class RootGraphNodes:
         fanout_mode: FanoutMode = "planned",
         replan_mode: ReplanMode = "enabled",
     ) -> None:
-        self._llm = llm
+        self._llm = default_llm
         self._registry = registry
         self._planner = planner
         self._context_policy = context_policy
@@ -131,19 +130,11 @@ class RootGraphNodes:
         )
         self._harness: MultiAgentHarness = harness or MultiAgentHarness(policies=policies)
         self._invoker = OverflowResilientInvoker(
-            llm=llm,
+            llm=default_llm,
             context_policy=context_policy,
             compactor=self._compactor,
         )
-        self._fast_invoker = (
-            OverflowResilientInvoker(
-                llm=utility_llm,
-                context_policy=context_policy,
-                compactor=self._compactor,
-            )
-            if utility_llm is not None
-            else self._invoker
-        )
+        self._fast_invoker = self._invoker
         ext = extensions or OrchestratorExtensions()
         self._store = store if store is not None else ext.store
         self._space_memory = space_memory if space_memory is not None else ext.space_memory

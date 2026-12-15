@@ -100,7 +100,7 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
         llm=RunnableLambda(
             lambda _: AIMessage(content=f"Final research report with tasks and draft {cite_tag}.")
         ),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=registry,
     )
 

@@ -46,9 +46,8 @@ from ai.shared.resilience.metrics import ClassificationMetrics, StageExecutionMe
 
 def build_root_graph(
     *,
-    llm: ChatRunnable,
-    utility_llm: ChatRunnable | None = None,
-    control_llm: ChatRunnable | None = None,
+    default_llm: ChatRunnable,
+    orchestrator_llm: ChatRunnable | None = None,
     registry: AgentRegistry | None = None,
     planner: RoutePlanner | None = None,
     context_policy: ContextWindowPolicy | None = None,
@@ -66,7 +65,6 @@ def build_root_graph(
     mcp_registry: McpSpaceRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
     classification_metrics: ClassificationMetrics | None = None,
-    classifier_llm: ChatRunnable | None = None,
     semantic_classifier: SemanticClassifier | None = None,
     enable_semantic_classification: bool = False,
     context_planner: ContextPlanner | None = None,
@@ -80,6 +78,8 @@ def build_root_graph(
     stage_metrics: StageExecutionMetrics | None = None,
 ) -> CompiledStateGraph:
     """Build and compile the root orchestration StateGraph."""
+    active_default_llm = default_llm
+    active_orchestrator_llm = orchestrator_llm or active_default_llm
     if max_rounds < 1:
         raise ValueError("max_rounds must be >= 1")
 
@@ -98,15 +98,14 @@ def build_root_graph(
     active_context_policy: ContextWindowPolicy = context_policy or SlidingWindowContextPolicy()
     active_guards = tuple(output_guards)
     active_planner: RoutePlanner = planner or LLMSupervisorPlanner(
-        control_llm or llm,
+        active_orchestrator_llm or active_default_llm,
         context_policy=active_context_policy,
         max_rounds=max_rounds,
         skill_registry=active_extensions.skill_registry,
     )
 
     nodes = RootGraphNodes(
-        llm=llm,
-        utility_llm=utility_llm,
+        default_llm=active_default_llm,
         registry=active_registry,
         planner=active_planner,
         context_policy=active_context_policy,
@@ -120,14 +119,18 @@ def build_root_graph(
         semantic_classifier=(
             semantic_classifier
             or (
-                LLMSemanticClassifier(classifier_llm or llm)
+                LLMSemanticClassifier(active_orchestrator_llm)
                 if enable_semantic_classification
                 else None
             )
         ),
         context_planner=(
             context_planner
-            or (LLMContextPlanner(control_llm or llm) if enable_semantic_context_planning else None)
+            or (
+                LLMContextPlanner(active_orchestrator_llm)
+                if enable_semantic_context_planning
+                else None
+            )
         ),
         context_planning_mode=context_planning_mode,
         context_compaction_mode=context_compaction_mode,

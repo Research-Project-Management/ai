@@ -37,22 +37,22 @@ def test_reasoning_agent_role_caps_otpm_tokens_and_reasoning_effort() -> None:
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-primary"),
         model="gemini-2.5-flash",
-        specialist_model="qwen/qwen3.8-27b",
-        specialist_base_url="https://api.groq.com/openai/v1",
-        specialist_api_key=SecretStr("sk-groq"),
-        control_model="openai/gpt-oss-20b",
-        control_base_url="https://api.groq.com/openai/v1",
-        control_api_key=SecretStr("sk-groq"),
+        agent_model="qwen/qwen3.8-27b",
+        agent_base_url="https://api.groq.com/openai/v1",
+        agent_api_key=SecretStr("sk-groq"),
+        orchestrator_model="openai/gpt-oss-20b",
+        orchestrator_base_url="https://api.groq.com/openai/v1",
+        orchestrator_api_key=SecretStr("sk-groq"),
     )
     assert cfg.effective_reasoning_effort("specialist", "qwen/qwen3.8-27b") == "none"
     assert cfg.effective_reasoning_effort("control", "openai/gpt-oss-20b") == "low"
     assert cfg.effective_reasoning_effort("response", "gemini-2.5-flash") is None
 
-    agent_client = build_chat_model(cfg, role="specialist")
+    agent_client = build_chat_model(cfg, role="agent")
     assert getattr(agent_client, "max_tokens", None) == 800
     assert getattr(agent_client, "reasoning_effort", None) == "none"
 
-    default_client = build_chat_model(cfg, role="response")
+    default_client = build_chat_model(cfg, role="default")
     assert getattr(default_client, "max_tokens", None) is None
     assert getattr(default_client, "reasoning_effort", None) is None
 
@@ -64,9 +64,9 @@ async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-primary"),
         model="gemini-2.5-flash",
-        control_model="openai/gpt-oss-20b",
-        control_base_url="https://api.groq.com/openai/v1",
-        control_api_key=SecretStr("sk-groq"),
+        orchestrator_model="openai/gpt-oss-20b",
+        orchestrator_base_url="https://api.groq.com/openai/v1",
+        orchestrator_api_key=SecretStr("sk-groq"),
     )
     hits: list[str] = []
 
@@ -81,7 +81,7 @@ async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
     proxy = ContextAwareChatRunnable(
         RunnableLambda(_groq_429),
         config=cfg,
-        role="control",
+        role="orchestrator",
     )
     proxy._cross_role_fallback = RunnableLambda(_default_fallback)
 

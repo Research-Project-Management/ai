@@ -1,4 +1,4 @@
-"""Unit tests for 4-tier LLM role resolution and fast vs standard direct execution."""
+"""Unit tests for four-role LLM resolution and direct execution."""
 
 from __future__ import annotations
 
@@ -43,36 +43,29 @@ def test_llm_config_fast_role_inherits_router_and_scopes_reasoning_effort() -> N
         base_url="https://primary.example/v1",
         api_key=SecretStr("primary-key"),
         model="gemini-2.5-flash",
-        utility_model="",
-        utility_base_url="",
-        utility_api_key=SecretStr(""),
-        control_model="openai/gpt-oss-20b",
-        control_base_url="https://api.groq.com/openai/v1",
-        control_api_key=SecretStr("groq-key"),
+        orchestrator_model="openai/gpt-oss-20b",
+        orchestrator_base_url="https://api.groq.com/openai/v1",
+        orchestrator_api_key=SecretStr("groq-key"),
         reasoning_effort="",
     )
-    assert cfg.effective_utility_model == "openai/gpt-oss-20b"
-    assert cfg.effective_base_url("utility") == "https://api.groq.com/openai/v1"
-    assert cfg.role_api_key_pool("utility")[0].get_secret_value() == "groq-key"
-    assert cfg.effective_reasoning_effort("control", "openai/gpt-oss-20b") == "low"
-    assert cfg.effective_reasoning_effort("utility", "openai/gpt-oss-20b") == "low"
-    assert cfg.effective_reasoning_effort("utility", "llama-3.3-70b-versatile") is None
-    assert cfg.effective_reasoning_effort("response", "gemini-2.5-flash") is None
+    assert cfg.effective_orchestrator_model == "openai/gpt-oss-20b"
+    assert cfg.effective_base_url("orchestrator") == "https://api.groq.com/openai/v1"
+    assert cfg.role_api_key_pool("orchestrator")[0].get_secret_value() == "groq-key"
+    assert cfg.effective_reasoning_effort("orchestrator", "openai/gpt-oss-20b") == "low"
+    assert cfg.effective_reasoning_effort("orchestrator", "llama-3.3-70b-versatile") is None
+    assert cfg.effective_reasoning_effort("default", "gemini-2.5-flash") is None
 
     explicit = LLMConfig(
         base_url="https://primary.example/v1",
         api_key=SecretStr("primary-key"),
         model="gemini-2.5-flash",
-        control_model="openai/gpt-oss-20b",
-        control_base_url="https://api.groq.com/openai/v1",
-        control_api_key=SecretStr("groq-key"),
-        utility_model="llama-3.3-70b-versatile",
-        utility_base_url="https://fast.example/v1",
-        utility_api_key=SecretStr("fast-key"),
+        orchestrator_model="openai/gpt-oss-20b",
+        orchestrator_base_url="https://api.groq.com/openai/v1",
+        orchestrator_api_key=SecretStr("groq-key"),
     )
-    assert explicit.effective_utility_model == "llama-3.3-70b-versatile"
-    assert explicit.effective_base_url("utility") == "https://fast.example/v1"
-    assert explicit.role_api_key_pool("utility")[0].get_secret_value() == "fast-key"
+    assert explicit.effective_orchestrator_model == "openai/gpt-oss-20b"
+    assert explicit.effective_base_url("orchestrator") == "https://api.groq.com/openai/v1"
+    assert explicit.role_api_key_pool("orchestrator")[0].get_secret_value() == "groq-key"
 
 
 def test_parse_routing_decision_parses_fast_tier_only_for_direct() -> None:
@@ -110,12 +103,12 @@ class _NullPlanner:
 
 
 @pytest.mark.asyncio
-async def test_direct_executor_uses_utility_llm_without_tools_for_fast_tier() -> None:
+async def test_direct_executor_uses_default_llm_without_tools_for_fast_tier() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
         llm=cast(Any, primary),
-        utility_llm=cast(Any, fast),
+        default_llm=cast(Any, fast),
         registry=AgentRegistry(),
         planner=_NullPlanner(),
         context_policy=SlidingWindowContextPolicy(),
@@ -143,7 +136,7 @@ async def test_direct_executor_falls_back_to_primary_when_plan_or_preset_active(
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
         llm=cast(Any, primary),
-        utility_llm=cast(Any, fast),
+        default_llm=cast(Any, fast),
         registry=AgentRegistry(),
         planner=_NullPlanner(),
         context_policy=SlidingWindowContextPolicy(),

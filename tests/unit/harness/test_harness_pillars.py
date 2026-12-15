@@ -136,7 +136,7 @@ async def test_dynamic_sharded_parallel_fanout_for_same_specialist() -> None:
     c1, c2 = "[[cite:1]]", "[[cite:2]]"
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content=f"Comparison complete {c1} {c2}.")),
-        control_llm=RunnableLambda(lambda _: AIMessage(content=raw_plan)),
+        orchestrator_llm=RunnableLambda(lambda _: AIMessage(content=raw_plan)),
         registry=registry,
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Compare both papers")]})
@@ -190,7 +190,7 @@ async def test_blackboard_preserves_verified_ids_when_enabled_vs_ablated() -> No
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Done.")),
-            control_llm=RunnableLambda(_router),
+            orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
                     AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
@@ -347,7 +347,7 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Combined summary.")),
-            control_llm=RunnableLambda(_router),
+            orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
                     AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
@@ -453,7 +453,7 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Recovered response.")),
-            control_llm=RunnableLambda(_router),
+            orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
                     AgentDefinition(name="rag_agent", description="RAG", handler=flaky_rag),
@@ -534,7 +534,7 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content=f"Summary {cite1} and task created.")),
-            control_llm=RunnableLambda(_router),
+            orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
                     AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),

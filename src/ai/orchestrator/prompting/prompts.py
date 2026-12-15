@@ -328,7 +328,7 @@ def build_supervisor_prompt(
         for item in reversed(entity_ledger):
             if not isinstance(item, Mapping):
                 continue
-            producer = str(item.get("producer") or "specialist")
+            producer = str(item.get("producer") or "agent")
             raw_ids = item.get("verified_ids")
             if isinstance(raw_ids, Mapping):
                 for key, vals in raw_ids.items():

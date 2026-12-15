@@ -275,7 +275,7 @@ def render_entity_ledger_handoff(
     seen_id_rows: set[str] = set()
     asset_rows: list[str] = []
     for item in reversed(visible):
-        producer = str(item.get("producer") or "specialist")
+        producer = str(item.get("producer") or "agent")
         raw_ids = item.get("verified_ids")
         if isinstance(raw_ids, Mapping):
             for key, vals in raw_ids.items():
