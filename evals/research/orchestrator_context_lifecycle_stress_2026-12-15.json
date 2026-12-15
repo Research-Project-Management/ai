@@ -1,0 +1,34 @@
+{
+  "artifact": "orchestrator_context_lifecycle_stress",
+  "schema": "flux.orchestrator.context_lifecycle_stress.v1",
+  "turns": 30,
+  "message_count": 90,
+  "rows": [
+    {
+      "mode": "enabled",
+      "total_messages": 90,
+      "selected_messages": 7,
+      "total_estimated_tokens": 13530,
+      "selected_estimated_tokens": 934,
+      "summary_present": true,
+      "compacted_count": 84,
+      "safe_tool_pair_cut": true,
+      "selected_chars": 3267
+    },
+    {
+      "mode": "disabled",
+      "total_messages": 90,
+      "selected_messages": 9,
+      "total_estimated_tokens": 13530,
+      "selected_estimated_tokens": 1355,
+      "summary_present": false,
+      "compacted_count": 0,
+      "safe_tool_pair_cut": true,
+      "selected_chars": 4742
+    }
+  ],
+  "limitations": [
+    "Synthetic deterministic summarizer; this measures lifecycle mechanics, not provider summarization quality.",
+    "Tool payloads are controlled fixtures and do not represent the full production corpus distribution."
+  ]
+}

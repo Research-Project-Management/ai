@@ -1,0 +1,152 @@
+{
+  "artifact": "orchestrator_baseline_matrix",
+  "schema": "flux.orchestrator.baseline_matrix.v1",
+  "dataset_scope": "stateful_api,scientific_qa",
+  "seed": 42,
+  "trials_per_case": 3,
+  "k": 3,
+  "rows": [
+    {
+      "baseline": "single_agent",
+      "execution": "offline_deterministic_simulator",
+      "dataset": "stateful_api",
+      "architecture": "single_flat",
+      "harness_profile": "bare",
+      "status": "measured",
+      "total_cases": 6,
+      "trials_per_case": 3,
+      "pass_at_1": 0.2778,
+      "pass_at_1_ci95": [
+        0.0,
+        0.6323
+      ],
+      "pass_hat_k": 0.1667,
+      "pass_hat_k_ci95": [
+        0.0,
+        0.4933
+      ],
+      "error_category_counts": {},
+      "failure_class_counts": {
+        "business_negative": 13
+      },
+      "latency_ms": {
+        "p50": 21.47,
+        "p95": 31.26,
+        "max": 31.26
+      },
+      "tokens": 20610,
+      "limitations": []
+    },
+    {
+      "baseline": "full_multi_agent",
+      "execution": "offline_deterministic_simulator",
+      "dataset": "stateful_api",
+      "architecture": "hub_spoke_l4",
+      "harness_profile": "bare",
+      "status": "measured",
+      "total_cases": 6,
+      "trials_per_case": 3,
+      "pass_at_1": 1.0,
+      "pass_at_1_ci95": [
+        1.0,
+        1.0
+      ],
+      "pass_hat_k": 1.0,
+      "pass_hat_k_ci95": [
+        1.0,
+        1.0
+      ],
+      "error_category_counts": {},
+      "failure_class_counts": {},
+      "latency_ms": {
+        "p50": 58.63,
+        "p95": 80.31,
+        "max": 80.31
+      },
+      "tokens": 35313,
+      "limitations": []
+    },
+    {
+      "baseline": "single_agent",
+      "execution": "offline_deterministic_simulator",
+      "dataset": "scientific_qa",
+      "architecture": "single_flat",
+      "harness_profile": "bare",
+      "status": "measured",
+      "total_cases": 6,
+      "trials_per_case": 3,
+      "pass_at_1": 0.3889,
+      "pass_at_1_ci95": [
+        0.0771,
+        0.7007
+      ],
+      "pass_hat_k": 0.1667,
+      "pass_hat_k_ci95": [
+        0.0,
+        0.4933
+      ],
+      "error_category_counts": {},
+      "failure_class_counts": {
+        "business_negative": 11
+      },
+      "latency_ms": {
+        "p50": 17.87,
+        "p95": 23.1,
+        "max": 23.1
+      },
+      "tokens": 8856,
+      "limitations": []
+    },
+    {
+      "baseline": "full_multi_agent",
+      "execution": "offline_deterministic_simulator",
+      "dataset": "scientific_qa",
+      "architecture": "hub_spoke_l4",
+      "harness_profile": "bare",
+      "status": "measured",
+      "total_cases": 6,
+      "trials_per_case": 3,
+      "pass_at_1": 1.0,
+      "pass_at_1_ci95": [
+        1.0,
+        1.0
+      ],
+      "pass_hat_k": 1.0,
+      "pass_hat_k_ci95": [
+        1.0,
+        1.0
+      ],
+      "error_category_counts": {},
+      "failure_class_counts": {},
+      "latency_ms": {
+        "p50": 15.85,
+        "p95": 22.54,
+        "max": 22.54
+      },
+      "tokens": 12030,
+      "limitations": []
+    },
+    {
+      "baseline": "rule_only",
+      "execution": "none",
+      "status": "not_measured",
+      "reason": "No independent rule-only policy adapter exists; offline policy models are deterministic LLM-shaped simulators.",
+      "limitations": [
+        "Do not interpret the offline simulator as a rule-only baseline."
+      ]
+    },
+    {
+      "baseline": "llm_only",
+      "execution": "none",
+      "status": "not_measured",
+      "reason": "Live single-agent provider quality requires a reachable configured provider.",
+      "limitations": [
+        "A provider connection failure is infrastructure evidence, not a quality score."
+      ]
+    }
+  ],
+  "limitations": [
+    "Offline rows use deterministic policy-model simulators and do not measure provider model quality.",
+    "Rule-only requires an independent policy adapter; live LLM-only quality remains unmeasured when all live rows are provider failures."
+  ]
+}

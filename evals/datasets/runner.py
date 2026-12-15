@@ -11,7 +11,13 @@ from typing import Any
 
 import httpx
 import openai
-from evals.bench.metrics import TrialRecord, convex_pareto_frontier, summarize_eval_run
+from evals.bench.metrics import (
+    ErrorCategory,
+    FailureClass,
+    TrialRecord,
+    convex_pareto_frontier,
+    summarize_eval_run,
+)
 from evals.datasets.community_live import (
     load_bfcl_miss_param_tasks,
     load_faitheval_tasks,
@@ -32,6 +38,14 @@ from evals.datasets.stateful_api import load_stateful_api_tasks, run_stateful_ap
 
 from ai.composition.builder import build_models
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.control_plane import (
+    ContextCompactionMode,
+    ContextPlanningMode,
+    ContextSelectionMode,
+    CoordinatorMode,
+    FanoutMode,
+    ReplanMode,
+)
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.llm.factory import ChatRunnable
 
@@ -54,6 +68,22 @@ def _resolve_datasets(dataset: str) -> tuple[str, ...]:
     return (dataset,)
 
 
+def _classify_eval_exception(exc: BaseException) -> ErrorCategory:
+    if isinstance(exc, (openai.OpenAIError, httpx.HTTPError, OSError)):
+        return "provider_failure"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    return "runtime_failure"
+
+
+def _classify_failure_class(error_category: ErrorCategory) -> FailureClass:
+    if error_category in {"provider_failure", "timeout"}:
+        return "transient_infrastructure"
+    if error_category == "runtime_failure":
+        return "permanent_execution"
+    return "none"
+
+
 async def run_dataset_experiment(
     *,
     dataset: str = "all",
@@ -73,6 +103,12 @@ async def run_dataset_experiment(
     failed_traces_out: list[dict[str, Any]] | None = None,
     progress: bool = False,
     on_suite_complete: Any = None,
+    context_planning_mode: ContextPlanningMode = "adaptive",
+    context_compaction_mode: ContextCompactionMode = "enabled",
+    context_selection_mode: ContextSelectionMode = "scoped",
+    coordinator_mode: CoordinatorMode = "validated",
+    fanout_mode: FanoutMode = "planned",
+    replan_mode: ReplanMode = "enabled",
 ) -> list[DatasetSuiteReport]:
     """Run controlled Multi-Agent experiments across selected datasets and architectures."""
     live_root_llm: ChatRunnable | None = None
@@ -131,6 +167,12 @@ async def run_dataset_experiment(
                                 judge_llm=judge_llm,
                                 mast_audit=mast_audit,
                                 seed=trial_seed,
+                                context_planning_mode=context_planning_mode,
+                                context_compaction_mode=context_compaction_mode,
+                                context_selection_mode=context_selection_mode,
+                                coordinator_mode=coordinator_mode,
+                                fanout_mode=fanout_mode,
+                                replan_mode=replan_mode,
                             )
                         elif ds_name == "scientific_qa":
                             outcome = await run_scientific_qa_trial(
@@ -143,6 +185,12 @@ async def run_dataset_experiment(
                                 judge_llm=judge_llm,
                                 mast_audit=mast_audit,
                                 seed=trial_seed,
+                                context_planning_mode=context_planning_mode,
+                                context_compaction_mode=context_compaction_mode,
+                                context_selection_mode=context_selection_mode,
+                                coordinator_mode=coordinator_mode,
+                                fanout_mode=fanout_mode,
+                                replan_mode=replan_mode,
                             )
                         elif ds_name in {"faitheval", "frames"}:
                             if (
@@ -202,13 +250,17 @@ async def run_dataset_experiment(
                             final_answer=f"[UNHANDLED_GRAPH_EXCEPTION] {type(exc).__name__}: {exc}",
                             latency_ms=elapsed_ms,
                         )
+                        error_category = _classify_eval_exception(exc)
                         outcome = DatasetTrialOutcome(
                             record=TrialRecord(
                                 case_id=cid,
                                 suite=ds_name,
                                 passed=False,
                                 latency_ms=elapsed_ms,
-                                mast_codes=("FM-2.3",),
+                                mast_codes=(),
+                                error=f"{type(exc).__name__}: {exc}",
+                                error_category=error_category,
+                                failure_class=_classify_failure_class(error_category),
                             ),
                             trace=crash_trace,
                             milestone_score=0.0,
@@ -237,6 +289,9 @@ async def run_dataset_experiment(
                                 "architecture": arch,
                                 "task_id": outcome.record.case_id,
                                 "mast_codes": list(outcome.record.mast_codes),
+                                "error_category": outcome.record.error_category,
+                                "failure_class": outcome.record.failure_class,
+                                "error": outcome.record.error,
                                 "milestone_score": outcome.milestone_score,
                                 "collateral_damage": outcome.collateral_damage,
                                 "expected": task.get("expected_answers")
@@ -269,8 +324,8 @@ def format_experiment_markdown(reports: list[DatasetSuiteReport], *, mode_label:
     lines = [
         f"# Multi-Agent Architecture Experiment Report (`{mode_label}`)",
         "",
-        "| Dataset | Architecture | Profile | Cases | pass@1 | pass^k | Milestone | Collateral | ClarifyAcc | Coverage | SelectivePrec | p50 ms | p95 ms | max ms | Tokens | MAST Failures |",
-        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: | :---: | :--- |",
+        "| Dataset | Architecture | Profile | Cases | pass@1 | pass@1 CI95 | pass^k | pass^k CI95 | Milestone | Collateral | ClarifyAcc | Coverage | SelectivePrec | p50 ms | p95 ms | max ms | Tokens | MAST Failures |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: | :---: | :--- |",
     ]
     for rep in reports:
         s = rep.summary
@@ -282,7 +337,8 @@ def format_experiment_markdown(reports: list[DatasetSuiteReport], *, mode_label:
         )
         lines.append(
             f"| `{rep.dataset}` | `{rep.architecture}` | `{rep.harness_profile}` | "
-            f"{s.total_cases} | {s.pass_at_1:.2f} | {s.pass_hat_k:.2f} | "
+            f"{s.total_cases} | {s.pass_at_1:.2f} | {s.pass_at_1_ci95} | "
+            f"{s.pass_hat_k:.2f} | {s.pass_hat_k_ci95} | "
             f"{rep.avg_milestone_score:.2f} | {rep.collateral_damage_rate:.2f} | "
             f"{rep.clarification_accuracy:.2f} | {rep.coverage:.2f} | "
             f"{rep.selective_precision:.2f} | {s.p50_latency_ms:.0f} | "
@@ -315,7 +371,11 @@ def serialize_reports_json(reports: list[DatasetSuiteReport]) -> str:
             "trials_per_case": r.summary.trials_per_case,
             "k": r.summary.k,
             "pass_at_1": r.summary.pass_at_1,
+            "pass_at_1_ci95": r.summary.pass_at_1_ci95,
             "pass_hat_k": r.summary.pass_hat_k,
+            "pass_hat_k_ci95": r.summary.pass_hat_k_ci95,
+            "error_category_counts": r.summary.error_category_counts,
+            "failure_class_counts": r.summary.failure_class_counts,
             "avg_milestone_score": r.avg_milestone_score,
             "collateral_damage_rate": r.collateral_damage_rate,
             "clarification_accuracy": r.clarification_accuracy,

@@ -1,0 +1,79 @@
+{
+  "dataset": "qasper",
+  "method": "real_provider_rag_agent",
+  "papers": 1,
+  "queries": 1,
+  "space_id": "rag-qasper-hybrid-benchmark-2026-12-14:qasper-unanswerable-semantic-verify-recheck:b54ea3e84034",
+  "per_query": [
+    {
+      "paper_id": "1601.02403",
+      "question_id": "206739417251064b910ae9e5ff096e867ee10fb8",
+      "question": "What argumentation phenomena encounter in actual data are now accounted for by this work?",
+      "answerable": false,
+      "answer": "The work observes emotional appeals, sarcasm, irony, and jokes in user-generated Web arguments, including documents that are purely sarcastic and may not have meaningful logical structure to analyze. [[cite:3]] It also discusses rhetorical questions, figurative language, narratives, and fallacies as phenomena in online argumentation, but reports that modeling some of these did not achieve satisfying annotator agreement. [[cite:4]]",
+      "answer_f1": null,
+      "abstained": false,
+      "grounding_status": "grounded",
+      "answer_outcome": "insufficient",
+      "expected_source_cited": true,
+      "citation_evidence_overlap": 0.0,
+      "citations": [
+        {
+          "index": 3,
+          "source_id": "1601.02403",
+          "evidence_id": "1601.02403@current:121",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": null,
+          "ingestion_version": "4723e52dab5f4a05a400e842055bab9e",
+          "locator": "chunk:121",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Argumentation Mining in User-Generated Web Discourse",
+          "url": null,
+          "page": null,
+          "snippet": "Annotation study 2: Annotating micro-structure of arguments: To the best of our knowledge, these context-dependent dialogical properties of argument components using Toulmin's model have not been solved in the literature on argumentation theory and we suggest that these…"
+        },
+        {
+          "index": 4,
+          "source_id": "1601.02403",
+          "evidence_id": "1601.02403@current:191",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": null,
+          "ingestion_version": "4723e52dab5f4a05a400e842055bab9e",
+          "locator": "chunk:191",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Argumentation Mining in User-Generated Web Discourse",
+          "url": null,
+          "page": null,
+          "snippet": "Second, as compared to the negative experiences with annotating using Walton's schemes (see sections UID52 and SECREF31 ), our modified Toulmin's model offers a trade-off between its expressiveness and annotation reliability."
+        }
+      ],
+      "attempts": 1,
+      "citation_markers_requested": 2,
+      "citation_markers_emitted": 2,
+      "citation_markers_removed": 0
+    }
+  ],
+  "metrics": {
+    "completed_queries": 1,
+    "provider_error_rate": 0.0,
+    "answerable_queries": 0,
+    "unanswerable_queries": 1,
+    "answer_token_f1": 0.0,
+    "expected_source_citation_recall": 0.0,
+    "citation_evidence_overlap": 0.0,
+    "answerable_abstention_rate": 0.0,
+    "unanswerable_abstention_rate": 0.0,
+    "evaluation_note": "Source citation recall is scoped to the known QASPER paper; paragraph evidence overlap is the meaningful citation signal.",
+    "evaluation_config": {
+      "query_attempts": 1,
+      "query_timeout_seconds": 180.0,
+      "retry_backoff_seconds": 2.0
+    }
+  },
+  "status": "COMPLETE",
+  "completed_rows": 1
+}

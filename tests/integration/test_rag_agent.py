@@ -40,6 +40,7 @@ from ai.main import create_app
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
+from ai.shared.config.rag import RagConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
@@ -56,6 +57,7 @@ def _test_settings() -> Settings:
             internal_api_key=SecretStr("test-key"),
         ),
         llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        rag=RagConfig(enable_faithfulness_check=False),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_rag_col"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),

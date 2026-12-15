@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from evals.rag.official_benchmarks import (
     _ndcg_at_k,
     _qasper_paragraphs,
 )
+from pydantic import SecretStr
 
 from ai.main import create_app
 from ai.shared.config.rag import RerankConfig
@@ -69,6 +71,16 @@ def _gold_paragraphs(question: dict[str, Any], paragraphs: list[str]) -> tuple[b
     return True, gold
 
 
+def _write_checkpoint(output: Path, report: dict[str, Any], *, status: str) -> None:
+    checkpoint = {
+        **report,
+        "status": status,
+        "completed_rows": len(report.get("per_query", [])),
+    }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(checkpoint, indent=2) + "\n", encoding="utf-8")
+
+
 async def run(
     *,
     path: Path,
@@ -76,25 +88,41 @@ async def run(
     max_papers: int,
     max_questions: int,
     local_reranker: bool = False,
+    candidate_pool_size: int = 64,
+    remote_reranker: bool = False,
 ) -> None:
     papers, questions = _load_slice(path, max_papers=max_papers, max_questions=max_questions)
     if not papers or not questions:
         raise RuntimeError("QASPER slice is empty")
+    run_space_id = f"{SPACE_ID}:{output.stem}:{uuid.uuid4().hex[:12]}"
 
     settings = load_settings()
     if local_reranker:
         settings = settings.model_copy(update={"rerank": RerankConfig(provider="local")})
-    app = create_app(settings=settings)
+    elif remote_reranker:
+        settings = settings.model_copy(
+            update={
+                "rerank": RerankConfig(
+                    provider="remote",
+                    base_url="https://api.jina.ai/v1",
+                    api_key=SecretStr(settings.embedding.api_key.get_secret_value()),
+                    model="jina-reranker-v2-base-multilingual",
+                )
+            }
+        )
     report: dict[str, Any] = {
         "dataset": "qasper",
         "split": "dev",
         "method": "production_qdrant_hybrid_retrieval_engine",
         "reranker": "local_lexical" if local_reranker else "configured_remote_or_fallback",
-        "space_id": SPACE_ID,
+        "candidate_pool_size": candidate_pool_size,
+        "space_id": run_space_id,
         "papers": len(papers),
         "queries": len(questions),
         "per_query": [],
     }
+    _write_checkpoint(output, report, status="RUNNING")
+    app = create_app(settings=settings)
     async with app.router.lifespan_context(app):
         container = app.state.container
         try:
@@ -110,7 +138,7 @@ async def run(
                 )
                 await container.knowledge_store.upsert(
                     KnowledgeDocumentInput(
-                        space_id=SPACE_ID,
+                        space_id=run_space_id,
                         source_type="paper",
                         source_id=item["paper_id"],
                         title=str(paper.get("title", "")),
@@ -125,10 +153,10 @@ async def run(
                 answerable, gold = _gold_paragraphs(question, item["paragraphs"])
                 batch = await container.retrieval_engine.retrieve(
                     RetrievalQuery(
-                        space_id=SPACE_ID,
+                    space_id=run_space_id,
                         primary_query=str(question.get("question", "")),
                         source_ids=(item["paper_id"],),
-                        candidate_pool_size=64,
+                        candidate_pool_size=candidate_pool_size,
                         top_k=20,
                         min_score=0.0,
                     )
@@ -166,8 +194,19 @@ async def run(
                         "ndcg_at_10": round(_ndcg_at_k(ranked, gold, 10), 6),
                     }
                 )
+                _write_checkpoint(output, report, status="RUNNING")
         finally:
-            await container.knowledge_store.delete_space(space_id=SPACE_ID)
+            await container.knowledge_store.delete_space(space_id=run_space_id)
+
+    report["reranker_health"] = container.retrieval_engine.reranker_health_snapshot()
+    health = report["reranker_health"]
+    report["reranker_profile"] = (
+        "remote_only"
+        if health.get("remote_successes", 0) > 0 and health.get("fallback_count", 0) == 0
+        else "mixed_or_fallback"
+        if health.get("fallback_count", 0) > 0
+        else "local_or_uninstrumented"
+    )
 
     rows = report["per_query"]
     retrieval_rows = [row for row in rows if row["answerable"] and row["gold_paragraph_ids"]]
@@ -176,6 +215,8 @@ async def run(
         key: round(sum(float(row[key]) for row in retrieval_rows) / max(1, len(retrieval_rows)), 6)
         for key in ("recall_at_5", "recall_at_10", "recall_at_20", "reciprocal_rank", "ndcg_at_10")
     }
+    report["status"] = "COMPLETE"
+    report["completed_rows"] = len(report["per_query"])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"output": str(output), **report["metrics"]}, indent=2))
@@ -190,6 +231,8 @@ def main() -> None:
     parser.add_argument("--max-papers", type=int, default=30)
     parser.add_argument("--max-questions", type=int, default=60)
     parser.add_argument("--local-reranker", action="store_true")
+    parser.add_argument("--candidate-pool", type=int, default=64)
+    parser.add_argument("--remote-reranker", action="store_true")
     args = parser.parse_args()
     asyncio.run(
         run(
@@ -198,6 +241,8 @@ def main() -> None:
             max_papers=max(1, args.max_papers),
             max_questions=max(1, args.max_questions),
             local_reranker=args.local_reranker,
+            candidate_pool_size=max(5, args.candidate_pool),
+            remote_reranker=args.remote_reranker,
         )
     )
 

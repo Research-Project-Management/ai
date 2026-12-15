@@ -1,0 +1,20 @@
+{
+  "rows": 1000,
+  "binary_target": "supported vs partial/insufficient",
+  "auc": 0.869492,
+  "best_supported_threshold": {
+    "threshold": 0.018182,
+    "tp": 252,
+    "fp": 96,
+    "fn": 43,
+    "precision": 0.724138,
+    "recall": 0.854237,
+    "f1": 0.783826
+  },
+  "mean_score_by_label": {
+    "supported": 0.216109,
+    "insufficient": 0.001332,
+    "partial": 0.147276
+  },
+  "note": "Lexical overlap is a transparent baseline, not a semantic entailment verifier."
+}

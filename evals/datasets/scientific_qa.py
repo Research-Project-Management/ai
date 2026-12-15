@@ -26,12 +26,21 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
+from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.control_plane import (
+    ContextCompactionMode,
+    ContextPlanningMode,
+    ContextSelectionMode,
+    CoordinatorMode,
+    FanoutMode,
+    ReplanMode,
+)
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
@@ -522,6 +531,12 @@ async def run_scientific_qa_trial(
     judge_llm: Any = None,
     mast_audit: bool = False,
     seed: int = 42,
+    context_planning_mode: ContextPlanningMode = "adaptive",
+    context_compaction_mode: ContextCompactionMode = "enabled",
+    context_selection_mode: ContextSelectionMode = "scoped",
+    coordinator_mode: CoordinatorMode = "validated",
+    fanout_mode: FanoutMode = "planned",
+    replan_mode: ReplanMode = "enabled",
 ) -> DatasetTrialOutcome:
     """Execute one Scientific QA multi-hop task trial and compute accuracy/coverage/precision."""
     rng = random.Random(seed)
@@ -551,6 +566,17 @@ async def run_scientific_qa_trial(
     graph = build_root_graph(
         llm=root_llm,
         control_llm=control_llm,
+        compactor=(
+            RollingSummaryCompactor(agent_llm)
+            if context_compaction_mode == "enabled"
+            else NullCompactor()
+        ),
+        context_planning_mode=context_planning_mode,
+        context_compaction_mode=context_compaction_mode,
+        context_selection_mode=context_selection_mode,
+        coordinator_mode=coordinator_mode,
+        fanout_mode=fanout_mode,
+        replan_mode=replan_mode,
         registry=AgentRegistry(specs),
         planner=planner,
         max_rounds=max_rounds,

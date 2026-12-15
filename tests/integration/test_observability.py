@@ -628,6 +628,20 @@ def test_render_prometheus_metrics_escapes_labels_and_formats_states() -> None:
             "web": "open",
         },
         ingestion_queue={"active_jobs": 2, "max_queue_size": 50},
+        stage_metrics={
+            "classifier": {
+                "calls": 2,
+                "errors": 1,
+                "total_latency_ms": 52.0,
+            }
+        },
+        stage_latency_quantiles={
+            "classifier": {
+                "p50_latency_ms": 12.0,
+                "p95_latency_ms": 40.0,
+                "max_latency_ms": 40.0,
+            }
+        },
     )
 
     assert 'ai_tool_calls_total{tool="weird\\"tool\\\\n\\n"} 2' in text
@@ -643,6 +657,9 @@ def test_render_prometheus_metrics_escapes_labels_and_formats_states() -> None:
     assert 'ai_circuit_breaker_state{service="web"} 2' in text
     assert "ai_ingestion_queue_active 2" in text
     assert "ai_ingestion_queue_capacity 50" in text
+    assert 'ai_orchestrator_stage_calls_total{stage="classifier"} 2' in text
+    assert 'ai_orchestrator_stage_errors_total{stage="classifier"} 1' in text
+    assert 'ai_orchestrator_stage_latency_ms_p95{stage="classifier"} 40.0' in text
     assert text.endswith("\n")
 
 

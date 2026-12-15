@@ -1,0 +1,756 @@
+{
+  "status": "MEASURED_NO_RUNTIME_POLICY",
+  "label": "gold evidence full_coverage@10",
+  "rows": 100,
+  "repeats": 20,
+  "holdout_fraction": 0.2,
+  "inner_folds": 5,
+  "selected_threshold_summary": {
+    "min": 0.02253388,
+    "median": 0.23829007,
+    "max": 0.48938126
+  },
+  "repeated_holdout": [
+    {
+      "seed": 0,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.15745428,
+      "holdout": {
+        "n": 20,
+        "tp": 7,
+        "fp": 12,
+        "tn": 1,
+        "fn": 0,
+        "coverage": 0.95,
+        "precision": 0.368421,
+        "recall": 1.0,
+        "f1": 0.538462,
+        "false_accept_rate": 0.923077,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.166667,
+          0.6
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.285714,
+          0.75
+        ],
+        "false_accept_rate": [
+          0.769231,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 1,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.47278731,
+      "holdout": {
+        "n": 20,
+        "tp": 6,
+        "fp": 10,
+        "tn": 3,
+        "fn": 1,
+        "coverage": 0.8,
+        "precision": 0.375,
+        "recall": 0.857143,
+        "f1": 0.521739,
+        "false_accept_rate": 0.769231,
+        "false_abstain_rate": 0.142857
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.176471,
+          0.555556
+        ],
+        "recall": [
+          0.5,
+          1.0
+        ],
+        "f1": [
+          0.285714,
+          0.692308
+        ],
+        "false_accept_rate": [
+          0.538462,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 2,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.46409724,
+      "holdout": {
+        "n": 20,
+        "tp": 4,
+        "fp": 12,
+        "tn": 1,
+        "fn": 3,
+        "coverage": 0.8,
+        "precision": 0.25,
+        "recall": 0.571429,
+        "f1": 0.347826,
+        "false_accept_rate": 0.923077,
+        "false_abstain_rate": 0.428571
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.0625,
+          0.466667
+        ],
+        "recall": [
+          0.2,
+          0.875
+        ],
+        "f1": [
+          0.1,
+          0.56
+        ],
+        "false_accept_rate": [
+          0.769231,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 3,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.12316637,
+      "holdout": {
+        "n": 20,
+        "tp": 11,
+        "fp": 9,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.55,
+        "recall": 1.0,
+        "f1": 0.709677,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.35,
+          0.75
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.518519,
+          0.857143
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 4,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.17828101,
+      "holdout": {
+        "n": 20,
+        "tp": 13,
+        "fp": 6,
+        "tn": 1,
+        "fn": 0,
+        "coverage": 0.95,
+        "precision": 0.684211,
+        "recall": 1.0,
+        "f1": 0.8125,
+        "false_accept_rate": 0.857143,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.5,
+          0.85
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.666667,
+          0.918919
+        ],
+        "false_accept_rate": [
+          0.6,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 5,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.20274702,
+      "holdout": {
+        "n": 20,
+        "tp": 9,
+        "fp": 11,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.45,
+        "recall": 1.0,
+        "f1": 0.62069,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.25,
+          0.65
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.4,
+          0.787879
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 6,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.23829007,
+      "holdout": {
+        "n": 20,
+        "tp": 6,
+        "fp": 13,
+        "tn": 1,
+        "fn": 0,
+        "coverage": 0.95,
+        "precision": 0.315789,
+        "recall": 1.0,
+        "f1": 0.48,
+        "false_accept_rate": 0.928571,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.111111,
+          0.526316
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.2,
+          0.689655
+        ],
+        "false_accept_rate": [
+          0.785714,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 7,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.30728247,
+      "holdout": {
+        "n": 20,
+        "tp": 10,
+        "fp": 9,
+        "tn": 1,
+        "fn": 0,
+        "coverage": 0.95,
+        "precision": 0.526316,
+        "recall": 1.0,
+        "f1": 0.689655,
+        "false_accept_rate": 0.9,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.315789,
+          0.736842
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.48,
+          0.848485
+        ],
+        "false_accept_rate": [
+          0.7,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 8,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.44493296,
+      "holdout": {
+        "n": 20,
+        "tp": 10,
+        "fp": 9,
+        "tn": 0,
+        "fn": 1,
+        "coverage": 0.95,
+        "precision": 0.526316,
+        "recall": 0.909091,
+        "f1": 0.666667,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.090909
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.3,
+          0.75
+        ],
+        "recall": [
+          0.727273,
+          1.0
+        ],
+        "f1": [
+          0.461538,
+          0.857143
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 9,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.369281,
+      "holdout": {
+        "n": 20,
+        "tp": 13,
+        "fp": 4,
+        "tn": 2,
+        "fn": 1,
+        "coverage": 0.85,
+        "precision": 0.764706,
+        "recall": 0.928571,
+        "f1": 0.83871,
+        "false_accept_rate": 0.666667,
+        "false_abstain_rate": 0.071429
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.555556,
+          0.941176
+        ],
+        "recall": [
+          0.785714,
+          1.0
+        ],
+        "f1": [
+          0.689655,
+          0.944444
+        ],
+        "false_accept_rate": [
+          0.285714,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 10,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.02783073,
+      "holdout": {
+        "n": 20,
+        "tp": 12,
+        "fp": 8,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.6,
+        "recall": 1.0,
+        "f1": 0.75,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.45,
+          0.75
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.62069,
+          0.857143
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 11,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.02653758,
+      "holdout": {
+        "n": 20,
+        "tp": 8,
+        "fp": 12,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.4,
+        "recall": 1.0,
+        "f1": 0.571429,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.3,
+          0.5
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.461538,
+          0.666667
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 12,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.31786006,
+      "holdout": {
+        "n": 20,
+        "tp": 9,
+        "fp": 11,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.45,
+        "recall": 1.0,
+        "f1": 0.62069,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.25,
+          0.65
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.4,
+          0.787879
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 13,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.02253388,
+      "holdout": {
+        "n": 20,
+        "tp": 8,
+        "fp": 12,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.4,
+        "recall": 1.0,
+        "f1": 0.571429,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.2,
+          0.65
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.333333,
+          0.787879
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 14,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.15213494,
+      "holdout": {
+        "n": 20,
+        "tp": 7,
+        "fp": 13,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.35,
+        "recall": 1.0,
+        "f1": 0.518519,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.2,
+          0.55
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.333333,
+          0.709677
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 15,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.38836076,
+      "holdout": {
+        "n": 20,
+        "tp": 9,
+        "fp": 6,
+        "tn": 4,
+        "fn": 1,
+        "coverage": 0.75,
+        "precision": 0.6,
+        "recall": 0.9,
+        "f1": 0.72,
+        "false_accept_rate": 0.6,
+        "false_abstain_rate": 0.1
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.384615,
+          0.833333
+        ],
+        "recall": [
+          0.666667,
+          1.0
+        ],
+        "f1": [
+          0.521739,
+          0.88
+        ],
+        "false_accept_rate": [
+          0.285714,
+          0.9
+        ]
+      }
+    },
+    {
+      "seed": 16,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.48938126,
+      "holdout": {
+        "n": 20,
+        "tp": 7,
+        "fp": 9,
+        "tn": 1,
+        "fn": 3,
+        "coverage": 0.8,
+        "precision": 0.4375,
+        "recall": 0.7,
+        "f1": 0.538462,
+        "false_accept_rate": 0.9,
+        "false_abstain_rate": 0.3
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.1875,
+          0.666667
+        ],
+        "recall": [
+          0.4,
+          1.0
+        ],
+        "f1": [
+          0.272727,
+          0.75
+        ],
+        "false_accept_rate": [
+          0.692308,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 17,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.1123008,
+      "holdout": {
+        "n": 20,
+        "tp": 10,
+        "fp": 10,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.666667,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.3,
+          0.7
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.461538,
+          0.823529
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 18,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.42091543,
+      "holdout": {
+        "n": 20,
+        "tp": 6,
+        "fp": 13,
+        "tn": 1,
+        "fn": 0,
+        "coverage": 0.95,
+        "precision": 0.315789,
+        "recall": 1.0,
+        "f1": 0.48,
+        "false_accept_rate": 0.928571,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.166667,
+          0.45
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.285714,
+          0.62069
+        ],
+        "false_accept_rate": [
+          0.8,
+          1.0
+        ]
+      }
+    },
+    {
+      "seed": 19,
+      "train_rows": 80,
+      "holdout_rows": 20,
+      "selected_threshold": 0.11488539,
+      "holdout": {
+        "n": 20,
+        "tp": 13,
+        "fp": 7,
+        "tn": 0,
+        "fn": 0,
+        "coverage": 1.0,
+        "precision": 0.65,
+        "recall": 1.0,
+        "f1": 0.787879,
+        "false_accept_rate": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "holdout_bootstrap_95ci": {
+        "precision": [
+          0.45,
+          0.8
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "f1": [
+          0.62069,
+          0.888889
+        ],
+        "false_accept_rate": [
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "note": "A threshold is not promoted without an explicit risk policy and independent human-reviewed validation."
+}

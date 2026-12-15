@@ -1,0 +1,10 @@
+{
+  "dataset": "qasper",
+  "method": "real_provider_rag_agent",
+  "papers": 2,
+  "queries": 10,
+  "space_id": "rag-qasper-hybrid-benchmark-2026-12-14:qasper-generation-eval-10q-semantic-default:5b20a0b06ad6",
+  "per_query": [],
+  "status": "RUNNING",
+  "completed_rows": 0
+}

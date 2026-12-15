@@ -17,6 +17,7 @@ from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.llm.catalog import (
     DEFAULT_CATALOG,
+    estimate_model_cost,
     list_model_catalog,
     resolve_catalog_override,
     resolve_user_model,
@@ -129,6 +130,28 @@ def test_catalog_env_override_caches_per_raw_value_and_fails_open(
 
     monkeypatch.setenv("LLM_MODEL_CATALOG_JSON", "{invalid json")
     assert [m.id for m in list_model_catalog()] == [entry.id for entry in DEFAULT_CATALOG]
+
+
+def test_catalog_pricing_estimate_requires_explicit_prices(monkeypatch: pytest.MonkeyPatch) -> None:
+    priced = [
+        {
+            "id": "priced-model",
+            "label": "Priced Model",
+            "provider": "Test",
+            "tier": "fast",
+            "input_cost_per_1k_usd": 0.001,
+            "cached_input_cost_per_1k_usd": 0.0002,
+            "output_cost_per_1k_usd": 0.002,
+        }
+    ]
+    monkeypatch.setenv("LLM_MODEL_CATALOG_JSON", json.dumps(priced))
+    assert estimate_model_cost("priced-model", input_tokens=1000, output_tokens=500) == pytest.approx(
+        0.002
+    )
+    assert estimate_model_cost(
+        "priced-model", input_tokens=1000, cached_input_tokens=500, output_tokens=500
+    ) == pytest.approx(0.0016)
+    assert estimate_model_cost("missing-model", input_tokens=1000) is None
 
     monkeypatch.delenv("LLM_MODEL_CATALOG_JSON", raising=False)
     assert [m.id for m in list_model_catalog()] == [entry.id for entry in DEFAULT_CATALOG]

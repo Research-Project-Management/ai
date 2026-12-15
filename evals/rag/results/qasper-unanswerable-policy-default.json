@@ -1,0 +1,46 @@
+{
+  "dataset": "qasper",
+  "method": "real_provider_rag_agent",
+  "papers": 1,
+  "queries": 1,
+  "space_id": "rag-qasper-hybrid-benchmark-2026-12-14:qasper-unanswerable-policy-default:2ad5d6243a18",
+  "per_query": [
+    {
+      "paper_id": "1601.02403",
+      "question_id": "206739417251064b910ae9e5ff096e867ee10fb8",
+      "question": "What argumentation phenomena encounter in actual data are now accounted for by this work?",
+      "answerable": false,
+      "answer": "Không tìm thấy thông tin phù hợp trong tài liệu của Space hiện tại để trả lời chính xác câu hỏi này.",
+      "answer_f1": null,
+      "abstained": true,
+      "grounding_status": "unsupported",
+      "answer_outcome": "insufficient",
+      "expected_source_cited": false,
+      "citation_evidence_overlap": 0.0,
+      "citations": [],
+      "attempts": 1,
+      "citation_markers_requested": 0,
+      "citation_markers_emitted": 0,
+      "citation_markers_removed": 0
+    }
+  ],
+  "metrics": {
+    "completed_queries": 1,
+    "provider_error_rate": 0.0,
+    "answerable_queries": 0,
+    "unanswerable_queries": 1,
+    "answer_token_f1": 0.0,
+    "expected_source_citation_recall": 0.0,
+    "citation_evidence_overlap": 0.0,
+    "answerable_abstention_rate": 0.0,
+    "unanswerable_abstention_rate": 1.0,
+    "evaluation_note": "Source citation recall is scoped to the known QASPER paper; paragraph evidence overlap is the meaningful citation signal.",
+    "evaluation_config": {
+      "query_attempts": 1,
+      "query_timeout_seconds": 180.0,
+      "retry_backoff_seconds": 2.0
+    }
+  },
+  "status": "COMPLETE",
+  "completed_rows": 1
+}

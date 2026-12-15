@@ -18,7 +18,7 @@ def _load(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _rows(report: dict[str, Any], *, hit_k: int) -> list[dict[str, float]]:
+def _rows(report: dict[str, Any], *, hit_k: int, label_mode: str) -> list[dict[str, float]]:
     rows: list[dict[str, float]] = []
     for row in report.get("per_query", []):
         scores = row.get("ranked_scores")
@@ -26,10 +26,17 @@ def _rows(report: dict[str, Any], *, hit_k: int) -> list[dict[str, float]]:
             continue
         ranked = [item.get("paragraph_id") for item in scores[:hit_k] if isinstance(item, dict)]
         gold = set(row.get("gold_paragraph_ids", []))
+        hit_count = len(gold.intersection(ranked))
+        if label_mode == "full_coverage":
+            label = float(bool(gold) and hit_count == len(gold))
+        elif label_mode == "answerable":
+            label = float(bool(row.get("answerable")) and bool(gold))
+        else:
+            label = float(hit_count > 0)
         rows.append(
             {
                 "score": float(row.get("top_rerank_score", scores[0].get("score", 0.0))),
-                "hit": float(bool(gold.intersection(ranked))),
+                "hit": label,
             }
         )
     return rows
@@ -86,8 +93,8 @@ def _ece(rows: list[dict[str, float]], *, bins: int = 10) -> float:
     return round(error, 6)
 
 
-def evaluate(*, report: dict[str, Any], hit_k: int, grid_size: int) -> dict[str, Any]:
-    rows = _rows(report, hit_k=hit_k)
+def evaluate(*, report: dict[str, Any], hit_k: int, grid_size: int, label_mode: str) -> dict[str, Any]:
+    rows = _rows(report, hit_k=hit_k, label_mode=label_mode)
     if not rows:
         raise ValueError(
             "No raw ranked_scores found. Re-run the production benchmark with score capture; "
@@ -102,7 +109,7 @@ def evaluate(*, report: dict[str, Any], hit_k: int, grid_size: int) -> dict[str,
     best_f1 = max(evaluations, key=lambda item: (float(item["f1"]), float(item["precision"])))
     return {
         "status": "MEASURED",
-        "label": f"gold evidence hit@{hit_k}",
+        "label": f"gold evidence {label_mode}@{hit_k}",
         "queries": len(rows),
         "score_range": [round(lower, 8), round(upper, 8)],
         "raw_score_ece": _ece(rows),
@@ -118,8 +125,14 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--hit-k", type=int, default=5)
     parser.add_argument("--grid-size", type=int, default=101)
+    parser.add_argument("--label-mode", choices=("hit", "full_coverage", "answerable"), default="hit")
     args = parser.parse_args()
-    result = evaluate(report=_load(args.report), hit_k=max(1, args.hit_k), grid_size=max(2, args.grid_size))
+    result = evaluate(
+        report=_load(args.report),
+        hit_k=max(1, args.hit_k),
+        grid_size=max(2, args.grid_size),
+        label_mode=args.label_mode,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in result.items() if key != "threshold_sweep"}, indent=2))

@@ -1,0 +1,28 @@
+{
+  "artifact": "orchestrator_prompt_registry_audit",
+  "date": "2026-12-15",
+  "scope": "orchestrator and specialist production prompt builders",
+  "status": "pass",
+  "registered_prompt_count": 22,
+  "coverage_test": "tests/unit/orchestrator/test_prompt_registry_coverage.py",
+  "retry_metadata_preservation_test": "tests/unit/shared/test_prompt_platform.py::test_prompt_retry_suffix_preserves_registry_metadata",
+  "promotion_gate_test": "tests/unit/shared/test_prompt_lifecycle.py::test_prompt_promotion_requires_matching_passing_offline_evidence",
+  "rollback_signal_test": "tests/unit/shared/test_prompt_lifecycle.py::test_prompt_specific_rollback_threshold_emits_signal_without_mutation",
+  "controls": [
+    "all enumerated builders use DEFAULT_PROMPT_REGISTRY metadata",
+    "system-message construction preserves prompt_id/version/hash",
+    "retry and overflow suffixes preserve originating metadata",
+    "canary and active promotion require matching passing offline evidence",
+    "prompt-specific feedback thresholds emit auditable rollback signals without automatic mutation"
+  ],
+  "limitations": [
+    "external trace backend export and alerting are not yet certified"
+  ],
+  "evidence": {
+    "targeted_tests": "13 passed",
+    "full_repository_tests": "729 passed, 1 warning, 958.61s",
+    "ruff": "pass",
+    "quick_gate": "pass",
+    "strict_stale_gate": "pass"
+  }
+}

@@ -1,0 +1,219 @@
+{
+  "dataset": "flux-live-graph-provider",
+  "scope": "real_provider_real_graph_real_specialist_registry",
+  "cases": 1,
+  "elapsed_ms": 105929.5,
+  "classification": {
+    "intent": "research",
+    "domains": [
+      "library",
+      "web_search"
+    ],
+    "disposition": "workflow",
+    "topology": "sequential"
+  },
+  "route": "library_agent,web_search_agent->web_search_agent",
+  "agents": [
+    "library_agent",
+    "web_search_agent"
+  ],
+  "agent_output_count": 3,
+  "agent_summaries": [
+    {
+      "agent": "library_agent",
+      "status": "ok",
+      "stop_reason": "completed",
+      "is_final": true,
+      "artifact_keys": [
+        "steps",
+        "tool_calls_executed"
+      ],
+      "has_unresolved_questions": false
+    },
+    {
+      "agent": "web_search_agent",
+      "status": "ok",
+      "stop_reason": "completed",
+      "is_final": false,
+      "artifact_keys": [
+        "abstained",
+        "blocked_sources",
+        "missing_info",
+        "mode",
+        "rounds",
+        "total_raw_hits",
+        "unresolved_questions",
+        "verified"
+      ],
+      "has_unresolved_questions": true
+    },
+    {
+      "agent": "web_search_agent",
+      "status": "ok",
+      "stop_reason": "completed",
+      "is_final": false,
+      "artifact_keys": [
+        "abstained",
+        "blocked_sources",
+        "missing_info",
+        "mode",
+        "rounds",
+        "total_raw_hits",
+        "unresolved_questions",
+        "verified"
+      ],
+      "has_unresolved_questions": true
+    }
+  ],
+  "completed": true,
+  "provider_errors": 0,
+  "stage_metrics": {
+    "initializer": {
+      "calls": 1,
+      "errors": 0,
+      "total_latency_ms": 0.47,
+      "avg_latency_ms": 0.47
+    },
+    "classifier": {
+      "calls": 1,
+      "errors": 0,
+      "total_latency_ms": 12813.35,
+      "avg_latency_ms": 12813.35
+    },
+    "context_planner": {
+      "calls": 1,
+      "errors": 0,
+      "total_latency_ms": 0.08,
+      "avg_latency_ms": 0.08
+    },
+    "selector": {
+      "calls": 1,
+      "errors": 0,
+      "total_latency_ms": 0.52,
+      "avg_latency_ms": 0.52
+    },
+    "selection_plan": {
+      "calls": 1,
+      "errors": 0,
+      "total_latency_ms": 0.01,
+      "avg_latency_ms": 0.01
+    },
+    "planner": {
+      "calls": 2,
+      "errors": 0,
+      "total_latency_ms": 23176.65,
+      "avg_latency_ms": 11588.33
+    },
+    "coordinator": {
+      "calls": 2,
+      "errors": 0,
+      "total_latency_ms": 0.37,
+      "avg_latency_ms": 0.19
+    },
+    "web_search_agent": {
+      "calls": 2,
+      "errors": 0,
+      "total_latency_ms": 51990.0,
+      "avg_latency_ms": 25995.0
+    },
+    "library_agent": {
+      "calls": 1,
+      "errors": 0,
+      "total_latency_ms": 38129.2,
+      "avg_latency_ms": 38129.2
+    },
+    "termination": {
+      "calls": 2,
+      "errors": 0,
+      "total_latency_ms": 1.09,
+      "avg_latency_ms": 0.55
+    },
+    "synthesizer": {
+      "calls": 1,
+      "errors": 0,
+      "total_latency_ms": 12389.79,
+      "avg_latency_ms": 12389.79
+    },
+    "validator": {
+      "calls": 1,
+      "errors": 0,
+      "total_latency_ms": 0.5,
+      "avg_latency_ms": 0.5
+    }
+  },
+  "stage_latency": {
+    "initializer": {
+      "calls": 1,
+      "p50_latency_ms": 0.47,
+      "p95_latency_ms": 0.47,
+      "max_latency_ms": 0.47
+    },
+    "classifier": {
+      "calls": 1,
+      "p50_latency_ms": 12813.35,
+      "p95_latency_ms": 12813.35,
+      "max_latency_ms": 12813.35
+    },
+    "context_planner": {
+      "calls": 1,
+      "p50_latency_ms": 0.08,
+      "p95_latency_ms": 0.08,
+      "max_latency_ms": 0.08
+    },
+    "selector": {
+      "calls": 1,
+      "p50_latency_ms": 0.52,
+      "p95_latency_ms": 0.52,
+      "max_latency_ms": 0.52
+    },
+    "selection_plan": {
+      "calls": 1,
+      "p50_latency_ms": 0.01,
+      "p95_latency_ms": 0.01,
+      "max_latency_ms": 0.01
+    },
+    "planner": {
+      "calls": 2,
+      "p50_latency_ms": 9325.58,
+      "p95_latency_ms": 13851.07,
+      "max_latency_ms": 13851.07
+    },
+    "coordinator": {
+      "calls": 2,
+      "p50_latency_ms": 0.18,
+      "p95_latency_ms": 0.2,
+      "max_latency_ms": 0.2
+    },
+    "web_search_agent": {
+      "calls": 2,
+      "p50_latency_ms": 19342.1,
+      "p95_latency_ms": 32647.9,
+      "max_latency_ms": 32647.9
+    },
+    "library_agent": {
+      "calls": 1,
+      "p50_latency_ms": 38129.2,
+      "p95_latency_ms": 38129.2,
+      "max_latency_ms": 38129.2
+    },
+    "termination": {
+      "calls": 2,
+      "p50_latency_ms": 0.53,
+      "p95_latency_ms": 0.56,
+      "max_latency_ms": 0.56
+    },
+    "synthesizer": {
+      "calls": 1,
+      "p50_latency_ms": 12389.79,
+      "p95_latency_ms": 12389.79,
+      "max_latency_ms": 12389.79
+    },
+    "validator": {
+      "calls": 1,
+      "p50_latency_ms": 0.5,
+      "p95_latency_ms": 0.5,
+      "max_latency_ms": 0.5
+    }
+  },
+  "privacy": "Request/response content and credentials are not persisted."
+}

@@ -42,6 +42,14 @@ MAST_CODES: tuple[MastCode, ...] = (
     "FM-3.3",
 )
 
+ErrorCategory = Literal["none", "provider_failure", "timeout", "runtime_failure"]
+FailureClass = Literal[
+    "none",
+    "transient_infrastructure",
+    "permanent_execution",
+    "business_negative",
+]
+
 
 @dataclass(frozen=True)
 class TrialRecord:
@@ -56,6 +64,8 @@ class TrialRecord:
     usd_cost: float = 0.0
     mast_codes: tuple[MastCode, ...] = ()
     error: str | None = None
+    error_category: ErrorCategory = "none"
+    failure_class: FailureClass = "none"
 
 
 @dataclass(frozen=True)
@@ -83,7 +93,11 @@ class EvalSummary:
     total_input_tokens: int
     total_output_tokens: int
     total_usd_cost: float
+    pass_at_1_ci95: tuple[float, float] = (0.0, 0.0)
+    pass_hat_k_ci95: tuple[float, float] = (0.0, 0.0)
     mast_counts: dict[str, int] = field(default_factory=dict)
+    error_category_counts: dict[str, int] = field(default_factory=dict)
+    failure_class_counts: dict[str, int] = field(default_factory=dict)
 
 
 def pass_hat_k(successes: int, trials: int, k: int) -> float:
@@ -141,6 +155,31 @@ def _percentile(sorted_values: Sequence[float], pct: float) -> float:
     return sorted_values[idx]
 
 
+def mean_ci95(values: Sequence[float]) -> tuple[float, float]:
+    """Return a bounded normal-approximation 95% CI for per-case scores."""
+    if not values:
+        return (0.0, 0.0)
+    mean = sum(values) / len(values)
+    if len(values) < 2:
+        return (round(mean, 4), round(mean, 4))
+    variance = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
+    margin = 1.96 * math.sqrt(variance / len(values))
+    return (round(max(0.0, mean - margin), 4), round(min(1.0, mean + margin), 4))
+
+
+def effective_failure_class(record: TrialRecord) -> FailureClass:
+    """Classify a failed trial without conflating infrastructure and task outcomes."""
+    if record.passed:
+        return "none"
+    if record.failure_class != "none":
+        return record.failure_class
+    if record.error_category in {"provider_failure", "timeout"}:
+        return "transient_infrastructure"
+    if record.error_category == "runtime_failure":
+        return "permanent_execution"
+    return "business_negative"
+
+
 def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSummary:
     """Aggregate pass@1, pass^k, latency percentiles, token cost, and MAST failure counts."""
     if not records:
@@ -158,11 +197,15 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
             total_output_tokens=0,
             total_usd_cost=0.0,
             mast_counts={},
+            error_category_counts={},
+            failure_class_counts={},
         )
 
     by_case: dict[str, list[TrialRecord]] = defaultdict(list)
     latencies: list[float] = []
     mast_counter: Counter[str] = Counter()
+    error_counter: Counter[str] = Counter()
+    failure_counter: Counter[str] = Counter()
     total_in = 0
     total_out = 0
     total_usd = 0.0
@@ -175,6 +218,11 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
         total_usd += rec.usd_cost
         if not rec.passed:
             mast_counter.update(rec.mast_codes)
+        if rec.error_category != "none":
+            error_counter[rec.error_category] += 1
+        failure_class = effective_failure_class(rec)
+        if failure_class != "none":
+            failure_counter[failure_class] += 1
 
     effective_k = max(1, min(k, min(len(v) for v in by_case.values())))
     pass1_scores = [sum(1 for r in recs if r.passed) / len(recs) for recs in by_case.values()]
@@ -182,6 +230,8 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
         pass_hat_k(sum(1 for r in recs if r.passed), len(recs), effective_k)
         for recs in by_case.values()
     ]
+    pass1_ci95 = mean_ci95(pass1_scores)
+    passk_ci95 = mean_ci95(passk_scores)
     latencies.sort()
 
     return EvalSummary(
@@ -197,5 +247,9 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
         total_input_tokens=total_in,
         total_output_tokens=total_out,
         total_usd_cost=round(total_usd, 6),
+        pass_at_1_ci95=pass1_ci95,
+        pass_hat_k_ci95=passk_ci95,
         mast_counts=dict(sorted(mast_counter.items())),
+        error_category_counts=dict(sorted(error_counter.items())),
+        failure_class_counts=dict(sorted(failure_counter.items())),
     )

@@ -1,0 +1,27 @@
+{
+  "dataset": "qasper",
+  "method": "real_provider_rag_agent",
+  "papers": 1,
+  "queries": 1,
+  "per_query": [
+    {
+      "paper_id": "1503.00841",
+      "question_id": "50be4a737dc0951b35d139f51075011095d77f2a",
+      "question": "What background knowledge do they leverage?",
+      "answerable": true,
+      "error": "TimeoutError"
+    }
+  ],
+  "metrics": {
+    "completed_queries": 0,
+    "provider_error_rate": 1.0,
+    "answerable_queries": 0,
+    "unanswerable_queries": 0,
+    "answer_token_f1": 0.0,
+    "expected_source_citation_recall": 0.0,
+    "citation_evidence_overlap": 0.0,
+    "answerable_abstention_rate": 0.0,
+    "unanswerable_abstention_rate": 0.0,
+    "evaluation_note": "Source citation recall is scoped to the known QASPER paper; paragraph evidence overlap is the meaningful citation signal."
+  }
+}

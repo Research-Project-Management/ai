@@ -1,0 +1,47 @@
+{
+  "items": 8,
+  "review_fields": [
+    "answer_correctness",
+    "answer_completeness",
+    "citation_entailment",
+    "citation_completeness",
+    "abstention_appropriate"
+  ],
+  "complete_paired_items": 0,
+  "status": "INCOMPLETE",
+  "metrics": {
+    "answer_correctness": {
+      "paired": 0,
+      "missing_pairs": 8,
+      "exact_agreement": 0.0,
+      "cohen_kappa": null
+    },
+    "answer_completeness": {
+      "paired": 0,
+      "missing_pairs": 8,
+      "exact_agreement": 0.0,
+      "cohen_kappa": null
+    },
+    "citation_entailment": {
+      "paired": 0,
+      "missing_pairs": 8,
+      "exact_agreement": 0.0,
+      "cohen_kappa": null
+    },
+    "citation_completeness": {
+      "paired": 0,
+      "missing_pairs": 8,
+      "exact_agreement": 0.0,
+      "cohen_kappa": null
+    },
+    "abstention_appropriate": {
+      "paired": 0,
+      "missing_pairs": 8,
+      "exact_agreement": 0.0,
+      "cohen_kappa": null
+    }
+  },
+  "disagreements": [],
+  "schema_incomplete_rows": 0,
+  "note": "Missing labels are not imputed; disagreements require adjudication."
+}

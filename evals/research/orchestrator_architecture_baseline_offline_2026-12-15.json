@@ -1,0 +1,219 @@
+[
+  {
+    "dataset": "stateful_api",
+    "architecture": "single_flat",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 0.2778,
+    "pass_at_1_ci95": [
+      0.0,
+      0.6323
+    ],
+    "pass_hat_k": 0.1667,
+    "pass_hat_k_ci95": [
+      0.0,
+      0.4933
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 13
+    },
+    "avg_milestone_score": 0.4167,
+    "collateral_damage_rate": 0.2222,
+    "clarification_accuracy": 0.0,
+    "coverage": 1.0,
+    "selective_precision": 0.2778,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 31.61,
+    "p50_latency_ms": 27.81,
+    "p95_latency_ms": 47.56,
+    "max_latency_ms": 47.56,
+    "total_input_tokens": 18360,
+    "total_output_tokens": 2250,
+    "mast_counts": {
+      "FM-1.1": 4,
+      "FM-2.2": 6,
+      "FM-3.1": 13
+    }
+  },
+  {
+    "dataset": "stateful_api",
+    "architecture": "sequential_chain",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 0.8333,
+    "pass_at_1_ci95": [
+      0.5067,
+      1.0
+    ],
+    "pass_hat_k": 0.8333,
+    "pass_hat_k_ci95": [
+      0.5067,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 3
+    },
+    "avg_milestone_score": 0.9583,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 1.0,
+    "selective_precision": 0.8333,
+    "avg_rounds": 1.33,
+    "avg_latency_ms": 68.95,
+    "p50_latency_ms": 61.41,
+    "p95_latency_ms": 109.85,
+    "max_latency_ms": 109.85,
+    "total_input_tokens": 28830,
+    "total_output_tokens": 6783,
+    "mast_counts": {
+      "FM-3.1": 3
+    }
+  },
+  {
+    "dataset": "stateful_api",
+    "architecture": "hub_spoke_l4",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 1.0,
+    "pass_at_1_ci95": [
+      1.0,
+      1.0
+    ],
+    "pass_hat_k": 1.0,
+    "pass_hat_k_ci95": [
+      1.0,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {},
+    "avg_milestone_score": 1.0,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 1.0,
+    "selective_precision": 1.0,
+    "avg_rounds": 1.33,
+    "avg_latency_ms": 76.34,
+    "p50_latency_ms": 72.11,
+    "p95_latency_ms": 158.84,
+    "max_latency_ms": 158.84,
+    "total_input_tokens": 28590,
+    "total_output_tokens": 6723,
+    "mast_counts": {}
+  },
+  {
+    "dataset": "scientific_qa",
+    "architecture": "single_flat",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 0.3889,
+    "pass_at_1_ci95": [
+      0.0771,
+      0.7007
+    ],
+    "pass_hat_k": 0.1667,
+    "pass_hat_k_ci95": [
+      0.0,
+      0.4933
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 11
+    },
+    "avg_milestone_score": 0.3889,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.8333,
+    "selective_precision": 0.2667,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 21.83,
+    "p50_latency_ms": 20.03,
+    "p95_latency_ms": 49.52,
+    "max_latency_ms": 49.52,
+    "total_input_tokens": 7740,
+    "total_output_tokens": 1116,
+    "mast_counts": {
+      "FM-3.2": 11
+    }
+  },
+  {
+    "dataset": "scientific_qa",
+    "architecture": "sequential_chain",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 0.6667,
+    "pass_at_1_ci95": [
+      0.2535,
+      1.0
+    ],
+    "pass_hat_k": 0.6667,
+    "pass_hat_k_ci95": [
+      0.2535,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 6
+    },
+    "avg_milestone_score": 0.6667,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.6667,
+    "selective_precision": 0.5,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 22.89,
+    "p50_latency_ms": 21.77,
+    "p95_latency_ms": 28.89,
+    "max_latency_ms": 28.89,
+    "total_input_tokens": 7080,
+    "total_output_tokens": 1182,
+    "mast_counts": {
+      "FM-3.1": 6,
+      "FM-3.2": 6
+    }
+  },
+  {
+    "dataset": "scientific_qa",
+    "architecture": "hub_spoke_l4",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 1.0,
+    "pass_at_1_ci95": [
+      1.0,
+      1.0
+    ],
+    "pass_hat_k": 1.0,
+    "pass_hat_k_ci95": [
+      1.0,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {},
+    "avg_milestone_score": 1.0,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.6667,
+    "selective_precision": 1.0,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 24.76,
+    "p50_latency_ms": 25.17,
+    "p95_latency_ms": 32.65,
+    "max_latency_ms": 32.65,
+    "total_input_tokens": 10320,
+    "total_output_tokens": 1710,
+    "mast_counts": {}
+  }
+]

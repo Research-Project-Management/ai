@@ -29,6 +29,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import BaseModel, Field
 
+from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
@@ -36,6 +37,14 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.control_plane import (
+    ContextCompactionMode,
+    ContextPlanningMode,
+    ContextSelectionMode,
+    CoordinatorMode,
+    FanoutMode,
+    ReplanMode,
+)
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.planner import RoutePlanner
@@ -977,6 +986,12 @@ async def run_stateful_api_trial(
     judge_llm: Any = None,
     mast_audit: bool = False,
     seed: int = 42,
+    context_planning_mode: ContextPlanningMode = "adaptive",
+    context_compaction_mode: ContextCompactionMode = "enabled",
+    context_selection_mode: ContextSelectionMode = "scoped",
+    coordinator_mode: CoordinatorMode = "validated",
+    fanout_mode: FanoutMode = "planned",
+    replan_mode: ReplanMode = "enabled",
 ) -> DatasetTrialOutcome:
     """Execute one stateful multi-domain task trial and compute DB state & MAST diagnostics."""
     rng = random.Random(seed)
@@ -1035,8 +1050,19 @@ async def run_stateful_api_trial(
     graph = build_root_graph(
         llm=root_llm,
         control_llm=control_llm,
+        compactor=(
+            RollingSummaryCompactor(agent_llm)
+            if context_compaction_mode == "enabled"
+            else NullCompactor()
+        ),
         classifier_llm=control_llm,
         enable_semantic_classification=live_llm is not None,
+        context_planning_mode=context_planning_mode,
+        context_compaction_mode=context_compaction_mode,
+        context_selection_mode=context_selection_mode,
+        coordinator_mode=coordinator_mode,
+        fanout_mode=fanout_mode,
+        replan_mode=replan_mode,
         registry=AgentRegistry(specs),
         planner=planner,
         max_rounds=max_rounds,
