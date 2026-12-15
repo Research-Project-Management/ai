@@ -105,6 +105,8 @@ async def prometheus_metrics(
         active_background_runs=container.background_tasks.active_count,
         worker_pid=os.getpid(),
         classification_metrics=container.classification_metrics.snapshot(),
+        stage_metrics=container.stage_metrics.snapshot(),
+        stage_latency_quantiles=container.stage_metrics.latency_snapshot(),
     )
     return Response(
         content=payload,

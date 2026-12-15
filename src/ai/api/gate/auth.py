@@ -295,6 +295,8 @@ async def enforce_space_token_budget(
                 "remaining_tokens": quota.remaining_tokens,
                 "reset_after_seconds": retry_after,
                 "estimated_cost_usd": quota.estimated_cost_usd,
+                "max_cost_usd": quota.max_cost_usd,
+                "remaining_cost_usd": quota.remaining_cost_usd,
             },
             headers={"Retry-After": str(retry_after)},
         )
