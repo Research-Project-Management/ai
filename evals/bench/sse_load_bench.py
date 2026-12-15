@@ -217,7 +217,7 @@ def _build_inprocess_app(
     return create_app(
         settings=settings,
         llm=mock_llm,
-        control_llm=mock_llm,
+        orchestrator_llm=mock_llm,
         registry=AgentRegistry(),
     )
 

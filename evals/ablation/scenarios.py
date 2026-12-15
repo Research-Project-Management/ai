@@ -111,7 +111,7 @@ async def _run_cross_round_entity_handoff(
     c1 = "[[cite:1]]"
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content=f"Updated page with 96.4% F1 {c1}.")),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
@@ -182,7 +182,7 @@ async def _run_citation_and_entity_provenance(
                 content=f"Latency dropped 38% {c1} in the 2026 catalog {c2} across clusters {c_bad}."
             )
         ),
-        control_llm=RunnableLambda(lambda _: AIMessage(content=plan)),
+        orchestrator_llm=RunnableLambda(lambda _: AIMessage(content=plan)),
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
@@ -275,7 +275,7 @@ async def _run_airgap_and_attached_source_scope(
     c1, c2 = "[[cite:1]]", "[[cite:2]]"
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content=f"Compared draft {c1} vs public {c2}.")),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),
@@ -358,7 +358,7 @@ async def _run_reactive_error_recovery_governor(
 
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Catalog listing delivered.")),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=timed_out_rag),
@@ -444,7 +444,7 @@ async def _run_closed_loop_plan_completion(
         llm=RunnableLambda(
             lambda _: AIMessage(content=f"Risks summarized {c1} and work item WI-305 created.")
         ),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=rag_handler),

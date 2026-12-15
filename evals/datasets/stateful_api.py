@@ -982,7 +982,7 @@ async def run_stateful_api_trial(
     harness_profile: str = "bare",
     live_llm: ChatRunnable | None = None,
     live_root_llm: ChatRunnable | None = None,
-    live_control_llm: ChatRunnable | None = None,
+    live_orchestrator_llm: ChatRunnable | None = None,
     judge_llm: Any = None,
     mast_audit: bool = False,
     seed: int = 42,
@@ -999,11 +999,11 @@ async def run_stateful_api_trial(
     clarified_box: dict[str, str] = {}
 
     if live_llm is not None:
-        control_llm = live_control_llm or live_llm
+        orchestrator_llm = live_orchestrator_llm or live_llm
         agent_llm = live_llm
         root_llm = live_root_llm or live_llm
     else:
-        control_llm, agent_llm = _build_offline_models(
+        orchestrator_llm, agent_llm = _build_offline_models(
             task, architecture=architecture, rng=rng, clarified_answer=clarified_box
         )
         root_llm = agent_llm
@@ -1042,20 +1042,19 @@ async def run_stateful_api_trial(
         # Sequential chain has max_rounds=3, exposing sequential hop pressure on 4-step tasks
         max_rounds = 3 if architecture == "sequential_chain" else 4
         planner = (
-            _SequentialChainPlanner(LLMSupervisorPlanner(control_llm, max_rounds=max_rounds))
+            _SequentialChainPlanner(LLMSupervisorPlanner(orchestrator_llm, max_rounds=max_rounds))
             if architecture == "sequential_chain"
             else None
         )
 
     graph = build_root_graph(
-        llm=root_llm,
-        control_llm=control_llm,
+        default_llm=root_llm,
+        orchestrator_llm=orchestrator_llm,
         compactor=(
             RollingSummaryCompactor(agent_llm)
             if context_compaction_mode == "enabled"
             else NullCompactor()
         ),
-        classifier_llm=control_llm,
         enable_semantic_classification=live_llm is not None,
         context_planning_mode=context_planning_mode,
         context_compaction_mode=context_compaction_mode,

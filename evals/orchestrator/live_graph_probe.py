@@ -25,7 +25,7 @@ from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
-from ai.shared.llm.factory import build_chat_model
+from ai.shared.llm.gateway import build_llm_gateway
 from ai.shared.resilience.metrics import StageExecutionMetrics
 from ai.shared.workflow.plan import ToolAgentConfig
 
@@ -63,25 +63,24 @@ async def _run() -> dict[str, object]:
     if not settings.llm.api_key.get_secret_value().strip():
         raise RuntimeError("LLM_API_KEY is not configured")
 
-    control_llm = build_chat_model(settings.llm, role="control", timeout=60)
-    response_llm = build_chat_model(settings.llm, role="response", timeout=60)
-    specialist_llm = build_chat_model(settings.llm, role="specialist", timeout=60)
+    orchestrator_llm = build_llm_gateway(settings.llm, role="orchestrator", timeout=60)
+    default_llm = build_llm_gateway(settings.llm, role="default", timeout=60)
+    agent_llm = build_llm_gateway(settings.llm, role="agent", timeout=60)
     library = build_library_module(
-        llm=specialist_llm,
+        llm=agent_llm,
         gateway=cast(LibraryGateway, _ProbeLibraryGateway()),
         agent_config=ToolAgentConfig(max_steps=2),
     )
     web_search = build_web_search_module(
-        llm=specialist_llm,
+        llm=agent_llm,
         allow_remote=False,
     )
     global _LAST_STAGE_METRICS
     stage_metrics = StageExecutionMetrics()
     _LAST_STAGE_METRICS = stage_metrics
     graph = build_root_graph(
-        llm=response_llm,
-        control_llm=control_llm,
-        classifier_llm=control_llm,
+        default_llm=default_llm,
+        orchestrator_llm=orchestrator_llm,
         registry=AgentRegistry([library.agent_definition, web_search.agent_definition]),
         enable_semantic_classification=True,
         max_rounds=2,

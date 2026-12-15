@@ -40,8 +40,8 @@ def _test_settings() -> Settings:
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform-secret"),
             model="gemini-2.5-flash",
-            control_model="deepseek-v4-flash",
-            specialist_model="deepseek-v4-pro",
+            orchestrator_model="deepseek-v4-flash",
+            agent_model="deepseek-v4-pro",
         ),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),

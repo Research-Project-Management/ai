@@ -74,7 +74,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
         synth_text = "Result [[cite:1]] [[cite:9]]." if f_prov else "Result [[cite:1]]."
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content=synth_text)),
-            control_llm=_router_from_plans(
+            orchestrator_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -230,7 +230,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             ]
             graph = build_root_graph(
                 llm=RunnableLambda(lambda _: AIMessage(content=synth_msg)),
-                control_llm=_router_from_plans(plans),
+                orchestrator_llm=_router_from_plans(plans),
                 registry=AgentRegistry(specs),
                 max_rounds=4,
             )
@@ -317,7 +317,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Completed dual dispatch [[cite:1]].")),
-            control_llm=_router_from_plans(
+            orchestrator_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -488,7 +488,7 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
                         else "Direct control answer."
                     )
                 ),
-                control_llm=_router_from_plans([plan]),
+                orchestrator_llm=_router_from_plans([plan]),
                 registry=AgentRegistry(
                     [
                         AgentDefinition(name="rag_agent", description="RAG", handler=_rag),

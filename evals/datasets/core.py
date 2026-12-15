@@ -112,7 +112,7 @@ class DatasetSuiteReport:
         total_tokens = float(self.summary.total_input_tokens + self.summary.total_output_tokens)
         return ParetoPoint(
             label=f"{self.dataset}:{self.architecture}",
-            cost=total_tokens,
+            cost=self.summary.total_usd_cost if self.summary.total_usd_cost > 0.0 else total_tokens,
             accuracy=self.summary.pass_hat_k,
         )
 

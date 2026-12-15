@@ -803,7 +803,7 @@ def test_library_agent_sse_stream_preserves_token_and_emits_hitl_interrupted() -
 
 
 def test_default_bootstrap_registers_library_agent_and_slice_isolation() -> None:
-    app = create_app(settings=_test_settings(), llm=_scripted_llm(["ok"]))
+    app = create_app(settings=_test_settings(), default_llm=_scripted_llm(["ok"]))
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers={"X-Internal-Key": "test-key"})
     assert agents_res.status_code == 200
@@ -920,7 +920,7 @@ def test_library_agent_sse_streams_incremental_tokens_and_hides_planner_json() -
     app = create_app(
         settings=_test_settings(),
         llm=agent_stub,
-        control_llm=router_stub,
+        orchestrator_llm=router_stub,
         library_gateway=fake_gw,
     )
     with TestClient(app) as client:

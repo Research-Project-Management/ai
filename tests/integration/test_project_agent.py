@@ -1078,7 +1078,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=agent_stub,
-        control_llm=router_stub,
+        orchestrator_llm=router_stub,
         project_gateway=fake_gw,
     )
     with TestClient(app) as client:
@@ -1226,7 +1226,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
 
 
 def test_default_bootstrap_registers_project_agent_and_slice_isolation() -> None:
-    app = create_app(settings=_test_settings(), llm=_scripted_llm(["ok"]))
+    app = create_app(settings=_test_settings(), default_llm=_scripted_llm(["ok"]))
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers={"X-Internal-Key": "test-key"})
     assert agents_res.status_code == 200

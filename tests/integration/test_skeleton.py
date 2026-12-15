@@ -38,7 +38,7 @@ def _test_settings(*, internal_api_key: str = "test-internal-key") -> Settings:
 
 
 def test_health_endpoint() -> None:
-    app = create_app(settings=_test_settings(), llm=_stub_llm())
+    app = create_app(settings=_test_settings(), default_llm=_stub_llm())
     with TestClient(app) as client:
         response = client.get("/health")
     assert response.status_code == 200
@@ -54,7 +54,7 @@ def test_health_endpoint() -> None:
 
 
 def test_chat_sync_enforces_internal_key_and_runs_graph() -> None:
-    app = create_app(settings=_test_settings(internal_api_key="secret-key"), llm=_stub_llm())
+    app = create_app(settings=_test_settings(internal_api_key="secret-key"), default_llm=_stub_llm())
     payload = {
         "messages": [{"role": "user", "content": "Hello"}],
         "space_id": "s1",
@@ -77,6 +77,6 @@ def test_chat_sync_enforces_internal_key_and_runs_graph() -> None:
 
 
 async def test_root_graph_compiles_and_invokes() -> None:
-    graph = build_root_graph(llm=_stub_llm())
+    graph = build_root_graph(default_llm=_stub_llm(), orchestrator_llm=_stub_llm())
     result = await graph.ainvoke({"messages": [HumanMessage(content="ping")]})
     assert result["final_response"] == "stub-ok"

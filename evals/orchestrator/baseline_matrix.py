@@ -45,6 +45,9 @@ def _summary_row(mode: str, report: Any, *, execution: str) -> dict[str, Any]:
             "max": summary.max_latency_ms,
         },
         "tokens": summary.total_input_tokens + summary.total_output_tokens,
+        "total_usd_cost": summary.total_usd_cost,
+        "successful_trials": summary.successful_trials,
+        "cost_per_successful_task": summary.cost_per_successful_task,
         "limitations": [],
     }
 

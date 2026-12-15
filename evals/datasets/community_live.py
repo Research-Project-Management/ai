@@ -585,7 +585,7 @@ async def run_bfcl_miss_param_trial(
     architecture: ArchitectureMode,
     harness_profile: str = "bare",
     root_llm: ChatRunnable,
-    control_llm: ChatRunnable,
+    orchestrator_llm: ChatRunnable,
     agent_llm: ChatRunnable,
     judge_llm: Any = None,
     mast_audit: bool = False,
@@ -624,8 +624,8 @@ async def run_bfcl_miss_param_trial(
                 for cls_name, docs in class_tools.items()
             ]
         return build_root_graph(
-            llm=root_llm,
-            control_llm=control_llm,
+            default_llm=root_llm,
+            orchestrator_llm=orchestrator_llm,
             registry=AgentRegistry(specs),
             max_rounds=3,
         )
@@ -749,7 +749,7 @@ async def run_community_qa_trial(
     architecture: ArchitectureMode,
     harness_profile: str = "bare",
     root_llm: ChatRunnable,
-    control_llm: ChatRunnable,
+    orchestrator_llm: ChatRunnable,
     agent_llm: ChatRunnable,
     judge_llm: Any = None,
     mast_audit: bool = False,
@@ -762,7 +762,7 @@ async def run_community_qa_trial(
         harness_profile=harness_profile,
         live_llm=agent_llm,
         live_root_llm=root_llm,
-        live_control_llm=control_llm,
+        live_orchestrator_llm=orchestrator_llm,
         judge_llm=judge_llm,
         mast_audit=mast_audit,
         seed=seed,

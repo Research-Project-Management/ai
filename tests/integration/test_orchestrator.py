@@ -148,12 +148,12 @@ def test_agent_registry_validates_names_and_duplicates() -> None:
         AgentRegistry([spec, spec])
 
 
-async def test_empty_registry_skips_control_llm() -> None:
+async def test_empty_registry_skips_orchestrator_llm() -> None:
     router_calls: list[int] = []
     main_calls: list[int] = []
     graph = build_root_graph(
         llm=_make_stub("direct answer", main_calls),
-        control_llm=_make_stub("should not run", router_calls),
+        orchestrator_llm=_make_stub("should not run", router_calls),
         registry=AgentRegistry(),
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Hi")]})
@@ -180,7 +180,7 @@ async def test_intent_hint_fast_path_bypasses_router_and_synthesizer() -> None:
     )
     graph = build_root_graph(
         llm=_make_stub("should not synthesize", synth_calls),
-        control_llm=_make_stub("should not route", router_calls),
+        orchestrator_llm=_make_stub("should not route", router_calls),
         registry=registry,
     )
     result = await graph.ainvoke(
@@ -253,7 +253,7 @@ async def test_parallel_fan_out_and_multi_turn_state_reset() -> None:
 
     graph = build_root_graph(
         llm=_make_stub("Synthesized output [[cite:1]][[cite:2]]"),
-        control_llm=RunnableLambda(_router_fn),
+        orchestrator_llm=RunnableLambda(_router_fn),
         registry=registry,
         checkpointer=MemorySaver(),
     )
@@ -288,7 +288,7 @@ async def test_router_malformed_output_falls_back_to_direct() -> None:
     )
     graph = build_root_graph(
         llm=_make_stub("Fallback direct answer"),
-        control_llm=_make_stub("not valid json at all"),
+        orchestrator_llm=_make_stub("not valid json at all"),
         registry=registry,
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Hi")]})
@@ -316,7 +316,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=_make_stub("unused"),
-        control_llm=_make_stub(router_json),
+        orchestrator_llm=_make_stub(router_json),
         registry=registry,
     )
     headers = {"X-Internal-Key": "test-key"}
@@ -374,7 +374,7 @@ def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=synth_model,
-        control_llm=control_model,
+        orchestrator_llm=control_model,
         registry=registry,
     )
 
@@ -463,7 +463,7 @@ async def test_multi_round_sequential_chaining_and_max_rounds_cap() -> None:
 
     graph = build_root_graph(
         llm=RunnableLambda(_synth_fn),
-        control_llm=RunnableLambda(_router_fn),
+        orchestrator_llm=RunnableLambda(_router_fn),
         registry=registry,
         max_rounds=2,
     )
@@ -514,7 +514,7 @@ async def test_bulkhead_isolates_failing_parallel_agent_while_preserving_healthy
     )
     graph = build_root_graph(
         llm=RunnableLambda(_synth_fn),
-        control_llm=_make_stub(router_json),
+        orchestrator_llm=_make_stub(router_json),
         registry=registry,
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Fetch both")]})

@@ -121,6 +121,9 @@ def _report_row(spec: dict[str, Any], report: Any) -> dict[str, Any]:
             "max": summary.max_latency_ms,
         },
         "tokens": summary.total_input_tokens + summary.total_output_tokens,
+        "total_usd_cost": summary.total_usd_cost,
+        "successful_trials": summary.successful_trials,
+        "cost_per_successful_task": summary.cost_per_successful_task,
     }
 
 

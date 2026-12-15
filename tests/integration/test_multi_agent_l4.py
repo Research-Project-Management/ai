@@ -131,7 +131,7 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
 
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Đã hoàn tất toàn bộ 3 chặng.")),
-        control_llm=RunnableLambda(_router_fn),
+        orchestrator_llm=RunnableLambda(_router_fn),
         registry=registry,
         max_rounds=4,
     )
@@ -232,7 +232,7 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
 
     graph = build_root_graph(
         llm=RunnableLambda(_direct_or_synth_llm),
-        control_llm=RunnableLambda(_router_fn),
+        orchestrator_llm=RunnableLambda(_router_fn),
         registry=registry,
     )
 
@@ -348,7 +348,7 @@ async def test_specialist_space_mcp_tools_enforce_hitl_scrub_secrets_and_airgap(
     checkpointer = MemorySaver()
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="ok")),
-        control_llm=RunnableLambda(
+        orchestrator_llm=RunnableLambda(
             lambda _: AIMessage(
                 content=json.dumps(
                     {
@@ -420,7 +420,7 @@ async def test_turn_token_ceiling_and_conflict_aware_synthesis_bundle() -> None:
         llm=RunnableLambda(
             lambda _: AIMessage(content="Synthesized within token ceiling [[cite:1]].")
         ),
-        control_llm=RunnableLambda(
+        orchestrator_llm=RunnableLambda(
             lambda _: AIMessage(
                 content=json.dumps(
                     {

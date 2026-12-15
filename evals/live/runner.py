@@ -25,7 +25,7 @@ from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
-from ai.shared.llm.factory import build_chat_model
+from ai.shared.llm.gateway import build_llm_gateway
 
 _INTERNAL_KEY = "eval-live-key"
 _HEADERS = {"X-Internal-Key": _INTERNAL_KEY}
@@ -102,7 +102,7 @@ def run_benchmark(
     app = create_app(
         settings=settings,
         llm=llm_override,
-        control_llm=llm_override,
+        orchestrator_llm=llm_override,
         registry=AgentRegistry() if not live else None,
     )
 
@@ -149,7 +149,7 @@ def run_benchmark(
                 mast_codes = ()
                 if not ok and mast_audit and live:
                     trace_text = f"Prompt: {task.prompt}\nStatus: {resp.status_code}\nBody: {body}"
-                    judge_llm = build_chat_model(settings.llm, role="control")
+                    judge_llm = build_llm_gateway(settings.llm, role="orchestrator")
                     report = asyncio.run(audit_trace(judge_llm, trace_text))
                     mast_codes = report.failure_modes
 

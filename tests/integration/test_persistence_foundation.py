@@ -113,7 +113,7 @@ def _stub_llm(text: str = "ok", *, with_usage: bool = False) -> ChatRunnable:
 
 
 def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
-    app = create_app(settings=_test_settings(), llm=_stub_llm("reply-ok", with_usage=True))
+    app = create_app(settings=_test_settings(), default_llm=_stub_llm("reply-ok", with_usage=True))
     headers = {"X-Internal-Key": "test-key"}
 
     with TestClient(app) as client:
@@ -213,7 +213,7 @@ def test_active_run_cancellation_stops_sse_stream() -> None:
         tokens=["first ", "second ", "third ", "fourth ", "fifth ", "sixth"],
         delay_seconds=0.15,
     )
-    app = create_app(settings=_test_settings(), llm=slow_llm)
+    app = create_app(settings=_test_settings(), default_llm=slow_llm)
     headers = {"X-Internal-Key": "test-key"}
 
     observed_events: list[tuple[str, dict[str, Any]]] = []
@@ -254,7 +254,7 @@ def test_active_run_cancellation_stops_sse_stream() -> None:
 
 
 def test_qdrant_hybrid_knowledge_upsert_idempotency_search_and_delete() -> None:
-    app = create_app(settings=_test_settings(), llm=_stub_llm())
+    app = create_app(settings=_test_settings(), default_llm=_stub_llm())
     headers = {"X-Internal-Key": "test-key"}
 
     with TestClient(app) as client:
@@ -366,7 +366,7 @@ async def test_agents_discovery_specialist_timeout_and_tool_runner() -> None:
         ]
     )
 
-    app = create_app(settings=_test_settings(), llm=_stub_llm("recovered"), registry=registry)
+    app = create_app(settings=_test_settings(), default_llm=_stub_llm("recovered"), registry=registry)
     headers = {"X-Internal-Key": "test-key"}
     with TestClient(app) as client:
         res = client.get("/agents", headers=headers)
@@ -380,7 +380,7 @@ async def test_agents_discovery_specialist_timeout_and_tool_runner() -> None:
         }
     ]
 
-    graph = build_root_graph(llm=_stub_llm("fallback ok"), registry=registry)
+    graph = build_root_graph(default_llm=_stub_llm("fallback ok"), registry=registry)
     out = await graph.ainvoke(
         {"messages": [HumanMessage(content="Find it")], "intent_hint": "slow_rag"}
     )
@@ -425,7 +425,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=_stub_llm("unused"),
-        control_llm=router_stub,
+        orchestrator_llm=router_stub,
         registry=registry,
         input_guards=(DefaultInputGuard(max_message_chars=25),),
         output_guards=(CitationIntegrityGuard(),),

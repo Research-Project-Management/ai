@@ -12,7 +12,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 
-from ai.api.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
+from ai.api.kernel.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
 from ai.harness.blackboard import extract_blackboard_entries
 from ai.harness.governance.governor import should_reactively_replan
 from ai.harness.verification.contract import verify_turn_completion
@@ -271,7 +271,7 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
 
     graph = build_root_graph(
         llm=RunnableLambda(lambda _: AIMessage(content="Synthesized turn.")),
-        control_llm=RunnableLambda(_router),
+        orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
                 AgentDefinition(name="experiment_agent", description="Exp", handler=_exp_worker),

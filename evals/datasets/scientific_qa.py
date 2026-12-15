@@ -527,7 +527,7 @@ async def run_scientific_qa_trial(
     harness_profile: str = "bare",
     live_llm: ChatRunnable | None = None,
     live_root_llm: ChatRunnable | None = None,
-    live_control_llm: ChatRunnable | None = None,
+    live_orchestrator_llm: ChatRunnable | None = None,
     judge_llm: Any = None,
     mast_audit: bool = False,
     seed: int = 42,
@@ -543,11 +543,11 @@ async def run_scientific_qa_trial(
     call_log: list[ToolCallTrace] = []
 
     if live_llm is not None:
-        control_llm = live_control_llm or live_llm
+        orchestrator_llm = live_orchestrator_llm or live_llm
         agent_llm = live_llm
         root_llm = live_root_llm or live_llm
     else:
-        control_llm, agent_llm = _build_offline_sci_models(task, architecture=architecture, rng=rng)
+        orchestrator_llm, agent_llm = _build_offline_sci_models(task, architecture=architecture, rng=rng)
         root_llm = agent_llm
 
     specs = _build_retrieval_specialists(
@@ -558,14 +558,14 @@ async def run_scientific_qa_trial(
     )
     max_rounds = 1 if architecture == "sequential_chain" else 3
     planner: RoutePlanner | None = (
-        _SequentialSciPlanner(LLMSupervisorPlanner(control_llm, max_rounds=max_rounds))
+        _SequentialSciPlanner(LLMSupervisorPlanner(orchestrator_llm, max_rounds=max_rounds))
         if architecture == "sequential_chain"
         else None
     )
 
     graph = build_root_graph(
-        llm=root_llm,
-        control_llm=control_llm,
+        default_llm=root_llm,
+        orchestrator_llm=orchestrator_llm,
         compactor=(
             RollingSummaryCompactor(agent_llm)
             if context_compaction_mode == "enabled"

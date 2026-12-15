@@ -14,7 +14,7 @@ from langchain_core.messages import HumanMessage
 
 from ai.agents.rag.workflow.prompts import build_support_prompt
 from ai.shared.config.settings import load_settings
-from ai.shared.llm.factory import build_chat_model
+from ai.shared.llm.gateway import build_llm_gateway
 from ai.shared.llm.output import extract_text, parse_json_object
 
 
@@ -110,7 +110,7 @@ async def run(
     settings = load_settings()
     # The timeout must cover the complete primary -> configured fallback chain.
     # Each individual provider is capped at 30s; the evaluator gives the chain 75s.
-    llm = build_chat_model(settings.llm, role="specialist", temperature=0.0, timeout=30.0)
+    llm = build_llm_gateway(settings.llm, role="agent", temperature=0.0, timeout=30.0)
     cases = _load_cases(cases_path, max_cases)
     texts = _evidence_map(qasper_path)
     semaphore = asyncio.Semaphore(max(1, concurrency))

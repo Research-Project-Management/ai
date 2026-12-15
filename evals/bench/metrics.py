@@ -93,6 +93,8 @@ class EvalSummary:
     total_input_tokens: int
     total_output_tokens: int
     total_usd_cost: float
+    successful_trials: int = 0
+    cost_per_successful_task: float | None = None
     pass_at_1_ci95: tuple[float, float] = (0.0, 0.0)
     pass_hat_k_ci95: tuple[float, float] = (0.0, 0.0)
     mast_counts: dict[str, int] = field(default_factory=dict)
@@ -196,6 +198,8 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
             total_input_tokens=0,
             total_output_tokens=0,
             total_usd_cost=0.0,
+            successful_trials=0,
+            cost_per_successful_task=None,
             mast_counts={},
             error_category_counts={},
             failure_class_counts={},
@@ -209,6 +213,7 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
     total_in = 0
     total_out = 0
     total_usd = 0.0
+    successful_trials = 0
 
     for rec in records:
         by_case[rec.case_id].append(rec)
@@ -216,6 +221,8 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
         total_in += rec.input_tokens
         total_out += rec.output_tokens
         total_usd += rec.usd_cost
+        if rec.passed:
+            successful_trials += 1
         if not rec.passed:
             mast_counter.update(rec.mast_codes)
         if rec.error_category != "none":
@@ -247,6 +254,12 @@ def summarize_eval_run(records: Sequence[TrialRecord], *, k: int = 1) -> EvalSum
         total_input_tokens=total_in,
         total_output_tokens=total_out,
         total_usd_cost=round(total_usd, 6),
+        successful_trials=successful_trials,
+        cost_per_successful_task=(
+            round(total_usd / successful_trials, 8)
+            if successful_trials and total_usd > 0.0
+            else None
+        ),
         pass_at_1_ci95=pass1_ci95,
         pass_hat_k_ci95=passk_ci95,
         mast_counts=dict(sorted(mast_counter.items())),

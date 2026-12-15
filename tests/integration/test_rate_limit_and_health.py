@@ -173,8 +173,8 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     )
     app = create_app(
         settings=_test_settings(),
-        llm=_stub_llm(),
-        control_llm=router_stub,
+        default_llm=_stub_llm(),
+        orchestrator_llm=router_stub,
         registry=registry,
     )
     headers = {"X-Internal-Key": "test-key", "Authorization": "Bearer jwt-delegation-secret"}

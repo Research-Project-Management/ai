@@ -113,18 +113,18 @@ async def run_dataset_experiment(
     """Run controlled Multi-Agent experiments across selected datasets and architectures."""
     live_root_llm: ChatRunnable | None = None
     live_agent_llm: ChatRunnable | None = None
-    live_control_llm: ChatRunnable | None = None
+    live_orchestrator_llm: ChatRunnable | None = None
     judge_llm: Any = None
     if live:
         settings = Settings()
         # Deterministic sampling makes architecture comparisons reproducible; this
         # is evaluation-only and does not change production model temperature.
         models = build_models(settings, temperature=0.0)
-        live_root_llm = models.response
-        live_agent_llm = models.specialist
-        live_control_llm = models.control
         if mast_audit:
             judge_llm = live_root_llm
+        live_root_llm = models.default
+        live_agent_llm = models.agent
+        live_orchestrator_llm = models.orchestrator
 
     selected_datasets = _resolve_datasets(dataset)
     reports: list[DatasetSuiteReport] = []
@@ -163,7 +163,7 @@ async def run_dataset_experiment(
                                 harness_profile=harness_profile,
                                 live_llm=live_agent_llm,
                                 live_root_llm=live_root_llm,
-                                live_control_llm=live_control_llm,
+                                live_orchestrator_llm=live_orchestrator_llm,
                                 judge_llm=judge_llm,
                                 mast_audit=mast_audit,
                                 seed=trial_seed,
@@ -181,7 +181,7 @@ async def run_dataset_experiment(
                                 harness_profile=harness_profile,
                                 live_llm=live_agent_llm,
                                 live_root_llm=live_root_llm,
-                                live_control_llm=live_control_llm,
+                                live_orchestrator_llm=live_orchestrator_llm,
                                 judge_llm=judge_llm,
                                 mast_audit=mast_audit,
                                 seed=trial_seed,
@@ -195,7 +195,7 @@ async def run_dataset_experiment(
                         elif ds_name in {"faitheval", "frames"}:
                             if (
                                 live_agent_llm is None
-                                or live_control_llm is None
+                                or live_orchestrator_llm is None
                                 or live_root_llm is None
                             ):
                                 raise RuntimeError(f"Dataset '{ds_name}' requires --live mode.")
@@ -205,16 +205,16 @@ async def run_dataset_experiment(
                                 architecture=arch,
                                 harness_profile=harness_profile,
                                 root_llm=live_root_llm,
-                                control_llm=live_control_llm,
                                 agent_llm=live_agent_llm,
                                 judge_llm=judge_llm,
+                                orchestrator_llm=live_orchestrator_llm,
                                 mast_audit=mast_audit,
                                 seed=trial_seed,
                             )
                         else:
                             if (
                                 live_agent_llm is None
-                                or live_control_llm is None
+                                or live_orchestrator_llm is None
                                 or live_root_llm is None
                             ):
                                 raise RuntimeError(
@@ -225,9 +225,9 @@ async def run_dataset_experiment(
                                 architecture=arch,
                                 harness_profile=harness_profile,
                                 root_llm=live_root_llm,
-                                control_llm=live_control_llm,
                                 agent_llm=live_agent_llm,
                                 judge_llm=judge_llm,
+                                orchestrator_llm=live_orchestrator_llm,
                                 mast_audit=mast_audit,
                             )
                     except (
@@ -324,8 +324,8 @@ def format_experiment_markdown(reports: list[DatasetSuiteReport], *, mode_label:
     lines = [
         f"# Multi-Agent Architecture Experiment Report (`{mode_label}`)",
         "",
-        "| Dataset | Architecture | Profile | Cases | pass@1 | pass@1 CI95 | pass^k | pass^k CI95 | Milestone | Collateral | ClarifyAcc | Coverage | SelectivePrec | p50 ms | p95 ms | max ms | Tokens | MAST Failures |",
-        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: | :---: | :--- |",
+        "| Dataset | Architecture | Profile | Cases | pass@1 | pass@1 CI95 | pass^k | pass^k CI95 | Milestone | Collateral | ClarifyAcc | Coverage | SelectivePrec | p50 ms | p95 ms | max ms | Tokens | USD/success | MAST Failures |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: | :---: | :---: | :--- |",
     ]
     for rep in reports:
         s = rep.summary
@@ -342,7 +342,8 @@ def format_experiment_markdown(reports: list[DatasetSuiteReport], *, mode_label:
             f"{rep.avg_milestone_score:.2f} | {rep.collateral_damage_rate:.2f} | "
             f"{rep.clarification_accuracy:.2f} | {rep.coverage:.2f} | "
             f"{rep.selective_precision:.2f} | {s.p50_latency_ms:.0f} | "
-            f"{s.p95_latency_ms:.0f} | {s.max_latency_ms:.0f} | {total_tok} | {mast_str} |"
+            f"{s.p95_latency_ms:.0f} | {s.max_latency_ms:.0f} | {total_tok} | "
+            f"{s.cost_per_successful_task if s.cost_per_successful_task is not None else 'n/a'} | {mast_str} |"
         )
 
     by_ds: dict[str, list[DatasetSuiteReport]] = {}
@@ -388,6 +389,9 @@ def serialize_reports_json(reports: list[DatasetSuiteReport]) -> str:
             "max_latency_ms": r.summary.max_latency_ms,
             "total_input_tokens": r.summary.total_input_tokens,
             "total_output_tokens": r.summary.total_output_tokens,
+            "total_usd_cost": r.summary.total_usd_cost,
+            "successful_trials": r.summary.successful_trials,
+            "cost_per_successful_task": r.summary.cost_per_successful_task,
             "mast_counts": r.summary.mast_counts,
         }
         for r in reports

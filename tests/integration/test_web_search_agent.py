@@ -61,6 +61,7 @@ from ai.agents.web_search.capabilities.search.scholar import (
 from ai.agents.web_search.module import build_web_search_module
 from ai.agents.web_search.workflow.contracts import WEB_ABSTENTION_RESPONSE, WebSearchAgentConfig
 from ai.agents.web_search.workflow.graph import build_web_search_subgraph
+from ai.composition.bootstrap import RuntimeOverrides
 from ai.main import create_app
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.llm import LLMConfig
@@ -630,10 +631,12 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
     )
     app = create_app(
         settings=_test_settings(),
-        llm=stub,
-        control_llm=stub,
-        search_registry=module.search_registry,
-        fetch_ladder=module.fetch_ladder,
+        overrides=RuntimeOverrides(
+            default_llm=stub,
+            orchestrator_llm=stub,
+            search_registry=module.search_registry,
+            fetch_ladder=module.fetch_ladder,
+        ),
     )
     headers = {"X-Internal-Key": "test-key"}
 

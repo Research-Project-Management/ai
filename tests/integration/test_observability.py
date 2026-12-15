@@ -428,11 +428,11 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         assert metrics_res.headers["content-type"].startswith("text/plain; version=0.0.4")
         metrics_text = metrics_res.text
         assert 'ai_tool_calls_total{tool="github_fetch"} 1' in metrics_text
-        assert 'ai_llm_calls_total{role="specialist",model="deepseek-v3.2"} 1' in metrics_text
+        assert 'ai_llm_calls_total{role="agent",model="deepseek-v3.2"} 1' in metrics_text
         assert 'ai_classification_events_total{kind="risk:write"} 1' in metrics_text
         assert 'ai_classification_events_total{kind="low_confidence"} 1' in metrics_text
         assert (
-            'ai_llm_tokens_total{role="specialist",model="deepseek-v3.2",direction="in"} 100'
+            'ai_llm_tokens_total{role="agent",model="deepseek-v3.2",direction="in"} 100'
             in metrics_text
         )
         assert 'ai_circuit_breaker_state{service="github"} 0' in metrics_text
@@ -645,12 +645,12 @@ def test_render_prometheus_metrics_escapes_labels_and_formats_states() -> None:
     )
 
     assert 'ai_tool_calls_total{tool="weird\\"tool\\\\n\\n"} 2' in text
-    assert 'ai_llm_calls_total{role="control",model="deepseek-v4-flash"} 3' in text
+    assert 'ai_llm_calls_total{role="orchestrator",model="deepseek-v4-flash"} 3' in text
     assert (
-        'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="in"} 250' in text
+        'ai_llm_tokens_total{role="orchestrator",model="deepseek-v4-flash",direction="in"} 250' in text
     )
     assert (
-        'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="out"} 90' in text
+        'ai_llm_tokens_total{role="orchestrator",model="deepseek-v4-flash",direction="out"} 90' in text
     )
     assert 'ai_circuit_breaker_state{service="qdrant"} 0' in text
     assert 'ai_circuit_breaker_state{service="github"} 1' in text
@@ -688,17 +688,17 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     cfg = LLMConfig(
         api_key=SecretStr("sk-test"),
         model="gemini-2.5-flash",
-        control_model="deepseek-v4-flash",
-        specialist_model="deepseek-v3.2",
-        control_api_key=SecretStr(""),
-        specialist_api_key=SecretStr(""),
+        orchestrator_model="deepseek-v4-flash",
+        agent_model="deepseek-v3.2",
+        orchestrator_api_key=SecretStr(""),
+        agent_api_key=SecretStr(""),
     )
     metrics = LLMCallMetrics()
 
     default_proxy = ContextAwareChatRunnable(
         cast(ChatRunnable, _StubTarget()),
         config=cfg,
-        role="response",
+        role="default",
         metrics=metrics,
     )
     res = await default_proxy.ainvoke("ping")
@@ -707,7 +707,7 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     agent_proxy = ContextAwareChatRunnable(
         cast(ChatRunnable, _StubTarget()),
         config=cfg,
-        role="specialist",
+        role="agent",
         metrics=metrics,
     )
     chunks = [chunk.content async for chunk in agent_proxy.astream("ping")]
@@ -716,7 +716,7 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     router_proxy = ContextAwareChatRunnable(
         cast(ChatRunnable, _StubTarget(fail=True)),
         config=cfg,
-        role="control",
+        role="orchestrator",
         metrics=metrics,
     )
     with pytest.raises(RuntimeError, match="upstream 503"):

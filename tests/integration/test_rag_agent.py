@@ -383,7 +383,7 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
         )
 
     stub: ChatRunnable = RunnableLambda(_chat_and_rag_stub)
-    app = create_app(settings=_test_settings(), llm=stub, control_llm=stub)
+    app = create_app(settings=_test_settings(), default_llm=stub, orchestrator_llm=stub)
     headers = {"X-Internal-Key": "test-key"}
 
     pdf_bytes = _make_pdf_bytes(

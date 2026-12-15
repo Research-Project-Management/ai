@@ -67,8 +67,8 @@ async def _run() -> dict[str, object]:
         allow_remote=False,
     )
     graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="Controlled synthesis of both agents.")),
-        control_llm=RunnableLambda(router),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Controlled synthesis of both agents.")),
+        orchestrator_llm=RunnableLambda(router),
         registry=AgentRegistry([library.agent_definition, web_search.agent_definition]),
     )
 

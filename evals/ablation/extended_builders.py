@@ -92,7 +92,7 @@ def _make_handoff_scenario(
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Completed handoff [[cite:1]].")),
-            control_llm=_router_from_plans(
+            orchestrator_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -174,7 +174,7 @@ def _make_provenance_scenario(
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content=draft_text)),
-            control_llm=_router_from_plans(
+            orchestrator_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -252,7 +252,7 @@ def _make_airgap_scenario(
             )
             graph = build_root_graph(
                 llm=RunnableLambda(lambda _: AIMessage(content="Authentication is required.")),
-                control_llm=_router_from_plans([plan]),
+                orchestrator_llm=_router_from_plans([plan]),
                 registry=AgentRegistry(
                     [AgentDefinition(name="project_agent", description="Project", handler=_project)]
                 ),
@@ -313,7 +313,7 @@ def _make_airgap_scenario(
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="External reference [[cite:1]].")),
-            control_llm=_router_from_plans(
+            orchestrator_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -408,7 +408,7 @@ def _make_governor_scenario(
 
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="Recovered answer.")),
-            control_llm=_router_from_plans(
+            orchestrator_llm=_router_from_plans(
                 [
                     {
                         "mode": "delegate",
@@ -489,7 +489,7 @@ def _make_verifier_scenario(
         }
         graph = build_root_graph(
             llm=RunnableLambda(lambda _: AIMessage(content="All stages synthesized [[cite:1]].")),
-            control_llm=_router_from_plans([first_plan, second_plan]),
+            orchestrator_llm=_router_from_plans([first_plan, second_plan]),
             registry=AgentRegistry(
                 [
                     AgentDefinition(name=a, description=a, handler=_make_worker(a))

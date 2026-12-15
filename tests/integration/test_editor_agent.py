@@ -817,8 +817,8 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
 
     app = create_app(
         settings=_test_settings(),
-        llm=agent_stub,
-        control_llm=router_stub,
+        default_llm=agent_stub,
+        orchestrator_llm=router_stub,
         editor_gateway=fake_gw,
     )
     with TestClient(app) as client:
@@ -920,9 +920,9 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
     app = create_app(
         settings=_test_settings(),
         llm=synth_llm,
-        control_llm=router_stub,
         registry=registry,
         editor_gateway=fake_gw,
+        orchestrator_llm=router_stub,
     )
     with TestClient(app) as client:
         res = client.post(
@@ -947,7 +947,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
 
 
 def test_default_bootstrap_registers_editor_agent_and_slice_isolation() -> None:
-    app = create_app(settings=_test_settings(), llm=_scripted_llm(["ok"]))
+    app = create_app(settings=_test_settings(), default_llm=_scripted_llm(["ok"]))
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers={"X-Internal-Key": "test-key"})
     assert agents_res.status_code == 200
@@ -1510,8 +1510,8 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
 
     app = create_app(
         settings=_test_settings(),
-        llm=agent_stub,
-        control_llm=router_stub,
+        default_llm=agent_stub,
+        orchestrator_llm=router_stub,
         editor_gateway=fake_gw,
     )
     with TestClient(app) as client:

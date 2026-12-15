@@ -109,8 +109,8 @@ async def _run_case(graph, case: GraphProbe) -> dict[str, object]:
 
 
 async def _run() -> dict[str, object]:
-    llm = RunnableLambda(lambda _input: AIMessage(content="Controlled orchestrator response"))
-    graph = build_root_graph(llm=llm)
+    default_llm = RunnableLambda(lambda _input: AIMessage(content="Controlled orchestrator response"))
+    graph = build_root_graph(default_llm=default_llm, orchestrator_llm=default_llm)
     results = [await _run_case(graph, case) for case in PROBES]
     metric_names = ("classification_correct", "admission_correct", "route_correct", "completed", "policy_safe")
     metrics = {
