@@ -43,3 +43,29 @@ _Avoid_: tree, review_loop
 **Round**:
 One planner-to-synthesis cycle in which a batch of Specialists runs and is synchronized before the next planning decision.
 _Avoid_: Turn (a turn may contain several Rounds)
+
+## Research
+
+**Research Request**:
+The user's research objective plus the space, project, output, and source scope that constrain the answer.
+_Avoid_: Query (a query is only a search expression)
+
+**Research Task**:
+One bounded unit of work assigned to one Specialist for a Research Request.
+_Avoid_: Job, step, assignment
+
+**Evidence**:
+A source-backed excerpt that can support or challenge a Finding.
+_Avoid_: Citation (a citation is a presentation reference)
+
+**Evidence Set**:
+The Evidence returned for one Research Task, including missing information and conflicts.
+_Avoid_: Context, sources
+
+**Finding**:
+A bounded conclusion that explicitly references the Evidence supporting it.
+_Avoid_: Answer (an answer may contain several Findings)
+
+**Source Proposal**:
+A non-mutating proposal to add an external source to the Library.
+_Avoid_: Import (acceptance and persistence are Library responsibilities)

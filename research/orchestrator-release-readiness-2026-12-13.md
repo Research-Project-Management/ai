@@ -25,7 +25,7 @@ rollback sign-off remain separate decisions.
 | Postgres checkpoint recovery | `evals/research/orchestrator_postgres_recovery_2026-12-14.json` | PASS: state recovered across two saver lifecycles using a temporary database |
 | Abrupt process checkpoint recovery | `evals/research/orchestrator_process_recovery_2026-12-14.json` | PASS: writer exit 17, new reader recovered state and did not rerun graph |
 | Worker queue crash redelivery | `evals/research/orchestrator_worker_queue_recovery_2026-12-14.json` | PASS: first consumer left a transient failure pending; second consumer reclaimed, completed, and acknowledged it |
-| Local deployment rehearsal | `evals/research/orchestrator_deployment_rehearsal_2026-12-14.json` | PASS with limitations: API, worker, nginx and dependencies healthy; worker heartbeat healthcheck and intentional worker restart recovered; image packaging and cgroup sizing verified |
+| Local deployment rehearsal | `evals/research/orchestrator_deployment_rehearsal_2026-12-14.json` | Historical result; current local topology is API, worker and internal dependencies, with one published AI port |
 | Production worker observation | `evals/research/orchestrator_production_worker_incident_2026-12-14.json` | FAIL / release blocker: readiness was green but the deployed worker had 5,221 restarts and Redis poll timeout crashes |
 | Detached runner graph failure | `tests/unit/api/test_background_runner_recovery.py` | PASS: terminal error close is emitted and stream is finalized |
 | 30-paper ingestion/retrieval smoke | `evals/research/orchestrator_paper_workload_30_2026-12-14.json` | PASS: 120 chunks indexed, 8/8 retrieval queries returned 5 hits, cross-space isolation 0 hits |
@@ -53,7 +53,7 @@ rollback sign-off remain separate decisions.
 
 The following are not marked as passed because their evidence is still absent:
 
-- VPS deployment-topology crash/restart recovery and provider quota exhaustion; local API/worker/nginx restart, redelivery, and Postgres/process recovery are verified separately
+- VPS deployment-topology crash/restart recovery and provider quota exhaustion remain outside this local-only record; local API/worker restart, redelivery, and Postgres/process recovery are verified separately
 - production worker stability after deploying the queue-timeout remediation; the current image must be replaced and restart count rechecked
 - RTO/RPO measurements for short and long research workflows
 - complete child-span and metric export validation in a production-like
