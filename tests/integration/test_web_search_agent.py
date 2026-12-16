@@ -130,7 +130,7 @@ def test_web_search_config_and_search_query_domain_validation() -> None:
 
     default_registry = build_default_search_registry(
         WebSearchConfig(
-            searxng_url="http://localhost:28640",
+            searxng_url="http://localhost:8080",
             tavily_api_key=SecretStr(""),
             serper_api_key=SecretStr(""),
         ),
@@ -521,7 +521,15 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
         sys_text = str(msgs[0].content)
         user_text = str(msgs[1].content)
         call_prompts.append(user_text)
-        if "Return strict JSON only" in sys_text:
+        if "assess claim support" in sys_text:
+            return AIMessage(
+                content=(
+                    '{"claims":[{"claim_id":"claim-1","status":"supported",'
+                        '"evidence_ids":["web:arxiv:2503.00001"],'
+                    '"rationale":"The paper states the measured fidelity."}]}'
+                )
+            )
+        if "Return strict JSON only" in sys_text and "assess claim support" not in sys_text:
             if "Round 2 iterative deepening" in sys_text:
                 return AIMessage(
                     content=(
@@ -611,7 +619,16 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
     def _chat_and_web_stub(inp: LanguageModelInput) -> AIMessage:
         msgs = list(cast(Sequence[BaseMessage], inp))
         sys_text = str(msgs[0].content)
-        if "Return strict JSON only" in sys_text:
+        if "assess claim support" in sys_text:
+            return AIMessage(
+                content=(
+                    '{"claims":[{"claim_id":"claim-1","status":"supported",'
+                    '"evidence_ids":["web:https://pytorch.org/docs/compiler",'
+                    '"web:https://pytorch.org/blog/client-prefetched"],'
+                    '"rationale":"Both retrieved sources support the answer."}]}'
+                )
+            )
+        if "Return strict JSON only" in sys_text and "assess claim support" not in sys_text:
             return AIMessage(
                 content=(
                     '{"standalone_query": "pytorch compiler speedup", '

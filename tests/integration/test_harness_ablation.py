@@ -177,7 +177,7 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
     )
     app = create_app(
         settings=settings,
-        llm=RunnableLambda(lambda _: AIMessage(content="Combined [[cite:1]] [[cite:99]].")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Combined [[cite:1]] [[cite:99]].")),
         orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [

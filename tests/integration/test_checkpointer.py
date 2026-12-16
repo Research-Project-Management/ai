@@ -28,8 +28,8 @@ def test_postgres_config_defaults_env_and_pool_validation(
 
     defaults = PostgresConfig()
     assert defaults.is_configured is False
-    assert defaults.pg_pool_min_size == 2
-    assert defaults.pg_pool_max_size == 10
+    assert defaults.pg_pool_min_size == 4
+    assert defaults.pg_pool_max_size == 64
     assert defaults.pg_pool_timeout_seconds == 10.0
     assert defaults.pg_setup_on_startup is True
 

@@ -919,7 +919,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
 
     app = create_app(
         settings=_test_settings(),
-        llm=synth_llm,
+        default_llm=synth_llm,
         registry=registry,
         editor_gateway=fake_gw,
         orchestrator_llm=router_stub,
@@ -1172,7 +1172,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
     approve_mod = build_editor_module(llm=approve_llm, gateway=approve_gw)
     approve_app = create_app(
         settings=_test_settings(),
-        llm=approve_llm,
+        default_llm=approve_llm,
         registry=AgentRegistry([approve_mod.agent_definition]),
         editor_gateway=approve_gw,
     )
@@ -1239,7 +1239,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
     reject_mod = build_editor_module(llm=reject_llm, gateway=reject_gw)
     reject_app = create_app(
         settings=_test_settings(),
-        llm=reject_llm,
+        default_llm=reject_llm,
         registry=AgentRegistry([reject_mod.agent_definition]),
         editor_gateway=reject_gw,
     )
@@ -1326,7 +1326,7 @@ def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinate
     mod = build_editor_module(llm=llm, gateway=gw)
     app = create_app(
         settings=_test_settings(),
-        llm=llm,
+        default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
         editor_gateway=gw,
     )

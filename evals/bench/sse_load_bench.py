@@ -216,7 +216,7 @@ def _build_inprocess_app(
     mock_llm = SimulatedStreamingLLM(ttft_ms=ttft_ms, chunks=chunks, chunk_interval_ms=chunk_ms)
     return create_app(
         settings=settings,
-        llm=mock_llm,
+        default_llm=mock_llm,
         orchestrator_llm=mock_llm,
         registry=AgentRegistry(),
     )

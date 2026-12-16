@@ -93,7 +93,7 @@ service stack with:
 
 ```powershell
 .\.venv\Scripts\python.exe evals/chaos/runtime_recovery.py `
-  --redis-url redis://127.0.0.1:31942 `
+  --redis-url redis://127.0.0.1:6379 `
   --output evals/research/orchestrator_runtime_recovery_YYYY-MM-DD.json
 ```
 
@@ -102,7 +102,7 @@ embedding-provider SLO run:
 
 ```powershell
 .\.venv\Scripts\python.exe evals/bench/paper_workload.py `
-  --qdrant-url http://127.0.0.1:27519 --papers 30 --concurrency 4 `
+  --qdrant-url http://127.0.0.1:6333 --papers 30 --concurrency 4 `
   --output evals/research/paper_workload.json
 ```
 
@@ -131,7 +131,7 @@ protocol, run the worker queue recovery probe against the local Redis stack:
 
 ```powershell
 .\.venv\Scripts\python.exe evals/chaos/worker_queue_recovery.py `
-  --redis-url redis://127.0.0.1:31942/0 `
+  --redis-url redis://127.0.0.1:6379/0 `
   --output evals/research/worker_queue_recovery.json
 ```
 

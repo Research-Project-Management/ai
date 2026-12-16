@@ -435,6 +435,7 @@ def test_library_tool_registry_11_tools_and_policies() -> None:
         "save_note": ("safe_write", False),
         "trash_items": ("destructive", False),
         "merge_duplicates": ("destructive", False),
+        "restore_items": ("safe_write", False),
     }
     assert set(registry.names) == set(expected)
     for name, (risk, idemp) in expected.items():
@@ -515,7 +516,7 @@ def test_library_agent_multi_step_read_and_citation_flow() -> None:
     )
     app = create_app(
         settings=_test_settings(),
-        llm=llm,
+        default_llm=llm,
         library_gateway=fake_gw,
     )
     with TestClient(app) as client:
@@ -574,7 +575,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
     )
     app = create_app(
         settings=_test_settings(hitl_policy="destructive"),
-        llm=llm,
+        default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
     with TestClient(app) as client:
@@ -618,7 +619,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
     mod = build_library_module(llm=approve_llm, gateway=fake_gw)
     app = create_app(
         settings=_test_settings(),
-        llm=approve_llm,
+        default_llm=approve_llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
     headers = {"X-Internal-Key": "test-key", "Authorization": "Bearer user-tok-hitl"}
@@ -681,7 +682,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
     reject_mod = build_library_module(llm=reject_llm, gateway=reject_gw)
     reject_app = create_app(
         settings=_test_settings(),
-        llm=reject_llm,
+        default_llm=reject_llm,
         registry=AgentRegistry([reject_mod.agent_definition]),
     )
     with TestClient(reject_app) as client:
@@ -735,7 +736,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
     )
     app = create_app(
         settings=_test_settings(hitl_policy="readonly"),
-        llm=llm,
+        default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
     with TestClient(app) as client:
@@ -778,7 +779,7 @@ def test_library_agent_sse_stream_preserves_token_and_emits_hitl_interrupted() -
     mod = build_library_module(llm=llm, gateway=fake_gw)
     app = create_app(
         settings=_test_settings(),
-        llm=llm,
+        default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
     with TestClient(app) as client:
@@ -919,7 +920,7 @@ def test_library_agent_sse_streams_incremental_tokens_and_hides_planner_json() -
     )
     app = create_app(
         settings=_test_settings(),
-        llm=agent_stub,
+        default_llm=agent_stub,
         orchestrator_llm=router_stub,
         library_gateway=fake_gw,
     )

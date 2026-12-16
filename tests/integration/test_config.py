@@ -50,9 +50,9 @@ def test_secrets_are_masked_in_repr_and_str() -> None:
         ),
         database=DatabaseConfig(
             postgres=PostgresConfig(
-                database_url=SecretStr("postgresql://user:db-secret-pass@localhost:24781/ai_db")
+                database_url=SecretStr("postgresql://user:db-secret-pass@localhost:5432/ai_db")
             ),
-            redis=RedisConfig(redis_url=SecretStr("redis://:redis-secret@localhost:31942")),
+            redis=RedisConfig(redis_url=SecretStr("redis://:redis-secret@localhost:6379")),
             qdrant=QdrantConfig(qdrant_api_key=SecretStr("qdrant-secret-key")),
         ),
     )
@@ -79,10 +79,10 @@ def test_domain_validators_reject_invalid_values() -> None:
         PostgresConfig(database_url=SecretStr("mysql://user:pass@localhost:3306/db"))
 
     with pytest.raises(ValidationError):
-        RedisConfig(redis_url=SecretStr("http://localhost:31942"))
+        RedisConfig(redis_url=SecretStr("http://localhost:6379"))
 
     with pytest.raises(ValidationError):
-        QdrantConfig(qdrant_url="tcp://localhost:27519")
+        QdrantConfig(qdrant_url="tcp://localhost:6333")
 
 
 def test_production_mode_fails_fast_when_critical_settings_missing() -> None:

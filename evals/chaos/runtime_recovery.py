@@ -70,7 +70,7 @@ async def run_recovery(redis_url: str) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Redis stream recovery smoke test")
-    parser.add_argument("--redis-url", default="redis://127.0.0.1:31942")
+    parser.add_argument("--redis-url", default="redis://127.0.0.1:6379")
     parser.add_argument("--output", default=None)
     args = parser.parse_args()
     result = asyncio.run(run_recovery(args.redis_url))

@@ -1,0 +1,55 @@
+{
+  "levels": [
+    1,
+    4
+  ],
+  "max_concurrent_runs": 4,
+  "request_timeout_seconds": 60.0,
+  "simulated_llm": {
+    "ttft_ms": 120.0,
+    "chunks": 4,
+    "chunk_interval_ms": 1.0
+  },
+  "memory_profile": false,
+  "stateless": false,
+  "warmup_level": 0,
+  "budget": {
+    "p95_ttft_ms": 3000.0,
+    "loop_lag_ms": 1000.0,
+    "error_rate": 0.02
+  },
+  "results": [
+    {
+      "concurrency": 1,
+      "ok": 1,
+      "shed_429_or_503": 0,
+      "errors": 0,
+      "p50_ttft_ms": 991.4,
+      "p95_ttft_ms": 991.4,
+      "p99_ttft_ms": 991.4,
+      "p95_total_ms": 991.5,
+      "p99_total_ms": 991.5,
+      "loop_lag_max_ms": 247.5,
+      "throughput_requests_per_second": 1.0,
+      "peak_memory_delta_mb": 0.0,
+      "error_rate": 0.0,
+      "budget_pass": 1
+    },
+    {
+      "concurrency": 4,
+      "ok": 4,
+      "shed_429_or_503": 0,
+      "errors": 0,
+      "p50_ttft_ms": 1704.0,
+      "p95_ttft_ms": 1707.1,
+      "p99_ttft_ms": 1707.1,
+      "p95_total_ms": 1707.2,
+      "p99_total_ms": 1707.2,
+      "loop_lag_max_ms": 728.9,
+      "throughput_requests_per_second": 2.3,
+      "peak_memory_delta_mb": 0.0,
+      "error_rate": 0.0,
+      "budget_pass": 1
+    }
+  ]
+}

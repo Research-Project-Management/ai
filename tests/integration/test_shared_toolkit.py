@@ -59,7 +59,7 @@ def test_default_app_wires_citation_guard_and_strips_phantom_markers() -> None:
     def _llm(_input: LanguageModelInput) -> AIMessage:
         return AIMessage(content="Claim [[cite:99]] stays unsupported.")
 
-    app = create_app(settings=_settings(), llm=RunnableLambda(_llm))
+    app = create_app(settings=_settings(), default_llm=RunnableLambda(_llm))
     with TestClient(app) as client:
         assert any(isinstance(g, CitationIntegrityGuard) for g in app.state.container.output_guards)
         res = client.post(
@@ -709,7 +709,7 @@ async def test_turn_mutation_journal_lifo_revert_and_endpoint() -> None:
 
     from dataclasses import replace
 
-    app = create_app(settings=_settings(), llm=RunnableLambda(lambda _: AIMessage(content="ok")))
+    app = create_app(settings=_settings(), default_llm=RunnableLambda(lambda _: AIMessage(content="ok")))
     with TestClient(app) as client:
         async with httpx.AsyncClient(transport=httpx.MockTransport(ok_handler)) as mock_http:
             app.state.container = replace(app.state.container, shared_http_client=mock_http)

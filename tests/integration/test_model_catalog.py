@@ -52,7 +52,7 @@ def _test_settings() -> Settings:
 
 
 def test_models_endpoint_requires_key_and_returns_catalog() -> None:
-    app = create_app(settings=_test_settings(), llm=_stub_llm())
+    app = create_app(settings=_test_settings(), default_llm=_stub_llm())
     with TestClient(app) as client:
         unauth = client.get("/models")
         assert unauth.status_code == 401

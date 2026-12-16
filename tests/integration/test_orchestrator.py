@@ -315,7 +315,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
     )
     app = create_app(
         settings=_test_settings(),
-        llm=_make_stub("unused"),
+        default_llm=_make_stub("unused"),
         orchestrator_llm=_make_stub(router_json),
         registry=registry,
     )
@@ -373,7 +373,7 @@ def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
 
     app = create_app(
         settings=_test_settings(),
-        llm=synth_model,
+        default_llm=synth_model,
         orchestrator_llm=control_model,
         registry=registry,
     )

@@ -79,7 +79,7 @@ async def _poll_until_settled(
 
 
 async def test_ingest_endpoint_enqueues_202_and_polls_to_completion() -> None:
-    app: FastAPI = create_app(settings=_test_settings(), llm=_stub_llm())
+    app: FastAPI = create_app(settings=_test_settings(), default_llm=_stub_llm())
     headers = {"X-Internal-Key": "test-key"}
     async with (
         app.router.lifespan_context(app),
@@ -129,7 +129,7 @@ async def test_ingest_endpoint_enqueues_202_and_polls_to_completion() -> None:
 
 
 async def test_ingest_failed_job_records_error() -> None:
-    app: FastAPI = create_app(settings=_test_settings(), llm=_stub_llm())
+    app: FastAPI = create_app(settings=_test_settings(), default_llm=_stub_llm())
     headers = {"X-Internal-Key": "test-key"}
     async with (
         app.router.lifespan_context(app),
@@ -177,7 +177,7 @@ async def test_ingest_queue_full_returns_429() -> None:
 
     app: FastAPI = create_app(
         settings=_test_settings(max_concurrency=1, max_queue_size=1),
-        llm=_stub_llm(),
+        default_llm=_stub_llm(),
     )
     headers = {"X-Internal-Key": "test-key"}
     blocking_pipeline = _BlockingPipeline(

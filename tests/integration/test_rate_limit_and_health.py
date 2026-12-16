@@ -213,7 +213,7 @@ def test_per_space_rate_limit_enforces_429_and_isolates_spaces() -> None:
                 window_seconds=60,
             )
         ),
-        llm=_stub_llm(),
+        default_llm=_stub_llm(),
     )
     headers = {"X-Internal-Key": "test-key"}
     with TestClient(app) as client:
@@ -277,7 +277,7 @@ def test_disabled_rate_limiter_never_throttles() -> None:
                 window_seconds=60,
             )
         ),
-        llm=_stub_llm(),
+        default_llm=_stub_llm(),
     )
     headers = {"X-Internal-Key": "test-key"}
     with TestClient(app) as client:
@@ -343,7 +343,7 @@ def test_deep_health_returns_200_or_503_based_on_required_probes() -> None:
     )
     app_ok = create_app(
         settings=_test_settings(),
-        llm=_stub_llm(),
+        default_llm=_stub_llm(),
         health_probes=healthy_probes,
     )
     with TestClient(app_ok) as client:
@@ -364,7 +364,7 @@ def test_deep_health_returns_200_or_503_based_on_required_probes() -> None:
     )
     app_bad = create_app(
         settings=_test_settings(),
-        llm=_stub_llm(),
+        default_llm=_stub_llm(),
         health_probes=degraded_probes,
     )
     with TestClient(app_bad) as client:

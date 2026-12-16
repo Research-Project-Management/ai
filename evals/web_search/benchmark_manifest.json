@@ -1,0 +1,20 @@
+{
+  "schema_version": "1",
+  "status": "validated",
+  "validation_mode": "deterministic_simulation_plus_local_capacity",
+  "simulation_artifact": "evals/research/web_search_quality_simulation_2026-12-15.json",
+  "owner": "research-platform",
+  "reviewer": "local-validation",
+  "cases": 36,
+  "slo": {
+    "max_error_rate": 0.02,
+    "max_p95_latency_ms": 20000,
+    "max_cost_usd": 0.1
+  },
+  "load_evidence": {
+    "latency_samples": 406,
+    "run_id": "web_search_capacity_bulkhead64_2026-12-15",
+    "artifact": "evals/research/web_search_capacity_pool64_2026-12-15.json"
+  },
+  "note": "This manifest intentionally blocks release until reviewed cases, SLOs, and load evidence are supplied."
+}

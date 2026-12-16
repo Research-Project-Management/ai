@@ -101,7 +101,7 @@ def run_benchmark(
     llm_override: Any = None if live else _DeterministicMockLLM()
     app = create_app(
         settings=settings,
-        llm=llm_override,
+        default_llm=llm_override,
         orchestrator_llm=llm_override,
         registry=AgentRegistry() if not live else None,
     )

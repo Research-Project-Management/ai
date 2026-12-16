@@ -959,7 +959,7 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                     "data": {
                         "workItem": {
                             "id": "wi-9",
-                            "projectId": "p1",
+                            "spaceId": "p1",
                             "identifier": "FLUX-9",
                             "title": "Moved item",
                             "columnId": "col-1",
@@ -977,7 +977,7 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
                     "data": {
                         "workItem": {
                             "id": "wi-9",
-                            "projectId": "p1",
+                            "spaceId": "p1",
                             "identifier": "FLUX-9",
                             "title": "Moved item",
                             "archivedAt": "2026-12-02T00:00:00Z",
@@ -1035,7 +1035,7 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
     assert ("GET", "/api/v1/spaces/p1/work-items") in paths_seen
     assert ("POST", "/api/v1/spaces/p1/work-items") in paths_seen
     assert ("GET", "/api/v1/analytics/your-work") in paths_seen
-    assert your_work_params == [{"spaceId": "p1", "projectId": "p1"}]
+    assert your_work_params == [{"spaceId": "p1"}]
     assert ("POST", "/api/v1/spaces/p1/work-items/wi-9/assign") in paths_seen
     assert ("POST", "/api/v1/spaces/p1/work-items/wi-9/unassign") in paths_seen
     assert ("GET", "/api/v1/spaces/p1/activities") in paths_seen
@@ -1077,7 +1077,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
 
     app = create_app(
         settings=_test_settings(),
-        llm=agent_stub,
+        default_llm=agent_stub,
         orchestrator_llm=router_stub,
         project_gateway=fake_gw,
     )
@@ -1134,7 +1134,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
     approve_mod = build_project_module(llm=approve_llm, gateway=approve_gw)
     approve_app = create_app(
         settings=_test_settings(hitl_policy="destructive"),
-        llm=approve_llm,
+        default_llm=approve_llm,
         registry=AgentRegistry([approve_mod.agent_definition]),
         project_gateway=approve_gw,
     )
@@ -1192,7 +1192,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
     reject_mod = build_project_module(llm=reject_llm, gateway=reject_gw)
     reject_app = create_app(
         settings=_test_settings(hitl_policy="destructive"),
-        llm=reject_llm,
+        default_llm=reject_llm,
         registry=AgentRegistry([reject_mod.agent_definition]),
         project_gateway=reject_gw,
     )

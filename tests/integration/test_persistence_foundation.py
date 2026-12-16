@@ -424,7 +424,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
 
     app = create_app(
         settings=_test_settings(),
-        llm=_stub_llm("unused"),
+        default_llm=_stub_llm("unused"),
         orchestrator_llm=router_stub,
         registry=registry,
         input_guards=(DefaultInputGuard(max_message_chars=25),),
@@ -460,7 +460,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
 
     sse_app = create_app(
         settings=_test_settings(),
-        llm=_SlowStreamingChatModel(tokens=["hel", "lo"], delay_seconds=0.0),
+        default_llm=_SlowStreamingChatModel(tokens=["hel", "lo"], delay_seconds=0.0),
     )
     with TestClient(sse_app) as client:
         sse_res = client.post(

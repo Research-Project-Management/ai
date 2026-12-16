@@ -1,0 +1,106 @@
+{
+  "levels": [
+    10,
+    32,
+    64,
+    100,
+    200
+  ],
+  "max_concurrent_runs": 64,
+  "request_timeout_seconds": 60.0,
+  "simulated_llm": {
+    "ttft_ms": 120.0,
+    "chunks": 16,
+    "chunk_interval_ms": 12.0
+  },
+  "memory_profile": false,
+  "stateless": false,
+  "warmup_level": 10,
+  "budget": {
+    "p95_ttft_ms": 3000.0,
+    "loop_lag_ms": 1000.0,
+    "error_rate": 0.02
+  },
+  "results": [
+    {
+      "concurrency": 10,
+      "ok": 10,
+      "shed_429_or_503": 0,
+      "errors": 0,
+      "p50_ttft_ms": 9552.4,
+      "p95_ttft_ms": 11190.8,
+      "p99_ttft_ms": 11190.8,
+      "p95_total_ms": 11191.9,
+      "p99_total_ms": 11191.9,
+      "loop_lag_max_ms": 2909.4,
+      "throughput_requests_per_second": 0.9,
+      "peak_memory_delta_mb": 0.0,
+      "error_rate": 0.0,
+      "budget_pass": 0
+    },
+    {
+      "concurrency": 32,
+      "ok": 32,
+      "shed_429_or_503": 0,
+      "errors": 0,
+      "p50_ttft_ms": 22975.1,
+      "p95_ttft_ms": 26601.0,
+      "p99_ttft_ms": 26642.4,
+      "p95_total_ms": 26601.4,
+      "p99_total_ms": 26642.6,
+      "loop_lag_max_ms": 11065.0,
+      "throughput_requests_per_second": 1.2,
+      "peak_memory_delta_mb": 0.0,
+      "error_rate": 0.0,
+      "budget_pass": 0
+    },
+    {
+      "concurrency": 64,
+      "ok": 64,
+      "shed_429_or_503": 0,
+      "errors": 0,
+      "p50_ttft_ms": 48521.3,
+      "p95_ttft_ms": 52216.4,
+      "p99_ttft_ms": 52222.5,
+      "p95_total_ms": 52216.6,
+      "p99_total_ms": 52222.7,
+      "loop_lag_max_ms": 12613.5,
+      "throughput_requests_per_second": 1.2,
+      "peak_memory_delta_mb": 0.0,
+      "error_rate": 0.0,
+      "budget_pass": 0
+    },
+    {
+      "concurrency": 100,
+      "ok": 44,
+      "shed_429_or_503": 36,
+      "errors": 20,
+      "p50_ttft_ms": 51678.1,
+      "p95_ttft_ms": 58017.5,
+      "p99_ttft_ms": 58023.7,
+      "p95_total_ms": 58017.7,
+      "p99_total_ms": 58023.9,
+      "loop_lag_max_ms": 13580.7,
+      "throughput_requests_per_second": 0.7,
+      "peak_memory_delta_mb": 0.0,
+      "error_rate": 0.2,
+      "budget_pass": 0
+    },
+    {
+      "concurrency": 200,
+      "ok": 64,
+      "shed_429_or_503": 136,
+      "errors": 0,
+      "p50_ttft_ms": 34516.9,
+      "p95_ttft_ms": 36269.9,
+      "p99_ttft_ms": 36276.2,
+      "p95_total_ms": 36269.9,
+      "p99_total_ms": 36276.3,
+      "loop_lag_max_ms": 5925.7,
+      "throughput_requests_per_second": 1.8,
+      "peak_memory_delta_mb": 0.0,
+      "error_rate": 0.0,
+      "budget_pass": 0
+    }
+  ]
+}

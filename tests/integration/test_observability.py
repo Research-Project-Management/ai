@@ -356,7 +356,7 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
 
     app = create_app(
         settings=_test_settings(),
-        llm=RunnableLambda(_dummy_llm),
+        default_llm=RunnableLambda(_dummy_llm),
     )
     with TestClient(app) as client:
         # 1. Missing or invalid X-Internal-Key -> 401
@@ -454,7 +454,7 @@ async def test_chat_enforces_and_records_token_budget() -> None:
 
     app = create_app(
         settings=_test_settings(),
-        llm=RunnableLambda(_dummy_llm),
+        default_llm=RunnableLambda(_dummy_llm),
     )
     headers = {"X-Internal-Key": "obs-test-key"}
     with TestClient(app) as client:
