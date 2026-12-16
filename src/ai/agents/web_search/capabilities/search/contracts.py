@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any, Literal, Protocol, Self
 from urllib.parse import urlparse
 
@@ -119,6 +120,25 @@ class SearchProvider(Protocol):
     def category(self) -> ProviderCategory: ...
 
     async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]: ...
+
+
+@dataclass(frozen=True)
+class SearchProviderResult:
+    """Operational result for one provider without changing the hit contract."""
+
+    provider: str
+    category: ProviderCategory
+    hits: tuple[SearchHit, ...] = ()
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class SearchExecution:
+    """Search outcome separating empty results from provider failures."""
+
+    hits: tuple[SearchHit, ...] = ()
+    attempted_providers: tuple[str, ...] = ()
+    failed_providers: tuple[str, ...] = ()
 
 
 class SearchCache(Protocol):

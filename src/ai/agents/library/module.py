@@ -48,38 +48,40 @@ def build_library_module(
     shared_tools: Sequence[ToolSpec] = (),
 ) -> LibraryModule:
     """Assemble Library gateway adapter, tool registry, and `library_agent` definition."""
-    cfg = config or LibraryConfig()
+    library_config = config or LibraryConfig()
     effective_max_items = (
-        cfg.max_items_per_call
-        if "max_items_per_call" in cfg.model_fields_set
-        else max(cfg.max_items_per_call, 25)
+        library_config.max_items_per_call
+        if "max_items_per_call" in library_config.model_fields_set
+        else max(library_config.max_items_per_call, 25)
     )
-    active_gateway: LibraryGateway = gateway or HttpLibraryGateway(
+    library_gateway: LibraryGateway = gateway or HttpLibraryGateway(
         base_url=backend_url,
-        timeout_seconds=cfg.timeout_seconds,
+        timeout_seconds=library_config.timeout_seconds,
         max_items_per_call=effective_max_items,
         http_client=http_client,
         internal_api_key=internal_api_key,
         circuit_breaker=circuit_breaker,
     )
-    active_tools = (tool_registry or build_default_tool_registry()).with_tools(shared_tools)
-    eff_agent_cfg = agent_config or ToolAgentConfig(
-        max_steps=cfg.max_steps,
-        tool_timeout_seconds=cfg.timeout_seconds,
-        timeout_seconds=min(300.0, max(30.0, cfg.timeout_seconds * cfg.max_steps)),
-        hitl_policy=cfg.hitl_policy,
+    library_tools = (tool_registry or build_default_tool_registry()).with_tools(shared_tools)
+    effective_agent_config = agent_config or ToolAgentConfig(
+        max_steps=library_config.max_steps,
+        tool_timeout_seconds=library_config.timeout_seconds,
+        timeout_seconds=min(
+            300.0, max(30.0, library_config.timeout_seconds * library_config.max_steps)
+        ),
+        hitl_policy=library_config.hitl_policy,
     )
-    app = LibraryApplication(gateway=active_gateway, tool_registry=active_tools)
+    application = LibraryApplication(gateway=library_gateway, tool_registry=library_tools)
     agent_definition = build_library_agent_definition(
         llm,
-        app,
-        config=eff_agent_cfg,
+        application,
+        config=effective_agent_config,
         event_publisher=event_publisher,
         hooks=hooks,
     )
     return LibraryModule(
-        gateway=active_gateway,
-        tool_registry=active_tools,
+        gateway=library_gateway,
+        tool_registry=library_tools,
         agent_definition=agent_definition,
     )
 

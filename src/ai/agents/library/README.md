@@ -8,7 +8,7 @@ organization, and confirmation-gated library mutations.
 | `manifest.py` | Stable identity and capability metadata |
 | `module.py` | Dependency composition for the library slice |
 | `entrypoint.py` | Root-state adapter |
-| `workflow/` | Internal library graph and state transitions |
+| `workflow/` | Internal library graph, runner, and state transitions |
 | `capabilities/analytics/` | Literature and collection analytics |
-| `capabilities/tools/` | Library use cases and tool definitions |
+| `capabilities/tools/` | Library use cases and tool definitions, including item lifecycle |
 | `adapters/gateway/` | Flux library transport adapters |

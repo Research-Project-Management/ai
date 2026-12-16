@@ -100,7 +100,7 @@ def _parse_work_item(item: dict[str, Any]) -> WorkItemSummary:
         identifier=str(item.get("identifier") or "").strip(),
         title=str(item.get("title") or "").strip(),
         description=str(item.get("description") or item.get("content") or "").strip()[:1000],
-        project_id=str(item.get("projectId") or project_obj.get("id") or ""),
+        project_id=str(item.get("spaceId") or project_obj.get("id") or ""),
         project_name=str(project_obj.get("name") or "").strip(),
         column_id=col_id,
         state_name=str(state_obj.get("name") or item.get("stateName") or "").strip(),
@@ -127,10 +127,9 @@ def _parse_work_item(item: dict[str, Any]) -> WorkItemSummary:
 def _extract_work_item_dict(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ProjectGatewayError(502, "Unexpected work item payload format from Backend")
-    for key in ("workItem", "item"):
-        nested = raw.get(key)
-        if isinstance(nested, dict):
-            return nested
+    nested = raw.get("workItem")
+    if isinstance(nested, dict):
+        return nested
     return raw
 
 
@@ -214,7 +213,7 @@ class WorkItemsClient:
         relation: Literal["assigned", "created", "subscribed", "all"] = "assigned",
     ) -> list[WorkItemSummary]:
         clean_pid = project_id.strip() if project_id else ""
-        params = {"spaceId": clean_pid, "projectId": clean_pid} if clean_pid else None
+        params = {"spaceId": clean_pid} if clean_pid else None
         raw = await self._transport.request("GET", "/api/v1/analytics/your-work", params=params)
         if not isinstance(raw, dict):
             return []
@@ -389,7 +388,7 @@ class WorkItemsClient:
     ) -> WorkItemComment:
         body: dict[str, Any] = {"content": content.strip()}
         if project_id:
-            body["projectId"] = project_id.strip()
+            body["spaceId"] = project_id.strip()
         raw = await self._transport.request(
             "POST",
             f"/api/v1/work-items/{encode_seg(work_item_id)}/comments",

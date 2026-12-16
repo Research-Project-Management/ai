@@ -35,6 +35,8 @@ def build_web_search_subgraph(
     builder.add_node("execute_search_and_fetch", nodes.execute_search_and_fetch)
     builder.add_node("evaluate_coverage", nodes.evaluate_coverage)
     builder.add_node("synthesize_answer", nodes.synthesize_answer)
+    builder.add_node("assess_grounding", nodes.assess_grounding)
+    builder.add_node("release_answer", nodes.release_answer)
     builder.add_edge(START, "plan_search")
     builder.add_edge("plan_search", "execute_search_and_fetch")
     builder.add_edge("execute_search_and_fetch", "evaluate_coverage")
@@ -43,5 +45,7 @@ def build_web_search_subgraph(
         _route_after_eval,
         {"retry": "plan_search", "answer": "synthesize_answer"},
     )
-    builder.add_edge("synthesize_answer", END)
+    builder.add_edge("synthesize_answer", "assess_grounding")
+    builder.add_edge("assess_grounding", "release_answer")
+    builder.add_edge("release_answer", END)
     return builder.compile()

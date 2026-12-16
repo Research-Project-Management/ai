@@ -160,6 +160,8 @@ class LibraryReadPort(Protocol):
         include_annotations: bool = True,
     ) -> ItemDetail: ...
 
+    async def get_item_state(self, scope: LibraryScope, item_id: str) -> dict[str, Any]: ...
+
     async def audit_health(
         self,
         scope: LibraryScope,
@@ -178,7 +180,7 @@ class LibraryReadPort(Protocol):
 
 
 class LibraryWritePort(Protocol):
-    """Library mutations: import, organize, notes, trash, and merge."""
+    """Library mutations: import, organize, notes, trash, restore, and merge."""
 
     async def add_paper(
         self,
@@ -227,6 +229,13 @@ class LibraryWritePort(Protocol):
     ) -> dict[str, Any]: ...
 
     async def trash_items(
+        self,
+        scope: LibraryScope,
+        *,
+        item_ids: Sequence[str],
+    ) -> dict[str, Any]: ...
+
+    async def restore_items(
         self,
         scope: LibraryScope,
         *,

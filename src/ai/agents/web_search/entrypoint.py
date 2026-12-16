@@ -18,6 +18,7 @@ from ai.agents.web_search.workflow.graph import build_web_search_subgraph
 from ai.agents.web_search.workflow.state import WebSearchState
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.research import Evidence, EvidenceSet, Finding, SourceProposal
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
@@ -147,24 +148,84 @@ def build_web_search_agent_definition(
         abstained = bool(result.get("abstain", False))
         missing_info = str(result.get("missing_info") or "")
         unresolved = (missing_info,) if (abstained and missing_info) else ()
+        research_task = state.get("research_task")
+        task_id = str(
+            getattr(research_task, "task_id", None)
+            or state.get("active_task_id")
+            or "web_search:turn"
+        )
+        request_id = str(getattr(research_task, "request_id", None) or task_id)
+        evidence_items = tuple(
+            Evidence(
+                evidence_id=str(item.evidence_id or item.source_id),
+                source_id=str(item.source_id),
+                source_kind="scholar" if str(getattr(item, "evidence_type", "")).lower() == "scholar" else "web",
+                excerpt=str(item.snippet or item.title or "Source reference"),
+                locator=item.locator or item.url,
+            )
+            for item in (result.get("citations") or ())
+            if getattr(item, "source_id", None)
+        )
+        evidence_set = EvidenceSet(
+            task_id=task_id,
+            status="insufficient" if abstained else ("sufficient" if evidence_items else "partial"),
+            items=evidence_items,
+            missing=unresolved,
+        )
+        finding = (
+            Finding(
+                finding_id=f"{task_id}:finding",
+                request_id=request_id,
+                statement=str(result.get("final_answer") or ""),
+                evidence_ids=tuple(item.evidence_id for item in evidence_items),
+            )
+            if result.get("final_answer") and evidence_items
+            else None
+        )
+        proposals = tuple(
+            SourceProposal(
+                proposal_id=f"{task_id}:source:{index}",
+                request_id=request_id,
+                url=str(item.url),
+                title=str(item.title or ""),
+                source_kind="scholar" if str(getattr(item, "evidence_type", "")).lower() == "scholar" else "web",
+                evidence_ids=(str(item.evidence_id or item.source_id),),
+                reason="Discovered by external research.",
+            )
+            for index, item in enumerate((result.get("citations") or ()), start=1)
+            if getattr(item, "url", None) and getattr(item, "source_id", None)
+        )
         return AgentResult(
             agent=AGENT_NAME,
             task_id=str(state.get("active_task_id") or ""),
             content=str(result.get("final_answer") or ""),
             status="ok",
             citations=tuple(result.get("citations") or ()),
+            evidence_set=evidence_set,
+            finding=finding,
+            source_proposals=proposals,
             artifacts={
                 "abstained": abstained,
                 "missing_info": missing_info,
                 "unresolved_questions": unresolved,
                 "verified": bool(result.get("verified", True)),
+                "grounding_status": str(result.get("grounding_status") or "not_assessed"),
+                "grounding_counts": dict(result.get("grounding_counts") or {}),
+                "answer_outcome": str(result.get("answer_outcome") or "insufficient"),
+                "release_decision": str(result.get("release_decision") or "abstain"),
+                "citation_markers_requested": int(result.get("citation_markers_requested", 0)),
+                "citation_markers_emitted": int(result.get("citation_markers_emitted", 0)),
+                "citation_markers_removed": int(result.get("citation_markers_removed", 0)),
                 "rounds": int(result.get("round_index", 1)),
                 "mode": str(result.get("planned_mode") or "hybrid"),
                 "total_raw_hits": len(result.get("raw_hits") or ()),
                 "blocked_sources": blocked_items,
+                "search_status": str(result.get("search_status") or "not_applicable"),
+                "search_provider_failures": list(result.get("search_provider_failures") or ()),
             },
             usage=raw_usage if isinstance(raw_usage, RunUsage) else RunUsage(),
-            is_final=not bool(unresolved),
+            is_final=not bool(unresolved)
+            and str(result.get("release_decision") or "abstain") != "operational_error",
         )
 
     return AgentDefinition(

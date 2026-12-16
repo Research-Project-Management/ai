@@ -17,6 +17,8 @@ from ai.shared.resilience.circuit_breaker import CircuitBreaker
 class HttpLibraryGateway:
     """Flux Backend Library APIs exposed as `read` and `write` ports with user JWT delegation."""
 
+    supports_postcondition_verification = True
+
     def __init__(
         self,
         *,

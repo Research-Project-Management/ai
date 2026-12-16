@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from typing_extensions import TypedDict
 
+from ai.agents.library.workflow.lifecycle import LibraryLifecycleEvent, LibraryOperation
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 
@@ -28,3 +29,6 @@ class LibraryState(TypedDict, total=False):
     final_answer: str
     usage: RunUsage
     done: bool
+    operation: LibraryOperation
+    lifecycle_events: list[LibraryLifecycleEvent]
+    verification: dict[str, Any]

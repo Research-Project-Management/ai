@@ -10,7 +10,7 @@ AGENT_CAPABILITIES = (
     "scholar_search",
     "safe_url_fetch",
     "domain_scoping",
-    "client_ip_sources",
+    "client_provided_sources",
     "grounded_citations",
 )
 

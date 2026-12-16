@@ -30,7 +30,8 @@ _LIBRARY_PLANNER_RULES: tuple[str, ...] = (
         "`get_item` for deep inspection of 1-2 specific items (e.g. relations or PDF annotations)."
     ),
     (
-        "Before destructive tools (`trash_items`, `merge_duplicates`), resolve real titles and IDs "
+        "Before destructive tools (`trash_items`, `merge_duplicates`) or restore (`restore_items`), "
+        "resolve real titles and IDs "
         "first (and inspect `audit_library.curation_matrix` survivorship recommendations when "
         "merging duplicates) so user confirmation displays accurate titles."
     ),

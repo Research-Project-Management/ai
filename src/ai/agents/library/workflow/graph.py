@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from langgraph.graph.state import CompiledStateGraph
 
 from ai.agents.library.capabilities.tools.application import LibraryApplication
-from ai.agents.library.workflow.nodes import LibraryWorkflowNodes
+from ai.agents.library.workflow.runner import LibraryWorkflowRunner
 from ai.agents.library.workflow.state import LibraryState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
@@ -20,20 +20,22 @@ _DEFAULT_LIBRARY_AGENT_CONFIG = ToolAgentConfig(max_steps=5, timeout_seconds=60.
 
 def build_library_subgraph(
     llm: ChatRunnable,
-    app: LibraryApplication,
+    application: LibraryApplication,
     *,
     config: ToolAgentConfig | None = None,
     event_publisher: ToolEventPublisher | None = None,
     hooks: Sequence[ToolHook] = (),
 ) -> CompiledStateGraph:
     """Compile the `plan_and_act -> policy_gate -> execute_and_verify -> synthesize_response` StateGraph."""
-    cfg = config or _DEFAULT_LIBRARY_AGENT_CONFIG
-    nodes = LibraryWorkflowNodes(
+    agent_config = config or _DEFAULT_LIBRARY_AGENT_CONFIG
+    workflow_runner = LibraryWorkflowRunner(
         llm=llm,
-        app=app,
-        agent_config=cfg,
+        application=application,
+        agent_config=agent_config,
         event_publisher=event_publisher,
         hooks=hooks,
-    ).as_node_map()
+    )
 
-    return compile_tool_agent_graph(LibraryState, nodes, max_steps=cfg.max_steps)
+    return compile_tool_agent_graph(
+        LibraryState, workflow_runner.as_node_map(), max_steps=agent_config.max_steps
+    )

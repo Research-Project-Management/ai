@@ -17,6 +17,7 @@ from ai.agents.rag.workflow.policies.verification import AnswerVerifier
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.research import Evidence, EvidenceSet, Finding
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
 from ai.shared.contracts.workflow.state import WorkflowState
@@ -209,12 +210,46 @@ def build_rag_agent_definition(
             verified=verified,
             provider_failed=bool(result.get("generation_error")),
         )
+        research_task = state.get("research_task")
+        task_id = str(
+            getattr(research_task, "task_id", None) or state.get("active_task_id") or "rag:turn"
+        )
+        request_id = str(getattr(research_task, "request_id", None) or task_id)
+        evidence_items = tuple(
+            Evidence(
+                evidence_id=str(item.evidence_id or item.source_id),
+                source_id=str(item.source_id),
+                source_kind="library" if item.source_id else "upload",
+                excerpt=str(item.snippet or item.title or "Source reference"),
+                locator=item.locator or (f"page:{item.page}" if item.page else None),
+            )
+            for item in (result.get("citations") or ())
+            if getattr(item, "source_id", None)
+        )
+        evidence_set = EvidenceSet(
+            task_id=task_id,
+            status="insufficient" if abstained else ("sufficient" if evidence_items else "partial"),
+            items=evidence_items,
+            missing=unresolved,
+        )
+        finding = (
+            Finding(
+                finding_id=f"{task_id}:finding",
+                request_id=request_id,
+                statement=str(result.get("final_answer") or ""),
+                evidence_ids=tuple(item.evidence_id for item in evidence_items),
+            )
+            if result.get("final_answer") and evidence_items
+            else None
+        )
         output = AgentResult(
             agent=AGENT_NAME,
             task_id=str(state.get("active_task_id") or ""),
             content=str(result.get("final_answer") or ""),
             status="ok",
             citations=tuple(result.get("citations") or ()),
+            evidence_set=evidence_set,
+            finding=finding,
             artifacts={
                 "abstained": abstained,
                 "evidence_verdict": evidence_verdict,

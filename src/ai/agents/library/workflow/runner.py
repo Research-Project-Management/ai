@@ -9,6 +9,11 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.agents.library.capabilities.tools.application import LibraryApplication
 from ai.agents.library.capabilities.tools.contracts import ToolResult
+from ai.agents.library.workflow.lifecycle import (
+    LibraryLifecycleEvent,
+    LibraryOperation,
+    verify_observations,
+)
 from ai.agents.library.workflow.prompts import (
     build_planner_prompt,
     build_synthesizer_prompt,
@@ -48,33 +53,33 @@ def _collect_known_titles(value: Any, out: dict[str, str], *, _depth: int = 0) -
             _collect_known_titles(elem, out, _depth=_depth + 1)
 
 
-class LibraryWorkflowNodes:
+class LibraryWorkflowRunner:
     """Driving LangGraph node runner communicating exclusively through Ring-1 `LibraryApplication`."""
 
     def __init__(
         self,
         *,
         llm: ChatRunnable,
-        app: LibraryApplication,
+        application: LibraryApplication,
         agent_config: ToolAgentConfig,
         event_publisher: ToolEventPublisher | None = None,
         hooks: Sequence[ToolHook] = (),
     ) -> None:
         self._llm = llm
-        self._app = app
+        self._application = application
         self._hooks = tuple(hooks)
         self._agent_config = agent_config
         self._events: ToolEventPublisher = event_publisher or LangGraphToolEvents("library_agent")
-        self._catalog_text = app.tool_registry.format_catalog()
+        self._catalog_text = application.tool_registry.format_catalog()
         self._planner_llm, self._native_tools_bound = bind_planner_tools(
-            llm, app.tool_registry.to_openai_tools()
+            llm, application.tool_registry.to_openai_tools()
         )
 
     async def plan_and_act(self, state: LibraryState, config: RunnableConfig) -> dict[str, Any]:
         query = str(state.get("query") or "")
         next_step = int(state.get("step", 0)) + 1
         peer_block = format_peer_findings(state.get("peer_findings") or ())
-        return await run_plan_step(
+        result = await run_plan_step(
             self._planner_llm,
             system_prompt=build_planner_prompt(
                 self._catalog_text,
@@ -94,6 +99,11 @@ class LibraryWorkflowNodes:
             max_calls=4,
             native_tools_bound=self._native_tools_bound,
         )
+        operation = state.get("operation")
+        if isinstance(operation, LibraryOperation):
+            status = "needs_clarification" if result.get("clarify_questions") else "planning"
+            result["operation"] = operation.model_copy(update={"status": status})
+        return result
 
     async def policy_gate(self, state: LibraryState, config: RunnableConfig) -> dict[str, Any]:
         observations = list(state.get("observations") or [])
@@ -108,12 +118,12 @@ class LibraryWorkflowNodes:
         return run_policy_gate(
             pending=state.get("pending_calls") or [],
             observations=observations,
-            get_spec=self._app.tool_registry.get,
+            get_spec=self._application.tool_registry.get,
             policy=self._agent_config.hitl_policy,
             step=int(state.get("step", 1)),
             id_prefix="lib",
-            build_confirmation=lambda spec, iid, args: spec.build_confirmation(
-                interrupt_id=iid, validated_args=args, known_titles=known_titles
+            build_confirmation=lambda spec, interrupt_id, tool_args: spec.build_confirmation(
+                interrupt_id=interrupt_id, validated_args=tool_args, known_titles=known_titles
             ),
             known_entity_ids=known_ids if known_ids else None,
             autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
@@ -125,10 +135,12 @@ class LibraryWorkflowNodes:
     ) -> dict[str, Any]:
         outcome = await run_tool_batch(
             approved=state.get("approved_calls") or [],
-            get_spec=self._app.tool_registry.get,
-            invoke=lambda spec, args: self._app.invoke_tool(spec, state, args),
+            get_spec=self._application.tool_registry.get,
+            invoke=lambda tool_spec, tool_args: self._application.invoke_tool(
+                tool_spec, state, tool_args
+            ),
             failure=lambda tool, msg: ToolResult(tool=tool, status="error", error=msg),
-            gateway_error=self._app.gateway_error,
+            gateway_error=self._application.gateway_error,
             events=self._events,
             config=config,
             timeout_seconds=self._agent_config.tool_timeout_seconds,
@@ -136,12 +148,45 @@ class LibraryWorkflowNodes:
             citations=state.get("citations") or [],
             hooks=self._hooks,
         )
-        return {
+        verified, verification_error = verify_observations(outcome.observations)
+        async_status = any(
+            isinstance(item.get("data"), dict)
+            and str(item["data"].get("status") or "").lower() in {"queued", "accepted", "processing"}
+            for item in outcome.observations
+        )
+        operation_verified = verified and not async_status
+        operation = state.get("operation")
+        updates: dict[str, Any] = {
             "approved_calls": [],
             "observations": outcome.observations,
             "citations": outcome.citations,
             "done": outcome.is_terminal,
+            "verification": {
+                "verified": operation_verified,
+                "async_accepted": async_status,
+                "error": verification_error,
+            },
         }
+        if isinstance(operation, LibraryOperation):
+            updates["operation"] = operation.model_copy(
+                update={
+                    "status": "queued" if async_status else ("completed" if verified else "failed"),
+                    "verified": operation_verified,
+                    "error": verification_error,
+                }
+            )
+            updates["lifecycle_events"] = [
+                LibraryLifecycleEvent(
+                    operation_id=operation.operation_id,
+                    entity_id=operation.operation_id,
+                    from_state="executing",
+                    to_state="completed" if verified else "failed",
+                    reason="tool batch postcondition verified"
+                    if verified
+                    else (verification_error or "postcondition verification failed"),
+                )
+            ]
+        return updates
 
     async def synthesize_response(
         self, state: LibraryState, config: RunnableConfig

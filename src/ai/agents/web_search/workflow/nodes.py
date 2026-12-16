@@ -26,6 +26,12 @@ from ai.agents.web_search.workflow.contracts import (
     WebSearchAgentConfig,
 )
 from ai.agents.web_search.workflow.grader import CoverageGrader, build_coverage_grader
+from ai.agents.web_search.workflow.grounding import (
+    WebGrounding,
+    claims_from_answer,
+    evidence_from_web,
+    links_from_citations,
+)
 from ai.agents.web_search.workflow.plan_parser import build_fetch_requests, parse_search_plan
 from ai.agents.web_search.workflow.prompts import (
     build_search_planner_prompt,
@@ -69,6 +75,7 @@ class WebSearchNodes:
         self._fetch_ladder = fetch_ladder
         self._cfg = agent_config
         self._grader: CoverageGrader = grader or build_coverage_grader(llm, agent_config)
+        self._grounding = WebGrounding(llm)
 
     async def plan_search(self, state: WebSearchState, config: RunnableConfig) -> dict[str, Any]:
         """Determine search strategy (`direct_url` / `scholar` / `web` / `hybrid`) and sub-queries."""
@@ -146,6 +153,8 @@ class WebSearchNodes:
         client_sources = tuple(state.get("client_sources") or ())
 
         round_hits: tuple[SearchHit, ...] = ()
+        search_status: str = "not_applicable"
+        provider_failures: list[str] = []
         if mode != "direct_url" and sub_queries:
             category = "scholar" if mode == "scholar" else "web" if mode == "web" else "hybrid"
             queries = [
@@ -158,9 +167,17 @@ class WebSearchNodes:
                 )
                 for q in sub_queries
             ]
-            round_hits = await self._search_registry.search_many(
+            search_execution = await self._search_registry.search_many_detailed(
                 queries, timeout_seconds=self._cfg.search_timeout_seconds
             )
+            round_hits = search_execution.hits
+            provider_failures = list(search_execution.failed_providers)
+            if round_hits:
+                search_status = "results"
+            elif provider_failures:
+                search_status = "provider_unavailable"
+            else:
+                search_status = "no_results"
 
         all_hits = [
             hit
@@ -212,6 +229,8 @@ class WebSearchNodes:
             "repacked_evidence": list(batch.repacked),
             "ranked_desc": list(batch.ranked_desc),
             "blocked_sources": merged_blocked,
+            "search_status": search_status,
+            "search_provider_failures": provider_failures,
         }
 
     async def evaluate_coverage(
@@ -318,6 +337,38 @@ class WebSearchNodes:
             "verified": phantom_count == 0,
             "usage": prior_usage.merge(RunUsage.from_message(response)),
         }
+
+    async def assess_grounding(
+        self, state: WebSearchState, config: RunnableConfig
+    ) -> dict[str, Any]:
+        """Assess every generated claim against only the evidence it cited."""
+        evidence = evidence_from_web(state.get("ranked_desc") or [])
+        claims = claims_from_answer(
+            str(state.get("final_answer") or ""), max_index=len(evidence)
+        )
+        links = links_from_citations(claims, evidence)
+        assessed, usage = await self._grounding.assess(
+            claims=claims, evidence=evidence, links=links, config=config
+        )
+        return {
+            "claims": claims,
+            "evidence": evidence,
+            "support_links": assessed,
+            "usage": (state.get("usage") or RunUsage()).merge(usage),
+        }
+
+    async def release_answer(
+        self, state: WebSearchState, config: RunnableConfig
+    ) -> dict[str, Any]:
+        """Project grounded answer, citations, and release decision to workflow state."""
+        del config
+        return self._grounding.release(
+            answer=str(state.get("final_answer") or ""),
+            claims=state.get("claims") or [],
+            evidence=state.get("evidence") or [],
+            links=state.get("support_links") or [],
+            abstained=bool(state.get("abstain", False)),
+        )
 
 
 __all__ = ["WebSearchNodes"]

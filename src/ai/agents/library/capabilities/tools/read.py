@@ -165,7 +165,11 @@ async def _handle_cite_items(
         style=args.style,
         export_format=args.export_format,
     )
-    return ToolResult(tool="cite_items", status="ok", data=data)
+    # Citation export is still a library read operation. Preserve item identity
+    # even when the backend returns only a BibTeX/RIS document, so the caller
+    # can audit which records produced the export.
+    citations = tuple(CitationItem(source_id=item_id) for item_id in args.item_ids)
+    return ToolResult(tool="cite_items", status="ok", data=data, citations=citations)
 
 
 def build_read_tools() -> tuple[LibraryToolSpec, ...]:

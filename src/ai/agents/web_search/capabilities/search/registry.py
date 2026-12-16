@@ -9,8 +9,10 @@ import httpx
 from ai.agents.web_search.capabilities.search.contracts import (
     SearchCache,
     SearchCategoryFilter,
+    SearchExecution,
     SearchHit,
     SearchProvider,
+    SearchProviderResult,
     SearchQuery,
 )
 from ai.agents.web_search.capabilities.search.providers import (
@@ -70,12 +72,18 @@ class SearchProviderRegistry:
         timeout_seconds: float = 10.0,
     ) -> tuple[SearchHit, ...]:
         """Fan out all matching `(query, provider)` pairs concurrently with graceful failure."""
+        return (await self.search_many_detailed(queries, timeout_seconds=timeout_seconds)).hits
+
+    async def search_many_detailed(
+        self,
+        queries: Sequence[SearchQuery],
+        *,
+        timeout_seconds: float = 10.0,
+    ) -> SearchExecution:
+        """Search without crossing categories and preserve provider failure semantics."""
         coros = []
         for query in queries:
             providers = self.by_category(query.category)
-            if not providers and query.category != "hybrid":
-                # Graceful fallback to any available providers when requested category has none
-                providers = self.by_category("hybrid")
             for provider in providers:
                 sem = self._provider_sems.setdefault(
                     provider.name, asyncio.Semaphore(self._provider_concurrency)
@@ -90,43 +98,18 @@ class SearchProviderRegistry:
                 )
 
         if not coros:
-            return ()
+            return SearchExecution()
 
         batches = await asyncio.gather(*coros)
         merged: list[SearchHit] = []
         for batch in batches:
-            merged.extend(batch)
+            merged.extend(batch.hits)
 
-        # Fallback: if web providers returned 0 hits (e.g., local SearXNG offline),
-        # retry with scholarly providers so research queries still succeed.
-        if not merged and any(q.category == "web" for q in queries):
-            scholarly = self.by_category("scholar")
-            if scholarly:
-                fallback_coros = [
-                    self._run_provider_safe(
-                        provider,
-                        SearchQuery(
-                            query=q.query,
-                            category="scholar",
-                            max_results=q.max_results,
-                            allowed_domains=q.allowed_domains,
-                            blocked_domains=q.blocked_domains,
-                        ),
-                        sem=self._provider_sems.setdefault(
-                            provider.name, asyncio.Semaphore(self._provider_concurrency)
-                        ),
-                        timeout_seconds=timeout_seconds,
-                    )
-                    for q in queries
-                    if q.category == "web"
-                    for provider in scholarly
-                ]
-                if fallback_coros:
-                    fb_batches = await asyncio.gather(*fallback_coros)
-                    for batch in fb_batches:
-                        merged.extend(batch)
-
-        return tuple(merged)
+        return SearchExecution(
+            hits=tuple(merged),
+            attempted_providers=tuple(batch.provider for batch in batches),
+            failed_providers=tuple(batch.provider for batch in batches if batch.error),
+        )
 
     @staticmethod
     async def _run_provider_safe(
@@ -135,10 +118,14 @@ class SearchProviderRegistry:
         *,
         sem: asyncio.Semaphore,
         timeout_seconds: float,
-    ) -> tuple[SearchHit, ...]:
+    ) -> SearchProviderResult:
         try:
             async with sem:
-                return await asyncio.wait_for(provider.search(query), timeout=timeout_seconds)
+                return SearchProviderResult(
+                    provider=provider.name,
+                    category=provider.category,
+                    hits=await asyncio.wait_for(provider.search(query), timeout=timeout_seconds),
+                )
         except (httpx.HTTPError, TimeoutError, ValueError, RuntimeError, OSError) as exc:
             logger.warning(
                 "Provider '%s' degraded during parallel search: %s: %s",
@@ -146,7 +133,11 @@ class SearchProviderRegistry:
                 type(exc).__name__,
                 exc,
             )
-            return ()
+            return SearchProviderResult(
+                provider=provider.name,
+                category=provider.category,
+                error=type(exc).__name__,
+            )
 
 
 def _wrap_cache(

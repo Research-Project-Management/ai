@@ -1,4 +1,4 @@
-"""Destructive Library tools gated behind mandatory human-in-the-loop approval."""
+"""Library item lifecycle tools: trash, restore, and duplicate merge."""
 
 from __future__ import annotations
 
@@ -17,6 +17,10 @@ class TrashItemsArgs(BaseModel):
 class MergeDuplicatesArgs(BaseModel):
     primary_item_id: str = Field(..., min_length=1)
     duplicate_item_ids: list[str] = Field(..., min_length=1, max_length=20)
+
+
+class RestoreItemsArgs(BaseModel):
+    item_ids: list[str] = Field(..., min_length=1, max_length=50)
 
 
 async def _handle_trash_items(
@@ -39,6 +43,15 @@ async def _handle_merge_duplicates(
         duplicate_item_ids=args.duplicate_item_ids,
     )
     return ToolResult(tool="merge_duplicates", status="ok", data=data)
+
+
+async def _handle_restore_items(
+    gateway: LibraryGateway,
+    scope: LibraryScope,
+    args: RestoreItemsArgs,
+) -> ToolResult:
+    data = await gateway.write.restore_items(scope, item_ids=args.item_ids)
+    return ToolResult(tool="restore_items", status="ok", data=data)
 
 
 def _label(item_id: str, known_titles: dict[str, str]) -> str:
@@ -79,8 +92,8 @@ def _describe_merge_confirmation(
     return description, display_args
 
 
-def build_destructive_tools() -> tuple[LibraryToolSpec, ...]:
-    """Return destructive Library tools requiring explicit user confirmation."""
+def build_lifecycle_tools() -> tuple[LibraryToolSpec, ...]:
+    """Return Library lifecycle tools with their declared risk policies."""
     return (
         LibraryToolSpec(
             name="trash_items",
@@ -105,5 +118,16 @@ def build_destructive_tools() -> tuple[LibraryToolSpec, ...]:
             idempotent=False,
             handler=_handle_merge_duplicates,
             describe_confirmation=_describe_merge_confirmation,
+        ),
+        LibraryToolSpec(
+            name="restore_items",
+            description=(
+                "Restore one or more trashed library item_ids; requires confirmation "
+                "when all writes are gated."
+            ),
+            args_schema=RestoreItemsArgs,
+            risk_tier="safe_write",
+            idempotent=False,
+            handler=_handle_restore_items,
         ),
     )

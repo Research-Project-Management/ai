@@ -27,7 +27,7 @@ from ai.agents.library.capabilities.tools.read import (
     _handle_search_items,
 )
 from ai.agents.library.capabilities.tools.registry import build_default_tool_registry
-from ai.agents.library.workflow.nodes import LibraryWorkflowNodes
+from ai.agents.library.workflow.runner import LibraryWorkflowRunner
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
@@ -222,9 +222,9 @@ async def test_policy_gate_uses_attached_items_for_known_titles(
     monkeypatch.setattr("ai.shared.workflow.gate.interrupt", _fake_interrupt)
 
     registry = build_default_tool_registry()
-    nodes = LibraryWorkflowNodes(
+    nodes = LibraryWorkflowRunner(
         llm=cast(ChatRunnable, RunnableLambda(lambda _: None)),
-        app=LibraryApplication(gateway=cast(LibraryGateway, object()), tool_registry=registry),
+        application=LibraryApplication(gateway=cast(LibraryGateway, object()), tool_registry=registry),
         agent_config=ToolAgentConfig(hitl_policy="destructive"),
     )
     await nodes.policy_gate(

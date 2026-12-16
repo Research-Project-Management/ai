@@ -23,8 +23,8 @@ from ai.agents.library.adapters.gateway.mapping import clean_str_list, normalize
 from ai.shared.gateway.transport import BackendTransport
 
 
-def _as_dict(raw: Any) -> dict[str, Any]:
-    return raw if isinstance(raw, dict) else {"result": raw}
+def _normalize_response_payload(response: Any) -> dict[str, Any]:
+    return response if isinstance(response, dict) else {"result": response}
 
 
 class LibraryWriter:
@@ -59,10 +59,10 @@ class LibraryWriter:
         body: dict[str, Any] = {"source": source, target_field: target_value}
         if collection_id and collection_id.strip():
             body["collectionId"] = collection_id.strip()
-        raw = await self._transport.request(
+        response = await self._transport.request(
             "POST", library_route(scope, "ingestion"), json_body=body
         )
-        return _as_dict(raw)
+        return _normalize_response_payload(response)
 
     async def _create_collection(
         self,
@@ -76,7 +76,7 @@ class LibraryWriter:
         body: dict[str, Any] = {"name": name.strip()}
         if parent_id and parent_id.strip():
             body["parentId"] = parent_id.strip()
-        return _as_dict(
+        return _normalize_response_payload(
             await self._transport.request(
                 "POST", library_route(scope, "collections"), json_body=body
             )
@@ -91,7 +91,7 @@ class LibraryWriter:
     ) -> dict[str, Any]:
         if not (name and name.strip()):
             raise LibraryGatewayError(400, "collection name is required for action='rename'")
-        return _as_dict(
+        return _normalize_response_payload(
             await self._transport.request(
                 "PUT",
                 collection_route(scope, collection_id),
@@ -124,7 +124,7 @@ class LibraryWriter:
                 body = {"itemIds": item_ids}
             case _:
                 assert_never(action)
-        return _as_dict(await self._transport.request("POST", path, json_body=body))
+        return _normalize_response_payload(await self._transport.request("POST", path, json_body=body))
 
     async def manage_collection(
         self,
@@ -246,12 +246,12 @@ class LibraryWriter:
                 note_route(scope, note_id),
                 json_body=body,
             )
-            return _as_dict(raw)
+            return _normalize_response_payload(raw)
 
         if item_id and item_id.strip():
             body["itemId"] = item_id.strip()
         raw = await self._transport.request("POST", library_route(scope, "notes"), json_body=body)
-        return _as_dict(raw)
+        return _normalize_response_payload(raw)
 
     async def trash_items(
         self,
@@ -268,6 +268,22 @@ class LibraryWriter:
             json_body={"itemIds": clean_ids},
         )
         return raw if isinstance(raw, dict) else {"trashed_ids": clean_ids, "result": raw}
+
+    async def restore_items(
+        self,
+        scope: LibraryScope,
+        *,
+        item_ids: Sequence[str],
+    ) -> dict[str, Any]:
+        clean_ids = clean_str_list(item_ids)
+        if not clean_ids:
+            raise LibraryGatewayError(400, "restore_items requires at least one item_id")
+        raw = await self._transport.request(
+            "POST",
+            library_route(scope, "items/bulk-restore"),
+            json_body={"itemIds": clean_ids},
+        )
+        return raw if isinstance(raw, dict) else {"restored_ids": clean_ids, "result": raw}
 
     async def merge_duplicates(
         self,
@@ -290,4 +306,4 @@ class LibraryWriter:
                 "duplicateItemIds": clean_dups,
             },
         )
-        return _as_dict(raw)
+        return _normalize_response_payload(raw)

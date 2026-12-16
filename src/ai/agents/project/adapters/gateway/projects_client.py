@@ -93,7 +93,8 @@ def _parse_label(item: dict[str, Any]) -> ProjectLabel:
 
 def _parse_activity(item: dict[str, Any]) -> ActivityEntry:
     actor = as_dict(item.get("actor"))
-    project = as_dict(item.get("project"))
+    space = as_dict(item.get("space"))
+    project = as_dict(item.get("project")) or as_dict(space.get("project"))
     return ActivityEntry(
         id=str(item.get("id") or ""),
         entity_type=str(item.get("entityType") or ""),
