@@ -82,7 +82,8 @@ class RootGraphNodes:
     def __init__(
         self,
         *,
-        default_llm: ChatRunnable,
+        default_llm: ChatRunnable | None = None,
+        llm: ChatRunnable | None = None,
         registry: AgentRegistry,
         planner: RoutePlanner,
         context_policy: ContextWindowPolicy,
@@ -110,7 +111,12 @@ class RootGraphNodes:
         fanout_mode: FanoutMode = "planned",
         replan_mode: ReplanMode = "enabled",
     ) -> None:
-        self._llm = default_llm
+        # Legacy `llm` is the primary response model when both names are supplied.
+        active_llm = llm or default_llm
+        if active_llm is None:
+            raise ValueError("default_llm or legacy llm is required")
+        fast_llm = default_llm or active_llm
+        self._llm = active_llm
         self._registry = registry
         self._planner = planner
         self._context_policy = context_policy
@@ -130,11 +136,17 @@ class RootGraphNodes:
         )
         self._harness: MultiAgentHarness = harness or MultiAgentHarness(policies=policies)
         self._invoker = OverflowResilientInvoker(
-            llm=default_llm,
+            llm=active_llm,
             context_policy=context_policy,
             compactor=self._compactor,
         )
         self._fast_invoker = self._invoker
+        if fast_llm is not active_llm:
+            self._fast_invoker = OverflowResilientInvoker(
+                llm=fast_llm,
+                context_policy=context_policy,
+                compactor=self._compactor,
+            )
         ext = extensions or OrchestratorExtensions()
         self._store = store if store is not None else ext.store
         self._space_memory = space_memory if space_memory is not None else ext.space_memory

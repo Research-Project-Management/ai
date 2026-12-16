@@ -70,7 +70,7 @@ def _echo_last_user_llm(inp: LanguageModelInput) -> AIMessage:
 def test_two_tier_rate_limit_isolates_noisy_neighbor_in_same_space() -> None:
     app = create_app(
         settings=_concurrency_settings(space_rpm=10, user_rpm=2),
-        llm=RunnableLambda(_echo_last_user_llm),
+        default_llm=RunnableLambda(_echo_last_user_llm),
     )
     with TestClient(app) as client:
         # User A sends 2 allowed requests, 3rd hits per-user 429
@@ -127,7 +127,7 @@ async def test_bulkhead_enforces_per_space_and_global_limits_with_clean_release(
 
     app = create_app(
         settings=_concurrency_settings(max_global=3, max_per_space=2),
-        llm=RunnableLambda(func=_echo_last_user_llm, afunc=_slow_llm),
+        default_llm=RunnableLambda(func=_echo_last_user_llm, afunc=_slow_llm),
     )
 
     async with app.router.lifespan_context(app):
@@ -199,7 +199,7 @@ async def test_thirty_concurrent_users_across_five_spaces_zero_contamination() -
 
     app = create_app(
         settings=_concurrency_settings(max_global=64, max_per_space=16, space_rpm=200, user_rpm=50),
-        llm=RunnableLambda(func=_echo_last_user_llm, afunc=_fast_async_llm),
+        default_llm=RunnableLambda(func=_echo_last_user_llm, afunc=_fast_async_llm),
     )
 
     async with app.router.lifespan_context(app):

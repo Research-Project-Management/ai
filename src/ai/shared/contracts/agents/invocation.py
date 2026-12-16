@@ -9,6 +9,7 @@ from typing_extensions import TypedDict
 from ai.shared.contracts.agents.handoff import AgentHandoff
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.harness import BlackboardEntry, HarnessProfile
+from ai.shared.contracts.research import ResearchTask
 from ai.shared.contracts.session import SessionSummary
 from ai.shared.contracts.workflow.context import (
     AgentScopedContext,
@@ -28,6 +29,7 @@ class AgentInvocationState(TypedDict, total=False):
     active_instruction: str
     active_source_ids: tuple[str, ...]
     active_target_urls: tuple[str, ...]
+    research_task: ResearchTask | None
     planner_delegated: bool
     handoff: AgentHandoff | None
     context_scope: AgentScopedContext | None
@@ -46,6 +48,7 @@ def project_agent_state(
     active_source_ids: tuple[str, ...],
     active_target_urls: tuple[str, ...],
     active_instruction: str,
+    research_task: ResearchTask | None = None,
     handoff: AgentHandoff | None = None,
     context_scope: AgentScopedContext | None = None,
     context: Mapping[str, Any] | None = None,
@@ -64,6 +67,7 @@ def project_agent_state(
         "active_instruction": active_instruction,
         "active_source_ids": active_source_ids,
         "active_target_urls": active_target_urls,
+        "research_task": research_task,
         "planner_delegated": bool(state.get("planner_delegated")),
         "handoff": handoff,
         "context_scope": context_scope,

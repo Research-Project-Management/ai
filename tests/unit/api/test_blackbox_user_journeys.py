@@ -82,9 +82,30 @@ class _RecordingToolLLM:
         return AIMessage(content="ok")
 
 
+class _RoutingLLM:
+    """Deterministic orchestrator model for API journey tests."""
+
+    async def ainvoke(
+        self,
+        _messages: list[BaseMessage],
+        config: RunnableConfig | None = None,
+    ) -> AIMessage:
+        del config
+        return AIMessage(
+            content=(
+                '{"task":{"intent":"answer","domains":[],"capabilities":[],'
+                '"ambiguity":"low","oos_status":"in_scope","missing_slots":[],'
+                '"classification_evidence":["test_router"],"confidence":1.0},'
+                '"execution":{"execution_mode":"direct","disposition":"direct",'
+                '"topology":"single","complexity":"simple","risk_level":"read",'
+                '"requires_evidence":false,"requires_approval":false}}'
+            )
+        )
+
+
 def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         r1 = client.post(
@@ -119,7 +140,7 @@ def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
 
 def test_slash_plan_toggles_plan_mode_and_binds_exit_plan_tool() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         on_res = client.post(
@@ -161,7 +182,7 @@ def test_slash_plan_toggles_plan_mode_and_binds_exit_plan_tool() -> None:
 
 def test_slash_review_steers_preset_and_slash_compact_runs_pre_graph() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         review_res = client.post(
@@ -199,7 +220,7 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
             AIMessage(content="Loaded literature review workflow and ready."),
         ]
     )
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         res = client.post(
@@ -217,7 +238,7 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
 
 def test_mcp_space_crud_and_extensions_endpoints() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         assert client.get("/commands", headers=HEADERS).status_code == 200
@@ -335,7 +356,7 @@ def test_specialist_shared_todo_write_and_load_skill_work_with_read_tier() -> No
 
 def test_detached_runs_endpoint_handles_slash_commands_and_rate_limit_headers() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         res = client.post(
@@ -355,7 +376,7 @@ def test_detached_runs_endpoint_handles_slash_commands_and_rate_limit_headers() 
 
 def test_mcp_rejects_ssrf_private_urls_and_refresh_404_when_missing() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         for bad_url in (
@@ -390,7 +411,7 @@ def test_direct_tool_executor_interrupt_resume_does_not_replay_llm_and_updates_p
             AIMessage(content="Executing approved plan now."),
         ]
     )
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         on_res = client.post(
@@ -485,7 +506,7 @@ def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:
             AIMessage(content="Got it — formatting your literature review in IEEE style."),
         ]
     )
-    app = create_app(settings=_test_settings(), llm=llm, registry=AgentRegistry())
+    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         paused = client.post(

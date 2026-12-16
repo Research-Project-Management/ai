@@ -39,12 +39,14 @@ def select_deterministic_route(
         has_delegation_token=has_token,
         config=config,
     )
+    context_hint = request_context.get("intent_hint") if isinstance(request_context, dict) else None
+    intent_hint = str(state.get("intent_hint") or context_hint or "").strip()
     policy_context = PolicyContext(
         query=latest_user_query(state.get("messages", [])),
         request_context=request_context,
         prior_outputs=state.get("agent_outputs", []),
         registry=authorized_registry,
-        intent_hint=(state.get("intent_hint") or "").strip() or None,
+        intent_hint=intent_hint or None,
         has_delegation_token=has_token,
     )
     classification = state.get("classification_result")

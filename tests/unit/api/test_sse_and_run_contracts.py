@@ -136,7 +136,7 @@ def test_runs_slash_command_acquires_thread_lease_and_threads_503_on_lease_outag
     leases = MemoryLeaseStore(ttl_seconds=30.0)
     app = create_app(
         settings=_test_settings(),
-        llm=RunnableLambda(lambda _: AIMessage(content="ok")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
         thread_leases=leases,
     )
     headers = {"X-Internal-Key": "test-key"}
@@ -175,7 +175,7 @@ def test_runs_slash_command_acquires_thread_lease_and_threads_503_on_lease_outag
 
     app_503 = create_app(
         settings=_test_settings(),
-        llm=RunnableLambda(lambda _: AIMessage(content="ok")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
         thread_leases=cast(Any, _UnavailableLeases()),
     )
     with TestClient(app_503) as client:
@@ -214,7 +214,7 @@ def test_knowledge_endpoints_translate_qdrant_errors_to_503() -> None:
 
     app = create_app(
         settings=_test_settings(),
-        llm=RunnableLambda(lambda _: AIMessage(content="ok")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
     )
     app.dependency_overrides[get_knowledge_store] = _DownKnowledgeStore
     headers = {"X-Internal-Key": "test-key"}

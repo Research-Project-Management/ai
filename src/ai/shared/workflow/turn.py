@@ -126,6 +126,14 @@ def extract_peer_findings(
         )
         if snippet or cite_summaries or exported_assets:
             entry: dict[str, Any] = {"agent": out.agent, "content": snippet}
+            if out.finding is not None:
+                entry["finding"] = out.finding.model_dump(mode="json")
+            if out.evidence_set is not None:
+                entry["evidence_set"] = out.evidence_set.model_dump(mode="json")
+            if out.source_proposals:
+                entry["source_proposals"] = [
+                    proposal.model_dump(mode="json") for proposal in out.source_proposals[:10]
+                ]
             if cite_summaries:
                 entry["citations"] = cite_summaries
             if exported_assets:

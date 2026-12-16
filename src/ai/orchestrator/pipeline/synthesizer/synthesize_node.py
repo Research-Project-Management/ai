@@ -56,9 +56,9 @@ async def synthesize(owner: Any, state: WorkflowState, config: RunnableConfig) -
     synth_llm_hops = 0
     if (
         len(outputs) == 1
-        and outputs[0].is_final
         and outputs[0].status == "ok"
         and outputs[0].content.strip()
+        and (outputs[0].is_final or bool(outputs[0].citations))
     ):
         content = outputs[0].content
         merged_citations = list(outputs[0].citations)

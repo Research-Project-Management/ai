@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.errors import AgentError
+from ai.shared.contracts.research import EvidenceSet, Finding, SourceProposal
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION, ContractSchemaVersion
 from ai.shared.contracts.workflow.artifacts import ArtifactEnvelope
@@ -30,6 +31,9 @@ class AgentResult(BaseModel):
     error: str | None = None
     error_detail: AgentError | None = None
     citations: tuple[CitationItem, ...] = ()
+    evidence_set: EvidenceSet | None = None
+    finding: Finding | None = None
+    source_proposals: tuple[SourceProposal, ...] = ()
     artifacts: dict[str, Any] = Field(default_factory=dict)
     artifact_envelopes: tuple[ArtifactEnvelope, ...] = ()
     usage: RunUsage = Field(default_factory=RunUsage)

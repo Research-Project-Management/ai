@@ -1,6 +1,6 @@
 """LLM provider and fallback configuration."""
 
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import SettingsConfigDict
@@ -8,7 +8,13 @@ from pydantic_settings import SettingsConfigDict
 from ai.shared.config.base import EnvConfigBase, validate_http_url
 
 ModelRoleName = Literal[
-    "default", "orchestrator", "agent", "fallback"
+    "default",
+    "orchestrator",
+    "agent",
+    "fallback",
+    "specialist",
+    "control",
+    "response",
 ]
 _REASONING_MODEL_TOKENS = ("gpt-oss", "o1", "o3", "o4", "deepseek-r1", "qwq", "qwen3")
 
@@ -96,6 +102,16 @@ class LLMConfig(EnvConfigBase):
 
     def effective_reasoning_effort(self, role: ModelRoleName, model_name: str) -> str | None:
         """Return OpenAI-compatible `reasoning_effort` for `role` when applicable to `model_name`."""
+        # Accept the pre-role-split names used by older callers while the
+        # canonical runtime uses default/orchestrator/agent/fallback.
+        role = cast(
+            ModelRoleName,
+            {
+                "specialist": "agent",
+                "control": "orchestrator",
+                "response": "default",
+            }.get(role, role),
+        )
         is_reasoning = supports_reasoning_effort(model_name)
         if role == "orchestrator":
             effort = self.orchestrator_reasoning_effort.strip().lower() if is_reasoning else ""

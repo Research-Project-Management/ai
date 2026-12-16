@@ -46,7 +46,8 @@ from ai.shared.resilience.metrics import ClassificationMetrics, StageExecutionMe
 
 def build_root_graph(
     *,
-    default_llm: ChatRunnable,
+    default_llm: ChatRunnable | None = None,
+    llm: ChatRunnable | None = None,
     orchestrator_llm: ChatRunnable | None = None,
     registry: AgentRegistry | None = None,
     planner: RoutePlanner | None = None,
@@ -78,7 +79,9 @@ def build_root_graph(
     stage_metrics: StageExecutionMetrics | None = None,
 ) -> CompiledStateGraph:
     """Build and compile the root orchestration StateGraph."""
-    active_default_llm = default_llm
+    active_default_llm = default_llm or llm
+    if active_default_llm is None:
+        raise ValueError("default_llm or legacy llm is required")
     active_orchestrator_llm = orchestrator_llm or active_default_llm
     if max_rounds < 1:
         raise ValueError("max_rounds must be >= 1")

@@ -11,8 +11,10 @@ class PostgresConfig(EnvConfigBase):
     """PostgreSQL configuration for LangGraph checkpointer and persistence."""
 
     database_url: SecretStr = Field(default=SecretStr(""))
-    pg_pool_min_size: int = Field(default=2, ge=1, le=50)
-    pg_pool_max_size: int = Field(default=10, ge=1, le=100)
+    # Stateful LangGraph runs share this pool with durable memory. The previous
+    # 10-connection default serialized checkpoint I/O under the 64-run bulkhead.
+    pg_pool_min_size: int = Field(default=4, ge=1, le=50)
+    pg_pool_max_size: int = Field(default=64, ge=1, le=100)
     pg_pool_timeout_seconds: float = Field(default=10.0, gt=0.0)
     pg_setup_on_startup: bool = Field(default=True)
     pg_checkpoint_retention_days: int = Field(default=30, ge=1, le=365)
@@ -39,7 +41,7 @@ class PostgresConfig(EnvConfigBase):
 class RedisConfig(EnvConfigBase):
     """Redis configuration split across control-plane state and ephemeral cache tiers."""
 
-    redis_url: SecretStr = Field(default=SecretStr("redis://localhost:31942"))
+    redis_url: SecretStr = Field(default=SecretStr("redis://localhost:6379"))
     redis_cache_url: SecretStr = Field(default=SecretStr(""))
     redis_socket_connect_timeout: float = Field(default=1.5, gt=0.0, le=30.0)
     redis_socket_timeout: float = Field(default=2.0, gt=0.0, le=30.0)
@@ -70,7 +72,7 @@ class RedisConfig(EnvConfigBase):
 class QdrantConfig(EnvConfigBase):
     """Qdrant vector store configuration."""
 
-    qdrant_url: str = Field(default="http://localhost:27519")
+    qdrant_url: str = Field(default="http://localhost:6333")
     qdrant_api_key: SecretStr = Field(default=SecretStr(""))
     qdrant_timeout_seconds: int = Field(default=10, ge=1, le=120)
     qdrant_prefer_grpc: bool = Field(default=False)

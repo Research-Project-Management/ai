@@ -15,7 +15,7 @@ from pydantic import SecretStr
 
 from ai.agents.rag.cache import redis as rag_redis_cache
 from ai.api.domains.conversation.chat import _invoke_prepared_sync
-from ai.api.domains.knowledge.knowledge import delete_knowledge_source, delete_space_knowledge
+from ai.api.domains.knowledge import delete_knowledge_source, delete_space_knowledge
 from ai.api.kernel.container import resolve_cache_redis
 from ai.api.kernel.lifecycle.execution import PreparedRun, build_run_spec
 from ai.api.kernel.streaming.sse import iter_graph_events

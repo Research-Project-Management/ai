@@ -40,6 +40,30 @@ def format_peer_findings(peer_findings: Sequence[Mapping[str, Any]]) -> str:
         parts: list[str] = [f"### From `{agent}`"]
         if content:
             parts.append(content)
+        typed_finding = finding.get("finding")
+        if isinstance(typed_finding, Mapping):
+            statement = str(typed_finding.get("statement") or "").strip()
+            evidence_ids = typed_finding.get("evidence_ids") or ()
+            if statement:
+                parts.append(
+                    "Finding: "
+                    + statement
+                    + (f"\nEvidence IDs: {', '.join(map(str, evidence_ids))}" if evidence_ids else "")
+                )
+        typed_evidence = finding.get("evidence_set")
+        if isinstance(typed_evidence, Mapping):
+            status = str(typed_evidence.get("status") or "").strip()
+            if status:
+                parts.append(f"Evidence status: {status}")
+        raw_proposals = finding.get("source_proposals")
+        if isinstance(raw_proposals, Sequence) and not isinstance(raw_proposals, str | bytes):
+            proposal_lines = [
+                str(item.get("url") or "").strip()
+                for item in raw_proposals[:10]
+                if isinstance(item, Mapping) and str(item.get("url") or "").strip()
+            ]
+            if proposal_lines:
+                parts.append("Source proposals:\n" + "\n".join(f"- {url}" for url in proposal_lines))
         raw_cites = finding.get("citations")
         if isinstance(raw_cites, Sequence) and not isinstance(raw_cites, str | bytes) and raw_cites:
             cite_lines: list[str] = []

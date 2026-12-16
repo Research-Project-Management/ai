@@ -62,7 +62,7 @@ def _test_settings(*, internal_api_key: str = "test-key") -> Settings:
 def test_verify_internal_key_strips_whitespace_in_secret() -> None:
     app = create_app(
         settings=_test_settings(internal_api_key="  padded-secret-key\n"),
-        llm=RunnableLambda(lambda _: AIMessage(content="ok")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
     )
     with TestClient(app) as client:
         ok = client.get("/agents", headers={"X-Internal-Key": "padded-secret-key"})
@@ -86,7 +86,7 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
 
     app = create_app(
         settings=_test_settings(),
-        llm=RunnableLambda(_recording_llm),
+        default_llm=RunnableLambda(_recording_llm),
     )
     headers = {"X-Internal-Key": "test-key"}
     with TestClient(app) as client:
@@ -160,7 +160,7 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
     )
     app = create_app(
         settings=_test_settings(),
-        llm=RunnableLambda(lambda _: AIMessage(content="ok")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
         registry=registry,
     )
     headers = {"X-Internal-Key": "test-key"}

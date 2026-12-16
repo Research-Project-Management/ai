@@ -39,6 +39,9 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.shared.contracts.runtime", "RuntimeEvent"),
     ("ai.shared.contracts.runtime", "RuntimeSnapshot"),
     ("ai.shared.contracts.governance", "GovernanceAuditEvent"),
+    ("ai.shared.contracts.research", "ResearchTask"),
+    ("ai.agents.library.workflow.lifecycle", "LibraryOperation"),
+    ("ai.agents.library.workflow.lifecycle", "LibraryLifecycleEvent"),
 )
 
 

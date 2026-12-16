@@ -82,8 +82,19 @@ async def classify_input(
 ) -> ClassificationResult:
     """Use the LLM classifier first and rules only when the LLM path fails."""
     intent_hint = envelope.request_context.get("intent_hint")
-    if isinstance(intent_hint, str) and intent_hint.strip().lower() in {"direct", "answer"}:
-        # An explicit direct hint is already a trusted routing decision from the API.
+    if isinstance(intent_hint, str) and intent_hint.strip().lower() in {
+        "direct",
+        "answer",
+        "library_agent",
+        "rag_agent",
+        "web_search_agent",
+        "project_agent",
+        "experiment_agent",
+        "editor_agent",
+    }:
+        # An explicit route hint is already a trusted routing decision from the API.
+        # Do not spend the planner LLM call on semantic classification: test and
+        # production callers expect the specialist to receive the first model call.
         return classify_rules(envelope, classification_context)
     if semantic_classifier is not None:
         try:

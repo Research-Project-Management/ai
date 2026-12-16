@@ -18,6 +18,7 @@ from ai.shared.contracts.agents.invocation import project_agent_state
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
 from ai.shared.contracts.control_plane import ContextSelectionMode, FanoutMode, ReplanMode
 from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.research import ResearchTask
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
 
@@ -137,6 +138,18 @@ class SpecialistNodeRunner:
                 mode=self._context_selection_mode,
             )
             base_context = context_scope.get("values") or {}
+            request_id = str((raw_ctx or {}).get("request_id") or "").strip()
+            research_task = ResearchTask(
+                task_id=target.task_id or f"{target.agent}-task-{len(dispatched) + 1}",
+                request_id=request_id or "orchestrator:request",
+                agent=target.agent,
+                objective=target.instruction,
+                status="running",
+                source_ids=target.source_ids,
+                target_urls=target.target_urls,
+                read_scope=target.source_ids,
+                write_scope=target.target_urls,
+            )
             projected_state = project_agent_state(
                 state,
                 active_agent=target.agent,
@@ -146,6 +159,7 @@ class SpecialistNodeRunner:
                 active_instruction=(
                     f"{target.instruction}\n\n{handoff}" if handoff else target.instruction
                 ),
+                research_task=research_task,
                 handoff=handoff_contract,
                 context_scope=context_scope,
                 context=airgap_ctx if is_air_gapped and profile.scope_airgap else base_context,

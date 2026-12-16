@@ -55,7 +55,7 @@ def test_resume_without_pending_interrupt_returns_409_across_all_endpoints() -> 
         llm_calls += 1
         return AIMessage(content="should not be called")
 
-    app = create_app(settings=_test_settings(), llm=RunnableLambda(_counting_llm))
+    app = create_app(settings=_test_settings(), default_llm=RunnableLambda(_counting_llm))
     resume_body = {
         "space_id": "space-edge",
         "chat_id": "chat-never-interrupted",
@@ -96,7 +96,7 @@ def test_chat_sync_translates_upstream_503_and_releases_thread_lease() -> None:
             )
         return AIMessage(content="Recovered after retry.")
 
-    app = create_app(settings=_test_settings(), llm=RunnableLambda(_flaky_llm))
+    app = create_app(settings=_test_settings(), default_llm=RunnableLambda(_flaky_llm))
     payload = {
         "space_id": "space-503",
         "chat_id": "chat-503-recovery",
@@ -129,7 +129,7 @@ def test_chat_sync_translates_rate_limit_and_timeout() -> None:
             body=None,
         )
 
-    app_429 = create_app(settings=_test_settings(), llm=RunnableLambda(_rate_limited_llm))
+    app_429 = create_app(settings=_test_settings(), default_llm=RunnableLambda(_rate_limited_llm))
     payload = {
         "space_id": "space-rl",
         "chat_id": "chat-rl",
@@ -146,7 +146,7 @@ def test_chat_sync_translates_rate_limit_and_timeout() -> None:
             request=httpx.Request("POST", "https://api.platform.example/v1/chat/completions")
         )
 
-    app_504 = create_app(settings=_test_settings(), llm=RunnableLambda(_timeout_llm))
+    app_504 = create_app(settings=_test_settings(), default_llm=RunnableLambda(_timeout_llm))
     with TestClient(app_504) as client:
         r_to = client.post("/chat/sync", json=payload, headers=_HEADERS)
         assert r_to.status_code == 504

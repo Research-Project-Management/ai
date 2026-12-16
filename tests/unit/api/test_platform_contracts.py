@@ -85,7 +85,7 @@ def _make_threads_app(
 async def test_delete_and_rewind_thread_return_409_when_thread_busy_and_use_get_container() -> None:
     saver = MemorySaver()
     graph = build_root_graph(
-        llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
+        default_llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
         orchestrator_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
         checkpointer=saver,
     )
@@ -413,10 +413,9 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
     monkeypatch.setattr(
         "ai.worker.build_models",
         lambda _cfg: SimpleNamespace(
-            response=None,
-            utility=None,
-            control=None,
-            specialist=None,
+                default=None,
+                orchestrator=None,
+                agent=None,
         ),
     )
     monkeypatch.setattr(

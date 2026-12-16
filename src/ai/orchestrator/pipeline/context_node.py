@@ -32,6 +32,12 @@ async def plan_context(
     explicit_direct = isinstance(intent_hint, str) and intent_hint.strip().lower() in {
         "direct",
         "answer",
+        "library_agent",
+        "rag_agent",
+        "web_search_agent",
+        "project_agent",
+        "experiment_agent",
+        "editor_agent",
     }
     if explicit_direct or (
         classification is not None
