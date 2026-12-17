@@ -1,4 +1,4 @@
-"""L3 workflow tools: todo_write, ask_user_question (supervisor-only), and exit_plan_mode."""
+"""L3 workflow tools: todo_write and ask_user_question (supervisor-only)."""
 
 from __future__ import annotations
 
@@ -23,14 +23,6 @@ class _AskUserInput(BaseModel):
         min_length=1,
         max_length=4,
         description="1 to 4 concise clarification questions with recommended options.",
-    )
-
-
-class _ExitPlanModeInput(BaseModel):
-    plan: str = Field(
-        ...,
-        min_length=10,
-        description="Markdown execution plan starting with a `# ` heading.",
     )
 
 
@@ -163,35 +155,4 @@ def create_ask_user_tool(*, is_subagent: bool = False) -> BaseTool:
             "unresolved questions in their final result. Never use this for destructive approval gates."
         ),
         args_schema=_AskUserInput,
-    )
-
-
-def create_exit_plan_mode_tool() -> BaseTool:
-    """Create `exit_plan_mode` tool that submits a Markdown plan for user review via interrupt."""
-
-    async def _run(plan: str) -> str:
-        cleaned = plan.strip()
-        if not cleaned.startswith("# "):
-            raise ValueError("Plan must start with a Markdown `# ` heading.")
-        raw_reply = interrupt({"kind": "plan_review", "plan": cleaned})
-        reply = _unwrap_resume_payload(raw_reply)
-        if not reply or reply.get("dismissed") is True:
-            return (
-                "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating space."
-            )
-        if reply.get("approved") is True:
-            return (
-                "PLAN_APPROVED: Plan approved by user. Exit Plan Mode and proceed with execution."
-            )
-        feedback = str(reply.get("feedback") or "Revise the plan based on user feedback.").strip()
-        return f"PLAN_REVISION_REQUESTED: {feedback}"
-
-    return StructuredTool.from_function(
-        coroutine=_run,
-        name="exit_plan_mode",
-        description=(
-            "Submit a finished Markdown plan (starting with `# `) for user approval before "
-            "exiting Plan Mode and starting execution."
-        ),
-        args_schema=_ExitPlanModeInput,
     )

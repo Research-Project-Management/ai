@@ -11,13 +11,6 @@ from ai.agents.editor.adapters.gateway.contracts import (
     EditorGatewayError,
     EditorScope,
 )
-from ai.agents.editor.capabilities.context.builder import (
-    build_editor_context_snapshot,
-    format_context_for_prompt,
-    normalize_compile_errors,
-)
-from ai.agents.editor.capabilities.context.latex_scanner import normalize_newlines
-from ai.agents.editor.capabilities.patching.contracts import EditorPatchProposal
 from ai.agents.editor.capabilities.tools.contracts import (
     CachedFile,
     EditorToolRegistry,
@@ -25,6 +18,13 @@ from ai.agents.editor.capabilities.tools.contracts import (
 )
 from ai.agents.editor.capabilities.tools.file_ops import find_file_by_path
 from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.domain.context.builder import (
+    build_editor_context_snapshot,
+    format_context_for_prompt,
+    normalize_compile_errors,
+)
+from ai.agents.editor.domain.context.latex_scanner import normalize_newlines
+from ai.agents.editor.domain.patching.contracts import EditorPatchProposal
 
 logger = logging.getLogger(__name__)
 

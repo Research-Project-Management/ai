@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-from ai.agents.editor.capabilities.context.audit_models import (
+from ai.agents.editor.domain.context.audit_models import (
     AuditAccumulator,
     AuditContext,
     AuditOptions,

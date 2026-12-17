@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.agents.project.capabilities.tools.application import ProjectApplication
+from ai.agents.project.application.service import ProjectApplication
 from ai.agents.project.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
 from ai.agents.project.workflow.graph import build_project_subgraph
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
@@ -36,22 +36,22 @@ def build_project_agent_definition(
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
-        raw_pid = context.get("project_id") or configurable.get("project_id")
-        project_id = str(raw_pid).strip() if isinstance(raw_pid, str) and raw_pid.strip() else None
+        raw_space = context.get("space_id") or configurable.get("space_id")
+        space_id = str(raw_space).strip() if isinstance(raw_space, str) and raw_space.strip() else None
         return {
             "peer_findings": extract_peer_findings(
                 state, exclude_agent="project_agent", include_citations=True
             ),
-            "project_id": project_id,
+            "space_id": space_id,
             "raw_context": context,
             "widgets": [],
         }
 
     def _extra_artifacts(result: Mapping[str, Any]) -> dict[str, Any]:
         extra: dict[str, Any] = {}
-        pid = result.get("project_id")
-        if isinstance(pid, str) and pid.strip():
-            extra["project_id"] = pid.strip()
+        space_id = result.get("space_id")
+        if isinstance(space_id, str) and space_id.strip():
+            extra["space_id"] = space_id.strip()
         widgets = list(result.get("widgets") or ())
         if widgets:
             extra["widgets"] = widgets

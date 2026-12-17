@@ -27,7 +27,7 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
     (
         "Check Active Project Context before calling discovery tools unnecessarily; use "
         "`list_projects` only when multiple projects exist or the active project is unspecified. "
-        "When the user is in Personal scope (no active `project_id`) and asks to create, update, "
+        "When the user is in Personal scope (no active `space_id`) and asks to create, update, "
         "or delete work items without naming a target project, call `list_projects` first: if "
         "projects exist, ask the user which Project to target from that verified list instead of "
         "guessing; if none exist, inform them to create a Project in Flux first. For personal "

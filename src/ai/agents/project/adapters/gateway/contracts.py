@@ -20,7 +20,6 @@ class ProjectScope(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     space_id: str = ""
-    project_id: str | None = None
     user_id: str = ""
 
 
@@ -48,7 +47,7 @@ class ProjectOverview(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    project_id: str
+    space_id: str
     name: str
     identifier: str = ""
     description: str = ""
@@ -118,7 +117,7 @@ class WorkItemSummary(BaseModel):
     identifier: str = ""
     title: str
     description: str = ""
-    project_id: str = ""
+    space_id: str = ""
     project_name: str = ""
     column_id: str | None = None
     state_name: str = ""
@@ -159,7 +158,7 @@ class ProjectAnalytics(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    project_id: str = ""
+    space_id: str = ""
     total_items: int = 0
     completed_items: int = 0
     in_progress_items: int = 0
@@ -201,11 +200,11 @@ class ProjectsPort(Protocol):
         priority: str | None = None,
         is_archived: bool | None = None,
     ) -> list[ProjectSummary]: ...
-    async def get_project(self, project_id: str) -> ProjectSummary: ...
-    async def get_project_overview(self, project_id: str) -> ProjectOverview: ...
+    async def get_project(self, space_id: str) -> ProjectSummary: ...
+    async def get_project_overview(self, space_id: str) -> ProjectOverview: ...
     async def update_project(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str | None = None,
         description: str | None = None,
@@ -215,30 +214,30 @@ class ProjectsPort(Protocol):
         is_archived: bool | None = None,
     ) -> ProjectSummary: ...
     async def list_members(
-        self, project_id: str, *, role: str | None = None, search: str = "", limit: int = 50
+        self, space_id: str, *, role: str | None = None, search: str = "", limit: int = 50
     ) -> list[ProjectMember]: ...
     async def add_member(
-        self, project_id: str, *, user_id: str, role: str = "contributor"
+        self, space_id: str, *, user_id: str, role: str = "contributor"
     ) -> ProjectMember: ...
     async def update_member_role(
-        self, project_id: str, user_id: str, *, role: str
+        self, space_id: str, user_id: str, *, role: str
     ) -> ProjectMember: ...
-    async def remove_member(self, project_id: str, user_id: str) -> dict[str, Any]: ...
-    async def list_workflow_states(self, project_id: str) -> list[WorkflowState]: ...
-    async def list_labels(self, project_id: str) -> list[ProjectLabel]: ...
+    async def remove_member(self, space_id: str, user_id: str) -> dict[str, Any]: ...
+    async def list_workflow_states(self, space_id: str) -> list[WorkflowState]: ...
+    async def list_labels(self, space_id: str) -> list[ProjectLabel]: ...
     async def create_label(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str,
         color: str | None = None,
         description: str | None = None,
     ) -> ProjectLabel: ...
-    async def delete_label(self, project_id: str, label_id: str) -> dict[str, Any]: ...
+    async def delete_label(self, space_id: str, label_id: str) -> dict[str, Any]: ...
     async def list_activity(
         self,
         *,
-        project_id: str | None = None,
+        space_id: str | None = None,
         actor_id: str | None = None,
         entity_type: str | None = None,
         from_date: str | None = None,
@@ -252,7 +251,7 @@ class WorkItemsPort(Protocol):
 
     async def list_work_items(
         self,
-        project_id: str,
+        space_id: str,
         *,
         column_id: str | None = None,
         state_group: str | None = None,
@@ -270,13 +269,13 @@ class WorkItemsPort(Protocol):
     async def get_my_work_items(
         self,
         *,
-        project_id: str | None = None,
+        space_id: str | None = None,
         relation: Literal["assigned", "created", "subscribed", "all"] = "assigned",
     ) -> list[WorkItemSummary]: ...
     async def get_work_item(self, work_item_id: str) -> WorkItemSummary: ...
     async def create_work_item(
         self,
-        project_id: str,
+        space_id: str,
         *,
         title: str,
         description: str | None = None,
@@ -307,37 +306,37 @@ class WorkItemsPort(Protocol):
     ) -> WorkItemSummary: ...
     async def delete_work_item(self, work_item_id: str) -> dict[str, Any]: ...
     async def archive_work_item(
-        self, work_item_id: str, *, project_id: str | None = None
+        self, work_item_id: str, *, space_id: str | None = None
     ) -> WorkItemSummary: ...
     async def assign_work_item(
-        self, project_id: str, work_item_id: str, *, assignee_id: str | None = None
+        self, space_id: str, work_item_id: str, *, assignee_id: str | None = None
     ) -> dict[str, Any]: ...
     async def list_comments(self, work_item_id: str) -> list[WorkItemComment]: ...
     async def add_comment(
-        self, work_item_id: str, *, content: str, project_id: str | None = None
+        self, work_item_id: str, *, content: str, space_id: str | None = None
     ) -> WorkItemComment: ...
 
 
 class AnalyticsPort(Protocol):
     """Project KPIs, CPM schedule analysis, CRediT breakdown, and weekly reports."""
 
-    async def get_project_analytics(self, project_id: str) -> ProjectAnalytics: ...
-    async def get_project_cpm(self, project_id: str) -> dict[str, Any]: ...
+    async def get_project_analytics(self, space_id: str) -> ProjectAnalytics: ...
+    async def get_project_cpm(self, space_id: str) -> dict[str, Any]: ...
     async def get_contribution_breakdown(
-        self, project_id: str, *, milestone_id: str | None = None
+        self, space_id: str, *, milestone_id: str | None = None
     ) -> dict[str, Any]: ...
-    async def get_weekly_report(self, project_id: str, *, days: int = 7) -> dict[str, Any]: ...
+    async def get_weekly_report(self, space_id: str, *, days: int = 7) -> dict[str, Any]: ...
 
 
 class PlanningPort(Protocol):
     """Milestones, status updates, work-item relations, project states, and item history."""
 
     async def list_milestones(
-        self, project_id: str, *, status: str | None = None
+        self, space_id: str, *, status: str | None = None
     ) -> list[dict[str, Any]]: ...
     async def create_milestone(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str,
         description: str | None = None,
@@ -346,7 +345,7 @@ class PlanningPort(Protocol):
     ) -> dict[str, Any]: ...
     async def update_milestone(
         self,
-        project_id: str,
+        space_id: str,
         milestone_id: str,
         *,
         name: str | None = None,
@@ -355,11 +354,11 @@ class PlanningPort(Protocol):
         status: str | None = None,
     ) -> dict[str, Any]: ...
     async def link_milestone_work_items(
-        self, project_id: str, milestone_id: str, *, work_item_ids: Sequence[str]
+        self, space_id: str, milestone_id: str, *, work_item_ids: Sequence[str]
     ) -> dict[str, Any]: ...
-    async def list_status_updates(self, project_id: str) -> list[dict[str, Any]]: ...
+    async def list_status_updates(self, space_id: str) -> list[dict[str, Any]]: ...
     async def create_status_update(
-        self, project_id: str, *, status: Literal["on_track", "at_risk", "off_track"], message: str
+        self, space_id: str, *, status: Literal["on_track", "at_risk", "off_track"], message: str
     ) -> dict[str, Any]: ...
     async def list_work_item_relations(self, work_item_id: str) -> list[dict[str, Any]]: ...
     async def add_work_item_relation(
@@ -368,7 +367,7 @@ class PlanningPort(Protocol):
     async def remove_work_item_relation(
         self, work_item_id: str, target_work_item_id: str
     ) -> dict[str, Any]: ...
-    async def list_project_states(self, project_id: str) -> list[dict[str, Any]]: ...
+    async def list_project_states(self, space_id: str) -> list[dict[str, Any]]: ...
     async def get_work_item_history(
         self, work_item_id: str, *, sort: Literal["asc", "desc"] = "desc"
     ) -> list[dict[str, Any]]: ...

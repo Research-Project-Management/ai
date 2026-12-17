@@ -11,12 +11,12 @@ from typing import Any, Final, Literal
 from pydantic import BaseModel, Field
 
 from ai.agents.project.adapters.gateway.contracts import WorkItemSummary
-from ai.agents.project.capabilities.analytics.widget_builder import build_work_item_overview_widget
 from ai.agents.project.capabilities.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
     ProjectToolSpec,
 )
+from ai.agents.project.domain.analytics.widget_builder import build_work_item_overview_widget
 
 _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
@@ -114,7 +114,7 @@ def project_compact_work_items(
 
 
 class ListWorkItemsArgs(BaseModel):
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None,
         description="Target project ID or name (defaults to active project).",
     )
@@ -156,7 +156,7 @@ class ListWorkItemsArgs(BaseModel):
 
 
 class GetMyWorkItemsArgs(BaseModel):
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None,
         description="Optional project filter (defaults to all projects when omitted).",
     )
@@ -183,7 +183,7 @@ class GetWorkItemArgs(BaseModel):
 async def handle_list_work_items(
     runtime: ProjectToolRuntime, args: ListWorkItemsArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="list_work_items", status="error", error=err)
 
@@ -232,7 +232,7 @@ async def handle_list_work_items(
         runtime.add_widget(build_work_item_overview_widget(items, title="Work Items Overview"))
 
     envelope: dict[str, Any] = {
-        "project_id": pid,
+        "space_id": pid,
         "total": total_matching,
         "returned": len(items),
         "truncated": total_matching > len(items),
@@ -250,13 +250,13 @@ async def handle_get_my_work_items(
     runtime: ProjectToolRuntime, args: GetMyWorkItemsArgs
 ) -> ProjectToolResult:
     pid: str | None = None
-    if args.project_id:
-        pid, err = await runtime.resolve_project_id(args.project_id)
+    if args.space_id:
+        pid, err = await runtime.resolve_space_id(args.space_id)
         if err:
             return ProjectToolResult(tool="get_my_work_items", status="error", error=err)
 
     all_items = await runtime.gateway.work_items.get_my_work_items(
-        project_id=pid,
+        space_id=pid,
         relation=args.relation,
     )
     sliced = all_items[: args.limit]

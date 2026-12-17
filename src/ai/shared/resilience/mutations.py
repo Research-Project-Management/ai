@@ -72,12 +72,18 @@ def is_turn_journal_bound() -> bool:
 
 
 def record_turn_mutation(mutation: MutationRecord) -> None:
-    """Append a mutation record to the active turn journal when bound (safe no-op otherwise)."""
+    """Append a context-complete mutation record to the active journal."""
     bound = _TURN_JOURNAL_CTX.get()
     if bound is None:
         return
     journal, space_id, trace_id = bound
-    journal.record(space_id, trace_id, mutation)
+    enriched = mutation.model_copy(
+        update={
+            "space_id": mutation.space_id or space_id,
+            "trace_id": mutation.trace_id or trace_id,
+        }
+    )
+    journal.record(space_id, trace_id, enriched)
 
 
 def record_patch_undo(
@@ -99,6 +105,8 @@ def record_patch_undo(
             entity_type=entity_type,
             entity_id=entity_id.strip(),
             label=label,
+        operation="update",
+        before_state=dict(before_state),
             undo_method=method,
             undo_path=path,
             undo_body=dict(before_state),
@@ -124,10 +132,34 @@ def record_irreversible_mutation(
             entity_id=entity_id.strip(),
             label=label,
             agent=agent,
+            operation="execute",
             undo_method="NONE",
             undo_path="",
             reversible=False,
         )
+    )
+
+
+def ensure_turn_mutation_recorded(
+    *,
+    tool: str,
+    agent: str,
+    entity_id: str,
+    label: str = "",
+) -> None:
+    """Record an explicit irreversible fallback when a successful write emitted no inverse."""
+    bound = _TURN_JOURNAL_CTX.get()
+    if bound is None:
+        return
+    journal, space_id, trace_id = bound
+    if any(item.tool == tool for item in journal.list_mutations(space_id, trace_id)):
+        return
+    record_irreversible_mutation(
+        tool=tool,
+        entity_type="mutation",
+        entity_id=entity_id,
+        label=label or tool,
+        agent=agent,
     )
 
 
@@ -287,6 +319,7 @@ __all__ = [
     "build_revert_artifact",
     "is_turn_journal_bound",
     "record_irreversible_mutation",
+    "ensure_turn_mutation_recorded",
     "record_patch_undo",
     "record_turn_mutation",
     "revert_turn_mutations",

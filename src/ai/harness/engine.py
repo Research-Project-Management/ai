@@ -380,21 +380,12 @@ class MultiAgentHarness:
         *,
         risk_tier: str,
         default_policy: str = "destructive",
-        autonomy_level: str | None = None,
         config: RunnableConfig | Mapping[str, Any] | None = None,
     ) -> ApprovalVerdict:
         """Evaluate whether a tool action may proceed, requires HITL confirmation, or is blocked."""
-        resolved_autonomy = autonomy_level
-        if resolved_autonomy is None and isinstance(config, Mapping):
-            configurable = config.get("configurable")
-            if isinstance(configurable, Mapping):
-                raw_level = configurable.get("autonomy_level")
-                if isinstance(raw_level, str):
-                    resolved_autonomy = raw_level
         return evaluate_action_approval(
             risk_tier=risk_tier,
             default_policy=default_policy,
-            autonomy_level=resolved_autonomy,
             enabled=self.resolve_profile(config).scope_airgap,
         )
 

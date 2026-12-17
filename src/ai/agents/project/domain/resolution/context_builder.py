@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ai.agents.project.capabilities.resolution.contracts import ProjectContextSnapshot
+from ai.agents.project.domain.resolution.contracts import ProjectContextSnapshot
 
 
 def format_project_context(snapshot: ProjectContextSnapshot) -> str:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from ai.agents.editor.capabilities.tabular.contracts import TableStyleOptions, TabularMatrix
+from ai.agents.editor.domain.tabular.contracts import TableStyleOptions, TabularMatrix
 
 _CURRENCY_DOLLAR_RE = re.compile(r"(?<!\\)\$(\d+(?:[.,]\d+)*)(?![\d\^_])")
 _LATEX_SPECIAL_RE = re.compile(r"(?<!\\)([_%&#$])")

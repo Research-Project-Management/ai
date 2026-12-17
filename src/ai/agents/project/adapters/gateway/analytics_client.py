@@ -17,10 +17,10 @@ class AnalyticsClient:
     def __init__(self, transport: BackendTransport) -> None:
         self._transport = transport
 
-    async def get_project_analytics(self, project_id: str) -> ProjectAnalytics:
+    async def get_project_analytics(self, space_id: str) -> ProjectAnalytics:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/spaces/{encode_seg(project_id)}/work-items/analytics",
+            f"/api/v1/spaces/{encode_seg(space_id)}/work-items/analytics",
         )
         if not isinstance(raw, dict):
             raise ProjectGatewayError(502, "Unexpected analytics payload format from Backend")
@@ -47,7 +47,7 @@ class AnalyticsClient:
             raw.get("overdueItems") if raw.get("overdueItems") is not None else raw.get("overdue")
         )
         return ProjectAnalytics(
-            project_id=project_id,
+            space_id=space_id,
             total_items=int(total_raw or 0),
             completed_items=int(completed_raw or 0),
             in_progress_items=int(in_progress_raw or 0),
@@ -77,11 +77,11 @@ class AnalyticsClient:
             ),
         )
 
-    async def get_project_cpm(self, project_id: str) -> dict[str, Any]:
+    async def get_project_cpm(self, space_id: str) -> dict[str, Any]:
         """Fetch server-side Critical Path Method (CPM), dependency cycles, and schedule violations."""
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/spaces/{encode_seg(project_id)}/work-items/cpm",
+            f"/api/v1/spaces/{encode_seg(space_id)}/work-items/cpm",
         )
         if not isinstance(raw, dict):
             return {}
@@ -98,7 +98,7 @@ class AnalyticsClient:
 
     async def get_contribution_breakdown(
         self,
-        project_id: str,
+        space_id: str,
         *,
         milestone_id: str | None = None,
     ) -> dict[str, Any]:
@@ -108,18 +108,18 @@ class AnalyticsClient:
         )
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/spaces/{encode_seg(project_id)}/analytics/breakdown",
+            f"/api/v1/spaces/{encode_seg(space_id)}/analytics/breakdown",
             params=params,
         )
         if isinstance(raw, dict) and isinstance(raw.get("data"), dict):
             return raw["data"]
         return raw if isinstance(raw, dict) else {}
 
-    async def get_weekly_report(self, project_id: str, *, days: int = 7) -> dict[str, Any]:
+    async def get_weekly_report(self, space_id: str, *, days: int = 7) -> dict[str, Any]:
         """Fetch server-generated weekly lab progress report."""
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/spaces/{encode_seg(project_id)}/analytics/report",
+            f"/api/v1/spaces/{encode_seg(space_id)}/analytics/report",
             params={"days": max(1, min(days, 90))},
         )
         if isinstance(raw, dict) and isinstance(raw.get("data"), dict):

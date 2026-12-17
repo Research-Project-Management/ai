@@ -13,7 +13,6 @@ from ai.api.kernel.admission.errors import translate_upstream_errors
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.schemas import ChatRequest
 from ai.shared.contracts.context import SpaceContext
-from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.run_control import RunUsage, ThreadLease
 from ai.shared.llm.override import LLMOverride
 
@@ -68,17 +67,7 @@ async def execute_slash_command(
             # Surface memory validation limits to the user instead of crashing with HTTP 500.
             return f"Could not save memory: {exc}", payload
 
-    mutates_checkpoint = bool(
-        graph.checkpointer is not None
-        and (
-            dispatch.force_compact
-            or (
-                dispatch.handled
-                and dispatch.context_patch
-                and isinstance(dispatch.context_patch.get("plan_mode"), bool)
-            )
-        )
-    )
+    mutates_checkpoint = bool(graph.checkpointer is not None and dispatch.force_compact)
     lease = (
         await acquire_lease(container, space, stateless=stateless) if mutates_checkpoint else None
     )
@@ -112,16 +101,6 @@ async def execute_slash_command(
                     await graph.aupdate_state(run_config, {"session_summary": summary})
 
         if dispatch.handled:
-            if (
-                dispatch.context_patch
-                and isinstance(dispatch.context_patch.get("plan_mode"), bool)
-                and graph.checkpointer is not None
-            ):
-                snap = await graph.aget_state(run_config)
-                values = snap.values if isinstance(snap.values, dict) else {}
-                prev_plan = values.get("plan_state") or PlanState()
-                next_plan = prev_plan.with_active(bool(dispatch.context_patch["plan_mode"]))
-                await graph.aupdate_state(run_config, {"plan_state": next_plan})
             return dispatch.reply, payload
     finally:
         if lease is not None:

@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.agents.editor.capabilities.tools.application import EditorApplication
+from ai.agents.editor.application.config import EditorAgentConfig
+from ai.agents.editor.application.service import EditorApplication
 from ai.agents.editor.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
-from ai.agents.editor.workflow.contracts import EditorAgentConfig
 from ai.agents.editor.workflow.graph import build_editor_subgraph
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition

@@ -10,13 +10,13 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import Any, Literal
 
-from ai.agents.editor.capabilities.tabular.contracts import (
+from ai.agents.editor.domain.tabular.contracts import (
     MetricDirection,
     TabularCell,
     TabularMatrix,
     TabularRow,
 )
-from ai.agents.editor.capabilities.tabular.heuristics import (
+from ai.agents.editor.domain.tabular.heuristics import (
     infer_metric_direction,
     is_proposed_method_name,
 )

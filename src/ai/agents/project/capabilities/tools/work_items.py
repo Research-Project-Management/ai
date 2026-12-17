@@ -24,7 +24,7 @@ from ai.shared.resilience.mutations import (
 
 class CreateWorkItemArgs(BaseModel):
     title: str = Field(..., min_length=1, max_length=300, description="Work item title.")
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None, description="Target project ID or name (defaults to active project)."
     )
     description: str | None = Field(default=None, description="Optional detailed description.")
@@ -47,7 +47,7 @@ class CreateWorkItemArgs(BaseModel):
 
 class UpdateWorkItemArgs(BaseModel):
     work_item_id: str = Field(..., min_length=1, description="Work item UUID or identifier.")
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None,
         description="Optional project ID/name used to resolve state/assignee names.",
     )
@@ -76,7 +76,7 @@ class AssignWorkItemArgs(BaseModel):
         default=None,
         description="Assignee name/email/user ID; omit or null to unassign.",
     )
-    project_id: str | None = None
+    space_id: str | None = None
 
 
 async def _resolve_work_item_project(
@@ -86,12 +86,12 @@ async def _resolve_work_item_project(
     *,
     existing_item: WorkItemSummary | None = None,
 ) -> tuple[str | None, str | None]:
-    if explicit_project or runtime.scope.project_id:
-        return await runtime.resolve_project_id(explicit_project)
+    if explicit_project or runtime.scope.space_id:
+        return await runtime.resolve_space_id(explicit_project)
     item = existing_item or await runtime.gateway.work_items.get_work_item(work_item_id)
-    if item.project_id:
-        return item.project_id, None
-    return await runtime.resolve_project_id(None)
+    if item.space_id:
+        return item.space_id, None
+    return await runtime.resolve_space_id(None)
 
 
 async def _noop_id() -> tuple[str | None, str | None]:
@@ -105,7 +105,7 @@ async def _noop_labels() -> tuple[list[str], list[str]]:
 async def handle_create_work_item(
     runtime: ProjectToolRuntime, args: CreateWorkItemArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="create_work_item", status="error", error=err)
 
@@ -203,7 +203,7 @@ async def handle_update_work_item(
     pid: str | None = None
     if needs_project:
         pid, err = await _resolve_work_item_project(
-            runtime, args.work_item_id, args.project_id, existing_item=before
+            runtime, args.work_item_id, args.space_id, existing_item=before
         )
         if err or not pid:
             return ProjectToolResult(tool="update_work_item", status="error", error=err)
@@ -269,7 +269,7 @@ async def handle_update_work_item(
 async def handle_assign_work_item(
     runtime: ProjectToolRuntime, args: AssignWorkItemArgs
 ) -> ProjectToolResult:
-    pid, err = await _resolve_work_item_project(runtime, args.work_item_id, args.project_id)
+    pid, err = await _resolve_work_item_project(runtime, args.work_item_id, args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="assign_work_item", status="error", error=err)
 
@@ -311,6 +311,7 @@ def build_work_item_write_tools() -> tuple[ProjectToolSpec, ...]:
             ),
             args_schema=CreateWorkItemArgs,
             risk_tier="write",
+            undo_policy="reversible",
             idempotent=False,
             handler=handle_create_work_item,
             describe_confirmation=_confirm_create_work_item,
@@ -323,6 +324,7 @@ def build_work_item_write_tools() -> tuple[ProjectToolSpec, ...]:
             ),
             args_schema=UpdateWorkItemArgs,
             risk_tier="write",
+            undo_policy="conditional",
             idempotent=False,
             handler=handle_update_work_item,
             describe_confirmation=_confirm_update_work_item,
@@ -332,6 +334,7 @@ def build_work_item_write_tools() -> tuple[ProjectToolSpec, ...]:
             description="Assign or unassign a work item using member name, email, or user ID.",
             args_schema=AssignWorkItemArgs,
             risk_tier="write",
+            undo_policy="irreversible",
             idempotent=False,
             handler=handle_assign_work_item,
             describe_confirmation=_confirm_assign_work_item,

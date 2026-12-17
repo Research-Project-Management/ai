@@ -6,8 +6,8 @@ from collections.abc import Sequence
 
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.agents.project.capabilities.tools.application import ProjectApplication
-from ai.agents.project.workflow.nodes import build_project_nodes
+from ai.agents.project.application.service import ProjectApplication
+from ai.agents.project.workflow.runner import build_project_nodes
 from ai.agents.project.workflow.state import ProjectState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable

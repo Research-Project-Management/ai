@@ -22,8 +22,8 @@ def render_context_policy(request_context: Mapping[str, Any] | None) -> str:
             "`library_agent` for metadata, citations, notes, or tags. Resolve deictic references "
             "only against the currently attached sources."
         )
-    project_id = str(request_context.get("project_id") or "").strip()
-    if project_id:
+    space_id = str(request_context.get("space_id") or "").strip()
+    if space_id:
         rules.append(
             "Active project ownership: route Kanban, members, milestones, and analytics to "
             "`project_agent`; route Pages, articles, and files to `editor_agent`."

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from ai.agents.editor.capabilities.tabular.contracts import MetricDirection
+from ai.agents.editor.domain.tabular.contracts import MetricDirection
 
 _MAXIMIZE_PATTERNS = frozenset(
     {

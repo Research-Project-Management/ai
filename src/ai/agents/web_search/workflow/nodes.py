@@ -20,6 +20,11 @@ from ai.agents.web_search.capabilities.ranking.triage import curate_evidence_bat
 from ai.agents.web_search.capabilities.search.contracts import SearchHit, SearchQuery
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
 from ai.agents.web_search.capabilities.search.scope import is_url_in_scope
+from ai.agents.web_search.prompting.prompts import (
+    build_search_planner_prompt,
+    build_web_synthesis_prompt,
+    format_web_evidence_block,
+)
 from ai.agents.web_search.workflow.contracts import (
     WEB_ABSTENTION_RESPONSE,
     SearchMode,
@@ -33,11 +38,6 @@ from ai.agents.web_search.workflow.grounding import (
     links_from_citations,
 )
 from ai.agents.web_search.workflow.plan_parser import build_fetch_requests, parse_search_plan
-from ai.agents.web_search.workflow.prompts import (
-    build_search_planner_prompt,
-    build_web_synthesis_prompt,
-    format_web_evidence_block,
-)
 from ai.agents.web_search.workflow.state import WebSearchState
 from ai.shared.citations.markers import sanitize_citation_markers, select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage

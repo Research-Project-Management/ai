@@ -82,6 +82,8 @@ def build_chat_graph_input(
         "messages": messages,
         "intent_hint": payload.intent_hint,
         "model_id": payload.model_id,
+        "grounding_required": payload.grounding_required,
+        "evidence_scope": payload.evidence_scope,
         "context": merged_context,
         "input_envelope": input_envelope,
     }
@@ -165,15 +167,6 @@ async def prepare_run_request(
     )
     del cancel_registry
     run_cfg = build_run_config(space)
-    raw_autonomy = (
-        payload.context.get("autonomy_level") if isinstance(payload.context, dict) else None
-    )
-    if isinstance(raw_autonomy, str) and raw_autonomy.strip().lower() in {
-        "supervised",
-        "balanced",
-        "autonomous",
-    }:
-        run_cfg.setdefault("configurable", {})["autonomy_level"] = raw_autonomy.strip().lower()
     raw_profile = (
         payload.context.get("harness_profile") if isinstance(payload.context, dict) else None
     )

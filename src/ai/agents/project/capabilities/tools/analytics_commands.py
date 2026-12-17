@@ -8,15 +8,6 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ai.agents.project.adapters.gateway.contracts import ProjectGatewayError
-from ai.agents.project.capabilities.analytics.contribution_matrix import (
-    ContributionRubricWeights,
-    evaluate_member_contributions,
-)
-from ai.agents.project.capabilities.analytics.health_audit import audit_project_health
-from ai.agents.project.capabilities.analytics.widget_builder import (
-    build_metric_summary_widget,
-    build_work_item_overview_widget,
-)
 from ai.agents.project.capabilities.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
@@ -24,6 +15,15 @@ from ai.agents.project.capabilities.tools.contracts import (
 )
 from ai.agents.project.capabilities.tools.project_reads import ProjectRefArgs
 from ai.agents.project.capabilities.tools.work_item_reads import project_compact_work_items
+from ai.agents.project.domain.analytics.contribution_matrix import (
+    ContributionRubricWeights,
+    evaluate_member_contributions,
+)
+from ai.agents.project.domain.analytics.health_audit import audit_project_health
+from ai.agents.project.domain.analytics.widget_builder import (
+    build_metric_summary_widget,
+    build_work_item_overview_widget,
+)
 
 
 class SummarizeMemberArgs(BaseModel):
@@ -32,14 +32,14 @@ class SummarizeMemberArgs(BaseModel):
         min_length=1,
         description="Member name, email, or user ID to summarize workload for.",
     )
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None,
         description="Project ID or name (defaults to active project).",
     )
 
 
 class WeeklyReportArgs(BaseModel):
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None,
         description="Target project ID or name (defaults to active project).",
     )
@@ -52,7 +52,7 @@ class WeeklyReportArgs(BaseModel):
 
 
 class MemberContributionsArgs(BaseModel):
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None,
         description="Target project ID or name (defaults to active project).",
     )
@@ -87,11 +87,11 @@ class MemberContributionsArgs(BaseModel):
 
 
 async def _fetch_breakdown_safe(
-    runtime: ProjectToolRuntime, project_id: str, milestone_id: str | None = None
+    runtime: ProjectToolRuntime, space_id: str, milestone_id: str | None = None
 ) -> dict[str, Any]:
     try:
         res = await runtime.gateway.analytics.get_contribution_breakdown(
-            project_id, milestone_id=milestone_id
+            space_id, milestone_id=milestone_id
         )
         return res if isinstance(res, dict) else {}
     except (ProjectGatewayError, OSError, TimeoutError):
@@ -102,7 +102,7 @@ async def _fetch_breakdown_safe(
 async def handle_get_workload_distribution(
     runtime: ProjectToolRuntime, args: ProjectRefArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="get_workload_distribution", status="error", error=err)
     analytics = await runtime.gateway.analytics.get_project_analytics(pid)
@@ -117,7 +117,7 @@ async def handle_get_workload_distribution(
 async def handle_get_overdue_report(
     runtime: ProjectToolRuntime, args: ProjectRefArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="get_overdue_report", status="error", error=err)
     items, _ = await runtime.gateway.work_items.list_work_items(
@@ -135,7 +135,7 @@ async def handle_get_overdue_report(
         tool="get_overdue_report",
         status="ok",
         data={
-            "project_id": pid,
+            "space_id": pid,
             "total_overdue": len(overdue),
             "overdue_items": rows,
         },
@@ -145,7 +145,7 @@ async def handle_get_overdue_report(
 async def handle_audit_project_health(
     runtime: ProjectToolRuntime, args: ProjectRefArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="audit_project_health", status="error", error=err)
 
@@ -158,7 +158,7 @@ async def handle_audit_project_health(
     report = audit_project_health(
         items,
         analytics,
-        project_id=pid,
+        space_id=pid,
         cpm=cpm_data,
         milestones=milestones,
     )
@@ -189,7 +189,7 @@ async def handle_audit_project_health(
 async def handle_summarize_member_work_items(
     runtime: ProjectToolRuntime, args: SummarizeMemberArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="summarize_member_work_items", status="error", error=err)
 
@@ -266,7 +266,7 @@ async def handle_summarize_member_work_items(
 async def handle_get_member_contributions(
     runtime: ProjectToolRuntime, args: MemberContributionsArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="get_member_contributions", status="error", error=err)
 
@@ -309,7 +309,7 @@ async def handle_get_member_contributions(
         weights=rubric,
         filter_user_id=filter_uid,
     )
-    evaluated["project_id"] = pid
+    evaluated["space_id"] = pid
     evaluated["milestone_id"] = args.milestone_id
     return ProjectToolResult(
         tool="get_member_contributions",
@@ -321,14 +321,14 @@ async def handle_get_member_contributions(
 async def handle_get_weekly_report(
     runtime: ProjectToolRuntime, args: WeeklyReportArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="get_weekly_report", status="error", error=err)
     report = await runtime.gateway.analytics.get_weekly_report(pid, days=args.days)
     return ProjectToolResult(
         tool="get_weekly_report",
         status="ok",
-        data={"project_id": pid, "days": args.days, **report},
+        data={"space_id": pid, "days": args.days, **report},
     )
 
 

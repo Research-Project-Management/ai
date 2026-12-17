@@ -1,4 +1,4 @@
-"""Application hydration use-case and Ring 1 facade for `experiment_agent`."""
+"""Experiment application service and context hydration facade."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from ai.agents.experiment.capabilities.application.contracts import (
+from ai.agents.experiment.application.contracts import (
     ExperimentToolRegistry,
     ExperimentToolRuntime,
 )
@@ -36,7 +36,6 @@ async def hydrate_experiment_space(
     ctx_map = raw_ctx if isinstance(raw_ctx, Mapping) else {}
     scope = resolve_effective_space(
         space_id=state.get("space_id"),
-        project_id=state.get("project_id"),
         user_id=state.get("user_id"),
         raw_context=ctx_map,
     )

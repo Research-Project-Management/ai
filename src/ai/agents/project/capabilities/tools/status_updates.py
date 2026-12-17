@@ -16,7 +16,7 @@ from ai.shared.resilience.mutations import MutationRecord, record_turn_mutation
 
 
 class ListStatusUpdatesArgs(BaseModel):
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None, description="Target project ID (defaults to active project)."
     )
 
@@ -32,27 +32,27 @@ class CreateStatusUpdateArgs(BaseModel):
         max_length=2000,
         description="Concise summary of progress, blockers, or milestone notes.",
     )
-    project_id: str | None = None
+    space_id: str | None = None
 
 
 async def handle_list_status_updates(
     runtime: ProjectToolRuntime, args: ListStatusUpdatesArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="list_status_updates", status="error", error=err)
     updates = await runtime.gateway.planning.list_status_updates(pid)
     return ProjectToolResult(
         tool="list_status_updates",
         status="ok",
-        data={"project_id": pid, "count": len(updates), "updates": updates},
+        data={"space_id": pid, "count": len(updates), "updates": updates},
     )
 
 
 async def handle_create_status_update(
     runtime: ProjectToolRuntime, args: CreateStatusUpdateArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="create_status_update", status="error", error=err)
     created = await runtime.gateway.planning.create_status_update(
@@ -93,6 +93,7 @@ def build_status_update_tools() -> tuple[ProjectToolSpec, ...]:
             description="Post a new project status update summarizing progress and blockers.",
             args_schema=CreateStatusUpdateArgs,
             risk_tier="write",
+            undo_policy="reversible",
             idempotent=False,
             handler=handle_create_status_update,
             describe_confirmation=_confirm_create_status_update,

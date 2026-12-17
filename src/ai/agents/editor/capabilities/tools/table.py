@@ -9,9 +9,6 @@ from typing import Any, Self
 from pydantic import BaseModel, Field, model_validator
 
 from ai.agents.editor.adapters.github.contracts import GitHubArtifactGateway
-from ai.agents.editor.capabilities.context.latex_scanner import strip_latex_comments
-from ai.agents.editor.capabilities.patching.contracts import PatchKind
-from ai.agents.editor.capabilities.patching.pipeline import build_verified_patch
 from ai.agents.editor.capabilities.tools.contracts import (
     EditorToolResult,
     EditorToolRuntime,
@@ -19,6 +16,9 @@ from ai.agents.editor.capabilities.tools.contracts import (
 )
 from ai.agents.editor.capabilities.tools.file_ops import resolve_and_cache_file
 from ai.agents.editor.capabilities.tools.table_sources import resolve_file_table_payload
+from ai.agents.editor.domain.context.latex_scanner import strip_latex_comments
+from ai.agents.editor.domain.patching.contracts import PatchKind
+from ai.agents.editor.domain.patching.pipeline import build_verified_patch
 
 _LATEX_SOURCE_EXTS = (".tex", ".bib", ".sty", ".cls")
 _SECTION_ANCHOR_RE = re.compile(r"\\(?:sub)*section\*?\{([^}]+)\}", re.IGNORECASE)

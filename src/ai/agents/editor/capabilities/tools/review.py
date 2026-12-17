@@ -7,17 +7,17 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ai.agents.editor.capabilities.context.latex_scanner import normalize_newlines
-from ai.agents.editor.capabilities.patching.matcher import (
-    find_unique_anchor,
-    offset_span_to_line_col,
-)
 from ai.agents.editor.capabilities.tools.contracts import (
     EditorToolResult,
     EditorToolRuntime,
     EditorToolSpec,
 )
 from ai.agents.editor.capabilities.tools.file_ops import find_file_by_path, resolve_and_cache_file
+from ai.agents.editor.domain.context.latex_scanner import normalize_newlines
+from ai.agents.editor.domain.patching.matcher import (
+    find_unique_anchor,
+    offset_span_to_line_col,
+)
 
 
 class ListReviewCommentsArgs(BaseModel):

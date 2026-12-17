@@ -7,9 +7,9 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.experiment.capabilities.application.contracts import ExperimentToolResult
-from ai.agents.experiment.capabilities.application.hydration import ExperimentApplication
-from ai.agents.experiment.workflow.prompts import (
+from ai.agents.experiment.application.contracts import ExperimentToolResult
+from ai.agents.experiment.application.service import ExperimentApplication
+from ai.agents.experiment.prompting.prompts import (
     build_planner_prompt,
     build_synthesizer_prompt,
     format_observations_block,
@@ -31,28 +31,28 @@ class ExperimentWorkflowNodes:
         self,
         *,
         llm: ChatRunnable,
-        app: ExperimentApplication,
+        application: ExperimentApplication,
         agent_config: ToolAgentConfig,
         event_publisher: ToolEventPublisher | None = None,
         hooks: Sequence[ToolHook] = (),
     ) -> None:
         self._llm = llm
-        self._app = app
+        self._application = application
         self._agent_config = agent_config
         self._hooks = tuple(hooks)
         self._events: ToolEventPublisher = event_publisher or LangGraphToolEvents(
             "experiment_agent"
         )
-        self._catalog_text = app.tool_registry.format_catalog()
+        self._catalog_text = application.tool_registry.format_catalog()
         self._planner_llm, self._native_tools_bound = bind_planner_tools(
-            llm, app.tool_registry.to_openai_tools()
+            llm, application.tool_registry.to_openai_tools()
         )
 
     async def hydrate_context(
         self, state: ExperimentState, config: RunnableConfig
     ) -> dict[str, Any]:
         del config
-        return await self._app.hydrate(state)
+        return await self._application.hydrate(state)
 
     async def plan_and_act(self, state: ExperimentState, config: RunnableConfig) -> dict[str, Any]:
         query = str(state.get("query") or "")
@@ -79,31 +79,29 @@ class ExperimentWorkflowNodes:
         )
 
     async def policy_gate(self, state: ExperimentState, config: RunnableConfig) -> dict[str, Any]:
-        autonomy = (config.get("configurable") or {}).get("autonomy_level")
         return run_policy_gate(
             pending=state.get("pending_calls") or [],
             observations=state.get("observations") or [],
-            get_spec=self._app.tool_registry.get,
+            get_spec=self._application.tool_registry.get,
             policy=self._agent_config.hitl_policy,
             step=int(state.get("step", 1)),
             id_prefix="exp",
             build_confirmation=lambda spec, iid, args: build_confirmation_payload(
                 interrupt_id=iid, spec=spec, validated_args=args
             ),
-            autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
             config=config,
         )
 
     async def execute_and_verify(
         self, state: ExperimentState, config: RunnableConfig
     ) -> dict[str, Any]:
-        runtime = self._app.build_runtime(state)
+        runtime = self._application.build_runtime(state)
         outcome = await run_tool_batch(
             approved=state.get("approved_calls") or [],
-            get_spec=self._app.tool_registry.get,
+            get_spec=self._application.tool_registry.get,
             invoke=lambda spec, args: spec.handler(runtime, args),
             failure=lambda tool, msg: ExperimentToolResult(tool=tool, status="error", error=msg),
-            gateway_error=self._app.gateway_error,
+            gateway_error=self._application.gateway_error,
             events=self._events,
             config=config,
             timeout_seconds=self._agent_config.tool_timeout_seconds,
@@ -147,7 +145,7 @@ class ExperimentWorkflowNodes:
 def build_experiment_nodes(
     *,
     llm: ChatRunnable,
-    app: ExperimentApplication,
+    application: ExperimentApplication,
     agent_config: ToolAgentConfig,
     event_publisher: ToolEventPublisher | None = None,
     hooks: Sequence[ToolHook] = (),
@@ -155,7 +153,7 @@ def build_experiment_nodes(
     """Build pure async LangGraph node callables for `experiment_agent`."""
     runner = ExperimentWorkflowNodes(
         llm=llm,
-        app=app,
+        application=application,
         agent_config=agent_config,
         event_publisher=event_publisher,
         hooks=hooks,

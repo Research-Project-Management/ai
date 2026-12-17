@@ -16,7 +16,6 @@ from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
 
 from ai.shared.contracts.interaction import (
-    PlanState,
     TodoItem,
     coerce_todo_items,
     validate_todo_list,
@@ -24,16 +23,10 @@ from ai.shared.contracts.interaction import (
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import (
-    McpSpaceRegistry,
-    StreamableHttpMcpTransport,
-    build_mcp_langchain_tools,
-)
 from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.interaction import (
     create_ask_user_tool,
-    create_exit_plan_mode_tool,
     create_todo_write_tool,
 )
 from ai.shared.workflow.tools import create_remember_preference_tool
@@ -41,7 +34,7 @@ from ai.shared.workflow.tools import create_remember_preference_tool
 logger = logging.getLogger(__name__)
 
 MAX_DIRECT_TOOL_ROUNDS = 3
-_SEQUENTIAL_DIRECT_TOOLS = frozenset({"ask_user_question", "exit_plan_mode"})
+_SEQUENTIAL_DIRECT_TOOLS = frozenset({"ask_user_question"})
 
 
 @dataclass(frozen=True)
@@ -50,7 +43,6 @@ class DirectToolExecutionResult:
 
     tool_messages: list[ToolMessage]
     todos: list[TodoItem] | None = None
-    plan_state: PlanState | None = None
 
 
 @dataclass(frozen=True)
@@ -58,7 +50,6 @@ class DirectToolStateDelta:
     """Typed state update produced by a stateful direct tool reducer."""
 
     todos: list[TodoItem] | None = None
-    plan_state: PlanState | None = None
 
 
 class DirectToolStateReducer(Protocol):
@@ -68,16 +59,14 @@ class DirectToolStateReducer(Protocol):
         self,
         raw_args: Any,
         result_text: str,
-        current_plan_state: PlanState | None,
     ) -> DirectToolStateDelta: ...
 
 
 def _reduce_todo_write(
     raw_args: Any,
     result_text: str,
-    current_plan_state: PlanState | None,
 ) -> DirectToolStateDelta:
-    del result_text, current_plan_state
+    del result_text
     if not (isinstance(raw_args, dict) and isinstance(raw_args.get("todos"), list)):
         return DirectToolStateDelta()
     try:
@@ -90,28 +79,8 @@ def _reduce_todo_write(
         return DirectToolStateDelta()
 
 
-def _reduce_exit_plan_mode(
-    raw_args: Any,
-    result_text: str,
-    current_plan_state: PlanState | None,
-) -> DirectToolStateDelta:
-    if not result_text.strip().startswith("PLAN_APPROVED"):
-        return DirectToolStateDelta()
-    base_plan = current_plan_state or PlanState(active=True, entered=True)
-    plan_md = str(raw_args.get("plan") or "") if isinstance(raw_args, dict) else ""
-    return DirectToolStateDelta(
-        plan_state=PlanState(
-            active=False,
-            entered=True,
-            approved=True,
-            draft=plan_md or base_plan.draft,
-        )
-    )
-
-
 DEFAULT_DIRECT_TOOL_REDUCERS: Mapping[str, DirectToolStateReducer] = {
     "todo_write": _reduce_todo_write,
-    "exit_plan_mode": _reduce_exit_plan_mode,
 }
 
 
@@ -129,8 +98,6 @@ def build_direct_toolset(
     config: RunnableConfig,
     space_memory: SpaceMemory | None = None,
     skill_registry: SkillRegistry,
-    mcp_registry: McpSpaceRegistry,
-    http_client: httpx.AsyncClient | None = None,
 ) -> list[BaseTool]:
     """Assemble the live L3/L4 toolset for the direct tool executor."""
     tools: list[BaseTool] = [
@@ -138,33 +105,11 @@ def build_direct_toolset(
         create_ask_user_tool(is_subagent=False),
         create_load_skill_tool(skill_registry),
     ]
-    plan_state = state.get("plan_state")
-    if plan_state is not None and plan_state.entered:
-        tools.append(create_exit_plan_mode_tool())
 
     space_id = resolve_space_id(state, config)
     if space_memory is not None and space_id:
         tools.append(create_remember_preference_tool(space_memory, space_id))
 
-    if space_id:
-        for server in mcp_registry.list_servers(space_id):
-            if not server.enabled:
-                continue
-            cfg = mcp_registry.get_config(space_id, server.slug)
-            descriptors = mcp_registry.list_tools(space_id, server.slug)
-            if cfg is None or not descriptors:
-                continue
-            transport = StreamableHttpMcpTransport(cfg, client=http_client)
-            secret_vals = tuple(cfg.headers.values())
-            tools.extend(
-                build_mcp_langchain_tools(
-                    descriptors,
-                    transport,
-                    tool_loading=cfg.tool_loading,
-                    server_slug=cfg.slug,
-                    secret_values=secret_vals,
-                )
-            )
     return tools
 
 
@@ -223,7 +168,6 @@ async def execute_direct_tool_calls(
     tool_calls: Sequence[Mapping[str, Any]],
     tools: Sequence[BaseTool],
     config: RunnableConfig,
-    current_plan_state: PlanState | None = None,
     state_reducers: Mapping[str, DirectToolStateReducer] = DEFAULT_DIRECT_TOOL_REDUCERS,
 ) -> DirectToolExecutionResult:
     """Execute one batch of direct tool calls in a dedicated graph node so `interrupt()` never replays LLM."""
@@ -257,23 +201,19 @@ async def execute_direct_tool_calls(
 
     tool_messages: list[ToolMessage] = []
     updated_todos: list[TodoItem] | None = None
-    updated_plan: PlanState | None = None
 
     for name, raw_args, msg in executed:
         tool_messages.append(msg)
         reducer = state_reducers.get(name)
         if reducer is not None:
             text = msg.content if isinstance(msg.content, str) else str(msg.content)
-            delta = reducer(raw_args, text, updated_plan or current_plan_state)
+            delta = reducer(raw_args, text)
             if delta.todos is not None:
                 updated_todos = delta.todos
-            if delta.plan_state is not None:
-                updated_plan = delta.plan_state
 
     return DirectToolExecutionResult(
         tool_messages=tool_messages,
         todos=updated_todos,
-        plan_state=updated_plan,
     )
 
 

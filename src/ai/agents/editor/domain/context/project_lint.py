@@ -7,14 +7,14 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ai.agents.editor.adapters.gateway.contracts import EditorCitationEntry
-from ai.agents.editor.capabilities.context.citation_audit import audit_citation_gaps
-from ai.agents.editor.capabilities.context.latex_scanner import (
+from ai.agents.editor.domain.context.citation_audit import audit_citation_gaps
+from ai.agents.editor.domain.context.latex_scanner import (
     VERBATIM_ENVS,
     extract_cite_keys,
     mask_environments,
 )
-from ai.agents.editor.capabilities.context.structure_audit import StructureAuditor
-from ai.agents.editor.capabilities.context.syntax_rules import lint_latex_syntax
+from ai.agents.editor.domain.context.structure_audit import StructureAuditor
+from ai.agents.editor.domain.context.syntax_rules import lint_latex_syntax
 
 _CITE_WARN_PREFIX = "Citation key(s) not verified in project .bib files:"
 _REF_WARN_PREFIX = "Reference label(s) not found in known page labels:"

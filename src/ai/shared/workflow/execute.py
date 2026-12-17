@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext, ToolHook
+from ai.shared.resilience.mutations import ensure_turn_mutation_recorded
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.workflow.batch import (
     BatchTracker,
@@ -170,6 +171,14 @@ async def _record_call_outcome[C: HasProvenance](
         risk_tier=_resolve_call_risk_tier(spec, args_mapping),
         status=result.status,
     )
+    risk_tier = _resolve_call_risk_tier(spec, args_mapping)
+    if result.status == "ok" and risk_tier in {"write", "destructive", "safe_write"}:
+        ensure_turn_mutation_recorded(
+            tool=spec.name,
+            agent="",
+            entity_id=call_id,
+            label=spec.name,
+        )
     current_obs = observation_of(result)
     current_obs[CALL_SIG_KEY] = call_signature(spec.name, args_mapping)
     advisory: str | None = None

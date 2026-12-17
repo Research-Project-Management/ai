@@ -8,11 +8,11 @@ from dataclasses import dataclass
 import httpx
 
 from ai.agents.experiment.adapters.http import HttpExperimentGateway
-from ai.agents.experiment.capabilities.application.contracts import ExperimentToolRegistry
-from ai.agents.experiment.capabilities.application.hydration import ExperimentApplication
-from ai.agents.experiment.capabilities.application.registry import (
+from ai.agents.experiment.application.contracts import ExperimentToolRegistry
+from ai.agents.experiment.application.registry import (
     build_default_experiment_tool_registry,
 )
+from ai.agents.experiment.application.service import ExperimentApplication
 from ai.agents.experiment.domain.ports import ExperimentGateway
 from ai.agents.experiment.entrypoint import build_experiment_agent_definition
 from ai.shared.config.agents import ExperimentConfig
@@ -49,10 +49,10 @@ def build_experiment_module(
     shared_tools: Sequence[ToolSpec] = (),
 ) -> ExperimentModule:
     """Wire Driven HTTP Adapter -> Ring 1 Application -> Driving LangGraph Workflow (`0%` skip)."""
-    cfg = config or ExperimentConfig()
+    settings = config or ExperimentConfig()
     active_gateway: ExperimentGateway = gateway or HttpExperimentGateway(
         base_url=backend_url,
-        timeout_seconds=cfg.timeout_seconds,
+        timeout_seconds=settings.timeout_seconds,
         http_client=http_client,
         internal_api_key=internal_api_key,
         circuit_breaker=circuit_breaker,
@@ -60,26 +60,26 @@ def build_experiment_module(
     active_tools = (tool_registry or build_default_experiment_tool_registry()).with_tools(
         shared_tools
     )
-    app = ExperimentApplication(
+    application = ExperimentApplication(
         gateway=active_gateway,
         tool_registry=active_tools,
     )
-    eff_agent_cfg = agent_config or ToolAgentConfig(
-        max_steps=cfg.max_steps,
-        tool_timeout_seconds=cfg.timeout_seconds,
-        timeout_seconds=min(300.0, max(45.0, cfg.timeout_seconds * cfg.max_steps)),
-        hitl_policy=cfg.hitl_policy,
+    runtime_config = agent_config or ToolAgentConfig(
+        max_steps=settings.max_steps,
+        tool_timeout_seconds=settings.timeout_seconds,
+        timeout_seconds=min(300.0, max(45.0, settings.timeout_seconds * settings.max_steps)),
+        hitl_policy=settings.hitl_policy,
     )
     agent_definition = build_experiment_agent_definition(
         llm,
-        app,
-        config=eff_agent_cfg,
+        application,
+        config=runtime_config,
         hooks=hooks,
     )
     return ExperimentModule(
         gateway=active_gateway,
         tool_registry=active_tools,
-        application=app,
+        application=application,
         agent_definition=agent_definition,
     )
 

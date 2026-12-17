@@ -7,19 +7,16 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.library.capabilities.tools.application import LibraryApplication
+from ai.agents.library.application.contracts import LibraryLifecycleEvent, LibraryOperation
+from ai.agents.library.application.service import LibraryApplication
 from ai.agents.library.capabilities.tools.contracts import ToolResult
-from ai.agents.library.workflow.lifecycle import (
-    LibraryLifecycleEvent,
-    LibraryOperation,
-    verify_observations,
-)
-from ai.agents.library.workflow.prompts import (
+from ai.agents.library.prompting.prompts import (
     build_planner_prompt,
     build_synthesizer_prompt,
     format_observations_block,
 )
 from ai.agents.library.workflow.state import LibraryState
+from ai.agents.library.workflow.verification import verify_observations
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import LangGraphToolEvents, ToolEventPublisher
@@ -114,7 +111,6 @@ class LibraryWorkflowRunner:
             observations,
             context={"attached_items": list(state.get("attached_items") or ())},
         )
-        autonomy = (config.get("configurable") or {}).get("autonomy_level")
         return run_policy_gate(
             pending=state.get("pending_calls") or [],
             observations=observations,
@@ -126,7 +122,6 @@ class LibraryWorkflowRunner:
                 interrupt_id=interrupt_id, validated_args=tool_args, known_titles=known_titles
             ),
             known_entity_ids=known_ids if known_ids else None,
-            autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
             config=config,
         )
 

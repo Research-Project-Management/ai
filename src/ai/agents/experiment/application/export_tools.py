@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ai.agents.experiment.capabilities.application.contracts import (
+from ai.agents.experiment.application.contracts import (
     ExperimentToolResult,
     ExperimentToolRuntime,
     ExperimentToolSpec,

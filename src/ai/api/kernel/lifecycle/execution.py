@@ -188,6 +188,15 @@ def build_run_spec(
         thread_leases=container.thread_leases,
         model_name=container.settings.llm.model,
         stateless=prepared.stateless,
+        grounding_required=bool(
+            prepared.input_envelope
+            and prepared.input_envelope.request_context.get("grounding_required") is True
+        ),
+        evidence_scope=(
+            str(prepared.input_envelope.request_context.get("evidence_scope") or "space")
+            if prepared.input_envelope
+            else None
+        ),
     )
 
 

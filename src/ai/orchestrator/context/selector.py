@@ -26,7 +26,6 @@ _COMMON_KEYS = frozenset(
         "active_topic",
         "space_constraints",
         "dialogue_slots",
-        "plan_mode",
         "current_artifact",
     }
 )
@@ -55,7 +54,6 @@ _AGENT_KEYS: dict[str, frozenset[str]] = {
             "document_structure_summary",
             "compile_errors",
             "use_rag",
-            "preset_id",
             "space_memory",
         }
     ),
@@ -73,18 +71,32 @@ _AGENT_KEYS: dict[str, frozenset[str]] = {
             "allowed_domains",
             "blocked_domains",
             "target_urls",
-            "preset_id",
         }
     ),
     "web_search_agent": frozenset(
-        {"external_sources", "allowed_domains", "blocked_domains", "target_urls", "search_mode", "preset_id"}
+        {
+            "external_sources",
+            "allowed_domains",
+            "blocked_domains",
+            "target_urls",
+            "search_mode",
+        }
     ),
-    "library_agent": frozenset({"documents", "attached_sources", "space_memory", "search_mode", "preset_id"}),
+    "library_agent": frozenset(
+        {"documents", "attached_sources", "space_memory", "search_mode"}
+    ),
     "project_agent": frozenset(
-        {"project_id", "project_name", "active_module", "scope_type", "experiments", "space_memory", "preset_id"}
+        {
+            "space_id",
+            "project_name",
+            "active_module",
+            "scope_type",
+            "experiments",
+            "space_memory",
+        }
     ),
     "experiment_agent": frozenset(
-        {"project_id", "active_module", "scope_type", "experiments", "space_memory", "preset_id"}
+        {"space_id", "active_module", "scope_type", "experiments", "space_memory"}
     ),
 }
 

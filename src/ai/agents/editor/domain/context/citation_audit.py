@@ -7,7 +7,7 @@ from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict
 
-from ai.agents.editor.capabilities.context.latex_scanner import (
+from ai.agents.editor.domain.context.latex_scanner import (
     VERBATIM_ENVS,
     extract_cite_keys,
     mask_environments,

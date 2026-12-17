@@ -112,6 +112,8 @@ class RunSpec:
     model_name: str = ""
     stateless: bool = False
     trace_recorder: RunTraceRecorder | None = None
+    grounding_required: bool = False
+    evidence_scope: str | None = None
 
 
 def _record_graph_span(
@@ -320,7 +322,11 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
     """Yield canonical `(event_type, data)` pairs for a LangGraph run and always release lease."""
     started = time.perf_counter()
     last_cancel_check = 0.0
-    translator = SseTranslator(specialist_names=spec.specialist_names)
+    translator = SseTranslator(
+        specialist_names=spec.specialist_names,
+        grounding_required=spec.grounding_required,
+        evidence_scope=spec.evidence_scope,
+    )
     usage_finalized = False
     completed_turn = False
     graph_span_starts: dict[str, tuple[str, str, float, str, str]] = {}

@@ -58,7 +58,6 @@ def parse_active_ui_context(raw_context: Mapping[str, Any] | None) -> ActiveExpe
 def resolve_effective_space(
     *,
     space_id: str | None,
-    project_id: str | None,
     user_id: str | None,
     raw_context: Mapping[str, Any] | None = None,
 ) -> ExperimentScope:
@@ -68,8 +67,6 @@ def resolve_effective_space(
     exp_map = exp_ctx if isinstance(exp_ctx, Mapping) else {}
 
     clean_user = str(user_id or ctx.get("user_id") or "").strip()
-    raw_pid = project_id or ctx.get("project_id")
-    clean_pid = str(raw_pid).strip() if isinstance(raw_pid, str) and raw_pid.strip() else None
     clean_space = str(space_id or ctx.get("space_id") or "").strip()
 
     explicit_scope = str(exp_map.get("scope") or ctx.get("scope_type") or "").strip().lower()
@@ -78,29 +75,26 @@ def resolve_effective_space(
             space_id=clean_space or "personal",
             effective_space_id="personal",
             scope_type="personal",
-            project_id=None,
-            user_id=clean_user,
-        )
-
-    if clean_pid:
-        return ExperimentScope(
-            space_id=clean_space or clean_pid,
-            effective_space_id=clean_pid,
-            scope_type="project",
-            project_id=clean_pid,
             user_id=clean_user,
         )
 
     if (
         not clean_space
         or clean_space.lower() == "personal"
-        or (clean_user and clean_space == clean_user)
+        or (clean_user and clean_space == clean_user and explicit_scope != "project")
     ):
         return ExperimentScope(
             space_id=clean_space or "personal",
             effective_space_id="personal",
             scope_type="personal",
-            project_id=None,
+            user_id=clean_user,
+        )
+
+    if clean_space:
+        return ExperimentScope(
+            space_id=clean_space,
+            effective_space_id=clean_space,
+            scope_type="project",
             user_id=clean_user,
         )
 
@@ -111,7 +105,6 @@ def resolve_effective_space(
         space_id=clean_space,
         effective_space_id=clean_space,
         scope_type=inferred_type,
-        project_id=clean_space if inferred_type == "project" else None,
         user_id=clean_user,
     )
 

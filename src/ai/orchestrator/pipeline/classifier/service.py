@@ -81,6 +81,13 @@ async def classify_input(
     classification_context: ClassificationContext | None = None,
 ) -> ClassificationResult:
     """Use the LLM classifier first and rules only when the LLM path fails."""
+    if envelope.request_context.get("grounding_required") is True:
+        scope = str(envelope.request_context.get("evidence_scope") or "space").strip().lower()
+        forced_agent = "web_search_agent" if scope == "web" else "rag_agent"
+        forced_context = dict(envelope.request_context)
+        forced_context["intent_hint"] = forced_agent
+        forced_envelope = envelope.model_copy(update={"request_context": forced_context})
+        return classify_rules(forced_envelope, classification_context)
     intent_hint = envelope.request_context.get("intent_hint")
     if isinstance(intent_hint, str) and intent_hint.strip().lower() in {
         "direct",

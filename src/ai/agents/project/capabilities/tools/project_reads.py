@@ -21,7 +21,7 @@ _UUID_RE = re.compile(
 
 
 class ProjectRefArgs(BaseModel):
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None,
         description="Project ID, identifier, or name (defaults to active project).",
     )
@@ -35,13 +35,13 @@ class ListProjectsArgs(BaseModel):
 
 
 class ListMembersArgs(BaseModel):
-    project_id: str | None = None
+    space_id: str | None = None
     role: Literal["owner", "coordinator", "contributor", "reviewer"] | None = None
     search: str = ""
 
 
 class ActivityFeedArgs(BaseModel):
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None,
         description="Optional project ID/name; defaults to active project (or recent user feed).",
     )
@@ -93,7 +93,7 @@ async def handle_list_projects(
 async def handle_get_project_overview(
     runtime: ProjectToolRuntime, args: ProjectRefArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="get_project_overview", status="error", error=err)
     overview, milestones = await asyncio.gather(
@@ -112,7 +112,7 @@ async def handle_get_project_overview(
 async def handle_list_members(
     runtime: ProjectToolRuntime, args: ListMembersArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="list_members", status="error", error=err)
     members = await runtime.gateway.projects.list_members(
@@ -122,12 +122,12 @@ async def handle_list_members(
         limit=100,
     )
     if not args.role and not args.search:
-        runtime.members_by_project[pid] = list(members)
+        runtime.members_by_space[pid] = list(members)
     return ProjectToolResult(
         tool="list_members",
         status="ok",
         data={
-            "project_id": pid,
+            "space_id": pid,
             "total": len(members),
             "members": [m.model_dump(mode="json") for m in members],
         },
@@ -137,7 +137,7 @@ async def handle_list_members(
 async def handle_list_labels(
     runtime: ProjectToolRuntime, args: ProjectRefArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="list_labels", status="error", error=err)
     labels = await runtime.get_labels(pid)
@@ -145,7 +145,7 @@ async def handle_list_labels(
         tool="list_labels",
         status="ok",
         data={
-            "project_id": pid,
+            "space_id": pid,
             "total": len(labels),
             "labels": [lb.model_dump(mode="json") for lb in labels],
         },
@@ -155,9 +155,9 @@ async def handle_list_labels(
 async def handle_get_project_activity(
     runtime: ProjectToolRuntime, args: ActivityFeedArgs
 ) -> ProjectToolResult:
-    pid: str | None = runtime.scope.project_id
-    if args.project_id or args.member:
-        pid, err = await runtime.resolve_project_id(args.project_id)
+    pid: str | None = runtime.scope.space_id
+    if args.space_id or args.member:
+        pid, err = await runtime.resolve_space_id(args.space_id)
         if err:
             return ProjectToolResult(tool="get_project_activity", status="error", error=err)
 
@@ -172,7 +172,7 @@ async def handle_get_project_activity(
                 return ProjectToolResult(tool="get_project_activity", status="error", error=mem_err)
 
     entries, total_matching = await runtime.gateway.projects.list_activity(
-        project_id=pid,
+        space_id=pid,
         actor_id=actor_id,
         entity_type=args.entity_type,
         from_date=args.from_date,
@@ -183,7 +183,7 @@ async def handle_get_project_activity(
         tool="get_project_activity",
         status="ok",
         data={
-            "project_id": pid,
+            "space_id": pid,
             "actor_id": actor_id,
             "total": total_matching,
             "returned": len(entries),

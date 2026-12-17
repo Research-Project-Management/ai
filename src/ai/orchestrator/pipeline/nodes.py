@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, cast
 
-import httpx
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 from langgraph.types import Send
@@ -62,8 +61,6 @@ from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import McpSpaceRegistry
-from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.metrics import ClassificationMetrics
@@ -98,9 +95,6 @@ class RootGraphNodes:
         store: BaseStore | None = None,
         space_memory: SpaceMemory | None = None,
         skill_registry: SkillRegistry | None = None,
-        preset_registry: PresetRegistry | None = None,
-        mcp_registry: McpSpaceRegistry | None = None,
-        http_client: httpx.AsyncClient | None = None,
         classification_metrics: ClassificationMetrics | None = None,
         semantic_classifier: SemanticClassifier | None = None,
         context_planner: ContextPlanner | None = None,
@@ -151,11 +145,6 @@ class RootGraphNodes:
         self._store = store if store is not None else ext.store
         self._space_memory = space_memory if space_memory is not None else ext.space_memory
         self._skill_registry = skill_registry if skill_registry is not None else ext.skill_registry
-        self._preset_registry = (
-            preset_registry if preset_registry is not None else ext.preset_registry
-        )
-        self._mcp_registry = mcp_registry if mcp_registry is not None else ext.mcp_registry
-        self._http_client = http_client if http_client is not None else ext.http_client
         self._classification_metrics = classification_metrics
         self._semantic_classifier = semantic_classifier
         self._context_planner = context_planner
@@ -170,9 +159,6 @@ class RootGraphNodes:
             has_blocking_guards=self._has_blocking_guards,
             space_memory=self._space_memory,
             skill_registry=self._skill_registry,
-            preset_registry=self._preset_registry,
-            mcp_registry=self._mcp_registry,
-            http_client=self._http_client,
         )
         self._specialist = SpecialistNodeRunner(
             registry=self._registry,

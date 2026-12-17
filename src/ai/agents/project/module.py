@@ -9,7 +9,7 @@ import httpx
 
 from ai.agents.project.adapters.gateway.contracts import ProjectGateway
 from ai.agents.project.adapters.gateway.http import HttpProjectGateway
-from ai.agents.project.capabilities.tools.application import ProjectApplication
+from ai.agents.project.application.service import ProjectApplication
 from ai.agents.project.capabilities.tools.contracts import ProjectToolRegistry
 from ai.agents.project.capabilities.tools.registry import build_default_project_tool_registry
 from ai.agents.project.entrypoint import build_project_agent_definition

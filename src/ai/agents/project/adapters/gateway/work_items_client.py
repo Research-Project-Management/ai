@@ -100,7 +100,7 @@ def _parse_work_item(item: dict[str, Any]) -> WorkItemSummary:
         identifier=str(item.get("identifier") or "").strip(),
         title=str(item.get("title") or "").strip(),
         description=str(item.get("description") or item.get("content") or "").strip()[:1000],
-        project_id=str(item.get("spaceId") or project_obj.get("id") or ""),
+        space_id=str(item.get("spaceId") or project_obj.get("id") or ""),
         project_name=str(project_obj.get("name") or "").strip(),
         column_id=col_id,
         state_name=str(state_obj.get("name") or item.get("stateName") or "").strip(),
@@ -153,7 +153,7 @@ class WorkItemsClient:
 
     async def list_work_items(
         self,
-        project_id: str,
+        space_id: str,
         *,
         column_id: str | None = None,
         state_group: str | None = None,
@@ -186,7 +186,7 @@ class WorkItemsClient:
 
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/spaces/{encode_seg(project_id)}/work-items",
+            f"/api/v1/spaces/{encode_seg(space_id)}/work-items",
             params=params,
         )
         entries = raw.get("workItems") or raw.get("items") or [] if isinstance(raw, dict) else raw
@@ -209,10 +209,10 @@ class WorkItemsClient:
     async def get_my_work_items(
         self,
         *,
-        project_id: str | None = None,
+        space_id: str | None = None,
         relation: Literal["assigned", "created", "subscribed", "all"] = "assigned",
     ) -> list[WorkItemSummary]:
-        clean_pid = project_id.strip() if project_id else ""
+        clean_pid = space_id.strip() if space_id else ""
         params = {"spaceId": clean_pid} if clean_pid else None
         raw = await self._transport.request("GET", "/api/v1/analytics/your-work", params=params)
         if not isinstance(raw, dict):
@@ -240,7 +240,7 @@ class WorkItemsClient:
 
     async def create_work_item(
         self,
-        project_id: str,
+        space_id: str,
         *,
         title: str,
         description: str | None = None,
@@ -275,7 +275,7 @@ class WorkItemsClient:
 
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/spaces/{encode_seg(project_id)}/work-items",
+            f"/api/v1/spaces/{encode_seg(space_id)}/work-items",
             json_body=body,
         )
         return _parse_work_item(_extract_work_item_dict(raw))
@@ -335,30 +335,30 @@ class WorkItemsClient:
         self,
         work_item_id: str,
         *,
-        project_id: str | None = None,
+        space_id: str | None = None,
     ) -> WorkItemSummary:
         existing = await self.get_work_item(work_item_id)
-        target_project_id = (project_id or existing.project_id).strip()
-        if not target_project_id:
+        target_space_id = (space_id or existing.space_id).strip()
+        if not target_space_id:
             raise ProjectGatewayError(
                 400,
-                f"Cannot archive work item '{work_item_id}' without a resolved project_id",
+                f"Cannot archive work item '{work_item_id}' without a resolved space_id",
             )
         await self._transport.request(
             "POST",
-            f"/api/v1/projects/{encode_seg(target_project_id)}/archives",
+            f"/api/v1/projects/{encode_seg(target_space_id)}/archives",
             json_body={"workItemIds": [work_item_id]},
         )
         return existing
 
     async def assign_work_item(
         self,
-        project_id: str,
+        space_id: str,
         work_item_id: str,
         *,
         assignee_id: str | None = None,
     ) -> dict[str, Any]:
-        base = f"/api/v1/spaces/{encode_seg(project_id)}/work-items/{encode_seg(work_item_id)}"
+        base = f"/api/v1/spaces/{encode_seg(space_id)}/work-items/{encode_seg(work_item_id)}"
         if assignee_id:
             raw = await self._transport.request(
                 "POST",
@@ -384,11 +384,11 @@ class WorkItemsClient:
         work_item_id: str,
         *,
         content: str,
-        project_id: str | None = None,
+        space_id: str | None = None,
     ) -> WorkItemComment:
         body: dict[str, Any] = {"content": content.strip()}
-        if project_id:
-            body["spaceId"] = project_id.strip()
+        if space_id:
+            body["spaceId"] = space_id.strip()
         raw = await self._transport.request(
             "POST",
             f"/api/v1/work-items/{encode_seg(work_item_id)}/comments",

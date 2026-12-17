@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import uuid
 from collections import OrderedDict
 from collections.abc import Sequence
-from typing import Any, Literal, Protocol, Self
+from typing import Any, Protocol, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import ValidationError, model_validator
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ai.shared.resilience.contracts import await_redis
+from ai.shared.resilience.mutation_contract import MutationContract
 
 logger = logging.getLogger(__name__)
 
@@ -80,22 +80,8 @@ def _infer_mutation_agent(
     return cleaned or "project"
 
 
-class MutationRecord(BaseModel):
-    """Immutable descriptor of a completed write mutation and its inverse Backend HTTP action."""
-
-    model_config = ConfigDict(frozen=True)
-
-    mutation_id: str = Field(default_factory=lambda: uuid.uuid4().hex[:12])
-    tool: str
-    entity_type: str
-    entity_id: str
-    label: str = ""
-    summary: str = ""
-    agent: str = ""
-    undo_method: Literal["DELETE", "PATCH", "PUT", "POST", "NONE"] = "DELETE"
-    undo_path: str = ""
-    undo_body: dict[str, Any] | None = None
-    reversible: bool = True
+class MutationRecord(MutationContract):
+    """Persisted mutation contract with agent inference for legacy call sites."""
 
     @model_validator(mode="after")
     def _normalize_metadata(self) -> Self:

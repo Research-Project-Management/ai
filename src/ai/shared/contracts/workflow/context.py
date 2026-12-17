@@ -23,7 +23,7 @@ class WorkflowContext(TypedDict, total=False):
     chat_id: str
     page_id: str | None
     document_ids: tuple[str, ...]
-    project_id: str
+    space_id: str
     project_name: str
     user_id: str
     active_file_id: str | None
@@ -59,8 +59,6 @@ class WorkflowContext(TypedDict, total=False):
     space_constraints: tuple[str, ...]
     dialogue_slots: dict[str, Any]
     intent_hint: str
-    plan_mode: bool | str
-    preset_id: str
     search_mode: str
     scope_type: str
     source_types: list[str] | tuple[str, ...]

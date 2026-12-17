@@ -7,8 +7,8 @@ import logging
 from typing import Final
 
 from ai.agents.editor.adapters.gateway.contracts import EditorDocument, EditorGatewayError
-from ai.agents.editor.capabilities.context.latex_scanner import is_tex_or_sty_path
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
+from ai.agents.editor.domain.context.latex_scanner import is_tex_or_sty_path
 
 logger = logging.getLogger(__name__)
 

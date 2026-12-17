@@ -33,6 +33,8 @@ class LLMRoleSnapshot:
     supports_reasoning: bool
     calls: int
     errors: int
+    recent_calls: int
+    recent_errors: int
     error_rate: float
     quality_score: float | None
     recommendation: str
@@ -47,6 +49,7 @@ class LLMLifecycle:
 
     _ERROR_RATE_THRESHOLD = 0.20
     _QUALITY_THRESHOLD = 0.80
+    _HEALTH_WINDOW_SECONDS = 300.0
 
     def __init__(self, config: LLMConfig, metrics: LLMCallMetrics) -> None:
         self._config = config
@@ -80,6 +83,11 @@ class LLMLifecycle:
         }
         return {
             "phase": self._phase,
+            "health_basis": {
+                "kind": "rolling_window",
+                "window_seconds": self._HEALTH_WINDOW_SECONDS,
+                "cumulative_counters_are_audit_only": True,
+            },
             "roles": {
                 role: {
                     "model": state.model,
@@ -88,6 +96,8 @@ class LLMLifecycle:
                     "supports_reasoning": state.supports_reasoning,
                     "calls": state.calls,
                     "errors": state.errors,
+                    "recent_calls": state.recent_calls,
+                    "recent_errors": state.recent_errors,
                     "error_rate": state.error_rate,
                     "quality_score": state.quality_score,
                     "recommendation": state.recommendation,
@@ -98,10 +108,14 @@ class LLMLifecycle:
 
     def _role_snapshot(self, role: ModelRole) -> LLMRoleSnapshot:
         model = resolve_role_model(self._config, role, None)
-        stat = self._metrics.snapshot().get(f"{role}:{model}", {})
-        calls = int(stat.get("calls", 0))
-        errors = int(stat.get("errors", 0))
-        error_rate = round(errors / calls, 6) if calls else 0.0
+        key = f"{role}:{model}"
+        cumulative = self._metrics.snapshot().get(key, {})
+        recent = self._metrics.recent_snapshot(window_seconds=self._HEALTH_WINDOW_SECONDS).get(key, {})
+        calls = int(cumulative.get("calls", 0))
+        errors = int(cumulative.get("errors", 0))
+        recent_calls = int(recent.get("calls", 0))
+        recent_errors = int(recent.get("errors", 0))
+        error_rate = round(recent_errors / recent_calls, 6) if recent_calls else 0.0
         feedback = self._feedback.get((role, model))
         phase = self._phase
         recommendation = "stable"
@@ -109,7 +123,7 @@ class LLMLifecycle:
             recommendation = "closed"
         elif phase == "draining":
             recommendation = "draining"
-        elif error_rate >= self._ERROR_RATE_THRESHOLD:
+        elif recent_calls and error_rate >= self._ERROR_RATE_THRESHOLD:
             phase = "degraded"
             recommendation = "review reliability and provider routing"
         elif feedback is not None and feedback.score < self._QUALITY_THRESHOLD:
@@ -125,6 +139,8 @@ class LLMLifecycle:
             supports_reasoning=self._supports_reasoning(model),
             calls=calls,
             errors=errors,
+            recent_calls=recent_calls,
+            recent_errors=recent_errors,
             error_rate=error_rate,
             quality_score=feedback.score if feedback is not None else None,
             recommendation=recommendation,

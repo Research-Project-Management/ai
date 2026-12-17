@@ -22,7 +22,7 @@ _TOOL_INPUT_KEYS = (
     "file_path",
     "query",
     "identifier",
-    "project_id",
+    "space_id",
     "work_item_id",
     "item_id",
     "collection_id",

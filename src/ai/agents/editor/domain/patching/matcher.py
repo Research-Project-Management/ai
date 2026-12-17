@@ -8,8 +8,8 @@ import zlib
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
-from ai.agents.editor.capabilities.context.latex_scanner import normalize_newlines
-from ai.agents.editor.capabilities.patching.contracts import (
+from ai.agents.editor.domain.context.latex_scanner import normalize_newlines
+from ai.agents.editor.domain.patching.contracts import (
     EditorPatchProposal,
     MatchStrategy,
     PatchKind,

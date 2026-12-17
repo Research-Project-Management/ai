@@ -9,9 +9,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai.agents.editor.adapters.gateway.contracts import EditorGateway, EditorScope
-from ai.agents.editor.capabilities.context.contracts import CompileErrorItem
-from ai.agents.editor.capabilities.context.latex_scanner import normalize_path
-from ai.agents.editor.capabilities.patching.contracts import EditorPatchProposal
+from ai.agents.editor.domain.context.contracts import CompileErrorItem
+from ai.agents.editor.domain.context.latex_scanner import normalize_path
+from ai.agents.editor.domain.patching.contracts import EditorPatchProposal
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.workflow.registry import ToolRegistry
 

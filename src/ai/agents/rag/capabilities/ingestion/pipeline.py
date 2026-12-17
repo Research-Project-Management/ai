@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable, Sequence
+from urllib.parse import quote
 
 from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
 from ai.agents.rag.capabilities.ingestion.contracts import (
@@ -23,6 +24,11 @@ from ai.shared.contracts.knowledge_ports import (
     IngestResult,
     TimelineDigestResult,
     TimelineEventInput,
+)
+from ai.shared.resilience.mutations import (
+    MutationRecord,
+    record_irreversible_mutation,
+    record_turn_mutation,
 )
 
 
@@ -176,7 +182,37 @@ class IngestionPipeline:
 
     async def persist_prepared(self, doc: KnowledgeDocumentInput) -> int:
         """Persist a pre-chunked document to KnowledgeStore, bump corpus epoch, and refresh hot cache."""
+        existed = await self._knowledge_store.has_source(
+            space_id=doc.space_id,
+            source_id=doc.source_id,
+        )
         chunks_indexed = await self._knowledge_store.upsert(doc)
+        source_path = (
+            f"/api/v1/knowledge/{quote(doc.source_type, safe='')}/"
+            f"{quote(doc.source_id, safe='')}?space_id={quote(doc.space_id, safe='')}"
+        )
+        if existed:
+            record_irreversible_mutation(
+                tool="rag_ingest",
+                entity_type="knowledge_source",
+                entity_id=doc.source_id,
+                label=doc.title or doc.source_id,
+                agent="rag",
+            )
+        else:
+            record_turn_mutation(
+                MutationRecord(
+                    tool="rag_ingest",
+                    agent="rag",
+                    operation="create",
+                    entity_type="knowledge_source",
+                    entity_id=doc.source_id,
+                    space_id=doc.space_id,
+                    label=doc.title or doc.source_id,
+                    undo_method="DELETE",
+                    undo_path=source_path,
+                )
+            )
         if self._on_space_mutated is not None:
             await self._on_space_mutated(doc.space_id)
         if self._source_chunk_cache is not None:
@@ -215,6 +251,13 @@ class IngestionPipeline:
             digest_source_id=digest_source_id,
             period_label=period_label,
             events=events,
+        )
+        record_irreversible_mutation(
+            tool="rag_timeline_digest",
+            entity_type="knowledge_source",
+            entity_id=digest_source_id,
+            label=digest_source_id,
+            agent="rag",
         )
         if self._on_space_mutated is not None:
             await self._on_space_mutated(res.space_id)

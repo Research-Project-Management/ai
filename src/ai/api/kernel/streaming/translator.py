@@ -14,6 +14,7 @@ from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
+from ai.shared.grounding.release import ABSTENTION_MESSAGE
 from ai.shared.llm.output import StreamChannelSplitter, strip_reasoning
 from ai.shared.workflow.events import PATCH_PREVIEW, TODO_UPDATED, TOOL_COMPLETED, TOOL_STARTED
 
@@ -76,8 +77,16 @@ def serialize_citations(raw_citations: object) -> list[dict[str, Any]]:
 class SseTranslator:
     """Stateful translator mapping LangGraph v2 events to gateway SSE frames."""
 
-    def __init__(self, *, specialist_names: frozenset[str]) -> None:
+    def __init__(
+        self,
+        *,
+        specialist_names: frozenset[str],
+        grounding_required: bool = False,
+        evidence_scope: str | None = None,
+    ) -> None:
         self._specialists = specialist_names
+        self._grounding_required = grounding_required
+        self._evidence_scope = evidence_scope
         self._splitter = StreamChannelSplitter()
         self.usage = RunUsage()
         self.observed_telemetry = HarnessTelemetry()
@@ -202,6 +211,10 @@ class SseTranslator:
             if output.get("artifacts"):
                 self.observed_artifacts = serialize_artifacts(output.get("artifacts"))
             final_text = output.get("final_response", "")
+            if self._grounding_required:
+                expected = "web_search_agent" if self._evidence_scope == "web" else "rag_agent"
+                if self.observed_route != expected or not self.observed_citations:
+                    final_text = ABSTENTION_MESSAGE
             if not self.text_emitted and isinstance(final_text, str) and final_text:
                 cleaned = strip_reasoning(final_text)
                 if cleaned:

@@ -20,7 +20,7 @@ class SpaceContext(BaseModel):
 
     A Flux user has a personal `Space` (`type=personal`), and every project has a
     dedicated `Space` (`type=project`). Downstream AI workflows are therefore scoped
-    by `space_id` without duplicating redundant `user_id` or `project_id` fields.
+    by `space_id` without duplicating redundant `user_id` or `space_id` fields.
     """
 
     model_config = ConfigDict(frozen=True)

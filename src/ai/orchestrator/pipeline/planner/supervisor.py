@@ -73,7 +73,6 @@ class LLMSupervisorPlanner:
             prior_outputs=prior_outputs,
             request_context=state.get("context"),
             skill_catalog=skill_catalog,
-            plan_state=state.get("plan_state"),
             blackboard=state.get("blackboard") or (),
             entity_ledger=state.get("entity_ledger") or (),
             verification_feedback=str(state.get("verification_feedback") or ""),

@@ -10,14 +10,14 @@ from ai.agents.editor.adapters.gateway.contracts import (
     EditorGatewayError,
     EditorPresenceGateway,
 )
-from ai.agents.editor.capabilities.patching.contracts import PatchKind
-from ai.agents.editor.capabilities.patching.pipeline import build_verified_patch
 from ai.agents.editor.capabilities.tools.contracts import (
     EditorToolResult,
     EditorToolRuntime,
     EditorToolSpec,
 )
 from ai.agents.editor.capabilities.tools.file_ops import resolve_and_cache_file
+from ai.agents.editor.domain.patching.contracts import PatchKind
+from ai.agents.editor.domain.patching.pipeline import build_verified_patch
 
 logger = logging.getLogger(__name__)
 _LIVE_CONFLICT_LINE_RADIUS = 3

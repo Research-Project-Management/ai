@@ -9,7 +9,7 @@ import httpx
 
 from ai.agents.library.adapters.gateway.contracts import LibraryGateway
 from ai.agents.library.adapters.gateway.http import HttpLibraryGateway
-from ai.agents.library.capabilities.tools.application import LibraryApplication
+from ai.agents.library.application.service import LibraryApplication
 from ai.agents.library.capabilities.tools.contracts import LibraryToolRegistry
 from ai.agents.library.capabilities.tools.registry import build_default_tool_registry
 from ai.agents.library.entrypoint import build_library_agent_definition

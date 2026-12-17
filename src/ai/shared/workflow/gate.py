@@ -14,7 +14,6 @@ from ai.shared.contracts.hitl import (
     is_blocked_by_policy,
     parse_hitl_approval,
     requires_confirmation,
-    resolve_hitl_policy,
 )
 from ai.shared.workflow.guard import (
     CALL_SIG_KEY,
@@ -42,7 +41,7 @@ _ENTITY_ID_FIELDS = frozenset(
 )
 
 
-_KNOWN_ID_KEYS = _ENTITY_ID_FIELDS | {"id", "source_id", "project_id"}
+_KNOWN_ID_KEYS = _ENTITY_ID_FIELDS | {"id", "source_id", "space_id"}
 
 
 def extract_known_entity_ids(
@@ -220,7 +219,6 @@ def run_policy_gate(
     id_prefix: str,
     build_confirmation: ConfirmationBuilder,
     known_entity_ids: frozenset[str] | None = None,
-    autonomy_level: str | None = None,
     config: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the `policy_gate` state delta for one batch of planned calls.
@@ -230,7 +228,7 @@ def run_policy_gate(
     """
     profile = HarnessProfile.from_config(config)
     effective_known_ids = known_entity_ids if profile.provenance_gate else None
-    effective_policy = resolve_hitl_policy(policy, autonomy_level)
+    effective_policy = policy
     approved: list[dict[str, Any]] = []
     new_observations: list[dict[str, Any]] = []
     has_rejection = False

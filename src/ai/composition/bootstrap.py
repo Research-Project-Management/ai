@@ -53,8 +53,6 @@ from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLease
 from ai.shared.contracts.session import ContextBudget, ContextCompactor
 from ai.shared.contracts.stream import RunStreamHub
 from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.mcp import McpSpaceRegistry
-from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable
@@ -127,9 +125,7 @@ class AppContainer:
     background_tasks: BackgroundTaskTracker = field(default_factory=BackgroundTaskTracker)
     compactor: ContextCompactor = field(default_factory=NullCompactor)
     command_registry: CommandRegistry = field(default_factory=CommandRegistry)
-    preset_registry: PresetRegistry = field(default_factory=PresetRegistry)
     skill_registry: SkillRegistry = field(default_factory=SkillRegistry)
-    mcp_registry: McpSpaceRegistry = field(default_factory=McpSpaceRegistry)
     user_rate_limiter: RateLimiter | None = None
     concurrency_gate: ConcurrencyGate = field(default_factory=RunConcurrencyGate)
 
@@ -259,9 +255,7 @@ def build_lifespan(
                 embedder=ov.embedder,
             )
             command_registry = CommandRegistry()
-            preset_registry = PresetRegistry()
             skill_registry = SkillRegistry()
-            mcp_registry = McpSpaceRegistry(store=infra.memory_store)
             space_memory = StoreSpaceMemory(infra.memory_store)
             context_budget = ContextBudget.for_context_window(
                 resolve_context_window(settings.llm.model)
@@ -280,7 +274,6 @@ def build_lifespan(
                 project_gateway=ov.project_gateway,
                 experiment_gateway=ov.experiment_gateway,
                 skill_registry=skill_registry,
-                mcp_registry=mcp_registry,
                 space_memory=space_memory,
                 context_budget=context_budget,
                 task_tracker=background_tasks,
@@ -375,12 +368,13 @@ def build_lifespan(
                     store=infra.memory_store,
                     space_memory=space_memory,
                     skill_registry=skill_registry,
-                    preset_registry=preset_registry,
-                    mcp_registry=mcp_registry,
-                    http_client=infra.http,
                     classification_metrics=classification_metrics,
-                    enable_semantic_classification=True,
-                    enable_semantic_context_planning=True,
+                    # Test/local runs use deterministic admission so scripted
+                    # supervisor models are not consumed by hidden classifier
+                    # or context-planner calls. Production keeps both semantic
+                    # stages enabled.
+                    enable_semantic_classification=settings.server.app_env != AppEnvironment.TEST,
+                    enable_semantic_context_planning=settings.server.app_env != AppEnvironment.TEST,
                     stage_metrics=stage_metrics,
                 )
 
@@ -420,14 +414,16 @@ def build_lifespan(
                 thread_leases=thread_leases,
                 space_memory=space_memory,
                 audit_store=create_audit_store(infra.redis),
+                # Tests and local isolated runs must not depend on an incidental
+                # Redis process. Production keeps the distributed stream hub.
                 stream_hub=create_stream_hub(
-                    infra.redis_stream or infra.redis_cache or infra.redis
+                    None
+                    if settings.server.app_env == AppEnvironment.TEST
+                    else (infra.redis_stream or infra.redis_cache or infra.redis)
                 ),
                 compactor=session_compactor,
                 command_registry=command_registry,
-                preset_registry=preset_registry,
                 skill_registry=skill_registry,
-                mcp_registry=mcp_registry,
                 background_tasks=background_tasks,
                 user_rate_limiter=user_rate_limiter,
                 concurrency_gate=concurrency_gate,

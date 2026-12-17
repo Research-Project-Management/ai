@@ -8,6 +8,7 @@ evidence ranking, and grounded external citations.
 | `manifest.py` | Stable identity and capability metadata |
 | `module.py` | Dependency composition for the web-search slice |
 | `entrypoint.py` | External-source scope adapter and result mapping |
+| `prompting/` | Planner, coverage, and synthesis prompts |
 | `workflow/` | Internal search graph and state transitions |
 | `capabilities/fetch/` | SSRF-safe URL fetching and source extraction |
 | `capabilities/ranking/` | Evidence scoring, deduplication, and triage |

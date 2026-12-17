@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 
 from pydantic import BaseModel, Field
 
-from ai.agents.experiment.capabilities.application.contracts import (
+from ai.agents.experiment.application.contracts import (
     ExperimentRiskTier,
     ExperimentToolResult,
     ExperimentToolRuntime,

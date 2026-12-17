@@ -81,7 +81,7 @@ def _check_static_url(raw_url: str) -> tuple[str, str]:
 
 
 def is_safe_public_http_url(raw_url: str) -> bool:
-    """Synchronous SSRF check for user-supplied HTTP(S) endpoints (BYOK, MCP, etc.)."""
+    """Synchronous SSRF check for user-supplied HTTP(S) endpoints (BYOK, etc.)."""
     try:
         _check_static_url(raw_url)
     except ValueError:

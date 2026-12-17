@@ -6,7 +6,6 @@ from collections import OrderedDict
 from collections.abc import Sequence
 from typing import Any
 
-import httpx
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
@@ -27,8 +26,6 @@ from ai.orchestrator.prompting.prompts import (
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import McpSpaceRegistry
-from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream, without_nostream
 
@@ -83,16 +80,11 @@ def should_use_fast_direct(
         or prior_tool_msgs
     ):
         return False
-    plan_state = state.get("plan_state")
-    if plan_state is not None and (plan_state.active or plan_state.entered):
-        return False
     raw_ctx = state.get("context")
     if isinstance(raw_ctx, dict) and raw_ctx.get("images"):
         return False
     prior_outputs = state.get("agent_outputs") or ()
-    if any(bool(o.artifacts.get("unresolved_questions")) for o in prior_outputs):
-        return False
-    return not (isinstance(raw_ctx, dict) and bool(str(raw_ctx.get("preset_id") or "").strip()))
+    return not any(bool(o.artifacts.get("unresolved_questions")) for o in prior_outputs)
 
 
 def route_after_direct(state: WorkflowState) -> str:
@@ -119,19 +111,13 @@ class DirectNodeRunner:
         has_blocking_guards: bool,
         space_memory: SpaceMemory | None,
         skill_registry: SkillRegistry,
-        preset_registry: PresetRegistry,
-        mcp_registry: McpSpaceRegistry,
-        http_client: httpx.AsyncClient | None,
     ) -> None:
         self._invoker = invoker
         self._fast_invoker = fast_invoker
         self._has_blocking_guards = has_blocking_guards
         self._space_memory = space_memory
         self._skill_registry = skill_registry
-        self._preset_registry = preset_registry
-        self._mcp_registry = mcp_registry
-        self._http_client = http_client
-        self.tools_cache: OrderedDict[tuple[str, str, bool], list[BaseTool]] = OrderedDict()
+        self.tools_cache: OrderedDict[tuple[str, str], list[BaseTool]] = OrderedDict()
 
     def invalidate_thread(self, thread_id: str) -> None:
         for key in [k for k in self.tools_cache if k[0] == thread_id]:
@@ -141,9 +127,7 @@ class DirectNodeRunner:
         configurable = config.get("configurable") or {}
         thread_id = str(configurable.get("thread_id") or "")
         space_id = resolve_space_id(state, config)
-        plan_state = state.get("plan_state")
-        plan_entered = bool(plan_state is not None and plan_state.entered)
-        cache_key = (thread_id, space_id, plan_entered)
+        cache_key = (thread_id, space_id)
         cached = self.tools_cache.get(cache_key)
         if cached is not None:
             self.tools_cache.move_to_end(cache_key)
@@ -153,8 +137,6 @@ class DirectNodeRunner:
             config=config,
             space_memory=self._space_memory,
             skill_registry=self._skill_registry,
-            mcp_registry=self._mcp_registry,
-            http_client=self._http_client,
         )
         while len(self.tools_cache) >= _MAX_TOOL_CACHE_ENTRIES:
             self.tools_cache.popitem(last=False)
@@ -214,9 +196,7 @@ class DirectNodeRunner:
         )
         direct_prompt = build_direct_system_prompt(
             state.get("context"),
-            plan_state=state.get("plan_state"),
             skill_catalog=skill_catalog,
-            preset_registry=self._preset_registry,
             visible_tools=visible_tool_names(direct_toolset),
         )
         escalated_questions: list[str] = []
@@ -277,15 +257,12 @@ class DirectNodeRunner:
             tool_calls=tool_calls,
             tools=tools,
             config=config,
-            current_plan_state=state.get("plan_state"),
         )
         updates: dict[str, Any] = {
             "direct_tool_messages": [*prior_tool_msgs, *outcome.tool_messages],
         }
         if outcome.todos is not None:
             updates["todos"] = outcome.todos
-        if outcome.plan_state is not None:
-            updates["plan_state"] = outcome.plan_state
         return updates
 
 

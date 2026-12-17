@@ -19,6 +19,23 @@ _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
 _CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
 
 
+def _provider_timeout(config: LLMConfig, total_timeout: float) -> float:
+    """Bound one provider attempt without consuming the whole gateway deadline."""
+    return min(config.attempt_timeout_seconds, max(0.1, total_timeout))
+
+
+def _provider_retries(config: LLMConfig, *, has_fallback: bool, fallback: bool = False) -> int:
+    """Keep retry ownership in the fallback chain when another candidate exists.
+
+    Nested provider retries can consume the complete request deadline before
+    `RunnableWithFallbacks` receives control. Candidate rotation is the retry
+    mechanism whenever a fallback chain is present.
+    """
+    if has_fallback or fallback:
+        return 0
+    return config.max_retries
+
+
 def resolve_role_model(config: LLMConfig, role: ModelRole, model: str | None) -> str:
     """Resolve effective model identifier for `role` when `model` is not explicitly set."""
     if model is not None and model.strip():
@@ -106,8 +123,8 @@ def _build_fallback_model(
         api_key=config.fallback_api_key,
         base_url=config.fallback_base_url or config.base_url or None,
         temperature=temperature,
-        timeout=timeout,
-        max_retries=config.fallback_max_retries,
+        timeout=_provider_timeout(config, timeout),
+        max_retries=_provider_retries(config, has_fallback=True, fallback=True),
         max_completion_tokens=_resolve_max_tokens(config, role, fb_model),
         reasoning_effort=config.effective_reasoning_effort(role, fb_model),
     )
@@ -138,8 +155,8 @@ def build_primary_platform_fallback(
         api_key=config.api_key_pool[0],
         base_url=response_base or None,
         temperature=active_temp,
-        timeout=active_timeout,
-        max_retries=config.fallback_max_retries,
+        timeout=_provider_timeout(config, active_timeout),
+        max_retries=_provider_retries(config, has_fallback=True, fallback=True),
         max_completion_tokens=_resolve_max_tokens(config, role, config.model),
         reasoning_effort=config.effective_reasoning_effort(role, config.model),
     )
@@ -168,8 +185,8 @@ def build_chat_model(
             api_key=fallback_key,
             base_url=fallback_base,
             temperature=active_temp,
-            timeout=active_timeout,
-            max_retries=config.fallback_max_retries,
+            timeout=_provider_timeout(config, active_timeout),
+            max_retries=_provider_retries(config, has_fallback=True, fallback=True),
             max_completion_tokens=_resolve_max_tokens(config, role, fallback_model),
             reasoning_effort=config.effective_reasoning_effort(role, fallback_model),
         )
@@ -182,7 +199,7 @@ def build_chat_model(
             api_key=override.api_key,
             base_url=byok_base_url,
             temperature=active_temp,
-            timeout=active_timeout,
+            timeout=_provider_timeout(config, active_timeout),
             max_retries=config.max_retries,
             max_completion_tokens=_resolve_max_tokens(config, role, byok_model),
         )
@@ -198,14 +215,15 @@ def build_chat_model(
     active_reasoning_effort = config.effective_reasoning_effort(role, active_model)
     rotation_idx = 0 if key_index is None else key_index
     primary_key, backup_keys = _rotate_key_pool(config.role_api_key_pool(role), rotation_idx)
+    has_fallback = bool(backup_keys) or config.has_fallback
 
     primary = _make_chat_openai(
         model=active_model,
         api_key=primary_key,
         base_url=active_base_url,
         temperature=active_temp,
-        timeout=active_timeout,
-        max_retries=config.max_retries,
+        timeout=_provider_timeout(config, active_timeout),
+        max_retries=_provider_retries(config, has_fallback=has_fallback),
         max_completion_tokens=active_max_tokens,
         reasoning_effort=active_reasoning_effort,
     )
@@ -216,8 +234,8 @@ def build_chat_model(
             api_key=extra_key,
             base_url=active_base_url,
             temperature=active_temp,
-            timeout=active_timeout,
-            max_retries=config.fallback_max_retries,
+            timeout=_provider_timeout(config, active_timeout),
+            max_retries=_provider_retries(config, has_fallback=True, fallback=True),
             max_completion_tokens=active_max_tokens,
             reasoning_effort=active_reasoning_effort,
         )

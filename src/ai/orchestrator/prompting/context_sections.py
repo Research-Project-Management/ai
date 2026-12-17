@@ -58,10 +58,10 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
 
 def render_project_context(request_context: Mapping[str, Any]) -> list[str]:
     """Render active project ID (or Personal scope) and Kanban/Page delegation guidance."""
-    project_id = str(request_context.get("project_id") or "").strip()
-    if not project_id:
-        return ["- Active scope: Personal (no project_id selected)"]
-    return [f"- Active project_id: {project_id}"]
+    space_id = str(request_context.get("space_id") or "").strip()
+    if not space_id:
+        return ["- Active scope: Personal (no space_id selected)"]
+    return [f"- Active space_id: {space_id}"]
 
 
 def render_editor_context(request_context: Mapping[str, Any]) -> list[str]:

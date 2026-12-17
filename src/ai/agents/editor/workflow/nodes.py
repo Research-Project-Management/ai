@@ -7,17 +7,17 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.editor.capabilities.tools.application import EditorApplication
+from ai.agents.editor.application.config import EditorAgentConfig
+from ai.agents.editor.application.service import EditorApplication
 from ai.agents.editor.capabilities.tools.contracts import EditorToolResult
-from ai.agents.editor.workflow.contracts import EditorAgentConfig
-from ai.agents.editor.workflow.events import (
-    LangGraphEditorEvents,
-    NullEditorEvents,
-)
-from ai.agents.editor.workflow.prompts import (
+from ai.agents.editor.prompting.prompts import (
     build_planner_prompt,
     build_synthesizer_prompt,
     format_observations_block,
+)
+from ai.agents.editor.workflow.events import (
+    LangGraphEditorEvents,
+    NullEditorEvents,
 )
 from ai.agents.editor.workflow.state import EditorState
 from ai.shared.contracts.hooks import ToolHook
@@ -88,7 +88,6 @@ class EditorWorkflowNodes:
         )
 
     async def policy_gate(self, state: EditorState, config: RunnableConfig) -> dict[str, Any]:
-        autonomy = (config.get("configurable") or {}).get("autonomy_level")
         return run_policy_gate(
             pending=state.get("pending_calls") or [],
             observations=state.get("observations") or [],
@@ -99,7 +98,6 @@ class EditorWorkflowNodes:
             build_confirmation=lambda spec, iid, args: build_confirmation_payload(
                 interrupt_id=iid, spec=spec, validated_args=args
             ),
-            autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
             config=config,
         )
 

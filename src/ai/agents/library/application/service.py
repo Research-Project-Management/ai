@@ -16,6 +16,12 @@ from ai.agents.library.capabilities.tools.contracts import (
     ToolResult,
 )
 from ai.agents.library.capabilities.tools.registry import build_default_tool_registry
+from ai.agents.library.domain.lifecycle import (
+    InvalidLibraryTransition,
+    LibraryItemState,
+    advance_item_state,
+)
+from ai.shared.resilience.mutations import ensure_turn_mutation_recorded
 
 
 def _coerce_scope_type(raw_scope_type: Any) -> Literal["auto", "personal", "project"]:
@@ -56,13 +62,61 @@ class LibraryApplication:
     ) -> ToolResult:
         """Execute a validated library tool specification against the configured gateway."""
         scope = self.build_scope(state)
+        precondition_error = await self._validate_domain_preconditions(spec.name, scope, validated_args)
+        if precondition_error is not None:
+            return ToolResult(tool=spec.name, status="rejected", error=precondition_error)
         result = await spec.handler(self.gateway, scope, validated_args)
+        if result.status == "ok" and spec.risk_tier != "read":
+            ensure_turn_mutation_recorded(
+                tool=spec.name,
+                agent="library",
+                entity_id=spec.name,
+                label=spec.name,
+            )
         if result.status != "ok" or not getattr(self.gateway, "supports_postcondition_verification", False):
             return result
         verified, error = await self._verify_postcondition(spec.name, scope, validated_args)
         if verified:
             return result
         return result.model_copy(update={"status": "error", "error": error})
+
+    async def _validate_domain_preconditions(
+        self, tool_name: str, scope: LibraryScope, args: Any
+    ) -> str | None:
+        """Apply Library domain transitions before a state-changing gateway call."""
+        transitions: dict[str, tuple[tuple[str, str], ...]] = {
+            "trash_items": tuple((item_id, "trashed") for item_id in getattr(args, "item_ids", ())),
+            "restore_items": tuple((item_id, "restored") for item_id in getattr(args, "item_ids", ())),
+            "merge_duplicates": tuple(
+                [(item_id, "merged") for item_id in getattr(args, "duplicate_item_ids", ())]
+            ),
+        }
+        requested = transitions.get(tool_name, ())
+        if not requested or not getattr(self.gateway, "supports_postcondition_verification", False):
+            return None
+        state_reader = getattr(self.gateway.read, "get_item_state", None)
+        if not callable(state_reader):
+            return "Library mutation requires item-state verification"
+        read_state = cast(Callable[[LibraryScope, str], Awaitable[dict[str, Any]]], state_reader)
+        for item_id, target in requested:
+            normalized_id = str(item_id).strip()
+            if not normalized_id:
+                return f"{tool_name} contains an empty item id"
+            current_payload = await read_state(scope, normalized_id)
+            current = (
+                current_payload.get("state")
+                or current_payload.get("lifecycleState")
+                or current_payload.get("lifecycle_state")
+            )
+            try:
+                advance_item_state(
+                    str(current) if current is not None else None,
+                    cast(LibraryItemState, target),
+                )
+            except InvalidLibraryTransition as exc:
+                # Convert the domain rejection into a stable tool-level response.
+                return str(exc)
+        return None
 
     async def _verify_postcondition(
         self, tool_name: str, scope: LibraryScope, args: Any

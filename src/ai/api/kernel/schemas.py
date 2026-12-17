@@ -31,6 +31,8 @@ class ChatRequest(BaseModel):
     page_id: str | None = None
     document_ids: list[str] = Field(default_factory=list, max_length=5)
     intent_hint: str | None = None
+    grounding_required: bool = False
+    evidence_scope: Literal["space", "web", "any"] | None = None
     model_id: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 
@@ -46,6 +48,8 @@ class ResumeRequest(BaseModel):
     page_id: str | None = None
     document_ids: list[str] = Field(default_factory=list, max_length=5)
     model_id: str | None = None
+    grounding_required: bool = False
+    evidence_scope: Literal["space", "web", "any"] | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 
 

@@ -15,6 +15,7 @@ from ai.orchestrator.governance.admission import (
 )
 from ai.orchestrator.governance.lifecycle import routing_event
 from ai.orchestrator.runtime.round import build_delegation_plan
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
@@ -71,6 +72,43 @@ def select_deterministic_route(
             ),
             "governance_events": [
                 routing_event(state, decision, policy_ids=("classification_clarify",))
+            ],
+        }
+    if isinstance(request_context, dict) and request_context.get("grounding_required") is True:
+        scope = str(request_context.get("evidence_scope") or "space").strip().lower()
+        agent = "web_search_agent" if scope == "web" else "rag_agent"
+        query = latest_user_query(state.get("messages", []))
+        assignment = AgentTaskAssignment(
+            agent=agent,
+            instruction=query,
+            task_id="grounding-required",
+            source_ids=tuple(request_context.get("document_ids") or ()),
+        )
+        decision = RouteDecision(
+            mode="delegate",
+            disposition="workflow",
+            topology="single",
+            response_tier="standard",
+            targets=(assignment,),
+            plan_summary=f"grounding_required:{agent}",
+            reasoning="deterministic evidence contract requires specialist retrieval",
+        )
+        decision = apply_classification_to_routing(
+            decision,
+            classification.execution if classification else None,
+        )
+        return {
+            "routing_decision": decision,
+            "route": agent,
+            "harness_profile": profile,
+            "selector_delegated": False,
+            "harness_telemetry": HarnessTelemetry(
+                llm_hops=0,
+                pre_route_bypasses=1,
+                policy_adjustments=0,
+            ),
+            "governance_events": [
+                routing_event(state, decision, policy_ids=("grounding_required",))
             ],
         }
     if classification is not None and classification.execution.execution_mode == "delegate":

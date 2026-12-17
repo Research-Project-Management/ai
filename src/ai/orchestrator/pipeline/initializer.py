@@ -8,7 +8,6 @@ from langchain_core.runnables import RunnableConfig
 from ai.orchestrator.context.builder import build_workflow_context
 from ai.orchestrator.context.policy import resolve_turn_budget
 from ai.orchestrator.pipeline.executor.direct_tool_executor import resolve_space_id
-from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.memory import memory_to_prompt_dict
 from ai.shared.contracts.workflow.migrations import workflow_state_defaults
 from ai.shared.contracts.workflow.state import (
@@ -25,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
-    """Reset transient turn accumulators and optionally enrich space preferences & MCP."""
+    """Reset transient turn accumulators and optionally enrich space preferences."""
     thread_id = str((config.get("configurable") or {}).get("thread_id") or "")
     run_id = str(config.get("run_id") or thread_id or "workflow")
     owner._direct.invalidate_thread(thread_id)
@@ -76,15 +75,7 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
         existing=state.get("context"),
     )
     updates["context"] = raw_req_ctx
-    if isinstance(raw_req_ctx.get("plan_mode"), bool):
-        prev_plan = state.get("plan_state") or PlanState()
-        updates["plan_state"] = prev_plan.with_active(bool(raw_req_ctx.get("plan_mode")))
     space_id = resolve_space_id(state, config)
-    if space_id and owner._store is not None:
-        try:
-            await owner._mcp_registry.ahydrate_space(space_id)
-        except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
-            logger.warning("Space MCP hydration skipped for %s: %s", space_id, exc)
     if space_id and owner._space_memory is not None:
         raw_ctx = dict(raw_req_ctx)
         if "space_memory" not in raw_ctx:

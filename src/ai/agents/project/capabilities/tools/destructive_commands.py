@@ -6,10 +6,18 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from ai.agents.project.adapters.gateway.transport import encode_seg
 from ai.agents.project.capabilities.tools.contracts import (
     ProjectToolResult,
     ProjectToolRuntime,
     ProjectToolSpec,
+)
+from ai.shared.resilience.mutations import (
+    MutationRecord,
+    is_turn_journal_bound,
+    record_irreversible_mutation,
+    record_patch_undo,
+    record_turn_mutation,
 )
 
 
@@ -22,7 +30,7 @@ class DeleteWorkItemArgs(BaseModel):
 
 
 class UpdateProjectArgs(BaseModel):
-    project_id: str | None = Field(
+    space_id: str | None = Field(
         default=None, description="Target project ID or name (defaults to active project)."
     )
     name: str | None = None
@@ -52,23 +60,23 @@ class UpdateProjectArgs(BaseModel):
 class AddMemberArgs(BaseModel):
     user_id: str = Field(..., min_length=1, description="User UUID to add to the project.")
     role: Literal["coordinator", "contributor", "reviewer"] = "contributor"
-    project_id: str | None = None
+    space_id: str | None = None
 
 
 class UpdateMemberRoleArgs(BaseModel):
     member: str = Field(..., min_length=1, description="Member name, email, or user ID.")
     role: Literal["coordinator", "contributor", "reviewer"]
-    project_id: str | None = None
+    space_id: str | None = None
 
 
 class RemoveMemberArgs(BaseModel):
     member: str = Field(..., min_length=1, description="Member name, email, or user ID to remove.")
-    project_id: str | None = None
+    space_id: str | None = None
 
 
 class DeleteLabelArgs(BaseModel):
     label: str = Field(..., min_length=1, description="Label name or ID to delete.")
-    project_id: str | None = None
+    space_id: str | None = None
 
 
 async def handle_delete_work_item(
@@ -76,12 +84,44 @@ async def handle_delete_work_item(
 ) -> ProjectToolResult:
     if args.mode == "archive":
         item = await runtime.gateway.work_items.archive_work_item(args.work_item_id)
+        if item.space_id.strip():
+            record_turn_mutation(
+                MutationRecord(
+                    tool="delete_work_item",
+                    agent="project",
+                    operation="archive",
+                    entity_type="work_item",
+                    entity_id=args.work_item_id,
+                    space_id=item.space_id,
+                    label=item.title or args.work_item_id,
+                    undo_method="POST",
+                    undo_path=(
+                        f"/api/v1/projects/{encode_seg(item.space_id)}/archives/restore"
+                    ),
+                    undo_body={"workItemIds": [args.work_item_id]},
+                )
+            )
+        else:
+            record_irreversible_mutation(
+                tool="delete_work_item",
+                entity_type="work_item",
+                entity_id=args.work_item_id,
+                label=item.title or args.work_item_id,
+                agent="project",
+            )
         return ProjectToolResult(
             tool="delete_work_item",
             status="ok",
             data={"mode": "archive", "work_item": item.model_dump(mode="json")},
         )
     res = await runtime.gateway.work_items.delete_work_item(args.work_item_id)
+    record_irreversible_mutation(
+        tool="delete_work_item",
+        entity_type="work_item",
+        entity_id=args.work_item_id,
+        label=args.work_item_id,
+        agent="project",
+    )
     return ProjectToolResult(
         tool="delete_work_item",
         status="ok",
@@ -92,9 +132,10 @@ async def handle_delete_work_item(
 async def handle_update_project(
     runtime: ProjectToolRuntime, args: UpdateProjectArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="update_project", status="error", error=err)
+    before = await runtime.gateway.projects.get_project(pid) if is_turn_journal_bound() else None
     updated = await runtime.gateway.projects.update_project(
         pid,
         name=args.name,
@@ -104,6 +145,38 @@ async def handle_update_project(
         target_date=args.target_date,
         is_archived=args.is_archived,
     )
+    if before is not None:
+        before_state: dict[str, Any] = {}
+        if args.name is not None:
+            before_state["name"] = before.name
+        if args.description is not None:
+            before_state["description"] = before.description
+        if args.priority is not None:
+            before_state["priority"] = before.priority
+        if args.start_date is not None:
+            before_state["startDate"] = before.start_date
+        if args.target_date is not None:
+            before_state["targetDate"] = before.target_date
+        if args.is_archived is not None:
+            before_state["isArchived"] = before.is_archived
+        if before_state:
+            record_patch_undo(
+                tool="update_project",
+                entity_type="project",
+                entity_id=pid,
+                label=updated.name or pid,
+                path=f"/api/v1/projects/{pid}",
+                before_state=before_state,
+                method="PUT",
+            )
+    elif args.is_archived is not None:
+        record_irreversible_mutation(
+            tool="update_project",
+            entity_type="project",
+            entity_id=pid,
+            label=updated.name or pid,
+            agent="project",
+        )
     return ProjectToolResult(
         tool="update_project",
         status="ok",
@@ -112,11 +185,26 @@ async def handle_update_project(
 
 
 async def handle_add_member(runtime: ProjectToolRuntime, args: AddMemberArgs) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="add_project_member", status="error", error=err)
     member = await runtime.gateway.projects.add_member(pid, user_id=args.user_id, role=args.role)
-    runtime.members_by_project.pop(pid, None)
+    runtime.members_by_space.pop(pid, None)
+    record_turn_mutation(
+        MutationRecord(
+            tool="add_project_member",
+            agent="project",
+            operation="create",
+            entity_type="project_member",
+            entity_id=member.user_id or args.user_id,
+            label=member.name or args.user_id,
+            undo_method="DELETE",
+            undo_path=(
+                f"/api/v1/projects/{encode_seg(pid)}/members/"
+                f"{encode_seg(member.user_id or args.user_id)}"
+            ),
+        )
+    )
     return ProjectToolResult(
         tool="add_project_member",
         status="ok",
@@ -127,7 +215,7 @@ async def handle_add_member(runtime: ProjectToolRuntime, args: AddMemberArgs) ->
 async def handle_update_member_role(
     runtime: ProjectToolRuntime, args: UpdateMemberRoleArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="update_member_role", status="error", error=err)
 
@@ -135,8 +223,32 @@ async def handle_update_member_role(
     if mem_err or not member_id:
         return ProjectToolResult(tool="update_member_role", status="error", error=mem_err)
 
+    before_member = None
+    if is_turn_journal_bound():
+        before_member = next(
+            (member for member in await runtime.get_members(pid) if member.user_id == member_id),
+            None,
+        )
     updated = await runtime.gateway.projects.update_member_role(pid, member_id, role=args.role)
-    runtime.members_by_project.pop(pid, None)
+    runtime.members_by_space.pop(pid, None)
+    if before_member is not None:
+        record_patch_undo(
+            tool="update_member_role",
+            entity_type="project_member",
+            entity_id=member_id,
+            label=before_member.name or member_id,
+            path=f"/api/v1/projects/{encode_seg(pid)}/members/{encode_seg(member_id)}",
+            before_state={"role": before_member.role},
+            method="PUT",
+        )
+    else:
+        record_irreversible_mutation(
+            tool="update_member_role",
+            entity_type="project_member",
+            entity_id=member_id,
+            label=member_id,
+            agent="project",
+        )
     return ProjectToolResult(
         tool="update_member_role",
         status="ok",
@@ -147,7 +259,7 @@ async def handle_update_member_role(
 async def handle_remove_member(
     runtime: ProjectToolRuntime, args: RemoveMemberArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="remove_project_member", status="error", error=err)
 
@@ -155,8 +267,28 @@ async def handle_remove_member(
     if not mem_res.ok or mem_res.match is None:
         return ProjectToolResult(tool="remove_project_member", status="error", error=mem_res.error)
 
+    member_before = next(
+        (member for member in await runtime.get_members(pid) if member.user_id == mem_res.match.id),
+        None,
+    )
     res = await runtime.gateway.projects.remove_member(pid, mem_res.match.id)
-    runtime.members_by_project.pop(pid, None)
+    runtime.members_by_space.pop(pid, None)
+    record_turn_mutation(
+        MutationRecord(
+            tool="remove_project_member",
+            agent="project",
+            operation="delete",
+            entity_type="project_member",
+            entity_id=mem_res.match.id,
+            label=mem_res.match.label,
+            undo_method="POST",
+            undo_path=f"/api/v1/projects/{encode_seg(pid)}/members",
+            undo_body={
+                "userId": mem_res.match.id,
+                "role": member_before.role if member_before is not None else "contributor",
+            },
+        )
+    )
     return ProjectToolResult(
         tool="remove_project_member",
         status="ok",
@@ -167,7 +299,7 @@ async def handle_remove_member(
 async def handle_delete_label(
     runtime: ProjectToolRuntime, args: DeleteLabelArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_project_id(args.project_id)
+    pid, err = await runtime.resolve_space_id(args.space_id)
     if err or not pid:
         return ProjectToolResult(tool="delete_label", status="error", error=err)
 
@@ -176,7 +308,14 @@ async def handle_delete_label(
         return ProjectToolResult(tool="delete_label", status="error", error=lb_res.error)
 
     res = await runtime.gateway.projects.delete_label(pid, lb_res.match.id)
-    runtime.labels_by_project.pop(pid, None)
+    runtime.labels_by_space.pop(pid, None)
+    record_irreversible_mutation(
+        tool="delete_label",
+        entity_type="label",
+        entity_id=lb_res.match.id,
+        label=lb_res.match.label,
+        agent="project",
+    )
     return ProjectToolResult(
         tool="delete_label",
         status="ok",
@@ -191,7 +330,7 @@ def _confirm_delete_work_item(args: dict[str, Any]) -> str:
 
 
 def _confirm_update_project(args: dict[str, Any]) -> str:
-    target = args.get("project_id") or "active project"
+    target = args.get("space_id") or "active project"
     return f"Update project settings for `{target}`"
 
 
@@ -219,6 +358,7 @@ def build_destructive_tools() -> tuple[ProjectToolSpec, ...]:
             description="HITL-gated destructive action: archive or delete a work item.",
             args_schema=DeleteWorkItemArgs,
             risk_tier="destructive",
+            undo_policy="irreversible",
             idempotent=False,
             handler=handle_delete_work_item,
             describe_confirmation=_confirm_delete_work_item,
@@ -230,6 +370,7 @@ def build_destructive_tools() -> tuple[ProjectToolSpec, ...]:
             ),
             args_schema=UpdateProjectArgs,
             risk_tier="destructive",
+            undo_policy="conditional",
             idempotent=False,
             handler=handle_update_project,
             describe_confirmation=_confirm_update_project,
@@ -239,6 +380,7 @@ def build_destructive_tools() -> tuple[ProjectToolSpec, ...]:
             description="HITL-gated admin action: add a user to the project with a specified role.",
             args_schema=AddMemberArgs,
             risk_tier="destructive",
+            undo_policy="reversible",
             idempotent=False,
             handler=handle_add_member,
             describe_confirmation=_confirm_add_member,
@@ -248,6 +390,7 @@ def build_destructive_tools() -> tuple[ProjectToolSpec, ...]:
             description="HITL-gated admin action: change a project member's role.",
             args_schema=UpdateMemberRoleArgs,
             risk_tier="destructive",
+            undo_policy="conditional",
             idempotent=False,
             handler=handle_update_member_role,
             describe_confirmation=_confirm_update_role,
@@ -259,6 +402,7 @@ def build_destructive_tools() -> tuple[ProjectToolSpec, ...]:
             ),
             args_schema=RemoveMemberArgs,
             risk_tier="destructive",
+            undo_policy="reversible",
             idempotent=False,
             handler=handle_remove_member,
             describe_confirmation=_confirm_remove_member,
@@ -268,6 +412,7 @@ def build_destructive_tools() -> tuple[ProjectToolSpec, ...]:
             description="HITL-gated destructive action: delete a label and detach it from work items.",
             args_schema=DeleteLabelArgs,
             risk_tier="destructive",
+            undo_policy="irreversible",
             idempotent=False,
             handler=handle_delete_label,
             describe_confirmation=_confirm_delete_label,

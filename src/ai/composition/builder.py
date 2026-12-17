@@ -34,7 +34,6 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.session import ContextBudget
-from ai.shared.extensions.mcp import McpSpaceRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable
@@ -55,7 +54,6 @@ from ai.shared.workflow.tools import (
     load_skill_tool,
     read_spill_tool,
     remember_preference_tool,
-    space_mcp_tools,
     todo_write_tool,
 )
 
@@ -206,7 +204,6 @@ def build_agents(
     project_gateway: ProjectGateway | None = None,
     experiment_gateway: ExperimentGateway | None = None,
     skill_registry: SkillRegistry | None = None,
-    mcp_registry: McpSpaceRegistry | None = None,
     space_memory: SpaceMemory | None = None,
     context_budget: ContextBudget | None = None,
     task_tracker: BackgroundTaskTracker | None = None,
@@ -252,17 +249,11 @@ def build_agents(
     )
     tool_hooks = (spill_hook(spill_store, config=SpillConfig.from_budget(active_budget)),)
     active_skills = skill_registry or SkillRegistry()
-    mcp_shared = (
-        space_mcp_tools(mcp_registry, http_client=infra.http)
-        if mcp_registry is not None
-        else ()
-    )
     shared_tools = (
         read_spill_tool(spill_store),
         remember_preference_tool(active_memory),
         todo_write_tool(),
         load_skill_tool(active_skills),
-        *mcp_shared,
     )
     circuit_breakers = CircuitBreakerRegistry()
     github_client = HttpGitHubArtifactClient(

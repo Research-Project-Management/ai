@@ -7,8 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ai.agents.experiment.capabilities.application.capsules_tools import build_capsule_tools
-from ai.agents.experiment.capabilities.application.contracts import (
+from ai.agents.experiment.application.capsules_tools import build_capsule_tools
+from ai.agents.experiment.application.contracts import (
     ExperimentRiskTier,
     ExperimentToolResult,
     ExperimentToolRuntime,

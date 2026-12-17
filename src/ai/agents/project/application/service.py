@@ -15,10 +15,15 @@ from ai.agents.project.adapters.gateway.contracts import (
     ProjectSummary,
     WorkflowState,
 )
-from ai.agents.project.capabilities.resolution.context_builder import format_project_context
-from ai.agents.project.capabilities.resolution.contracts import ProjectContextSnapshot
-from ai.agents.project.capabilities.tools.contracts import ProjectToolRegistry, ProjectToolRuntime
+from ai.agents.project.capabilities.tools.contracts import (
+    ProjectToolRegistry,
+    ProjectToolResult,
+    ProjectToolRuntime,
+    ProjectToolSpec,
+)
 from ai.agents.project.capabilities.tools.registry import build_default_project_tool_registry
+from ai.agents.project.domain.resolution.context_builder import format_project_context
+from ai.agents.project.domain.resolution.contracts import ProjectContextSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -43,13 +48,18 @@ class ProjectApplication:
         """Reconstruct a mutable `ProjectToolRuntime` from workflow state caches."""
         return ProjectToolRuntime.from_state(state, self.gateway)
 
+    async def execute_tool(
+        self, runtime: ProjectToolRuntime, spec: ProjectToolSpec, arguments: Any
+    ) -> ProjectToolResult:
+        """Execute one approved capability through the application boundary."""
+        return await spec.handler(runtime, arguments)
+
     async def hydrate(self, state: Mapping[str, Any]) -> dict[str, Any]:
         """Hydrate active project metadata, workflow states, members, and labels into state updates."""
         raw_ctx = dict(state.get("raw_context") or {})
         space_id = str(state.get("space_id") or raw_ctx.get("space_id") or "").strip()
         user_id = str(state.get("user_id") or raw_ctx.get("user_id") or "").strip()
-        raw_pid = state.get("project_id") or raw_ctx.get("project_id")
-        project_id = str(raw_pid).strip() if isinstance(raw_pid, str) and raw_pid.strip() else None
+        space_id = space_id or None
 
         runtime = self.build_runtime(state)
         projects = runtime.projects
@@ -61,30 +71,30 @@ class ProjectApplication:
                 projects = []
             runtime.projects = projects
 
-        if not project_id and len(projects) == 1:
-            project_id = projects[0].id
+        if not space_id and len(projects) == 1:
+            space_id = projects[0].id
 
         active_project: ProjectSummary | None = None
         states: list[WorkflowState] = []
         members: list[ProjectMember] = []
         labels: list[ProjectLabel] = []
 
-        if project_id:
+        if space_id:
             active_project = next(
-                (p for p in projects if p.id == project_id or p.identifier == project_id),
+                (p for p in projects if p.id == space_id or p.identifier == space_id),
                 None,
             )
             try:
                 if active_project is None:
-                    active_project = await self.gateway.projects.get_project(project_id)
-                project_id = active_project.id or project_id
+                    active_project = await self.gateway.projects.get_project(space_id)
+                space_id = active_project.id or space_id
                 states, members, labels = await asyncio.gather(
-                    self.gateway.projects.list_workflow_states(project_id),
-                    self.gateway.projects.list_members(project_id, limit=100),
-                    self.gateway.projects.list_labels(project_id),
+                    self.gateway.projects.list_workflow_states(space_id),
+                    self.gateway.projects.list_members(space_id, limit=100),
+                    self.gateway.projects.list_labels(space_id),
                 )
             except (ProjectGatewayError, TimeoutError, OSError) as exc:
-                logger.warning("project_agent hydration failed for project %s: %s", project_id, exc)
+                logger.warning("project_agent hydration failed for project %s: %s", space_id, exc)
 
         snapshot = ProjectContextSnapshot(
             active_project=active_project,
@@ -93,22 +103,22 @@ class ProjectApplication:
             members=tuple(members),
             labels=tuple(labels),
             user_id=user_id,
-            space_id=space_id,
+            space_id=space_id or "",
         )
         snapshot_text = format_project_context(snapshot)
 
-        if project_id:
+        if space_id:
             if states:
-                runtime.states_by_project[project_id] = states
+                runtime.states_by_space[space_id] = states
             if members:
-                runtime.members_by_project[project_id] = members
+                runtime.members_by_space[space_id] = members
             if labels:
-                runtime.labels_by_project[project_id] = labels
+                runtime.labels_by_space[space_id] = labels
 
         cache_updates = runtime.to_state_updates()
         cache_updates.pop("widgets", None)
         return {
-            "project_id": project_id,
+            "space_id": space_id,
             "context_snapshot_text": snapshot_text,
             **cache_updates,
         }

@@ -55,11 +55,6 @@ def parse_slash_command(text: str) -> ParsedCommand | None:
 
 DEFAULT_COMMANDS: tuple[SlashCommandInfo, ...] = (
     SlashCommandInfo(
-        name="plan",
-        usage="/plan [on|off|<task>]",
-        description="Toggle Plan Mode or start planning a multi-step space task.",
-    ),
-    SlashCommandInfo(
         name="compact",
         usage="/compact",
         description="Compress older conversation turns into a rolling summary immediately.",
@@ -72,7 +67,7 @@ DEFAULT_COMMANDS: tuple[SlashCommandInfo, ...] = (
     SlashCommandInfo(
         name="review",
         usage="/review [focus]",
-        description="Switch to Peer Reviewer preset to critique drafts or arguments.",
+        description="Critique drafts or arguments for rigor, clarity, and gaps.",
     ),
     SlashCommandInfo(
         name="cite",
@@ -83,23 +78,6 @@ DEFAULT_COMMANDS: tuple[SlashCommandInfo, ...] = (
 
 
 CommandHandler = Callable[[str], CommandDispatch]
-
-
-def _handle_plan(args: str) -> CommandDispatch:
-    lower = args.lower()
-    if lower == "off":
-        return CommandDispatch(
-            handled=True,
-            reply="Plan Mode disabled.",
-            context_patch={"plan_mode": False},
-        )
-    steer = args if lower not in {"", "on"} else None
-    return CommandDispatch(
-        handled=steer is None,
-        reply="Plan Mode enabled." if steer is None else "",
-        context_patch={"plan_mode": True},
-        steer_text=steer,
-    )
 
 
 def _handle_compact(args: str) -> CommandDispatch:
@@ -135,7 +113,6 @@ def _handle_review(args: str) -> CommandDispatch:
     steer = args or "Review the current draft for rigor, clarity, and gaps."
     return CommandDispatch(
         handled=False,
-        context_patch={"preset_id": "reviewer"},
         steer_text=steer,
     )
 
@@ -144,13 +121,11 @@ def _handle_cite(args: str) -> CommandDispatch:
     steer = args or "Verify citations and find supporting references in the library."
     return CommandDispatch(
         handled=False,
-        context_patch={"preset_id": "researcher"},
         steer_text=steer,
     )
 
 
 _DEFAULT_HANDLERS: dict[str, CommandHandler] = {
-    "plan": _handle_plan,
     "compact": _handle_compact,
     "remember": _handle_remember,
     "review": _handle_review,

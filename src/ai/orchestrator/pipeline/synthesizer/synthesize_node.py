@@ -43,7 +43,13 @@ async def synthesize(owner: Any, state: WorkflowState, config: RunnableConfig) -
         max_rounds=owner._max_rounds,
         config=config,
     )
-    if pre_verdict.should_replan and not owner._registry.is_empty:
+    usage = state.get("usage")
+    budget_exhausted = (
+        owner._max_turn_tokens is not None
+        and isinstance(usage, RunUsage)
+        and usage.total_tokens >= owner._max_turn_tokens
+    )
+    if pre_verdict.should_replan and not owner._registry.is_empty and not budget_exhausted:
         return {
             "final_response": "",
             "citations": [],
@@ -55,7 +61,8 @@ async def synthesize(owner: Any, state: WorkflowState, config: RunnableConfig) -
     forced_summary: SessionSummary | None = None
     synth_llm_hops = 0
     if (
-        len(outputs) == 1
+        not budget_exhausted
+        and len(outputs) == 1
         and outputs[0].status == "ok"
         and outputs[0].content.strip()
         and (outputs[0].is_final or bool(outputs[0].citations))

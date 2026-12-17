@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.agents.experiment.capabilities.application.hydration import ExperimentApplication
+from ai.agents.experiment.application.service import ExperimentApplication
 from ai.agents.experiment.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
 from ai.agents.experiment.workflow.graph import build_experiment_subgraph
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
@@ -19,25 +19,31 @@ from ai.shared.workflow.turn import extract_peer_findings
 
 def build_experiment_agent_definition(
     llm: ChatRunnable,
-    app: ExperimentApplication,
+    application: ExperimentApplication,
     *,
     config: ToolAgentConfig | None = None,
     hooks: Sequence[ToolHook] = (),
 ) -> AgentDefinition:
     """Build the pluggable `experiment_agent` definition projecting IDs & LaTeX assets to Blackboard."""
-    cfg = config or ToolAgentConfig()
-    subgraph = build_experiment_subgraph(llm, app, config=cfg, hooks=hooks)
+    agent_config = config or ToolAgentConfig()
+    subgraph = build_experiment_subgraph(
+        llm, application, config=agent_config, hooks=hooks
+    )
 
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
-        raw_pid = context.get("project_id") or configurable.get("project_id")
-        project_id = str(raw_pid).strip() if isinstance(raw_pid, str) and raw_pid.strip() else None
+        raw_space = context.get("space_id") or configurable.get("space_id")
+        space_id = (
+            str(raw_space).strip()
+            if isinstance(raw_space, str) and raw_space.strip()
+            else None
+        )
         return {
             "peer_findings": extract_peer_findings(
                 state, exclude_agent="experiment_agent", include_citations=True
             ),
-            "project_id": project_id,
+            "space_id": space_id,
             "raw_context": context,
             "exported_assets": [],
             "widgets": [],
@@ -63,7 +69,7 @@ def build_experiment_agent_definition(
         name=AGENT_NAME,
         description=AGENT_DESCRIPTION,
         capabilities=AGENT_CAPABILITIES,
-        timeout_seconds=cfg.timeout_seconds,
+        timeout_seconds=agent_config.timeout_seconds,
         workflow=subgraph,
         empty_query_message="Yêu cầu quản lý thực nghiệm đang trống.",
         build_extra_state=_extra_state,

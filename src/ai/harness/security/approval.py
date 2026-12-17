@@ -9,7 +9,6 @@ from ai.shared.contracts.hitl import (
     is_blocked_by_policy,
     parse_hitl_approval,
     requires_confirmation,
-    resolve_hitl_policy,
 )
 
 ApprovalStatus = Literal["allow", "confirm", "block"]
@@ -39,12 +38,11 @@ def evaluate_action_approval(
     *,
     risk_tier: str,
     default_policy: str = "destructive",
-    autonomy_level: str | None = None,
     enabled: bool = True,
 ) -> ApprovalVerdict:
     """Evaluate whether a tool action of `risk_tier` may execute, requires HITL confirmation, or is blocked."""
     normalized_tier = (risk_tier or "").strip().lower() or "read"
-    effective_policy = resolve_hitl_policy(default_policy, autonomy_level)
+    effective_policy = default_policy
     if not enabled:
         return ApprovalVerdict(
             status="allow",

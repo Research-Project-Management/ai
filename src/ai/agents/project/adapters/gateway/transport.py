@@ -36,9 +36,9 @@ def work_item_comment_route(comment_id: str) -> str:
     return f"/api/v1/work-items/comments/{encode_seg(comment_id)}"
 
 
-def project_label_route(project_id: str, label_id: str) -> str:
+def project_label_route(space_id: str, label_id: str) -> str:
     """Return the canonical REST path for a project label resource."""
-    return f"/api/v1/spaces/{encode_seg(project_id)}/labels/{encode_seg(label_id)}"
+    return f"/api/v1/spaces/{encode_seg(space_id)}/labels/{encode_seg(label_id)}"
 
 
 __all__ = [

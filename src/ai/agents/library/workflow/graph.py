@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.agents.library.capabilities.tools.application import LibraryApplication
+from ai.agents.library.application.service import LibraryApplication
 from ai.agents.library.workflow.runner import LibraryWorkflowRunner
 from ai.agents.library.workflow.state import LibraryState
 from ai.shared.contracts.hooks import ToolHook

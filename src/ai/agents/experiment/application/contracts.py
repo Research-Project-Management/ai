@@ -230,7 +230,6 @@ class ExperimentToolRuntime:
         ctx_map = raw_ctx if isinstance(raw_ctx, Mapping) else {}
         scope = resolve_effective_space(
             space_id=state.get("effective_space_id") or state.get("space_id"),
-            project_id=state.get("project_id"),
             user_id=state.get("user_id"),
             raw_context=ctx_map,
         )
@@ -274,7 +273,7 @@ class ExperimentToolRuntime:
         return {
             "effective_space_id": self.scope.effective_space_id,
             "scope_type": self.scope.scope_type,
-            "project_id": self.scope.project_id,
+            "space_id": self.scope.space_id,
             "selected_group_id": self.ui_context.selected_group_id,
             "active_experiment_id": self.active_experiment_id,
             "active_run_id": self.active_run_id,

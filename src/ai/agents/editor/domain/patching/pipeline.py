@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ai.agents.editor.capabilities.patching.contracts import EditorPatchProposal, PatchKind
-from ai.agents.editor.capabilities.patching.matcher import check_patch_overlap, resolve_patch
-from ai.agents.editor.capabilities.patching.validator import validate_patched_latex
+from ai.agents.editor.domain.patching.contracts import EditorPatchProposal, PatchKind
+from ai.agents.editor.domain.patching.matcher import check_patch_overlap, resolve_patch
+from ai.agents.editor.domain.patching.validator import validate_patched_latex
 
 
 @dataclass(frozen=True)

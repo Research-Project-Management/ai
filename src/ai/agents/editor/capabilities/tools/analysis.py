@@ -8,17 +8,6 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ai.agents.editor.adapters.gateway.contracts import EditorGatewayError
-from ai.agents.editor.capabilities.context.citation_audit import (
-    audit_citation_gaps,
-    audit_project_citation_gaps,
-)
-from ai.agents.editor.capabilities.context.latex_scanner import normalize_path
-from ai.agents.editor.capabilities.context.preamble import extract_local_symbols
-from ai.agents.editor.capabilities.context.project_lint import (
-    build_citation_validation_report,
-    lint_tex_files,
-)
-from ai.agents.editor.capabilities.context.structure_audit import audit_page_structure
 from ai.agents.editor.capabilities.tools.contracts import (
     EditorToolResult,
     EditorToolRuntime,
@@ -29,6 +18,17 @@ from ai.agents.editor.capabilities.tools.project_sources import (
     collect_project_tex_files,
     ensure_known_cite_keys,
 )
+from ai.agents.editor.domain.context.citation_audit import (
+    audit_citation_gaps,
+    audit_project_citation_gaps,
+)
+from ai.agents.editor.domain.context.latex_scanner import normalize_path
+from ai.agents.editor.domain.context.preamble import extract_local_symbols
+from ai.agents.editor.domain.context.project_lint import (
+    build_citation_validation_report,
+    lint_tex_files,
+)
+from ai.agents.editor.domain.context.structure_audit import audit_page_structure
 
 logger = logging.getLogger(__name__)
 

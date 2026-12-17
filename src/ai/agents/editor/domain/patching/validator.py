@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from ai.agents.editor.capabilities.context.syntax_rules import (
+from ai.agents.editor.domain.context.syntax_rules import (
     DEFAULT_VALIDATION_RULES,
     LatexValidationRule,
     ValidationContext,
@@ -17,7 +17,7 @@ from ai.agents.editor.capabilities.context.syntax_rules import (
     evaluate_latex_rules,
     lint_latex_syntax,
 )
-from ai.agents.editor.capabilities.patching.contracts import PatchValidationResult
+from ai.agents.editor.domain.patching.contracts import PatchValidationResult
 
 
 def validate_patched_latex(

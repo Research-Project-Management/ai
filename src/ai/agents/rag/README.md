@@ -15,7 +15,6 @@ rag/
 ├── capabilities/
 │   ├── ingestion/           # Fetch, parse, chunk, index, and job execution
 │   └── retrieval/           # Search, fusion, reranking, context, and coverage
-├── grounding/               # Claims, evidence, support, and citations
 └── workflow/
     ├── graph.py             # Workflow compiler
     ├── state.py             # Per-invocation state
@@ -23,7 +22,7 @@ rag/
     └── policies/            # Deterministic grading and verification policy
 ```
 
-`cache/`, `capabilities/`, `grounding/`, and `workflow/` are implementation
+`cache/`, `capabilities/`, and `workflow/` are implementation
 packages. Only `entrypoint.py`, `module.py`, and the shared agent contracts are
 cross-module seams. `__pycache__`, benchmark outputs, and local service data
 are runtime artifacts and do not belong in this source tree.
@@ -38,7 +37,7 @@ are runtime artifacts and do not belong in this source tree.
 | `workflow/graph.py` | Compile the RAG graph only |
 | `workflow/state.py` | State private to one RAG invocation |
 | `workflow/nodes/` | One workflow node per execution responsibility |
-| `grounding/` | Scientific claim, evidence, support, and citation projection models |
+| `workflow/nodes/` and `workflow/policies/` | Claim extraction, evidence linking, support assessment, citation projection, and deterministic verification |
 | `capabilities/retrieval/` | Retrieval capability and evidence preparation |
 | `capabilities/ingestion/` | Document ingestion and indexing capability |
 | shared contracts | Cross-agent task/result interface |
@@ -92,7 +91,7 @@ There are two separate citation businesses in Flux:
 
 | Owner | Responsibility |
 |---|---|
-| `rag/grounding/` | Evidence provenance and claim support for one RAG answer |
+| `rag/workflow/` | Evidence provenance and claim support for one RAG answer |
 | `ai/shared/contracts/citation.py` | Transport shape crossing specialist/orchestrator/API boundaries |
 | Backend `pages/citations` module | Persisted BibTeX/DOI bibliography entries and Library synchronization |
 | Frontend AI source rendering | Displaying citation/source cards; it does not determine support |

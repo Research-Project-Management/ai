@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from ai.agents.editor.capabilities.context.contracts import PreambleSummary
-from ai.agents.editor.capabilities.context.latex_scanner import (
+from ai.agents.editor.domain.context.contracts import PreambleSummary
+from ai.agents.editor.domain.context.latex_scanner import (
     extract_cite_keys,
     extract_label_defs,
     normalize_newlines,

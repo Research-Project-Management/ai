@@ -109,6 +109,9 @@ class _LLMStat:
     latency_samples: deque[float] = field(
         default_factory=lambda: deque(maxlen=_MAX_LATENCY_SAMPLES)
     )
+    outcome_samples: deque[tuple[float, bool]] = field(
+        default_factory=lambda: deque(maxlen=_MAX_LATENCY_SAMPLES)
+    )
 
 
 class LLMCallMetrics:
@@ -171,6 +174,7 @@ class LLMCallMetrics:
                 stat.estimated_cost_usd += max(0.0, float(estimated_cost_usd))
             stat.total_latency_ms += bounded_latency
             stat.latency_samples.append(bounded_latency)
+            stat.outcome_samples.append((time.monotonic(), ok))
 
     def snapshot(self) -> dict[str, dict[str, int | float | str]]:
         """Return JSON-ready breakdown keyed by `role:model` including `avg_latency_ms`."""
@@ -207,6 +211,31 @@ class LLMCallMetrics:
                 }
                 for key, stat in self._stats.items()
             }
+
+    def recent_snapshot(self, *, window_seconds: float = 300.0) -> dict[str, dict[str, int | float | str]]:
+        """Return bounded health observations from the recent rolling window.
+
+        Cumulative counters remain available through :meth:`snapshot` for audit and
+        evaluation reports. Operational health must use this window so old test or
+        transient failures do not permanently mark a provider as degraded.
+        """
+        horizon = max(1.0, float(window_seconds))
+        cutoff = time.monotonic() - horizon
+        with self._lock:
+            out: dict[str, dict[str, int | float | str]] = {}
+            for key, stat in self._stats.items():
+                recent = [ok for timestamp, ok in stat.outcome_samples if timestamp >= cutoff]
+                calls = len(recent)
+                errors = sum(1 for ok in recent if not ok)
+                out[key] = {
+                    "role": stat.role,
+                    "model": stat.model,
+                    "calls": calls,
+                    "errors": errors,
+                    "error_rate": round(errors / calls, 6) if calls else 0.0,
+                    "window_seconds": horizon,
+                }
+            return out
 
 
 @dataclass

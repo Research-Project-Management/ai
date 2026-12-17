@@ -12,7 +12,7 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
 from ai.shared.contracts.governance import GovernanceAuditEvent
 from ai.shared.contracts.harness import BlackboardEntry, HarnessProfile, HarnessTelemetry
-from ai.shared.contracts.interaction import PlanState, TodoItem
+from ai.shared.contracts.interaction import TodoItem
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
@@ -147,7 +147,6 @@ class WorkflowState(TypedDict, total=False):
     workflow_schema_version: ContractSchemaVersion
     session_summary: SessionSummary | None
     todos: list[TodoItem]
-    plan_state: PlanState | None
     intent_hint: str | None
     model_id: str | None
     context: WorkflowContext

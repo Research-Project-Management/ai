@@ -7,14 +7,14 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from ai.agents.editor.capabilities.context.audit_models import IncludeIssue
-from ai.agents.editor.capabilities.context.latex_scanner import (
+from ai.agents.editor.domain.context.audit_models import IncludeIssue
+from ai.agents.editor.domain.context.latex_scanner import (
     VERBATIM_ENVS,
     is_tex_or_sty_path,
     mask_environments,
     normalize_path,
 )
-from ai.agents.editor.capabilities.context.preamble import extract_preamble_summary
+from ai.agents.editor.domain.context.preamble import extract_preamble_summary
 
 _DOC_CLASS_RE = re.compile(r"\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}")
 _BEGIN_DOC_RE = re.compile(r"\\begin\{document\}")

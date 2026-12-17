@@ -28,8 +28,6 @@ from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLease
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.stream import RunStreamHub
 from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.mcp import McpSpaceRegistry
-from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.lifecycle import LLMLifecycle
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
@@ -150,14 +148,9 @@ class RuntimeContainerPort(Protocol):
     @property
     def command_registry(self) -> CommandRegistry: ...
 
-    @property
-    def preset_registry(self) -> PresetRegistry: ...
 
     @property
     def skill_registry(self) -> SkillRegistry: ...
-
-    @property
-    def mcp_registry(self) -> McpSpaceRegistry: ...
 
     @property
     def user_rate_limiter(self) -> RateLimiter | None: ...

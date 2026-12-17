@@ -18,22 +18,22 @@ from ai.shared.resilience.mutations import MutationRecord, record_turn_mutation
 class AddCommentArgs(BaseModel):
     work_item_id: str = Field(..., min_length=1, description="Work item UUID or identifier.")
     content: str = Field(..., min_length=1, description="Markdown/text comment body.")
-    project_id: str | None = None
+    space_id: str | None = None
 
 
 async def handle_add_comment(
     runtime: ProjectToolRuntime, args: AddCommentArgs
 ) -> ProjectToolResult:
-    pid = runtime.scope.project_id
-    if args.project_id:
-        pid, err = await runtime.resolve_project_id(args.project_id)
+    pid = runtime.scope.space_id
+    if args.space_id:
+        pid, err = await runtime.resolve_space_id(args.space_id)
         if err:
             return ProjectToolResult(tool="add_work_item_comment", status="error", error=err)
 
     comment = await runtime.gateway.work_items.add_comment(
         args.work_item_id,
         content=args.content,
-        project_id=pid,
+        space_id=pid,
     )
     if comment.id.strip():
         record_turn_mutation(
@@ -65,6 +65,7 @@ def build_comment_write_tools() -> tuple[ProjectToolSpec, ...]:
             description="Post a discussion comment on a work item.",
             args_schema=AddCommentArgs,
             risk_tier="write",
+            undo_policy="reversible",
             idempotent=False,
             handler=handle_add_comment,
             describe_confirmation=_confirm_add_comment,

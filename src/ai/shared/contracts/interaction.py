@@ -174,54 +174,10 @@ class ClarificationAnswer(BaseModel):
         return len(self.selected) == 0 and not (self.custom or "").strip()
 
 
-_PLAN_POLICY_SECTION = (
-    "[Plan Mode Policy]\n"
-    "When Plan Mode is active, focus on exploring requirements, identifying affected files/sources, "
-    "and drafting a clear Markdown plan starting with a `# ` title. Do not execute write or "
-    "destructive mutations while planning. When the plan is ready for user approval, call "
-    "`exit_plan_mode(plan=...)`."
-)
-
-
-class PlanState(BaseModel):
-    """KV-cache-preserving Plan Mode state stored on workflow state.
-
-    `entered` stays True after first activation so `plan:policy` remains stably registered
-    in the prompt prefix; toggling `active` only flips the tiny trailing `plan:status` line.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    active: bool = False
-    entered: bool = False
-    draft: str = ""
-    approved: bool = False
-
-    def with_active(self, active: bool) -> PlanState:
-        return self.model_copy(
-            update={
-                "active": active,
-                "entered": self.entered or active,
-                "approved": False if active else self.approved,
-            }
-        )
-
-    def render_prompt_sections(self) -> str:
-        """Render zero tokens before first entry; preserve stable prefix once entered."""
-        if not self.entered:
-            return ""
-        status_line = (
-            "[Plan Mode Status] ACTIVE — draft and validate the plan before mutating space state."
-            if self.active
-            else "[Plan Mode Status] INACTIVE — execute normally."
-        )
-        return f"{_PLAN_POLICY_SECTION}\n\n{status_line}"
-
 
 __all__ = [
     "ClarificationAnswer",
     "ClarificationQuestion",
-    "PlanState",
     "QuestionOption",
     "TodoItem",
     "TodoStatus",

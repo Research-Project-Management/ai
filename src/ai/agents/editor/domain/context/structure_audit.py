@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from ai.agents.editor.capabilities.context.audit_models import (
+from ai.agents.editor.domain.context.audit_models import (
     AuditAccumulator,
     AuditContext,
     AuditOptions,
@@ -15,11 +15,11 @@ from ai.agents.editor.capabilities.context.audit_models import (
     PageStructureReport,
     ReferenceIssue,
 )
-from ai.agents.editor.capabilities.context.audit_rules import (
+from ai.agents.editor.domain.context.audit_rules import (
     DEFAULT_AUDIT_RULES,
     AuditRule,
 )
-from ai.agents.editor.capabilities.context.audit_walker import (
+from ai.agents.editor.domain.context.audit_walker import (
     collect_preamble_packages,
     prepare_sources,
     resolve_root_file,

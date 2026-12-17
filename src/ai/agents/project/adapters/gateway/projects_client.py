@@ -139,8 +139,8 @@ class ProjectsClient:
             _parse_project(item) for item in entries if isinstance(item, dict) and item.get("id")
         ]
 
-    async def get_project(self, project_id: str) -> ProjectSummary:
-        raw = await self._transport.request("GET", f"/api/v1/projects/{encode_seg(project_id)}")
+    async def get_project(self, space_id: str) -> ProjectSummary:
+        raw = await self._transport.request("GET", f"/api/v1/projects/{encode_seg(space_id)}")
         if not isinstance(raw, dict):
             raise ProjectGatewayError(502, "Unexpected project detail payload from Backend")
         proj_obj = unwrap_nested_dict(raw, "project")
@@ -149,10 +149,10 @@ class ProjectsClient:
             return parsed.model_copy(update={"your_role": str(raw["yourRole"])})
         return parsed
 
-    async def get_project_overview(self, project_id: str) -> ProjectOverview:
+    async def get_project_overview(self, space_id: str) -> ProjectOverview:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/spaces/{encode_seg(project_id)}/overview",
+            f"/api/v1/spaces/{encode_seg(space_id)}/overview",
         )
         if not isinstance(raw, dict):
             raise ProjectGatewayError(502, "Unexpected project overview payload from Backend")
@@ -171,7 +171,7 @@ class ProjectsClient:
         )
 
         return ProjectOverview(
-            project_id=str(proj.get("id") or project_id),
+            space_id=str(proj.get("id") or space_id),
             name=str(proj.get("name") or "").strip(),
             identifier=str(proj.get("identifier") or "").strip(),
             description=str(proj.get("description") or "").strip(),
@@ -196,7 +196,7 @@ class ProjectsClient:
 
     async def update_project(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str | None = None,
         description: str | None = None,
@@ -205,7 +205,7 @@ class ProjectsClient:
         target_date: str | None = None,
         is_archived: bool | None = None,
     ) -> ProjectSummary:
-        encoded_id = encode_seg(project_id)
+        encoded_id = encode_seg(space_id)
         body: dict[str, Any] = {}
         if name is not None:
             body["name"] = name.strip()
@@ -239,16 +239,16 @@ class ProjectsClient:
             )
 
         if raw is None:
-            return await self.get_project(project_id)
+            return await self.get_project(space_id)
 
-        fallback: dict[str, Any] = {"id": project_id}
+        fallback: dict[str, Any] = {"id": space_id}
         if is_archived is not None:
             fallback["isArchived"] = is_archived
         return _parse_project(unwrap_nested_dict(raw, "project", fallback))
 
     async def list_members(
         self,
-        project_id: str,
+        space_id: str,
         *,
         role: str | None = None,
         search: str = "",
@@ -256,7 +256,7 @@ class ProjectsClient:
     ) -> list[ProjectMember]:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/members",
+            f"/api/v1/projects/{encode_seg(space_id)}/members",
             params={
                 "role": role.strip().lower() if role else None,
                 "search": search.strip() or None,
@@ -270,43 +270,43 @@ class ProjectsClient:
 
     async def add_member(
         self,
-        project_id: str,
+        space_id: str,
         *,
         user_id: str,
         role: str = "contributor",
     ) -> ProjectMember:
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/projects/{encode_seg(project_id)}/members",
+            f"/api/v1/projects/{encode_seg(space_id)}/members",
             json_body={"userId": user_id.strip(), "role": role.strip().lower()},
         )
         return _parse_member(unwrap_nested_dict(raw, "member", {"userId": user_id, "role": role}))
 
     async def update_member_role(
         self,
-        project_id: str,
+        space_id: str,
         user_id: str,
         *,
         role: str,
     ) -> ProjectMember:
         raw = await self._transport.request(
             "PUT",
-            f"/api/v1/projects/{encode_seg(project_id)}/members/{encode_seg(user_id)}",
+            f"/api/v1/projects/{encode_seg(space_id)}/members/{encode_seg(user_id)}",
             json_body={"role": role.strip().lower()},
         )
         return _parse_member(unwrap_nested_dict(raw, "member", {"userId": user_id, "role": role}))
 
-    async def remove_member(self, project_id: str, user_id: str) -> dict[str, Any]:
+    async def remove_member(self, space_id: str, user_id: str) -> dict[str, Any]:
         raw = await self._transport.request(
             "DELETE",
-            f"/api/v1/projects/{encode_seg(project_id)}/members/{encode_seg(user_id)}",
+            f"/api/v1/projects/{encode_seg(space_id)}/members/{encode_seg(user_id)}",
         )
         return raw if isinstance(raw, dict) else {"message": "Member removed"}
 
-    async def list_workflow_states(self, project_id: str) -> list[WorkflowState]:
+    async def list_workflow_states(self, space_id: str) -> list[WorkflowState]:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/spaces/{encode_seg(project_id)}/states",
+            f"/api/v1/spaces/{encode_seg(space_id)}/states",
         )
         entries = raw.get("states") or raw.get("columns") or [] if isinstance(raw, dict) else raw
         if not isinstance(entries, list):
@@ -314,10 +314,10 @@ class ProjectsClient:
         states = [_parse_workflow_state(s) for s in entries if isinstance(s, dict) and s.get("id")]
         return sorted(states, key=lambda s: s.sequence)
 
-    async def list_labels(self, project_id: str) -> list[ProjectLabel]:
+    async def list_labels(self, space_id: str) -> list[ProjectLabel]:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/spaces/{encode_seg(project_id)}/labels",
+            f"/api/v1/spaces/{encode_seg(space_id)}/labels",
             params={"type": "work_item"},
         )
         entries = raw.get("labels", []) if isinstance(raw, dict) else raw
@@ -327,7 +327,7 @@ class ProjectsClient:
 
     async def create_label(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str,
         color: str | None = None,
@@ -340,28 +340,28 @@ class ProjectsClient:
             body["description"] = description.strip()
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/spaces/{encode_seg(project_id)}/labels",
+            f"/api/v1/spaces/{encode_seg(space_id)}/labels",
             json_body=body,
         )
         return _parse_label(unwrap_nested_dict(raw, "label", {"name": name}))
 
-    async def delete_label(self, project_id: str, label_id: str) -> dict[str, Any]:
-        raw = await self._transport.request("DELETE", project_label_route(project_id, label_id))
+    async def delete_label(self, space_id: str, label_id: str) -> dict[str, Any]:
+        raw = await self._transport.request("DELETE", project_label_route(space_id, label_id))
         return raw if isinstance(raw, dict) else {"message": "Label deleted"}
 
     async def list_activity(
         self,
         *,
-        project_id: str | None = None,
+        space_id: str | None = None,
         actor_id: str | None = None,
         entity_type: str | None = None,
         from_date: str | None = None,
         to_date: str | None = None,
         limit: int = 30,
     ) -> tuple[list[ActivityEntry], int]:
-        has_pid = bool(project_id and project_id.strip())
+        has_pid = bool(space_id and space_id.strip())
         path = (
-            f"/api/v1/spaces/{encode_seg(project_id or '')}/activities"
+            f"/api/v1/spaces/{encode_seg(space_id or '')}/activities"
             if has_pid
             else "/api/v1/activities/recent"
         )

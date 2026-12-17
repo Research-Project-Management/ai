@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-import httpx
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -37,8 +36,6 @@ from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import McpSpaceRegistry
-from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.metrics import ClassificationMetrics, StageExecutionMetrics, measure_stage
@@ -62,9 +59,6 @@ def build_root_graph(
     store: BaseStore | None = None,
     space_memory: SpaceMemory | None = None,
     skill_registry: SkillRegistry | None = None,
-    preset_registry: PresetRegistry | None = None,
-    mcp_registry: McpSpaceRegistry | None = None,
-    http_client: httpx.AsyncClient | None = None,
     classification_metrics: ClassificationMetrics | None = None,
     semantic_classifier: SemanticClassifier | None = None,
     enable_semantic_classification: bool = False,
@@ -91,11 +85,6 @@ def build_root_graph(
         store=store if store is not None else base_ext.store,
         space_memory=space_memory if space_memory is not None else base_ext.space_memory,
         skill_registry=skill_registry if skill_registry is not None else base_ext.skill_registry,
-        preset_registry=preset_registry
-        if preset_registry is not None
-        else base_ext.preset_registry,
-        mcp_registry=mcp_registry if mcp_registry is not None else base_ext.mcp_registry,
-        http_client=http_client if http_client is not None else base_ext.http_client,
     )
     active_registry = registry or AgentRegistry()
     active_context_policy: ContextWindowPolicy = context_policy or SlidingWindowContextPolicy()

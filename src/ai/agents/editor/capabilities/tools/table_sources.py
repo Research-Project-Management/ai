@@ -16,11 +16,11 @@ from ai.agents.editor.adapters.github.contracts import (
     GitHubArtifactError,
     GitHubArtifactGateway,
 )
-from ai.agents.editor.capabilities.tabular.builder import escape_latex_text, render_latex_booktabs
-from ai.agents.editor.capabilities.tabular.contracts import TableStyleOptions, TabularMatrix
-from ai.agents.editor.capabilities.tabular.parser import TabularDataParser
 from ai.agents.editor.capabilities.tools.contracts import CachedFile, EditorToolRuntime
 from ai.agents.editor.capabilities.tools.file_ops import resolve_and_cache_file
+from ai.agents.editor.domain.tabular.builder import escape_latex_text, render_latex_booktabs
+from ai.agents.editor.domain.tabular.contracts import TableStyleOptions, TabularMatrix
+from ai.agents.editor.domain.tabular.parser import TabularDataParser
 
 
 @dataclass(frozen=True)

@@ -11,21 +11,6 @@ _NO_CONFIRM_TIERS = frozenset({"read", "propose"})
 _APPROVE_WORDS = frozenset({"approve", "approved", "yes", "true"})
 
 
-def resolve_hitl_policy(default_policy: str, autonomy_level: str | None = None) -> str:
-    """Resolve effective HITL policy from agent default and user autonomy level (Feng et al. 2025).
-
-    Readonly policies are monotonic and can never be escalated by autonomy level.
-    """
-    if default_policy == "readonly":
-        return "readonly"
-    level = (autonomy_level or "").strip().lower()
-    if level == "supervised":
-        return "all_writes"
-    if level == "autonomous":
-        return "destructive"
-    return default_policy
-
-
 def is_blocked_by_policy(risk_tier: str, policy: str) -> bool:
     """Return True when the active policy forbids executing tools of this risk tier."""
     return policy == "readonly" and risk_tier != "read"
@@ -88,5 +73,4 @@ __all__ = [
     "is_blocked_by_policy",
     "parse_hitl_approval",
     "requires_confirmation",
-    "resolve_hitl_policy",
 ]

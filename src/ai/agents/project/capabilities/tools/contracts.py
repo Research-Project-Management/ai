@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ai.agents.project.adapters.gateway.contracts import (
     ProjectGateway,
@@ -17,8 +17,8 @@ from ai.agents.project.adapters.gateway.contracts import (
     ProjectSummary,
     WorkflowState,
 )
-from ai.agents.project.capabilities.resolution.contracts import CandidateItem, ResolutionResult
-from ai.agents.project.capabilities.resolution.resolver import (
+from ai.agents.project.domain.resolution.contracts import CandidateItem, ResolutionResult
+from ai.agents.project.domain.resolution.resolver import (
     resolve_entity,
     resolve_label,
     resolve_member,
@@ -29,6 +29,7 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.workflow.registry import ToolRegistry
 
 ProjectRiskTier = Literal["read", "write", "destructive"]
+UndoPolicy = Literal["reversible", "irreversible", "conditional"]
 
 
 def _restore_models[T: BaseModel](raw_list: Any, cls: type[T]) -> list[T]:
@@ -50,9 +51,9 @@ class ProjectToolRuntime:
     gateway: ProjectGateway
     scope: ProjectScope
     projects: list[ProjectSummary] = field(default_factory=list)
-    states_by_project: dict[str, list[WorkflowState]] = field(default_factory=dict)
-    members_by_project: dict[str, list[ProjectMember]] = field(default_factory=dict)
-    labels_by_project: dict[str, list[ProjectLabel]] = field(default_factory=dict)
+    states_by_space: dict[str, list[WorkflowState]] = field(default_factory=dict)
+    members_by_space: dict[str, list[ProjectMember]] = field(default_factory=dict)
+    labels_by_space: dict[str, list[ProjectLabel]] = field(default_factory=dict)
     widgets: list[dict[str, Any]] = field(default_factory=list)
 
     async def get_projects(self) -> list[ProjectSummary]:
@@ -60,13 +61,13 @@ class ProjectToolRuntime:
             self.projects = await self.gateway.projects.list_projects()
         return self.projects
 
-    async def resolve_project_id(
+    async def resolve_space_id(
         self, explicit: str | None = None
     ) -> tuple[str | None, str | None]:
         raw = (explicit or "").strip()
         if raw:
-            if self.scope.project_id and raw == self.scope.project_id.strip():
-                return self.scope.project_id.strip(), None
+            if self.scope.space_id and raw == self.scope.space_id.strip():
+                return self.scope.space_id.strip(), None
             projects = await self.get_projects()
             res = resolve_project(raw, projects)
             if res.ok and res.match is not None:
@@ -82,8 +83,8 @@ class ProjectToolRuntime:
                 # Direct backend lookup failed; surface the entity-resolver diagnostic.
                 return None, res.error or f"Project '{raw}' was not found."
 
-        if self.scope.project_id and self.scope.project_id.strip():
-            return self.scope.project_id.strip(), None
+        if self.scope.space_id and self.scope.space_id.strip():
+            return self.scope.space_id.strip(), None
 
         projects = await self.get_projects()
         if len(projects) == 1:
@@ -92,43 +93,42 @@ class ProjectToolRuntime:
             return None, "No accessible projects found for the current user."
         choices = ", ".join(f"'{p.name}'" for p in projects[:8])
         return None, (
-            f"Multiple projects available ({choices}). Specify `project_id` or project name."
+            f"Multiple projects available ({choices}). Specify `space_id` or project name."
         )
 
-    async def get_states(self, project_id: str) -> list[WorkflowState]:
-        if project_id not in self.states_by_project:
-            self.states_by_project[project_id] = await self.gateway.projects.list_workflow_states(
-                project_id
+    async def get_states(self, space_id: str) -> list[WorkflowState]:
+        if space_id not in self.states_by_space:
+            self.states_by_space[space_id] = await self.gateway.projects.list_workflow_states(
+                space_id
             )
-        return self.states_by_project[project_id]
+        return self.states_by_space[space_id]
 
-    async def get_members(self, project_id: str) -> list[ProjectMember]:
-        if project_id not in self.members_by_project:
-            self.members_by_project[project_id] = await self.gateway.projects.list_members(
-                project_id, limit=100
+    async def get_members(self, space_id: str) -> list[ProjectMember]:
+        if space_id not in self.members_by_space:
+            self.members_by_space[space_id] = await self.gateway.projects.list_members(
+                space_id, limit=100
             )
-        return self.members_by_project[project_id]
+        return self.members_by_space[space_id]
 
-    async def get_labels(self, project_id: str) -> list[ProjectLabel]:
-        if project_id not in self.labels_by_project:
-            self.labels_by_project[project_id] = await self.gateway.projects.list_labels(project_id)
-        return self.labels_by_project[project_id]
+    async def get_labels(self, space_id: str) -> list[ProjectLabel]:
+        if space_id not in self.labels_by_space:
+            self.labels_by_space[space_id] = await self.gateway.projects.list_labels(space_id)
+        return self.labels_by_space[space_id]
 
     @classmethod
     def from_state(cls, state: Mapping[str, Any], gateway: ProjectGateway) -> ProjectToolRuntime:
         """Hydrate a turn-scoped runtime from LangGraph state caches."""
         scope = ProjectScope(
             space_id=str(state.get("space_id") or ""),
-            project_id=state.get("project_id"),
             user_id=str(state.get("user_id") or ""),
         )
         return cls(
             gateway=gateway,
             scope=scope,
             projects=_restore_models(state.get("projects_cache"), ProjectSummary),
-            states_by_project=_restore_model_map(state.get("states_cache"), WorkflowState),
-            members_by_project=_restore_model_map(state.get("members_cache"), ProjectMember),
-            labels_by_project=_restore_model_map(state.get("labels_cache"), ProjectLabel),
+            states_by_space=_restore_model_map(state.get("states_cache"), WorkflowState),
+            members_by_space=_restore_model_map(state.get("members_cache"), ProjectMember),
+            labels_by_space=_restore_model_map(state.get("labels_cache"), ProjectLabel),
             widgets=list(state.get("widgets") or ()),
         )
 
@@ -137,46 +137,46 @@ class ProjectToolRuntime:
         return {
             "projects_cache": [p.model_dump(mode="json") for p in self.projects],
             "states_cache": {
-                k: [s.model_dump(mode="json") for s in v] for k, v in self.states_by_project.items()
+                k: [s.model_dump(mode="json") for s in v] for k, v in self.states_by_space.items()
             },
             "members_cache": {
                 k: [m.model_dump(mode="json") for m in v]
-                for k, v in self.members_by_project.items()
+                for k, v in self.members_by_space.items()
             },
             "labels_cache": {
                 k: [lb.model_dump(mode="json") for lb in v]
-                for k, v in self.labels_by_project.items()
+                for k, v in self.labels_by_space.items()
             },
             "widgets": self.widgets,
         }
 
-    async def resolve_state(self, project_id: str, state: str) -> ResolutionResult:
-        return resolve_workflow_state(state, await self.get_states(project_id))
+    async def resolve_state(self, space_id: str, state: str) -> ResolutionResult:
+        return resolve_workflow_state(state, await self.get_states(space_id))
 
-    async def resolve_member(self, project_id: str, member: str) -> ResolutionResult:
-        return resolve_member(member, await self.get_members(project_id))
+    async def resolve_member(self, space_id: str, member: str) -> ResolutionResult:
+        return resolve_member(member, await self.get_members(space_id))
 
-    async def resolve_label(self, project_id: str, label: str) -> ResolutionResult:
-        return resolve_label(label, await self.get_labels(project_id))
+    async def resolve_label(self, space_id: str, label: str) -> ResolutionResult:
+        return resolve_label(label, await self.get_labels(space_id))
 
-    async def resolve_state_id(self, project_id: str, state: str) -> tuple[str | None, str | None]:
-        res = await self.resolve_state(project_id, state)
+    async def resolve_state_id(self, space_id: str, state: str) -> tuple[str | None, str | None]:
+        res = await self.resolve_state(space_id, state)
         if not res.ok or res.match is None:
             return None, res.error
         return res.match.id, None
 
     async def resolve_member_id(
-        self, project_id: str, member: str
+        self, space_id: str, member: str
     ) -> tuple[str | None, str | None]:
-        res = await self.resolve_member(project_id, member)
+        res = await self.resolve_member(space_id, member)
         if not res.ok or res.match is None:
             return None, res.error
         return res.match.id, None
 
     async def resolve_label_ids(
-        self, project_id: str, labels: Sequence[str]
+        self, space_id: str, labels: Sequence[str]
     ) -> tuple[list[str], list[str]]:
-        proj_labels = await self.get_labels(project_id)
+        proj_labels = await self.get_labels(space_id)
         candidates = [CandidateItem(id=lb.id, name=lb.name) for lb in proj_labels]
         exact_id_index: dict[str, str | None] = {}
         exact_name_index: dict[str, str | None] = {}
@@ -203,18 +203,18 @@ class ProjectToolRuntime:
                 unresolved_names.append(raw_lb)
         return resolved_ids, unresolved_names
 
-    async def fetch_milestones_safe(self, project_id: str) -> list[dict[str, Any]]:
+    async def fetch_milestones_safe(self, space_id: str) -> list[dict[str, Any]]:
         """Fetch optional project milestones with fail-open error handling."""
         try:
-            return await self.gateway.planning.list_milestones(project_id)
+            return await self.gateway.planning.list_milestones(space_id)
         except (ProjectGatewayError, OSError, TimeoutError):
             # Fail-open when milestone endpoint is transiently unavailable.
             return []
 
-    async def fetch_cpm_safe(self, project_id: str) -> dict[str, Any]:
+    async def fetch_cpm_safe(self, space_id: str) -> dict[str, Any]:
         """Fetch optional project CPM analysis with fail-open error handling."""
         try:
-            return await self.gateway.analytics.get_project_cpm(project_id)
+            return await self.gateway.analytics.get_project_cpm(space_id)
         except (ProjectGatewayError, OSError, TimeoutError):
             # Fail-open when CPM endpoint is transiently unavailable.
             return {}
@@ -249,9 +249,18 @@ class ProjectToolSpec(BaseModel):
     description: str = Field(..., min_length=1)
     args_schema: type[BaseModel]
     risk_tier: ProjectRiskTier
+    undo_policy: UndoPolicy | None = None
     idempotent: bool
     handler: Any
     describe_confirmation: Callable[[dict[str, Any]], str] | None = None
+
+    @model_validator(mode="after")
+    def _require_undo_policy_for_writes(self) -> Self:
+        if self.risk_tier != "read" and self.undo_policy is None:
+            raise ValueError(f"Write tool '{self.name}' must declare undo_policy")
+        if self.risk_tier == "read" and self.undo_policy is not None:
+            raise ValueError(f"Read tool '{self.name}' cannot declare undo_policy")
+        return self
 
     def format_confirmation(self, validated_args: dict[str, Any]) -> str:
         """Build human-readable confirmation text for this tool."""

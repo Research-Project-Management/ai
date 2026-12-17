@@ -22,6 +22,7 @@ from ai.api.kernel.admission.security import (
     verify_internal_key,
 )
 from ai.api.kernel.container import RuntimeContainerPort
+from ai.api.kernel.knowledge_compensation import KnowledgeCompensationTransport
 from ai.api.kernel.lifecycle.execution import acquire_thread_lease
 from ai.api.kernel.schemas import (
     SpaceThreadsDeleteResponse,
@@ -199,14 +200,18 @@ def _build_revert_transport(
 
 
 def _make_transport_resolver(container: RuntimeContainerPort, *, service: str) -> Any:
-    cache: dict[str, BackendTransport] = {}
+    cache: dict[str, Any] = {}
 
-    def _resolve(record: Any) -> BackendTransport:
+    def _resolve(record: Any) -> Any:
         agent = str(getattr(record, "agent", "") or "").strip().lower().removesuffix("_agent")
         cached = cache.get(agent)
         if cached is not None:
             return cached
-        built = _build_revert_transport(container, service=service, agent=agent)
+        built: Any = (
+            KnowledgeCompensationTransport(container)
+            if agent == "rag"
+            else _build_revert_transport(container, service=service, agent=agent)
+        )
         cache[agent] = built
         return built
 

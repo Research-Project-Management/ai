@@ -6,8 +6,8 @@ from collections.abc import Sequence
 
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.agents.editor.capabilities.tools.application import EditorApplication
-from ai.agents.editor.workflow.contracts import EditorAgentConfig
+from ai.agents.editor.application.config import EditorAgentConfig
+from ai.agents.editor.application.service import EditorApplication
 from ai.agents.editor.workflow.nodes import build_editor_nodes
 from ai.agents.editor.workflow.state import EditorState
 from ai.shared.contracts.hooks import ToolHook

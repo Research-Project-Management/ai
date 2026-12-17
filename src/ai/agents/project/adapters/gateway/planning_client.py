@@ -63,11 +63,11 @@ class PlanningClient:
 
     async def list_milestones(
         self,
-        project_id: str,
+        space_id: str,
         *,
         status: str | None = None,
     ) -> list[dict[str, Any]]:
-        pid = encode_seg(project_id)
+        pid = encode_seg(space_id)
         params = {"status": status.strip()} if status and status.strip() else None
         raw = await self._transport.request(
             "GET",
@@ -79,14 +79,14 @@ class PlanningClient:
 
     async def create_milestone(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str,
         description: str | None = None,
         target_date: str | None = None,
         status: str | None = None,
     ) -> dict[str, Any]:
-        pid = encode_seg(project_id)
+        pid = encode_seg(space_id)
         body: dict[str, Any] = {"name": name.strip()}
         if description is not None and description.strip():
             body["description"] = description.strip()
@@ -103,7 +103,7 @@ class PlanningClient:
 
     async def update_milestone(
         self,
-        project_id: str,
+        space_id: str,
         milestone_id: str,
         *,
         name: str | None = None,
@@ -111,7 +111,7 @@ class PlanningClient:
         target_date: str | None = None,
         status: str | None = None,
     ) -> dict[str, Any]:
-        pid = encode_seg(project_id)
+        pid = encode_seg(space_id)
         mid = encode_seg(milestone_id)
         body: dict[str, Any] = {}
         if name is not None and name.strip():
@@ -131,12 +131,12 @@ class PlanningClient:
 
     async def link_milestone_work_items(
         self,
-        project_id: str,
+        space_id: str,
         milestone_id: str,
         *,
         work_item_ids: Sequence[str],
     ) -> dict[str, Any]:
-        pid = encode_seg(project_id)
+        pid = encode_seg(space_id)
         mid = encode_seg(milestone_id)
         raw = await self._transport.request(
             "POST",
@@ -145,19 +145,19 @@ class PlanningClient:
         )
         return raw if isinstance(raw, dict) else {"result": raw}
 
-    async def list_status_updates(self, project_id: str) -> list[dict[str, Any]]:
-        pid = encode_seg(project_id)
+    async def list_status_updates(self, space_id: str) -> list[dict[str, Any]]:
+        pid = encode_seg(space_id)
         raw = await self._transport.request("GET", f"/api/v1/spaces/{pid}/status-updates")
         return _unwrap_list(raw, "updates")
 
     async def create_status_update(
         self,
-        project_id: str,
+        space_id: str,
         *,
         status: Literal["on_track", "at_risk", "off_track"],
         message: str,
     ) -> dict[str, Any]:
-        pid = encode_seg(project_id)
+        pid = encode_seg(space_id)
         raw = await self._transport.request(
             "POST",
             f"/api/v1/spaces/{pid}/status-updates",
@@ -201,8 +201,8 @@ class PlanningClient:
         )
         return raw if isinstance(raw, dict) else {"result": raw}
 
-    async def list_project_states(self, project_id: str) -> list[dict[str, Any]]:
-        pid = encode_seg(project_id)
+    async def list_project_states(self, space_id: str) -> list[dict[str, Any]]:
+        pid = encode_seg(space_id)
         raw = await self._transport.request("GET", f"/api/v1/projects/{pid}/settings/states")
         return _unwrap_list(raw, "states")
 

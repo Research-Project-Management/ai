@@ -15,7 +15,6 @@ class ProjectState(TypedDict, total=False):
     conversation_tail: list[str]
     peer_findings: list[dict[str, Any]]
     space_id: str
-    project_id: str | None
     user_id: str
     raw_context: dict[str, Any]
     context_snapshot_text: str

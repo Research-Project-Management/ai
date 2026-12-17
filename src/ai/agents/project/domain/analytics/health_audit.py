@@ -66,7 +66,7 @@ class ProjectHealthReport(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    project_id: str
+    space_id: str
     score: int
     status: Literal["healthy", "at_risk", "critical"]
     total_items: int
@@ -79,7 +79,7 @@ class ProjectHealthReport(BaseModel):
 class HealthAuditContext:
     """Immutable inputs evaluated by each `ProjectHealthRule`."""
 
-    project_id: str
+    space_id: str
     items: tuple[WorkItemSummary, ...]
     analytics: ProjectAnalytics | None = None
     overdue_items: tuple[WorkItemSummary, ...] | None = None
@@ -92,7 +92,7 @@ class HealthAuditContext:
     @classmethod
     def from_items(
         cls,
-        project_id: str,
+        space_id: str,
         items: Sequence[WorkItemSummary],
         analytics: ProjectAnalytics | None = None,
         *,
@@ -118,7 +118,7 @@ class HealthAuditContext:
                     started.append(w)
 
         return cls(
-            project_id=project_id,
+            space_id=space_id,
             items=items_tuple,
             analytics=analytics,
             overdue_items=tuple(overdue),
@@ -400,14 +400,14 @@ def audit_project_health(
     items: Sequence[WorkItemSummary],
     analytics: ProjectAnalytics | None = None,
     *,
-    project_id: str = "",
+    space_id: str = "",
     cpm: Mapping[str, Any] | None = None,
     milestones: Sequence[Mapping[str, Any]] = (),
     rules: Sequence[ProjectHealthRule] = DEFAULT_HEALTH_RULES,
 ) -> ProjectHealthReport:
     """Evaluate all `ProjectHealthRule` checks and synthesize a normalized health score."""
     ctx = HealthAuditContext.from_items(
-        project_id, items, analytics, cpm=cpm, milestones=milestones
+        space_id, items, analytics, cpm=cpm, milestones=milestones
     )
     findings = tuple(f for rule in rules for f in rule.evaluate(ctx))
     score = max(
@@ -421,7 +421,7 @@ def audit_project_health(
         else ("at_risk" if score >= _AT_RISK_SCORE_THRESHOLD else "critical")
     )
     return ProjectHealthReport(
-        project_id=project_id,
+        space_id=space_id,
         score=score,
         status=status,
         total_items=analytics.total_items

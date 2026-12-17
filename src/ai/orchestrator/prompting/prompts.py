@@ -13,8 +13,6 @@ from ai.orchestrator.prompting.context_sections import render_request_context, r
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
 from ai.shared.contracts.harness import BlackboardEntry
-from ai.shared.contracts.interaction import PlanState
-from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.prompting.composer import PromptComposer, versioned_text
 from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
@@ -24,8 +22,6 @@ from ai.shared.prompting.primitives import (
     format_numbered_rules,
 )
 from ai.shared.prompting.registry import DEFAULT_PROMPT_REGISTRY
-
-_PRESET_REGISTRY = PresetRegistry()
 
 
 def _current_utc_date() -> str:
@@ -143,10 +139,10 @@ def format_active_space_line(request_context: Mapping[str, Any] | None) -> str:
     """Format active Flux space (Personal vs Project) for direct-response grounding."""
     if not isinstance(request_context, Mapping):
         return ""
-    project_id = str(request_context.get("project_id") or "").strip()
+    space_id = str(request_context.get("space_id") or "").strip()
     project_name = str(request_context.get("project_name") or "").strip()
-    if project_id:
-        label = f"{project_name} ({project_id})" if project_name else project_id
+    if space_id:
+        label = f"{project_name} ({space_id})" if project_name else space_id
         return f"Active Flux space: Project — {label}."
     scope_type = str(request_context.get("scope_type") or "").strip().lower()
     if scope_type == "personal" or request_context.get("user_id"):
@@ -196,12 +192,10 @@ def build_fast_direct_system_prompt(
 def build_direct_system_prompt(
     request_context: Mapping[str, Any] | None = None,
     *,
-    plan_state: PlanState | None = None,
     skill_catalog: str = "",
-    preset_registry: PresetRegistry | None = None,
     visible_tools: Sequence[str] = (),
 ) -> str:
-    """Build Static-First direct-response system prompt with optional skills, profile, and plan."""
+    """Build Static-First direct-response system prompt with optional skills and profile."""
     sections: list[tuple[str, str]] = [
         ("identity", _DIRECT_IDENTITY_SECTION),
         ("mission", _DIRECT_MISSION_SECTION),
@@ -218,13 +212,6 @@ def build_direct_system_prompt(
     ]
     if skill_catalog.strip():
         sections.append(("skills", skill_catalog.strip()))
-    if isinstance(request_context, Mapping):
-        preset_id = request_context.get("preset_id")
-        if isinstance(preset_id, str):
-            active_presets = preset_registry or _PRESET_REGISTRY
-            preset = active_presets.get(preset_id)
-            if preset is not None and preset.prompt_addendum:
-                sections.append(("preset", preset.prompt_addendum))
     user_line = format_user_profile_line(request_context)
     if user_line:
         sections.append(("user_profile", user_line))
@@ -235,10 +222,6 @@ def build_direct_system_prompt(
         pref_lines = render_space_memory(request_context)
         if pref_lines:
             sections.append(("space_memory", "\n".join(pref_lines)))
-    if plan_state is not None:
-        plan_section = plan_state.render_prompt_sections()
-        if plan_section:
-            sections.append(("plan_state", plan_section))
     sections.append(("runtime", f"Current date: {_current_utc_date()}"))
     return versioned_text(
         PromptComposer().compose(
@@ -274,7 +257,6 @@ def build_supervisor_prompt(
     prior_outputs: Sequence[AgentResult] = (),
     request_context: Mapping[str, Any] | None = None,
     skill_catalog: str = "",
-    plan_state: PlanState | None = None,
     blackboard: Sequence[BlackboardEntry] = (),
     entity_ledger: Sequence[Mapping[str, Any]] = (),
     verification_feedback: str = "",
@@ -392,11 +374,6 @@ def build_supervisor_prompt(
         volatile_parts.append(
             f"## Verification Feedback (Action Required)\n{verification_feedback.strip()}"
         )
-
-    if plan_state is not None:
-        plan_section = plan_state.render_prompt_sections()
-        if plan_section:
-            volatile_parts.append(plan_section)
 
     volatile_parts.append(f"Current date: {_current_utc_date()}")
 

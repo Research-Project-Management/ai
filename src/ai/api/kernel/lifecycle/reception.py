@@ -61,6 +61,15 @@ def build_input_envelope(
             {
                 "intent_hint": payload.intent_hint,
                 "model_id": payload.model_id,
+                "grounding_required": payload.grounding_required,
+                "evidence_scope": payload.evidence_scope,
+            }
+        )
+    else:
+        context.update(
+            {
+                "grounding_required": payload.grounding_required,
+                "evidence_scope": payload.evidence_scope,
             }
         )
     return InputEnvelope(

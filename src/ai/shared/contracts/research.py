@@ -30,7 +30,6 @@ class ResearchRequest(BaseModel):
     request_id: str = Field(..., min_length=1)
     question: str = Field(..., min_length=1)
     space_id: str = Field(..., min_length=1)
-    project_id: str | None = None
     output_kind: Literal["answer", "brief", "finding", "draft"] = "answer"
     source_scope: Literal["internal", "external", "hybrid"] = "hybrid"
 

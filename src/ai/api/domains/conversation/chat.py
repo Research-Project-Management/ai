@@ -49,6 +49,7 @@ from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
+from ai.shared.grounding.release import release_answer
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.token_budget import TokenBudget
 
@@ -90,6 +91,24 @@ async def _build_sync_response(
     if token_budget is not None:
         await token_budget.record(prepared.budget_scope, usage)
     artifacts = serialize_artifacts(result.get("artifacts"))
+    route = str(result.get("route") or "direct")
+    citations = serialize_citations(result.get("citations"))
+    grounding_required = bool(
+        prepared.input_envelope
+        and prepared.input_envelope.request_context.get("grounding_required") is True
+    )
+    evidence_scope = (
+        str(prepared.input_envelope.request_context.get("evidence_scope") or "space")
+        if prepared.input_envelope
+        else None
+    )
+    final_response, citations, _ = release_answer(
+        required=grounding_required,
+        scope=evidence_scope,
+        route=route,
+        content=str(result.get("final_response") or ""),
+        citations=citations,
+    )
     if mutation_journal is not None:
         await mutation_journal.aflush()
     await invalidate_corpus_on_mutations(
@@ -111,9 +130,9 @@ async def _build_sync_response(
         if snapshot.interrupts:
             return ChatResponse(
                 content="",
-                route=str(result.get("route") or "direct"),
+                route=route,
                 status="interrupted",
-                citations=serialize_citations(result.get("citations")),
+                citations=citations,
                 artifacts=artifacts,
                 interrupts=[item.value for item in snapshot.interrupts],
                 usage=usage,
@@ -123,10 +142,10 @@ async def _build_sync_response(
             )
 
     return ChatResponse(
-        content=str(result.get("final_response") or ""),
-        route=str(result.get("route") or "direct"),
+        content=final_response,
+        route=route,
         status="completed",
-        citations=serialize_citations(result.get("citations")),
+        citations=citations,
         artifacts=artifacts,
         usage=usage,
         harness_telemetry=telemetry,

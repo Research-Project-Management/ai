@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from ai.agents.editor.capabilities.context.latex_scanner import (
+from ai.agents.editor.domain.context.latex_scanner import (
     VERBATIM_ENVS,
     extract_cite_keys,
     extract_label_defs,

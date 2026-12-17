@@ -17,7 +17,6 @@ class ExperimentState(TypedDict, total=False):
     space_id: str
     effective_space_id: str
     scope_type: str
-    project_id: str | None
     user_id: str
     selected_group_id: str | None
     active_experiment_id: str | None

@@ -7,9 +7,9 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.project.capabilities.tools.application import ProjectApplication
+from ai.agents.project.application.service import ProjectApplication
 from ai.agents.project.capabilities.tools.contracts import ProjectToolResult
-from ai.agents.project.workflow.prompts import (
+from ai.agents.project.prompting.prompts import (
     build_planner_prompt,
     build_synthesizer_prompt,
     format_observations_block,
@@ -24,7 +24,7 @@ from ai.shared.workflow.plan import ToolAgentConfig, bind_planner_tools, run_pla
 from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
 
-class ProjectWorkflowNodes:
+class ProjectWorkflowRunner:
     """Driving LangGraph node runner communicating exclusively through Ring-1 `ProjectApplication`."""
 
     def __init__(
@@ -75,7 +75,6 @@ class ProjectWorkflowNodes:
         )
 
     async def policy_gate(self, state: ProjectState, config: RunnableConfig) -> dict[str, Any]:
-        autonomy = (config.get("configurable") or {}).get("autonomy_level")
         return run_policy_gate(
             pending=state.get("pending_calls") or [],
             observations=state.get("observations") or [],
@@ -86,7 +85,6 @@ class ProjectWorkflowNodes:
             build_confirmation=lambda spec, iid, args: build_confirmation_payload(
                 interrupt_id=iid, spec=spec, validated_args=args
             ),
-            autonomy_level=str(autonomy) if isinstance(autonomy, str) else None,
             config=config,
         )
 
@@ -97,7 +95,7 @@ class ProjectWorkflowNodes:
         outcome = await run_tool_batch(
             approved=state.get("approved_calls") or [],
             get_spec=self._app.tool_registry.get,
-            invoke=lambda spec, args: spec.handler(runtime, args),
+            invoke=lambda spec, args: self._app.execute_tool(runtime, spec, args),
             failure=lambda tool, msg: ProjectToolResult(tool=tool, status="error", error=msg),
             gateway_error=self._app.gateway_error,
             events=self._events,
@@ -145,7 +143,7 @@ def build_project_nodes(
     hooks: Sequence[ToolHook] = (),
 ) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     """Build pure async LangGraph node callables for `project_agent`."""
-    runner = ProjectWorkflowNodes(
+    runner = ProjectWorkflowRunner(
         llm=llm,
         app=app,
         agent_config=agent_config,

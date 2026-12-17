@@ -29,7 +29,6 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.shared.contracts.harness", "VerificationVerdict"),
     ("ai.shared.contracts.interaction", "ClarificationAnswer"),
     ("ai.shared.contracts.interaction", "ClarificationQuestion"),
-    ("ai.shared.contracts.interaction", "PlanState"),
     ("ai.shared.contracts.interaction", "QuestionOption"),
     ("ai.shared.contracts.interaction", "TodoItem"),
     ("ai.shared.contracts.knowledge_ports", "RankedPassage"),
@@ -40,8 +39,8 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.shared.contracts.runtime", "RuntimeSnapshot"),
     ("ai.shared.contracts.governance", "GovernanceAuditEvent"),
     ("ai.shared.contracts.research", "ResearchTask"),
-    ("ai.agents.library.workflow.lifecycle", "LibraryOperation"),
-    ("ai.agents.library.workflow.lifecycle", "LibraryLifecycleEvent"),
+    ("ai.agents.library.application.contracts", "LibraryOperation"),
+    ("ai.agents.library.application.contracts", "LibraryLifecycleEvent"),
 )
 
 
