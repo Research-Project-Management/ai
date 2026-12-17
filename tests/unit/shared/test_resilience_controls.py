@@ -7,6 +7,7 @@ import json
 import logging
 from typing import Any
 
+from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda, RunnableWithFallbacks
 from pydantic import SecretStr
 
@@ -210,3 +211,36 @@ async def test_context_aware_gateway_enforces_per_call_timeout() -> None:
         pass
     else:
         raise AssertionError("gateway returned after its configured per-call timeout")
+
+
+async def test_provider_timeout_reaches_fallback_before_total_deadline() -> None:
+    calls: list[str] = []
+
+    async def _primary(_: Any) -> AIMessage:
+        calls.append("primary")
+        await asyncio.sleep(0.01)
+        raise TimeoutError("primary provider timeout")
+
+    async def _fallback(_: Any) -> AIMessage:
+        calls.append("fallback")
+        return AIMessage(content="fallback answer")
+
+    chain = RunnableWithFallbacks(
+        runnable=RunnableLambda(_primary),
+        fallbacks=[RunnableLambda(_fallback)],
+    )
+    proxy = ContextAwareChatRunnable(
+        chain,
+        config=LLMConfig(
+            api_key=SecretStr("sk-plat"),
+            attempt_timeout_seconds=0.05,
+            timeout_seconds=0.2,
+        ),
+        role="default",
+        platform_pool=(chain,),
+    )
+
+    response = await proxy.ainvoke([])
+
+    assert response.content == "fallback answer"
+    assert calls == ["primary", "fallback"]

@@ -1,21 +1,21 @@
 """Ensure every orchestrator prompt boundary emits release metadata."""
 
-from ai.agents.editor.workflow.prompts import build_planner_prompt as build_editor_planner_prompt
-from ai.agents.editor.workflow.prompts import (
+from ai.agents.editor.prompting.prompts import build_planner_prompt as build_editor_planner_prompt
+from ai.agents.editor.prompting.prompts import (
     build_synthesizer_prompt as build_editor_synthesis_prompt,
 )
-from ai.agents.experiment.workflow.prompts import (
+from ai.agents.experiment.prompting.prompts import (
     build_planner_prompt as build_experiment_planner_prompt,
 )
-from ai.agents.experiment.workflow.prompts import (
+from ai.agents.experiment.prompting.prompts import (
     build_synthesizer_prompt as build_experiment_synthesis_prompt,
 )
-from ai.agents.library.workflow.prompts import build_planner_prompt as build_library_planner_prompt
-from ai.agents.library.workflow.prompts import (
+from ai.agents.library.prompting.prompts import build_planner_prompt as build_library_planner_prompt
+from ai.agents.library.prompting.prompts import (
     build_synthesizer_prompt as build_library_synthesis_prompt,
 )
-from ai.agents.project.workflow.prompts import build_planner_prompt as build_project_planner_prompt
-from ai.agents.project.workflow.prompts import (
+from ai.agents.project.prompting.prompts import build_planner_prompt as build_project_planner_prompt
+from ai.agents.project.prompting.prompts import (
     build_synthesizer_prompt as build_project_synthesis_prompt,
 )
 from ai.agents.rag.workflow.prompts import (
@@ -25,7 +25,7 @@ from ai.agents.rag.workflow.prompts import (
     build_support_prompt,
     build_verify_prompt,
 )
-from ai.agents.web_search.workflow.prompts import (
+from ai.agents.web_search.prompting.prompts import (
     build_coverage_prompt,
     build_search_planner_prompt,
     build_web_synthesis_prompt,

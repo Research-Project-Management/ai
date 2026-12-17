@@ -10,13 +10,13 @@ import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.agents.editor.capabilities.context.audit_models import (
+from ai.agents.editor.domain.context.audit_models import (
     AuditAccumulator,
     AuditContext,
     AuditOptions,
 )
-from ai.agents.editor.capabilities.context.audit_rules import DEFAULT_AUDIT_RULES
-from ai.agents.editor.capabilities.context.structure_audit import StructureAuditor
+from ai.agents.editor.domain.context.audit_rules import DEFAULT_AUDIT_RULES
+from ai.agents.editor.domain.context.structure_audit import StructureAuditor
 from ai.api.kernel.streaming.translator import SseTranslator
 from ai.harness.governance.policy import (
     AttachedSourcePolicy,
@@ -223,11 +223,11 @@ def test_render_request_context_composes_custom_section() -> None:
 
     sections = (*DEFAULT_CONTEXT_SECTIONS, _render_venue)
     rendered = render_request_context(
-        {"project_id": "proj-1", "venue": "NeurIPS 2026"},
+        {"space_id": "proj-1", "venue": "NeurIPS 2026"},
         sections=sections,
     )
     assert "## Active Request Context" in rendered
-    assert "- Active project_id: proj-1" in rendered
+    assert "- Active space_id: proj-1" in rendered
     assert "- Target venue: NeurIPS 2026" in rendered
     assert render_request_context(None, sections=sections) == ""
 

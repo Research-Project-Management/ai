@@ -17,7 +17,6 @@ from ai.agents.project.adapters.gateway.contracts import (
 )
 from ai.agents.project.adapters.gateway.http import HttpProjectGateway
 from ai.agents.project.adapters.gateway.planning_client import PlanningClient
-from ai.agents.project.capabilities.analytics.health_audit import audit_project_health
 from ai.agents.project.capabilities.tools.analytics_commands import (
     WeeklyReportArgs,
     handle_audit_project_health,
@@ -33,6 +32,7 @@ from ai.agents.project.capabilities.tools.work_item_reads import (
     handle_get_my_work_items,
     handle_list_work_items,
 )
+from ai.agents.project.domain.analytics.health_audit import audit_project_health
 from ai.shared.gateway.transport import BackendTransport
 
 
@@ -101,8 +101,8 @@ def test_health_audit_evaluates_cpm_cycles_violations_overdue_milestones_and_ana
 ):
     report = audit_project_health(
         items=[WorkItemSummary(id="wi-1", title="Active task", completed=False, is_overdue=False)],
-        analytics=ProjectAnalytics(project_id="proj-1", total_items=12, overdue_items=4),
-        project_id="proj-1",
+        analytics=ProjectAnalytics(space_id="proj-1", total_items=12, overdue_items=4),
+        space_id="proj-1",
         cpm={
             "has_cycles": True,
             "cycles": [["wi-1", "wi-2"]],
@@ -150,7 +150,7 @@ async def test_weekly_report_hits_canonical_space_route() -> None:
         )
         runtime = ProjectToolRuntime(
             gateway=gw,
-            scope=ProjectScope(project_id="p-lab", space_id="p-lab", user_id="u-1"),
+            scope=ProjectScope(space_id="p-lab", user_id="u-1"),
         )
         weekly = await handle_get_weekly_report(runtime, WeeklyReportArgs(days=14))
         assert weekly.status == "ok"
@@ -208,7 +208,7 @@ async def test_work_item_lists_stay_under_7000_chars_at_limit_100_and_attach_wid
         )
         runtime = ProjectToolRuntime(
             gateway=gw,
-            scope=ProjectScope(project_id="p-100", space_id="p-100", user_id="u-1"),
+            scope=ProjectScope(space_id="p-100", user_id="u-1"),
         )
 
         res_list = await handle_list_work_items(runtime, ListWorkItemsArgs(limit=100))
@@ -220,10 +220,10 @@ async def test_work_item_lists_stay_under_7000_chars_at_limit_100_and_attach_wid
         assert "X" * 50 not in serialized_list
 
         res_my = await handle_get_my_work_items(
-            runtime, GetMyWorkItemsArgs(project_id="p-100", limit=100)
+            runtime, GetMyWorkItemsArgs(space_id="p-100", limit=100)
         )
         assert len(json.dumps(res_my.data, ensure_ascii=False)) < 7_000
-        assert your_work_params == [{"spaceId": "p-100", "projectId": "p-100"}]
+        assert your_work_params == [{"spaceId": "p-100"}]
 
         await gw.work_items.get_my_work_items()
         assert your_work_params[-1] == {}

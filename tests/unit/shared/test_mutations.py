@@ -171,6 +171,11 @@ def test_memory_journal_lru_remove_and_patch_helper() -> None:
     assert items[-1].undo_method == "PATCH"
 
     assert items[-1].undo_body == {"status": "todo"}
+    assert items[-1].space_id == "s1"
+    assert items[-1].trace_id == "t1"
+    assert items[-1].operation == "update"
+    assert items[-1].before_state == {"status": "todo"}
+    assert items[-1].idempotency_key == f"mutation:{items[-1].mutation_id}"
 
 
 
@@ -447,7 +452,7 @@ async def test_project_write_tools_record_update_comment_and_label_undos() -> No
 
         description="Old desc",
 
-        project_id="proj-1",
+        space_id="proj-1",
 
         column_id="col-todo",
 
@@ -511,7 +516,7 @@ async def test_project_write_tools_record_update_comment_and_label_undos() -> No
 
         gateway=fake_gateway,
 
-        scope=ProjectScope(user_id="usr-1", project_id="proj-1"),
+        scope=ProjectScope(user_id="usr-1", space_id="proj-1"),
 
     )
 

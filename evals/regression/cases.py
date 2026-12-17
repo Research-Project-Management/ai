@@ -19,7 +19,6 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.contracts.interaction import (
     ClarificationQuestion,
-    PlanState,
     QuestionOption,
     TodoItem,
     validate_todo_list,
@@ -32,7 +31,6 @@ from ai.shared.extensions.mcp import (
     build_mcp_langchain_tools,
     normalize_mcp_tool_name,
 )
-from ai.shared.extensions.presets import PresetRegistry
 from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.persistence.spill import MemorySpillStore
 from ai.shared.workflow.guard import CALL_SIG_KEY, call_signature, check_repeat
@@ -195,21 +193,6 @@ async def _eval_todo_invariants_and_parallel_policy() -> bool:
     return len(validated) == 2 and "2 in progress" in summary
 
 
-async def _eval_plan_mode_kv_cache_prefix_stability() -> bool:
-    s0 = PlanState()
-    if s0.render_prompt_sections() != "":
-        return False
-    s1 = s0.with_active(True)
-    s2 = s1.with_active(False)
-    p1 = s1.render_prompt_sections()
-    p2 = s2.render_prompt_sections()
-    return (
-        "[Plan Mode Policy]" in p1
-        and p2.startswith(p1.split("[Plan Mode Status]")[0])
-        and "INACTIVE" in p2
-    )
-
-
 async def _eval_subagent_clarification_blocked() -> bool:
     tool = create_ask_user_tool(is_subagent=True)
     out = await tool.ainvoke(
@@ -226,17 +209,17 @@ async def _eval_subagent_clarification_blocked() -> bool:
     return "Subagents cannot ask the user directly" in str(out)
 
 
-async def _eval_slash_commands_and_presets() -> bool:
+async def _eval_slash_commands_and_remember() -> bool:
     cmds = CommandRegistry()
     rev = cmds.dispatch("/review check citations")
     rem = cmds.dispatch("/remember style=IEEE")
-    presets = PresetRegistry()
     return (
         rev is not None
-        and rev.context_patch == {"preset_id": "reviewer"}
+        and rev.context_patch is None
+        and rev.steer_text is not None
+        and "check citations" in rev.steer_text
         and rem is not None
         and rem.remember_kv == ("style", "IEEE")
-        and presets.get("reviewer") is not None
     )
 
 
@@ -310,13 +293,8 @@ REGRESSION_CASES: tuple[EvalCase, ...] = (
         "todo_invariants_and_parallel_policy",
         _eval_todo_invariants_and_parallel_policy,
     ),
-    EvalCase(
-        "interaction",
-        "plan_mode_kv_cache_prefix_stability",
-        _eval_plan_mode_kv_cache_prefix_stability,
-    ),
     EvalCase("interaction", "subagent_clarification_blocked", _eval_subagent_clarification_blocked),
-    EvalCase("extensions", "slash_commands_and_presets", _eval_slash_commands_and_presets),
+    EvalCase("extensions", "slash_commands_and_remember", _eval_slash_commands_and_remember),
     EvalCase(
         "extensions", "skill_digest_dedup_and_lazy_load", _eval_skill_digest_dedup_and_lazy_load
     ),

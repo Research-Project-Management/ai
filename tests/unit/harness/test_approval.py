@@ -11,12 +11,11 @@ from ai.harness.security.approval import (
 )
 
 
-def test_evaluate_action_approval_policies_and_autonomy_levels() -> None:
-    # Readonly blocks all non-read tiers monotonically even under autonomous level.
+def test_evaluate_action_approval_policies() -> None:
+    # Readonly blocks all non-read tiers monotonically.
     blocked = evaluate_action_approval(
         risk_tier="write",
         default_policy="readonly",
-        autonomy_level="autonomous",
     )
     assert blocked.status == "block"
     assert blocked.is_blocked is True
@@ -25,7 +24,7 @@ def test_evaluate_action_approval_policies_and_autonomy_levels() -> None:
 
     assert evaluate_action_approval(risk_tier="read", default_policy="readonly").status == "allow"
 
-    # Destructive policy confirms only destructive actions; supervised escalates to all_writes.
+    # Destructive policy confirms only destructive actions; all_writes confirms writes too.
     assert (
         evaluate_action_approval(risk_tier="write", default_policy="destructive").status == "allow"
     )
@@ -37,13 +36,12 @@ def test_evaluate_action_approval_policies_and_autonomy_levels() -> None:
     assert confirm_destructive.requires_human is True
     assert confirm_destructive.is_blocked is False
 
-    supervised_write = evaluate_action_approval(
+    all_writes = evaluate_action_approval(
         risk_tier="write",
-        default_policy="destructive",
-        autonomy_level="supervised",
+        default_policy="all_writes",
     )
-    assert supervised_write.status == "confirm"
-    assert supervised_write.effective_policy == "all_writes"
+    assert all_writes.status == "confirm"
+    assert all_writes.effective_policy == "all_writes"
 
     # Unrecognized policies fail closed on non-read/non-propose tiers.
     unknown_write = evaluate_action_approval(
@@ -87,37 +85,34 @@ def test_verify_approval_response_handles_scalars_dicts_and_interrupt_lists() ->
     )
 
 
-def test_harness_evaluate_action_risk_respects_profile_and_configurable_autonomy() -> None:
+def test_harness_evaluate_action_risk_respects_profile_and_default_policy() -> None:
     harness = MultiAgentHarness()
-    full_supervised: RunnableConfig = {
+    full_cfg: RunnableConfig = {
         "configurable": {
             "harness_profile": "full",
-            "autonomy_level": "supervised",
         }
     }
     no_airgap_cfg: RunnableConfig = {
         "configurable": {
             "harness_profile": "without_airgap",
-            "autonomy_level": "supervised",
         }
     }
 
     verdict = harness.evaluate_action_risk(
         risk_tier="write",
-        default_policy="destructive",
-        config=full_supervised,
+        default_policy="all_writes",
+        config=full_cfg,
     )
     assert verdict.status == "confirm"
     assert verdict.effective_policy == "all_writes"
 
-    explicit_override = harness.evaluate_action_risk(
+    allowed = harness.evaluate_action_risk(
         risk_tier="write",
         default_policy="destructive",
-        autonomy_level="autonomous",
-        config=full_supervised,
+        config=full_cfg,
     )
-    assert explicit_override.status == "allow"
-    assert explicit_override.effective_policy == "destructive"
+    assert allowed.status == "allow"
+    assert allowed.effective_policy == "destructive"
 
     bypassed = harness.evaluate_action_risk(
         risk_tier="destructive",

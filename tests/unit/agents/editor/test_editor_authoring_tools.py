@@ -18,7 +18,6 @@ from ai.agents.editor.adapters.gateway.contracts import (
 )
 from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
 from ai.agents.editor.adapters.github.contracts import GitHubArtifactContent, GitHubArtifactGateway
-from ai.agents.editor.capabilities.context.project_lint import lint_tex_files
 from ai.agents.editor.capabilities.tools.analysis import (
     LintPagesArgs,
     ScanCitationGapsArgs,
@@ -34,7 +33,8 @@ from ai.agents.editor.capabilities.tools.table import (
     build_table_tools,
     handle_insert_results_table,
 )
-from ai.agents.editor.workflow.prompts import format_observations_block
+from ai.agents.editor.domain.context.project_lint import lint_tex_files
+from ai.agents.editor.prompting.prompts import format_observations_block
 
 
 def test_synthesizer_preserves_diagnostics_and_patch_warnings_while_stripping_bulky_reads() -> None:

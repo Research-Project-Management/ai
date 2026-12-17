@@ -56,7 +56,7 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
         {
             "tool": "create_work_item",
             "status": "ok",
-            "data": {"work_item": {"id": "wi-42"}, "project_id": "proj-1"},
+            "data": {"work_item": {"id": "wi-42"}, "space_id": "proj-1"},
         },
         {
             "tool": "create_page",
@@ -90,7 +90,7 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
         "item_id": ["lib-paper-99"],
         "collection_id": ["col-7"],
         "work_item_id": ["wi-42"],
-        "project_id": ["proj-1"],
+        "space_id": ["proj-1"],
         "page_id": ["page-88"],
         "file_id": ["file-12"],
         "protocol_id": ["prot-3"],

@@ -13,15 +13,15 @@ from pydantic import ValidationError
 from ai.agents.project.adapters.gateway.contracts import ProjectScope, WorkItemSummary
 from ai.agents.project.adapters.gateway.http import HttpProjectGateway
 from ai.agents.project.adapters.gateway.work_items_client import _compute_is_overdue
-from ai.agents.project.capabilities.analytics.health_audit import (
-    HealthAuditContext,
-    WorkloadImbalanceRule,
-)
 from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
 from ai.agents.project.capabilities.tools.destructive_commands import UpdateProjectArgs
 from ai.agents.project.capabilities.tools.work_items import (
     UpdateWorkItemArgs,
     handle_update_work_item,
+)
+from ai.agents.project.domain.analytics.health_audit import (
+    HealthAuditContext,
+    WorkloadImbalanceRule,
 )
 
 
@@ -47,7 +47,7 @@ async def test_update_work_item_empty_labels_sends_empty_label_ids() -> None:
         )
         runtime = ProjectToolRuntime(
             gateway=gw,
-            scope=ProjectScope(project_id="proj-1"),
+            scope=ProjectScope(space_id="proj-1"),
         )
         res = await handle_update_work_item(
             runtime,
@@ -69,7 +69,7 @@ def test_workload_imbalance_rule_keys_by_assignee_id_and_multi_assignees() -> No
         for i in range(6)
     )
     rule = WorkloadImbalanceRule()
-    assert rule.evaluate(HealthAuditContext(project_id="p1", items=same_name_items)) == ()
+    assert rule.evaluate(HealthAuditContext(space_id="p1", items=same_name_items)) == ()
 
     # Multi-assignee items where usr-lead holds 5/6 active assignments
     concentrated = [
@@ -88,7 +88,7 @@ def test_workload_imbalance_rule_keys_by_assignee_id_and_multi_assignees() -> No
             assignee_names=("Collaborator",),
         )
     ]
-    findings = rule.evaluate(HealthAuditContext(project_id="p1", items=tuple(concentrated)))
+    findings = rule.evaluate(HealthAuditContext(space_id="p1", items=tuple(concentrated)))
     assert len(findings) == 1
     assert "Lead Researcher" in findings[0].summary
 
@@ -96,7 +96,7 @@ def test_workload_imbalance_rule_keys_by_assignee_id_and_multi_assignees() -> No
 @pytest.mark.asyncio
 async def test_update_project_validator_archive_routes_and_date_only_due_date() -> None:
     with pytest.raises(ValidationError, match="at least one project field"):
-        UpdateProjectArgs(project_id="proj-1")
+        UpdateProjectArgs(space_id="proj-1")
 
     today_utc = datetime.now(UTC).strftime("%Y-%m-%d")
     assert _compute_is_overdue(today_utc, completed=False, explicit=None) is False

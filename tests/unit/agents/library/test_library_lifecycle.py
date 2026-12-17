@@ -2,7 +2,7 @@
 
 import pytest
 
-from ai.agents.library.workflow.lifecycle import (
+from ai.agents.library.domain.lifecycle import (
     InvalidLibraryTransition,
     advance_item_state,
 )

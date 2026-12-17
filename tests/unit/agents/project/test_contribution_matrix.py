@@ -7,10 +7,6 @@ import pytest
 
 from ai.agents.project.adapters.gateway.contracts import ProjectMember, ProjectScope
 from ai.agents.project.adapters.gateway.http import HttpProjectGateway
-from ai.agents.project.capabilities.analytics.contribution_matrix import (
-    ContributionRubricWeights,
-    evaluate_member_contributions,
-)
 from ai.agents.project.capabilities.tools.analytics_commands import (
     MemberContributionsArgs,
     SummarizeMemberArgs,
@@ -18,6 +14,10 @@ from ai.agents.project.capabilities.tools.analytics_commands import (
     handle_summarize_member_work_items,
 )
 from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
+from ai.agents.project.domain.analytics.contribution_matrix import (
+    ContributionRubricWeights,
+    evaluate_member_contributions,
+)
 
 
 def test_default_mode_reports_five_axes_and_credit_roles_without_hidden_composite_score() -> None:
@@ -191,7 +191,7 @@ async def test_get_member_contributions_tool_fetches_canonical_breakdown_route()
         return httpx.Response(
             200,
             json={
-                "projectId": "p-lab",
+                "spaceId": "p-lab",
                 "milestoneId": "ms-neurips",
                 "byMember": [
                     {
@@ -219,9 +219,9 @@ async def test_get_member_contributions_tool_fetches_canonical_breakdown_route()
     )
     runtime = ProjectToolRuntime(
         gateway=gw,
-        scope=ProjectScope(project_id="p-lab", space_id="p-lab", user_id="u-lead"),
+        scope=ProjectScope(space_id="p-lab", user_id="u-lead"),
     )
-    runtime.members_by_project["p-lab"] = [
+    runtime.members_by_space["p-lab"] = [
         ProjectMember(user_id="u-ha", name="Le Thu Ha", email="ha@lab.edu")
     ]
 

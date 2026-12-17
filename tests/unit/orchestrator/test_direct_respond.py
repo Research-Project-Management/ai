@@ -165,7 +165,7 @@ async def test_direct_executor_runs_llm_for_non_blocking_clarify_and_blocks_miss
     blocking = ClassificationResult.from_flat(
         intent="manage_project",
         ambiguity="high",
-        missing_slots=("project_id",),
+        missing_slots=("space_id",),
         confidence=0.8,
         execution_mode="synthesize",
         disposition="clarify",
@@ -180,5 +180,5 @@ async def test_direct_executor_runs_llm_for_non_blocking_clarify_and_blocks_miss
         },
         {},
     )
-    assert res_blocked["final_response"] == "Target project is required. Please provide project_id?"
+    assert res_blocked["final_response"] == "Target project is required. Please provide space_id?"
     assert len(calls) == 1

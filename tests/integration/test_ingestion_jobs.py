@@ -154,6 +154,10 @@ async def test_ingest_failed_job_records_error() -> None:
 
 async def test_ingest_queue_full_returns_429() -> None:
     class _StubStore:
+        async def has_source(self, *, space_id: str, source_id: str) -> bool:
+            del space_id, source_id
+            return False
+
         async def upsert(self, doc: KnowledgeDocumentInput) -> int:
             return len(doc.chunks)
 

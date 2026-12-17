@@ -1,0 +1,126 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/rag_grounded_v1.jsonl",
+    "corpus": "evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "space_id": "rag-eval-d47699b5632d",
+    "target": "http://127.0.0.1:18420",
+    "cases": 2,
+    "passed": 2,
+    "pass_rate": 1.0,
+    "avg_latency_ms": 30857.15,
+    "indexed": [
+      {
+        "space_id": "rag-eval-d47699b5632d",
+        "source_type": "paper",
+        "source_id": "paper-attention",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-d47699b5632d",
+        "source_type": "paper",
+        "source_id": "paper-resnet",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-d47699b5632d",
+        "source_type": "paper",
+        "source_id": "paper-rag",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-d47699b5632d",
+        "source_type": "policy",
+        "source_id": "policy-research",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-d47699b5632d",
+        "source_type": "report",
+        "source_id": "report-evaluation",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-d47699b5632d",
+        "source_type": "note",
+        "source_id": "note-conflict",
+        "chunks_indexed": 1
+      }
+    ]
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "grounded_001",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 30556.8,
+      "content": "Transformer dùng cơ chế attention (chú ý) thay cho recurrence và convolution; cụ thể, self-attention kết nối từng vị trí với mọi vị trí khác trong chuỗi [[cite:1]].",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-attention",
+          "evidence_id": "paper-attention@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:aee870469f2b52b70bc350051a58cb5e1d25b11f7349dd3bc409f52b5c0b1016",
+          "ingestion_version": "b1ddc0428ad34486ba3c9db3681f97f0",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Attention Is All You Need",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Attention Is All You Need]\nThe Transformer architecture uses attention mechanisms without recurrence or convolution. Self-attention connects each position to every other position in a sequence."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3113,
+        "output_tokens": 826,
+        "total_tokens": 3939,
+        "cached_tokens": 0,
+        "latency_ms": 30469.42
+      },
+      "error": null
+    },
+    {
+      "index": 2,
+      "task_id": "grounded_002",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 31157.5,
+      "content": "Multi-head attention chiếu các queries, keys và values vào nhiều không gian biểu diễn con khác nhau, sau đó kết hợp các kết quả lại [[cite:1]].",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-attention",
+          "evidence_id": "paper-attention@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:aee870469f2b52b70bc350051a58cb5e1d25b11f7349dd3bc409f52b5c0b1016",
+          "ingestion_version": "b1ddc0428ad34486ba3c9db3681f97f0",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Attention Is All You Need",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Attention Is All You Need]\nThe Transformer architecture uses attention mechanisms without recurrence or convolution. Self-attention connects each position to every other position in a sequence."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3091,
+        "output_tokens": 881,
+        "total_tokens": 3972,
+        "cached_tokens": 0,
+        "latency_ms": 30640.45
+      },
+      "error": null
+    }
+  ]
+}

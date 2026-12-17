@@ -301,7 +301,7 @@ async def test_transport_translates_errors_through_factory() -> None:
 
 
 def test_latex_escape_is_math_aware() -> None:
-    from ai.agents.editor.capabilities.tabular.builder import _escape_latex_text
+    from ai.agents.editor.domain.tabular.builder import _escape_latex_text
 
     assert _escape_latex_text("Acc_1 ($x_i$) 50%") == r"Acc\_1 ($x_i$) 50\%"
     assert _escape_latex_text(r"Already\_escaped") == r"Already\_escaped"

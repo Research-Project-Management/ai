@@ -53,7 +53,7 @@ from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
 def _build_runtime(
     handler: Any,
     *,
-    project_id: str = "550e8400-e29b-41d4-a716-446655440000",
+    space_id: str = "550e8400-e29b-41d4-a716-446655440000",
     members: list[ProjectMember] | None = None,
 ) -> ProjectToolRuntime:
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -65,10 +65,10 @@ def _build_runtime(
     )
     runtime = ProjectToolRuntime(
         gateway=gateway,
-        scope=ProjectScope(project_id=project_id, space_id=project_id, user_id="u-lead"),
+        scope=ProjectScope(space_id=space_id, user_id="u-lead"),
     )
     if members is not None:
-        runtime.members_by_project[project_id] = members
+        runtime.members_by_space[space_id] = members
     return runtime
 
 

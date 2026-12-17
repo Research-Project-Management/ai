@@ -117,11 +117,31 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
     tool_agent_workflow_allowed: dict[str, tuple[str, ...]] = {
         "experiment": (
             "ai.agents.experiment.workflow",
-            "ai.agents.experiment.capabilities.application",
+            "ai.agents.experiment.application",
+            "ai.agents.experiment.domain",
+            "ai.agents.experiment.prompting",
         ),
-        "library": ("ai.agents.library.workflow", "ai.agents.library.capabilities.tools"),
-        "project": ("ai.agents.project.workflow", "ai.agents.project.capabilities.tools"),
-        "editor": ("ai.agents.editor.workflow", "ai.agents.editor.capabilities.tools"),
+        "library": (
+            "ai.agents.library.workflow",
+            "ai.agents.library.application",
+            "ai.agents.library.domain",
+            "ai.agents.library.prompting",
+            "ai.agents.library.capabilities.tools",
+        ),
+        "project": (
+            "ai.agents.project.workflow",
+            "ai.agents.project.application",
+            "ai.agents.project.domain",
+            "ai.agents.project.prompting",
+            "ai.agents.project.capabilities.tools",
+        ),
+        "editor": (
+            "ai.agents.editor.workflow",
+            "ai.agents.editor.application",
+            "ai.agents.editor.domain",
+            "ai.agents.editor.prompting",
+            "ai.agents.editor.capabilities.tools",
+        ),
     }
 
     violations: list[str] = []
@@ -235,7 +255,7 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                                 f"{rel}:{node.lineno} Ring-0 experiment.domain must have Ce=0 (`{mod}`)"
                             )
                     elif rel.startswith(
-                        "src/ai/agents/experiment/capabilities/application/"
+                        "src/ai/agents/experiment/application/"
                     ) and mod.startswith(
                         (
                             "ai.agents.experiment.workflow",
@@ -248,7 +268,7 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                         )
                     elif rel.startswith("src/ai/agents/experiment/adapters/") and mod.startswith(
                         (
-                            "ai.agents.experiment.capabilities.application",
+                            "ai.agents.experiment.application",
                             "ai.agents.experiment.workflow",
                             "ai.agents.experiment.module",
                         )

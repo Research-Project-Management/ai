@@ -15,7 +15,6 @@ from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
-from ai.shared.contracts.interaction import PlanState
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
@@ -131,7 +130,7 @@ async def test_direct_executor_uses_default_llm_without_tools_for_fast_tier() ->
 
 
 @pytest.mark.asyncio
-async def test_direct_executor_falls_back_to_primary_when_plan_or_preset_active() -> None:
+async def test_direct_executor_falls_back_to_primary_when_images_present() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
@@ -143,30 +142,16 @@ async def test_direct_executor_falls_back_to_primary_when_plan_or_preset_active(
         output_guards=(),
         max_rounds=2,
     )
-    plan_state_turn = cast(
+    image_turn = cast(
         WorkflowState,
         {
-            "messages": [HumanMessage(content="hi")],
+            "messages": [HumanMessage(content="Describe this figure")],
             "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
-            "plan_state": PlanState(active=True, entered=True),
-            "context": {},
+            "context": {"images": [{"data_url": "data:image/png;base64,AAAA"}]},
         },
     )
-    out_plan = await nodes.direct_executor(plan_state_turn, {})
-    assert out_plan["final_response"] == "primary-reply"
+    out = await nodes.direct_executor(image_turn, {})
+    assert out["final_response"] == "primary-reply"
     assert fast.calls == []
     assert len(primary.calls) == 1
     assert len(primary.bound_tools) == 1
-
-    preset_turn = cast(
-        WorkflowState,
-        {
-            "messages": [HumanMessage(content="hi")],
-            "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
-            "context": {"preset_id": "review"},
-        },
-    )
-    out_preset = await nodes.direct_executor(preset_turn, {})
-    assert out_preset["final_response"] == "primary-reply"
-    assert fast.calls == []
-    assert len(primary.calls) == 2

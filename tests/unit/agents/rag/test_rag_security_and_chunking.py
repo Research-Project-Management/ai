@@ -43,6 +43,10 @@ async def test_ingestion_preserves_parser_metadata_and_binds_content_hash() -> N
             )
 
     class _Store:
+        async def has_source(self, *, space_id: str, source_id: str) -> bool:
+            del space_id, source_id
+            return False
+
         def __init__(self) -> None:
             self.documents: list[KnowledgeDocumentInput] = []
 

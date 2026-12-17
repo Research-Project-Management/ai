@@ -398,7 +398,7 @@ def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
     assert event_names[-1] == "run.finished"
 
     deltas = "".join(data["delta"] for name, data in parsed if name == "text.delta")
-    assert deltas == "Hello Synthesized [[cite:1]]"
+    assert deltas == "Key finding"
     assert router_json not in deltas
 
     finished_data = parsed[-1][1]
@@ -739,7 +739,7 @@ def test_enforce_routing_invariants_requires_reading_attached_sources_first() ->
             proj_decision,
             PolicyContext(
                 query="create 5 tasks",
-                request_context={"project_id": "p-1"},
+                request_context={"space_id": "p-1"},
                 prior_outputs=(),
                 registry=registry,
             ),

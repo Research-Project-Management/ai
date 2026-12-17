@@ -12,24 +12,24 @@ import pytest
 from ai.agents.editor.adapters.gateway.contracts import EditorDocument, EditorFileInfo, EditorScope
 from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
 from ai.agents.editor.adapters.github.contracts import GitHubArtifactContent, GitHubArtifactError
-from ai.agents.editor.capabilities.context.builder import (
-    build_editor_context_snapshot,
-    format_context_for_prompt,
-)
-from ai.agents.editor.capabilities.context.citation_audit import audit_citation_gaps
-from ai.agents.editor.capabilities.context.latex_scanner import mask_environments
-from ai.agents.editor.capabilities.context.preamble import extract_preamble_summary
-from ai.agents.editor.capabilities.context.structure_audit import audit_page_structure
-from ai.agents.editor.capabilities.patching.matcher import check_patch_overlap, resolve_patch
-from ai.agents.editor.capabilities.patching.validator import validate_patched_latex
-from ai.agents.editor.capabilities.tabular.builder import _escape_latex_text
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
 from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
     _find_section_anchor,
     handle_insert_results_table,
 )
-from ai.agents.editor.workflow.prompts import build_synthesizer_prompt, format_observations_block
+from ai.agents.editor.domain.context.builder import (
+    build_editor_context_snapshot,
+    format_context_for_prompt,
+)
+from ai.agents.editor.domain.context.citation_audit import audit_citation_gaps
+from ai.agents.editor.domain.context.latex_scanner import mask_environments
+from ai.agents.editor.domain.context.preamble import extract_preamble_summary
+from ai.agents.editor.domain.context.structure_audit import audit_page_structure
+from ai.agents.editor.domain.patching.matcher import check_patch_overlap, resolve_patch
+from ai.agents.editor.domain.patching.validator import validate_patched_latex
+from ai.agents.editor.domain.tabular.builder import _escape_latex_text
+from ai.agents.editor.prompting.prompts import build_synthesizer_prompt, format_observations_block
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
 from ai.shared.resilience.contracts import CircuitBreakerConfig, CircuitState
 
@@ -347,8 +347,8 @@ def test_format_observations_block_with_patches_does_not_leak_patch_lines() -> N
 async def test_synthesize_response_fast_path_when_patches_present_without_draft() -> None:
     from unittest.mock import AsyncMock, MagicMock
 
-    from ai.agents.editor.capabilities.tools.application import EditorApplication
-    from ai.agents.editor.workflow.contracts import EditorAgentConfig
+    from ai.agents.editor.application.config import EditorAgentConfig
+    from ai.agents.editor.application.service import EditorApplication
     from ai.agents.editor.workflow.nodes import EditorWorkflowNodes
     from ai.agents.editor.workflow.state import EditorState
 
@@ -402,10 +402,10 @@ async def test_plan_and_act_sees_prior_ok_observations_when_patches_exist(
 
     from langchain_core.messages import AIMessage
 
-    from ai.agents.editor.capabilities.tools.application import EditorApplication
+    from ai.agents.editor.application.config import EditorAgentConfig
+    from ai.agents.editor.application.service import EditorApplication
     from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
     from ai.agents.editor.workflow import nodes as editor_nodes_mod
-    from ai.agents.editor.workflow.contracts import EditorAgentConfig
     from ai.agents.editor.workflow.nodes import EditorWorkflowNodes
     from ai.agents.editor.workflow.state import EditorState
 

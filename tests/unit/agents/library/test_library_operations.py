@@ -15,7 +15,7 @@ from ai.agents.library.adapters.gateway.contracts import (
     LibraryScope,
 )
 from ai.agents.library.adapters.gateway.http import HttpLibraryGateway
-from ai.agents.library.capabilities.tools.application import LibraryApplication
+from ai.agents.library.application.service import LibraryApplication
 from ai.agents.library.capabilities.tools.organization import (
     OrganizeItemArgs,
     _handle_organize_item,
@@ -240,3 +240,39 @@ async def test_policy_gate_uses_attached_items_for_known_titles(
     )
     assert len(captured_payloads) == 1
     assert "DeepSeek-R1 Paper" in str(captured_payloads[0])
+
+
+@pytest.mark.asyncio
+async def test_application_rejects_invalid_lifecycle_transition_before_write() -> None:
+    class _StateGateway:
+        supports_postcondition_verification = True
+
+        @property
+        def read(self) -> _StateGateway:
+            return self
+
+        @property
+        def write(self) -> _StateGateway:
+            return self
+
+        async def get_item_state(self, scope: LibraryScope, item_id: str) -> dict[str, Any]:
+            del scope, item_id
+            return {"state": "persisted"}
+
+        async def restore_items(self, scope: LibraryScope, *, item_ids: Any) -> dict[str, Any]:
+            del scope, item_ids
+            pytest.fail("invalid restore must not reach the gateway")
+
+    registry = build_default_tool_registry()
+    spec = registry.get("restore_items")
+    assert spec is not None
+    result = await LibraryApplication(
+        gateway=cast(LibraryGateway, _StateGateway()), tool_registry=registry
+    ).invoke_tool(
+        spec,
+        {"space_id": "u-1", "user_id": "u-1", "scope_type": "personal"},
+        spec.args_schema(item_ids=["item-1"]),
+    )
+
+    assert result.status == "rejected"
+    assert "persisted" in (result.error or "")

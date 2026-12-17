@@ -341,7 +341,7 @@ async def test_wildcard_allowed_domains_and_temporal_prompts() -> None:
     from langchain_core.runnables import RunnableLambda
 
     from ai.agents.web_search.entrypoint import build_web_search_agent_definition
-    from ai.agents.web_search.workflow.prompts import (
+    from ai.agents.web_search.prompting.prompts import (
         build_search_planner_prompt,
         build_web_synthesis_prompt,
     )

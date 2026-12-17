@@ -216,7 +216,7 @@ def test_input_policy_clarifies_ambiguous_write_before_approval() -> None:
     ambiguous_write = classification.model_copy(
         update={
             "task": classification.task.model_copy(
-                update={"ambiguity": "high", "missing_slots": ("project_id",)}
+                update={"ambiguity": "high", "missing_slots": ("space_id",)}
             ),
             "execution": classification.execution.model_copy(update={"risk_level": "write"}),
         }

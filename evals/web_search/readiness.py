@@ -40,7 +40,9 @@ def check_benchmark(
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return ReadinessResult(False, (f"dataset_unreadable:{exc}",))
 
-    if dataset.get("status") not in {"reviewed", "validated"}:
+    if dataset.get("status") == "draft":
+        reasons.append("dataset_not_reviewed")
+    elif dataset.get("status") not in {"reviewed", "validated"}:
         reasons.append("dataset_not_validated")
     cases = dataset.get("cases")
     case_count = len(cases) if isinstance(cases, list) else cases if isinstance(cases, int) else 0

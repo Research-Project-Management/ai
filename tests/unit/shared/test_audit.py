@@ -101,7 +101,7 @@ async def test_redis_audit_store_round_trips_and_fails_soft() -> None:
 
     rows = await store.list_by_trace("s1", "t1")
     assert len(rows) == 1
-    assert rows[0].role == "control"
+    assert rows[0].role == "orchestrator"
     assert rows[0].output_preview == '{"mode":"direct"}'
 
     broken_redis: Any = _FakeRedisList(fail=True)

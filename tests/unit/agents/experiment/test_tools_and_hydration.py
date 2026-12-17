@@ -7,14 +7,14 @@ from typing import Any
 import pytest
 from tests.unit.agents.experiment.fake_gateway import FakeExperimentGateway
 
-from ai.agents.experiment.capabilities.application.contracts import (
+from ai.agents.experiment.application.contracts import (
     ExperimentToolResult,
     ExperimentToolRuntime,
 )
-from ai.agents.experiment.capabilities.application.hydration import ExperimentApplication
-from ai.agents.experiment.capabilities.application.registry import (
+from ai.agents.experiment.application.registry import (
     build_default_experiment_tool_registry,
 )
+from ai.agents.experiment.application.service import ExperimentApplication
 from ai.agents.experiment.domain.models import ExperimentSummary, RunSummaryRecord
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
 
@@ -94,13 +94,12 @@ async def test_hydration_and_ui_selection_defaults() -> None:
         ),
     )
 
-    app = ExperimentApplication(
+    application = ExperimentApplication(
         gateway=gw,
         tool_registry=build_default_experiment_tool_registry(),
     )
     state: dict[str, Any] = {
         "space_id": "proj-1",
-        "project_id": "proj-1",
         "user_id": "user-1",
         "raw_context": {
             "active_module": "experiments",
@@ -112,13 +111,13 @@ async def test_hydration_and_ui_selection_defaults() -> None:
             },
         },
     }
-    hydrated = await app.hydrate(state)
+    hydrated = await application.hydrate(state)
     assert hydrated["effective_space_id"] == "proj-1"
     assert hydrated["scope_type"] == "project"
     assert "EXP-01" in hydrated["context_snapshot_text"]
 
     merged_state = {**state, **hydrated}
-    runtime = app.build_runtime(merged_state)
+    runtime = application.build_runtime(merged_state)
 
     # `compare_runs` with omitted `run_ids` automatically uses UI `selected_run_ids`!
     cmp_res = await _invoke(runtime, "compare_runs", {"include_matrix": True})
@@ -162,7 +161,7 @@ async def test_all_16_tools_personal_vs_project_scope_and_saga_journal() -> None
 
     # 2. Project Space full lifecycle across Groups, Runs, Analytics, and Governance with Saga Undo
     project_rt = ExperimentToolRuntime.from_state(
-        {"space_id": "proj-9", "project_id": "proj-9", "user_id": "u-1"},
+        {"space_id": "proj-9", "user_id": "u-1"},
         gw,
     )
     with bind_turn_journal(journal, space_id="proj-9", trace_id="trace-exp-1"):

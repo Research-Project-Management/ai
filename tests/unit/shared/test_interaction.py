@@ -1,4 +1,4 @@
-"""Unit tests for L3 interaction contracts, tools, KV-safe Plan Mode, and SSE translation."""
+"""Unit tests for L3 interaction contracts, tools, and SSE translation."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from ai.api.kernel.streaming.translator import SseTranslator
 from ai.shared.contracts.interaction import (
     ClarificationAnswer,
     ClarificationQuestion,
-    PlanState,
     QuestionOption,
     TodoItem,
     validate_todo_list,
@@ -17,7 +16,6 @@ from ai.shared.contracts.interaction import (
 from ai.shared.workflow.events import TODO_UPDATED
 from ai.shared.workflow.interaction import (
     create_ask_user_tool,
-    create_exit_plan_mode_tool,
     create_todo_write_tool,
 )
 
@@ -54,26 +52,6 @@ def test_validate_todo_list_enforces_uniqueness_and_sequential_in_progress() -> 
         TodoItem.model_validate({"content": "x", "status": "pending", "priority": "high"})
 
 
-def test_plan_state_preserves_kv_cache_prefix_across_toggles() -> None:
-    initial = PlanState()
-    assert initial.render_prompt_sections() == ""
-
-    entered = initial.with_active(True)
-    assert entered.active is True
-    assert entered.entered is True
-    active_prompt = entered.render_prompt_sections()
-    assert "[Plan Mode Policy]" in active_prompt
-    assert "[Plan Mode Status] ACTIVE" in active_prompt
-
-    exited = entered.with_active(False)
-    assert exited.active is False
-    assert exited.entered is True
-    inactive_prompt = exited.render_prompt_sections()
-    # Policy prefix remains identical; only trailing status line flips
-    assert inactive_prompt.startswith(active_prompt.split("[Plan Mode Status]")[0])
-    assert "[Plan Mode Status] INACTIVE" in inactive_prompt
-
-
 @pytest.mark.asyncio
 async def test_todo_tool_subagent_clarification_guard_and_sse_translation() -> None:
     todo_tool = create_todo_write_tool(allow_parallel_in_progress=False)
@@ -102,11 +80,6 @@ async def test_todo_tool_subagent_clarification_guard_and_sse_translation() -> N
     assert ClarificationAnswer(id="q1").is_skipped is True
     assert ClarificationAnswer(id="q1", selected=("IEEE",)).is_skipped is False
 
-    # exit_plan_mode requires `# ` heading
-    exit_tool = create_exit_plan_mode_tool()
-    with pytest.raises(ValueError, match="Markdown `# ` heading"):
-        await exit_tool.ainvoke({"plan": "No heading plan content here"})
-
     # SSE translator maps TODO_UPDATED cleanly
     translator = SseTranslator(specialist_names=frozenset())
     pairs = translator.translate_pairs(
@@ -117,34 +90,3 @@ async def test_todo_tool_subagent_clarification_guard_and_sse_translation() -> N
         }
     )
     assert pairs == [(TODO_UPDATED, {"todos": [{"content": "Read paper", "status": "completed"}]})]
-
-
-def test_reduce_exit_plan_mode_requires_exact_approved_sentinel() -> None:
-    from ai.orchestrator.pipeline.executor.direct_tool_executor import _reduce_exit_plan_mode
-
-    active_plan = PlanState(active=True, entered=True, draft="# Old")
-
-    # Revision feedback containing the substring "approved" must NOT flip approved=True
-    rev = _reduce_exit_plan_mode(
-        {"plan": "# Draft"},
-        "PLAN_REVISION_REQUESTED: This plan is not approved yet, please revise.",
-        active_plan,
-    )
-    assert rev.plan_state is None
-
-    dismissed = _reduce_exit_plan_mode(
-        {"plan": "# Draft"},
-        "PLAN_DISMISSED: Plan review dismissed; conclude turn without mutating space.",
-        active_plan,
-    )
-    assert dismissed.plan_state is None
-
-    approved = _reduce_exit_plan_mode(
-        {"plan": "# Final Plan"},
-        "PLAN_APPROVED: Plan approved by user. Exit Plan Mode and proceed with execution.",
-        active_plan,
-    )
-    assert approved.plan_state is not None
-    assert approved.plan_state.approved is True
-    assert approved.plan_state.active is False
-    assert approved.plan_state.draft == "# Final Plan"

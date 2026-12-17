@@ -9,24 +9,18 @@ from typing import Any, Self, cast
 
 import psycopg
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
-from langchain_core.runnables import RunnableLambda
-from langgraph.store.memory import InMemoryStore
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr
 from redis.exceptions import RedisError
 
 from ai.agents.rag.capabilities.ingestion.queue import QueuedIngestionPayload
 from ai.composition.builder import enter_infra
 from ai.harness.blackboard import build_structured_handoff
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import RESERVED_NODE_NAMES
-from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.errors import sanitize_error_message
@@ -35,8 +29,6 @@ from ai.shared.contracts.knowledge_ports import (
     IngestionJobRecord,
     IngestResult,
 )
-from ai.shared.contracts.routing.decision import RouteDecision
-from ai.shared.extensions.mcp import McpServerConfig, McpSpaceRegistry
 from ai.shared.llm.catalog import resolve_catalog_override
 from ai.shared.llm.factory import build_chat_model
 from ai.shared.llm.override import bind_llm_override
@@ -90,56 +82,6 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
 
     assert seen_retries == [3, 1, 1]
     assert set(seen_keys) == {"key-1", "key-2", "key-3"}
-
-
-@pytest.mark.asyncio
-async def test_mcp_forbidden_headers_and_multi_worker_tool_hydration() -> None:
-    for bad_header in ("Host", "Content-Length", "Transfer-Encoding", "Connection", "Upgrade"):
-        with pytest.raises(ValidationError):
-            McpServerConfig(
-                slug="bad",
-                url="https://mcp.example.com/rpc",
-                headers={bad_header: "evil"},
-            )
-
-    class _FakeTransport:
-        async def list_tools(self) -> list[dict[str, Any]]:
-            return [{"name": "query_papers", "description": "Query workspace papers"}]
-
-        async def call_tool(self, raw_name: str, arguments: dict[str, Any]) -> Any:
-            return {"tool": raw_name, "args": arguments}
-
-    shared_store = InMemoryStore()
-    worker_1 = McpSpaceRegistry(store=shared_store)
-    cfg = McpServerConfig(slug="zotero", url="https://mcp.example.com/zotero")
-    await worker_1.aupsert("space-mcp", cfg)
-    await worker_1.refresh("space-mcp", "zotero", _FakeTransport())
-
-    # Worker 2 starts with an empty local cache and hydrates via RootGraphNodes.initialize
-    worker_2 = McpSpaceRegistry(store=shared_store)
-    assert worker_2.list_tools("space-mcp", "zotero") == []
-
-    class _StubPlanner:
-        async def plan(self, *_args: Any) -> Any:
-            return RouteDecision(mode="direct"), None
-
-    nodes = RootGraphNodes(
-        llm=RunnableLambda(lambda _: AIMessage(content="ok")),
-        registry=AgentRegistry(),
-        planner=cast(Any, _StubPlanner()),
-        context_policy=SlidingWindowContextPolicy(),
-        output_guards=(),
-        max_rounds=2,
-        store=shared_store,
-        mcp_registry=worker_2,
-    )
-    await nodes.initialize(
-        {"messages": [HumanMessage(content="hi")]},
-        {"configurable": {"space_id": "space-mcp", "thread_id": "th-1"}},
-    )
-    hydrated_tools = worker_2.list_tools("space-mcp", "zotero")
-    assert len(hydrated_tools) == 1
-    assert hydrated_tools[0].pinned_name == "mcp__zotero__query_papers"
 
 
 @pytest.mark.asyncio

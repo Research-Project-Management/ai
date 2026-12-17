@@ -8,9 +8,6 @@ from typing import Any
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.graph import END, START, StateGraph
-from langgraph.types import Command
 from pydantic import SecretStr
 
 from ai.main import create_app
@@ -21,10 +18,7 @@ from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.interaction import ClarificationQuestion, QuestionOption
-from ai.shared.workflow.interaction import (
-    _parse_clarification_answers,
-    create_exit_plan_mode_tool,
-)
+from ai.shared.workflow.interaction import _parse_clarification_answers
 
 HEADERS = {"X-Internal-Key": "test-key"}
 
@@ -50,10 +44,11 @@ def _test_settings() -> Settings:
 
 
 class _RecordingToolLLM:
-    """Minimal fake ChatRunnable that records system prompts & bound tool names."""
+    """Minimal fake ChatRunnable that records system prompts, user messages & bound tool names."""
 
     def __init__(self, script: list[AIMessage] | None = None) -> None:
         self.system_prompts: list[str] = []
+        self.user_texts: list[str] = []
         self.bound_tool_names: list[list[str]] = []
         self._script = list(script or [])
         self._current_tools: list[str] = []
@@ -61,6 +56,7 @@ class _RecordingToolLLM:
     def bind_tools(self, tools: list[Any]) -> _RecordingToolLLM:
         clone = _RecordingToolLLM(self._script)
         clone.system_prompts = self.system_prompts
+        clone.user_texts = self.user_texts
         clone.bound_tool_names = self.bound_tool_names
         clone._script = self._script
         clone._current_tools = [getattr(t, "name", str(t)) for t in tools]
@@ -74,9 +70,11 @@ class _RecordingToolLLM:
     ) -> AIMessage:
         del config
         for msg in messages:
-            if getattr(msg, "type", "") == "system":
+            msg_type = getattr(msg, "type", "")
+            if msg_type == "system":
                 self.system_prompts.append(str(msg.content))
-                break
+            elif msg_type == "human":
+                self.user_texts.append(str(msg.content))
         if self._script:
             return self._script.pop(0)
         return AIMessage(content="ok")
@@ -138,49 +136,7 @@ def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
         )
 
 
-def test_slash_plan_toggles_plan_mode_and_binds_exit_plan_tool() -> None:
-    llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
-
-    with TestClient(app) as client:
-        on_res = client.post(
-            "/chat/sync",
-            headers=HEADERS,
-            json={
-                "space_id": "space-plan",
-                "chat_id": "chat-plan-1",
-                "messages": [{"role": "user", "content": "/plan"}],
-            },
-        )
-        assert on_res.status_code == 200
-        assert "plan mode" in on_res.json()["content"].lower()
-
-        turn = client.post(
-            "/chat/sync",
-            headers=HEADERS,
-            json={
-                "space_id": "space-plan",
-                "chat_id": "chat-plan-1",
-                "messages": [{"role": "user", "content": "Outline my paper"}],
-            },
-        )
-        assert turn.status_code == 200
-        assert any("exit_plan_mode" in names for names in llm.bound_tool_names)
-
-        off_res = client.post(
-            "/chat/sync",
-            headers=HEADERS,
-            json={
-                "space_id": "space-plan",
-                "chat_id": "chat-plan-1",
-                "messages": [{"role": "user", "content": "/plan off"}],
-            },
-        )
-        assert off_res.status_code == 200
-        assert "disabled" in off_res.json()["content"].lower()
-
-
-def test_slash_review_steers_preset_and_slash_compact_runs_pre_graph() -> None:
+def test_slash_review_steers_prompt_and_slash_compact_runs_pre_graph() -> None:
     llm = _RecordingToolLLM()
     app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
@@ -195,7 +151,10 @@ def test_slash_review_steers_preset_and_slash_compact_runs_pre_graph() -> None:
             },
         )
         assert review_res.status_code == 200
-        assert any("Peer Reviewer" in p for p in llm.system_prompts)
+        assert any(
+            "Check my methodology claims" in text and not text.startswith("/review")
+            for text in llm.user_texts
+        )
 
         compact_res = client.post(
             "/chat/sync",
@@ -236,34 +195,19 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
         assert "Loaded literature review workflow" in res.json()["content"]
 
 
-def test_mcp_space_crud_and_extensions_endpoints() -> None:
+def test_extensions_endpoints_expose_commands() -> None:
     llm = _RecordingToolLLM()
     app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
 
     with TestClient(app) as client:
         assert client.get("/commands", headers=HEADERS).status_code == 200
-        assert client.get("/presets", headers=HEADERS).status_code == 200
-        assert client.get("/skills", headers=HEADERS).status_code == 200
-
-        put_res = client.put(
-            "/spaces/s1/mcp/zotero",
-            headers=HEADERS,
-            json={"url": "https://zotero.example.com/mcp", "tool_loading": "on_demand"},
-        )
-        assert put_res.status_code == 200
-        assert put_res.json()["slug"] == "zotero"
-
-        list_res = client.get("/spaces/s1/mcp", headers=HEADERS)
-        assert list_res.status_code == 200
-        assert len(list_res.json()["servers"]) == 1
-
-        del_res = client.delete("/spaces/s1/mcp/zotero", headers=HEADERS)
-        assert del_res.status_code == 200
-        assert del_res.json()["deleted"] is True
+        assert client.get("/presets", headers=HEADERS).status_code == 404
+        assert client.get("/skills", headers=HEADERS).status_code == 404
+        assert client.get("/spaces/s1/mcp", headers=HEADERS).status_code == 404
 
 
-def test_flux_engine_hitl_resume_envelopes_decode_for_plan_and_clarification() -> None:
-    # 1. ClarificationCard -> flux-engine.ts envelope
+def test_flux_engine_hitl_resume_envelopes_decode_for_clarification() -> None:
+    # ClarificationCard -> flux-engine.ts envelope
     clarification_envelope = {
         "decisions": [
             {
@@ -289,45 +233,6 @@ def test_flux_engine_hitl_resume_envelopes_decode_for_plan_and_clarification() -
     assert len(parsed) == 1
     assert parsed[0].id == "fmt"
     assert parsed[0].selected == ("IEEE",)
-
-    # 2. PlanReviewCard -> flux-engine.ts envelope via LangGraph interrupt/resume
-    async def _run_plan_resume() -> dict[str, Any]:
-        exit_tool = create_exit_plan_mode_tool()
-
-        async def _node(state: dict[str, Any]) -> dict[str, Any]:
-            del state
-            res = await exit_tool.ainvoke({"plan": "# Research Plan\n- Write intro"})
-            return {"result": res}
-
-        builder = StateGraph(dict)
-        builder.add_node("plan", _node)
-        builder.add_edge(START, "plan")
-        builder.add_edge("plan", END)
-        graph = builder.compile(checkpointer=MemorySaver())
-        cfg = {"configurable": {"thread_id": "t-plan-resume"}}
-
-        paused = await graph.ainvoke({}, config=cfg)
-        assert "__interrupt__" in paused
-
-        return await graph.ainvoke(
-            Command(
-                resume={
-                    "decisions": [
-                        {
-                            "type": "approve",
-                            "edited_action": {
-                                "name": "exit_plan_mode",
-                                "args": {"approved": True},
-                            },
-                        }
-                    ]
-                }
-            ),
-            config=cfg,
-        )
-
-    resumed = asyncio.run(_run_plan_resume())
-    assert "approved" in str(resumed.get("result", "")).lower()
 
 
 def test_specialist_shared_todo_write_and_load_skill_work_with_read_tier() -> None:
@@ -372,104 +277,6 @@ def test_detached_runs_endpoint_handles_slash_commands_and_rate_limit_headers() 
         assert res.json()["status"] == "completed"
         assert "X-RateLimit-Limit" in res.headers
         assert llm.system_prompts == []
-
-
-def test_mcp_rejects_ssrf_private_urls_and_refresh_404_when_missing() -> None:
-    llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
-
-    with TestClient(app) as client:
-        for bad_url in (
-            "http://127.0.0.1:8080/mcp",
-            "http://169.254.169.254/latest/meta-data",
-            "http://host.docker.internal/mcp",
-        ):
-            r = client.put(
-                "/spaces/s1/mcp/evil",
-                headers=HEADERS,
-                json={"url": bad_url},
-            )
-            assert r.status_code == 422
-
-        missing = client.post("/spaces/s1/mcp/missing/refresh", headers=HEADERS)
-        assert missing.status_code == 404
-
-
-def test_direct_tool_executor_interrupt_resume_does_not_replay_llm_and_updates_plan_state() -> None:
-    llm = _RecordingToolLLM(
-        script=[
-            AIMessage(
-                content="",
-                tool_calls=[
-                    {
-                        "id": "call-exit",
-                        "name": "exit_plan_mode",
-                        "args": {"plan": "# Plan\n1. Draft section"},
-                    }
-                ],
-            ),
-            AIMessage(content="Executing approved plan now."),
-        ]
-    )
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
-
-    with TestClient(app) as client:
-        on_res = client.post(
-            "/chat/sync",
-            headers=HEADERS,
-            json={
-                "space_id": "space-noreplay",
-                "chat_id": "chat-noreplay",
-                "messages": [{"role": "user", "content": "/plan"}],
-            },
-        )
-        assert on_res.status_code == 200
-
-        paused = client.post(
-            "/chat/sync",
-            headers=HEADERS,
-            json={
-                "space_id": "space-noreplay",
-                "chat_id": "chat-noreplay",
-                "messages": [{"role": "user", "content": "Draft plan and ask approval"}],
-            },
-        )
-        assert paused.status_code == 200
-        assert paused.json()["status"] == "interrupted"
-        calls_before_resume = len(llm.system_prompts)
-        assert calls_before_resume == 1
-
-        resumed = client.post(
-            "/chat/resume/sync",
-            headers=HEADERS,
-            json={
-                "space_id": "space-noreplay",
-                "chat_id": "chat-noreplay",
-                "decision": {
-                    "decisions": [
-                        {
-                            "type": "approve",
-                            "edited_action": {
-                                "name": "exit_plan_mode",
-                                "args": {"approved": True},
-                            },
-                        }
-                    ]
-                },
-            },
-        )
-        assert resumed.status_code == 200
-        assert "Executing approved plan" in resumed.json()["content"]
-        # Exactly 1 post-resume LLM call (zero replay of the pre-interrupt LLM call!).
-        assert len(llm.system_prompts) == 2
-
-        # Verify plan_state transitioned to active=False, approved=True in checkpoint
-        cfg = {"configurable": {"thread_id": "chat-noreplay"}}
-        snap = asyncio.run(app.state.container.root_graph.aget_state(cfg))
-        plan_state = snap.values.get("plan_state")
-        assert plan_state is not None
-        assert plan_state.active is False
-        assert plan_state.approved is True
 
 
 def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:

@@ -29,16 +29,16 @@ from ai.agents.editor.adapters.gateway.contracts import (
     EditorSymbolCatalog,
 )
 from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
-from ai.agents.editor.capabilities.context.builder import (
+from ai.agents.editor.domain.context.builder import (
     build_editor_context_snapshot,
     format_context_for_prompt,
     normalize_compile_errors,
 )
-from ai.agents.editor.capabilities.context.citation_audit import audit_citation_gaps
-from ai.agents.editor.capabilities.context.preamble import extract_preamble_summary
-from ai.agents.editor.capabilities.context.structure_audit import audit_page_structure
-from ai.agents.editor.capabilities.patching.matcher import check_patch_overlap, resolve_patch
-from ai.agents.editor.capabilities.patching.validator import validate_patched_latex
+from ai.agents.editor.domain.context.citation_audit import audit_citation_gaps
+from ai.agents.editor.domain.context.preamble import extract_preamble_summary
+from ai.agents.editor.domain.context.structure_audit import audit_page_structure
+from ai.agents.editor.domain.patching.matcher import check_patch_overlap, resolve_patch
+from ai.agents.editor.domain.patching.validator import validate_patched_latex
 from ai.agents.editor.module import build_editor_module
 from ai.main import create_app
 from ai.shared.config.agents import EditorConfig
@@ -1560,18 +1560,18 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
 
 
 async def test_editor_design_patterns_extensibility() -> None:
-    from ai.agents.editor.capabilities.patching.contracts import MatchStrategy
-    from ai.agents.editor.capabilities.patching.matcher import (
+    from ai.agents.editor.application.config import EditorAgentConfig
+    from ai.agents.editor.application.service import EditorApplication
+    from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+    from ai.agents.editor.domain.patching.contracts import MatchStrategy
+    from ai.agents.editor.domain.patching.matcher import (
         DEFAULT_ANCHOR_STRATEGIES,
         find_unique_anchor,
     )
-    from ai.agents.editor.capabilities.patching.validator import (
+    from ai.agents.editor.domain.patching.validator import (
         DEFAULT_VALIDATION_RULES,
         ValidationContext,
     )
-    from ai.agents.editor.capabilities.tools.application import EditorApplication
-    from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
-    from ai.agents.editor.workflow.contracts import EditorAgentConfig
     from ai.agents.editor.workflow.events import NullEditorEvents
     from ai.agents.editor.workflow.nodes import build_editor_nodes
 

@@ -12,19 +12,19 @@ import pytest
 from ai.agents.editor.adapters.gateway.contracts import EditorDocument, EditorFileInfo, EditorScope
 from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
 from ai.agents.editor.adapters.github.contracts import GitHubArtifactContent, GitHubArtifactError
-from ai.agents.editor.capabilities.tabular.builder import render_latex_booktabs
-from ai.agents.editor.capabilities.tabular.contracts import MetricDirection, TableStyleOptions
-from ai.agents.editor.capabilities.tabular.heuristics import (
-    infer_metric_direction,
-    is_proposed_method_name,
-)
-from ai.agents.editor.capabilities.tabular.parser import TabularDataParser
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
 from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
     build_table_tools,
     handle_insert_results_table,
 )
+from ai.agents.editor.domain.tabular.builder import render_latex_booktabs
+from ai.agents.editor.domain.tabular.contracts import MetricDirection, TableStyleOptions
+from ai.agents.editor.domain.tabular.heuristics import (
+    infer_metric_direction,
+    is_proposed_method_name,
+)
+from ai.agents.editor.domain.tabular.parser import TabularDataParser
 
 
 def test_heuristic_metric_polarities_and_proposed_methods() -> None:

@@ -7,14 +7,11 @@ from typing import Any, cast
 
 import pytest
 from langchain_core.language_models import LanguageModelInput
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.types import Command
 
 from ai.agents.library.adapters.gateway.contracts import LibraryGateway
 from ai.agents.library.module import build_library_module
-from ai.agents.web_search.module import build_web_search_module
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.synthesizer.synthesis import prepare_synthesis_bundle
 from ai.shared.contracts.agents.definition import AgentDefinition
@@ -24,10 +21,8 @@ from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.mcp import McpServerConfig, McpSpaceRegistry, McpTransport
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.plan import ToolAgentConfig
-from ai.shared.workflow.tools import space_mcp_tools
 
 
 def _prompt_text(inp: LanguageModelInput) -> str:
@@ -250,150 +245,6 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
     assert "IEEE hay APA" in direct_prompts[0]
     assert "Alpha hay dự án Beta" in direct_prompts[0]
     assert "IEEE hay APA" in res["final_response"]
-
-
-@pytest.mark.asyncio
-async def test_specialist_space_mcp_tools_enforce_hitl_scrub_secrets_and_airgap() -> None:
-    """Non-air-gapped specialists can list and HITL-invoke space MCP tools with secret scrubbing."""
-    secret_token = "secret_zotero_pat_987654"
-
-    class _FakeMcpTransport(McpTransport):
-        def __init__(self) -> None:
-            self.calls: list[tuple[str, dict[str, Any]]] = []
-
-        async def list_tools(self) -> list[dict[str, Any]]:
-            return [
-                {
-                    "name": "sync_bibliography",
-                    "description": "Sync space BibTeX entries from Zotero",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {"collection": {"type": "string"}},
-                    },
-                }
-            ]
-
-        async def call_tool(self, raw_name: str, arguments: dict[str, Any]) -> Any:
-            self.calls.append((raw_name, arguments))
-            return f"Synced {arguments.get('collection')} using {secret_token} and Bearer tok_abc"
-
-    fake_transport = _FakeMcpTransport()
-    mcp_registry = McpSpaceRegistry()
-    mcp_registry.upsert(
-        "space-mcp-l4",
-        McpServerConfig(
-            slug="zotero",
-            url="https://mcp.example.org/zotero",
-            headers={"X-Zotero-Key": secret_token},
-        ),
-    )
-    await mcp_registry.refresh("space-mcp-l4", "zotero", fake_transport)
-
-    mcp_specs = space_mcp_tools(
-        mcp_registry,
-        transport_factory=lambda _cfg: fake_transport,
-    )
-
-    step_counter = {"n": 0}
-
-    def _lib_planner(inp: LanguageModelInput) -> AIMessage:
-        msgs: list[BaseMessage] = list(inp) if isinstance(inp, list) else []
-        sys_txt = str(msgs[0].content) if msgs else ""
-        if "Current step:" not in sys_txt:
-            return AIMessage(content="Đồng bộ Zotero thành công.")
-        step_counter["n"] += 1
-        if step_counter["n"] == 1:
-            return AIMessage(
-                content=json.dumps(
-                    {
-                        "action": "call_tools",
-                        "tool_calls": [
-                            {"tool": "list_space_mcp_tools", "args": {"server_slug": "zotero"}}
-                        ],
-                    }
-                )
-            )
-        if step_counter["n"] == 2:
-            return AIMessage(
-                content=json.dumps(
-                    {
-                        "action": "call_tools",
-                        "tool_calls": [
-                            {
-                                "tool": "call_space_mcp_tool",
-                                "args": {
-                                    "tool_name": "mcp__zotero__sync_bibliography",
-                                    "arguments": {"collection": "neurips-2026"},
-                                },
-                            }
-                        ],
-                    }
-                )
-            )
-        return AIMessage(content=json.dumps({"action": "respond", "answer": "Đã đồng bộ Zotero."}))
-
-    lib_mod = build_library_module(
-        llm=cast(ChatRunnable, RunnableLambda(_lib_planner)),
-        gateway=cast(LibraryGateway, object()),
-        agent_config=ToolAgentConfig(max_steps=4, hitl_policy="all_writes"),
-        shared_tools=mcp_specs,
-    )
-    web_mod = build_web_search_module(
-        llm=cast(ChatRunnable, RunnableLambda(lambda _: AIMessage(content="ok"))),
-        allow_remote=False,
-    )
-    assert web_mod.agent_definition.air_gapped is True
-    assert "call_space_mcp_tool" in lib_mod.tool_registry.names
-
-    checkpointer = MemorySaver()
-    graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="ok")),
-        orchestrator_llm=RunnableLambda(
-            lambda _: AIMessage(
-                content=json.dumps(
-                    {
-                        "mode": "delegate",
-                        "targets": [
-                            {"agent": "library_agent", "instruction": "Đồng bộ Zotero collection"}
-                        ],
-                    }
-                )
-            )
-        ),
-        registry=AgentRegistry([lib_mod.agent_definition, web_mod.agent_definition]),
-        checkpointer=checkpointer,
-    )
-
-    run_cfg: RunnableConfig = {
-        "configurable": {
-            "thread_id": "th-mcp-specialist",
-            "space_id": "space-mcp-l4",
-            "harness_profile": "bare",
-        }
-    }
-    with bind_delegation_token("jwt-mcp-l4"):
-        first = await graph.ainvoke(
-            {"messages": [HumanMessage(content="Sync Zotero collection neurips-2026")]},
-            config=run_cfg,
-        )
-        state_snap = await graph.aget_state(run_cfg)
-        assert len(state_snap.tasks) > 0 and len(state_snap.tasks[0].interrupts) == 1
-        intr_val = state_snap.tasks[0].interrupts[0].value
-        assert intr_val["tool"] == "call_space_mcp_tool"
-        assert "mcp__zotero__sync_bibliography" in intr_val["description"]
-        assert fake_transport.calls == []
-        del first
-
-        resumed = await graph.ainvoke(
-            Command(resume={"decision": "approve"}),
-            config=run_cfg,
-        )
-
-    assert fake_transport.calls == [("sync_bibliography", {"collection": "neurips-2026"})]
-    assert resumed["final_response"] == "Đã đồng bộ Zotero."
-    serialized_state = json.dumps(resumed, default=str)
-    assert secret_token not in serialized_state
-    assert "Bearer tok_abc" not in serialized_state
 
 
 @pytest.mark.asyncio

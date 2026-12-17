@@ -30,17 +30,17 @@ from ai.agents.project.adapters.gateway.contracts import (
     WorkItemSummary,
 )
 from ai.agents.project.adapters.gateway.http import HttpProjectGateway
-from ai.agents.project.capabilities.analytics.health_audit import (
+from ai.agents.project.domain.analytics.health_audit import (
     DEFAULT_HEALTH_RULES,
     HealthAuditContext,
     HealthFinding,
     audit_project_health,
 )
-from ai.agents.project.capabilities.analytics.widget_builder import (
+from ai.agents.project.domain.analytics.widget_builder import (
     build_metric_summary_widget,
     build_work_item_overview_widget,
 )
-from ai.agents.project.capabilities.resolution.resolver import (
+from ai.agents.project.domain.resolution.resolver import (
     resolve_member,
     resolve_project,
     resolve_workflow_state,
@@ -180,7 +180,7 @@ class InMemoryFakeProjectGateway:
                 id="wi-1",
                 identifier="FLUX-1",
                 title="Fix LaTeX diff anchor edge case",
-                project_id="proj-1",
+                space_id="proj-1",
                 project_name="Flux Core",
                 column_id="st-prog",
                 state_name="In Progress",
@@ -196,7 +196,7 @@ class InMemoryFakeProjectGateway:
                 id="wi-2",
                 identifier="FLUX-2",
                 title="Write Phase 1 benchmarks",
-                project_id="proj-1",
+                space_id="proj-1",
                 project_name="Flux Core",
                 column_id="st-done",
                 state_name="Done",
@@ -258,20 +258,20 @@ class InMemoryFakeProjectGateway:
             items = [p for p in items if p.is_archived == is_archived]
         return items
 
-    async def get_project(self, project_id: str) -> ProjectSummary:
-        self._record("get_project", project_id=project_id)
+    async def get_project(self, space_id: str) -> ProjectSummary:
+        self._record("get_project", space_id=space_id)
         for p in self.project_rows:
-            if p.id == project_id or p.identifier == project_id:
+            if p.id == space_id or p.identifier == space_id:
                 return p
-        raise ProjectGatewayError(404, f"Project {project_id} not found")
+        raise ProjectGatewayError(404, f"Project {space_id} not found")
 
-    async def get_project_overview(self, project_id: str) -> ProjectOverview:
-        self._record("get_project_overview", project_id=project_id)
+    async def get_project_overview(self, space_id: str) -> ProjectOverview:
+        self._record("get_project_overview", space_id=space_id)
         items = list(self.work_item_rows.values())
         completed = sum(1 for w in items if w.completed)
         overdue = sum(1 for w in items if w.is_overdue and not w.completed)
         return ProjectOverview(
-            project_id=project_id,
+            space_id=space_id,
             name="Flux Core",
             identifier="FLUX",
             priority="high",
@@ -286,7 +286,7 @@ class InMemoryFakeProjectGateway:
 
     async def update_project(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str | None = None,
         description: str | None = None,
@@ -295,9 +295,9 @@ class InMemoryFakeProjectGateway:
         target_date: str | None = None,
         is_archived: bool | None = None,
     ) -> ProjectSummary:
-        self._record("update_project", project_id=project_id, name=name)
+        self._record("update_project", space_id=space_id, name=name)
         del start_date, target_date
-        base = await self.get_project(project_id)
+        base = await self.get_project(space_id)
         return base.model_copy(
             update={
                 **({"name": name} if name is not None else {}),
@@ -309,13 +309,13 @@ class InMemoryFakeProjectGateway:
 
     async def list_members(
         self,
-        project_id: str,
+        space_id: str,
         *,
         role: str | None = None,
         search: str = "",
         limit: int = 50,
     ) -> list[ProjectMember]:
-        self._record("list_members", project_id=project_id, role=role)
+        self._record("list_members", space_id=space_id, role=role)
         del limit
         items = list(self.members)
         if role:
@@ -327,49 +327,49 @@ class InMemoryFakeProjectGateway:
 
     async def add_member(
         self,
-        project_id: str,
+        space_id: str,
         *,
         user_id: str,
         role: str = "contributor",
     ) -> ProjectMember:
-        self._record("add_member", project_id=project_id, user_id=user_id, role=role)
+        self._record("add_member", space_id=space_id, user_id=user_id, role=role)
         member = ProjectMember(user_id=user_id, name=f"User {user_id}", role=role)
         self.members.append(member)
         return member
 
     async def update_member_role(
         self,
-        project_id: str,
+        space_id: str,
         user_id: str,
         *,
         role: str,
     ) -> ProjectMember:
-        self._record("update_member_role", project_id=project_id, user_id=user_id, role=role)
+        self._record("update_member_role", space_id=space_id, user_id=user_id, role=role)
         return ProjectMember(user_id=user_id, name="Updated Member", role=role)
 
-    async def remove_member(self, project_id: str, user_id: str) -> dict[str, Any]:
-        self._record("remove_member", project_id=project_id, user_id=user_id)
+    async def remove_member(self, space_id: str, user_id: str) -> dict[str, Any]:
+        self._record("remove_member", space_id=space_id, user_id=user_id)
         self.removed_members.append(user_id)
         self.members = [m for m in self.members if m.user_id != user_id]
         return {"message": "Member removed"}
 
-    async def list_workflow_states(self, project_id: str) -> list[WorkflowState]:
-        self._record("list_workflow_states", project_id=project_id)
+    async def list_workflow_states(self, space_id: str) -> list[WorkflowState]:
+        self._record("list_workflow_states", space_id=space_id)
         return list(self.states)
 
-    async def list_labels(self, project_id: str) -> list[ProjectLabel]:
-        self._record("list_labels", project_id=project_id)
+    async def list_labels(self, space_id: str) -> list[ProjectLabel]:
+        self._record("list_labels", space_id=space_id)
         return list(self.labels)
 
     async def create_label(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str,
         color: str | None = None,
         description: str | None = None,
     ) -> ProjectLabel:
-        self._record("create_label", project_id=project_id, name=name)
+        self._record("create_label", space_id=space_id, name=name)
         lb = ProjectLabel(
             id=f"lbl-{len(self.labels) + 1}",
             name=name,
@@ -379,22 +379,22 @@ class InMemoryFakeProjectGateway:
         self.labels.append(lb)
         return lb
 
-    async def delete_label(self, project_id: str, label_id: str) -> dict[str, Any]:
-        self._record("delete_label", project_id=project_id, label_id=label_id)
+    async def delete_label(self, space_id: str, label_id: str) -> dict[str, Any]:
+        self._record("delete_label", space_id=space_id, label_id=label_id)
         self.labels = [lb for lb in self.labels if lb.id != label_id]
         return {"message": "Label deleted"}
 
     async def list_activity(
         self,
         *,
-        project_id: str | None = None,
+        space_id: str | None = None,
         actor_id: str | None = None,
         entity_type: str | None = None,
         from_date: str | None = None,
         to_date: str | None = None,
         limit: int = 30,
     ) -> tuple[list[ActivityEntry], int]:
-        self._record("list_activity", project_id=project_id, entity_type=entity_type)
+        self._record("list_activity", space_id=space_id, entity_type=entity_type)
         del actor_id, from_date, to_date, limit
         entries = [
             ActivityEntry(
@@ -410,7 +410,7 @@ class InMemoryFakeProjectGateway:
 
     async def list_work_items(
         self,
-        project_id: str,
+        space_id: str,
         *,
         column_id: str | None = None,
         state_group: str | None = None,
@@ -425,9 +425,9 @@ class InMemoryFakeProjectGateway:
         search: str = "",
         limit: int = 50,
     ) -> tuple[list[WorkItemSummary], int]:
-        self._record("list_work_items", project_id=project_id, column_id=column_id)
+        self._record("list_work_items", space_id=space_id, column_id=column_id)
         del label, due_date, created_at, updated_at, milestone_id
-        items = [w for w in self.work_item_rows.values() if w.project_id == project_id]
+        items = [w for w in self.work_item_rows.values() if w.space_id == space_id]
         if column_id:
             items = [w for w in items if w.column_id == column_id]
         if state_group:
@@ -445,12 +445,12 @@ class InMemoryFakeProjectGateway:
     async def get_my_work_items(
         self,
         *,
-        project_id: str | None = None,
+        space_id: str | None = None,
         relation: Literal["assigned", "created", "subscribed", "all"] = "assigned",
     ) -> list[WorkItemSummary]:
-        self._record("get_my_work_items", project_id=project_id, relation=relation)
+        self._record("get_my_work_items", space_id=space_id, relation=relation)
         return [
-            w for w in self.work_item_rows.values() if not project_id or w.project_id == project_id
+            w for w in self.work_item_rows.values() if not space_id or w.space_id == space_id
         ]
 
     async def get_work_item(self, work_item_id: str) -> WorkItemSummary:
@@ -462,7 +462,7 @@ class InMemoryFakeProjectGateway:
 
     async def create_work_item(
         self,
-        project_id: str,
+        space_id: str,
         *,
         title: str,
         description: str | None = None,
@@ -475,7 +475,7 @@ class InMemoryFakeProjectGateway:
         labels: Sequence[str] = (),
         parent_work_item_id: str | None = None,
     ) -> WorkItemSummary:
-        self._record("create_work_item", project_id=project_id, title=title)
+        self._record("create_work_item", space_id=space_id, title=title)
         del labels
         st = next((s for s in self.states if s.id == column_id), self.states[0])
         mem = next((m for m in self.members if m.user_id == assignee_id), None)
@@ -484,7 +484,7 @@ class InMemoryFakeProjectGateway:
             identifier=f"FLUX-{len(self.work_item_rows) + 1}",
             title=title,
             description=description or "",
-            project_id=project_id,
+            space_id=space_id,
             project_name="Flux Core",
             column_id=st.id,
             state_name=st.name,
@@ -552,9 +552,9 @@ class InMemoryFakeProjectGateway:
         return {"message": "Work item deleted"}
 
     async def archive_work_item(
-        self, work_item_id: str, *, project_id: str | None = None
+        self, work_item_id: str, *, space_id: str | None = None
     ) -> WorkItemSummary:
-        self._record("archive_work_item", work_item_id=work_item_id, project_id=project_id)
+        self._record("archive_work_item", work_item_id=work_item_id, space_id=space_id)
         existing = await self.get_work_item(work_item_id)
         self.archived_ids.append(existing.id)
         archived = existing.model_copy(update={"is_archived": True})
@@ -563,12 +563,12 @@ class InMemoryFakeProjectGateway:
 
     async def assign_work_item(
         self,
-        project_id: str,
+        space_id: str,
         work_item_id: str,
         *,
         assignee_id: str | None = None,
     ) -> dict[str, Any]:
-        self._record("assign_work_item", project_id=project_id, work_item_id=work_item_id)
+        self._record("assign_work_item", space_id=space_id, work_item_id=work_item_id)
         return {"newAssigneeId": assignee_id}
 
     async def list_comments(self, work_item_id: str) -> list[WorkItemComment]:
@@ -580,9 +580,9 @@ class InMemoryFakeProjectGateway:
         work_item_id: str,
         *,
         content: str,
-        project_id: str | None = None,
+        space_id: str | None = None,
     ) -> WorkItemComment:
-        self._record("add_comment", work_item_id=work_item_id, project_id=project_id)
+        self._record("add_comment", work_item_id=work_item_id, space_id=space_id)
         comment = WorkItemComment(
             id="cmt-new",
             work_item_id=work_item_id,
@@ -593,10 +593,10 @@ class InMemoryFakeProjectGateway:
         self.comments.setdefault(work_item_id, []).append(comment)
         return comment
 
-    async def get_project_analytics(self, project_id: str) -> ProjectAnalytics:
-        self._record("get_project_analytics", project_id=project_id)
+    async def get_project_analytics(self, space_id: str) -> ProjectAnalytics:
+        self._record("get_project_analytics", space_id=space_id)
         return ProjectAnalytics(
-            project_id=project_id,
+            space_id=space_id,
             total_items=2,
             completed_items=1,
             in_progress_items=1,
@@ -608,36 +608,36 @@ class InMemoryFakeProjectGateway:
             assignee=[{"userId": "usr-minh", "name": "Minh Nguyen", "count": 1, "overdueCount": 1}],
         )
 
-    async def get_project_cpm(self, project_id: str) -> dict[str, Any]:
-        self._record("get_project_cpm", project_id=project_id)
+    async def get_project_cpm(self, space_id: str) -> dict[str, Any]:
+        self._record("get_project_cpm", space_id=space_id)
         return {"critical_path": [], "has_cycles": False, "cycles": [], "violations": []}
 
     async def get_contribution_breakdown(
-        self, project_id: str, *, milestone_id: str | None = None
+        self, space_id: str, *, milestone_id: str | None = None
     ) -> dict[str, Any]:
-        self._record("get_contribution_breakdown", project_id=project_id, milestone_id=milestone_id)
-        return {"projectId": project_id, "byMember": []}
+        self._record("get_contribution_breakdown", space_id=space_id, milestone_id=milestone_id)
+        return {"spaceId": space_id, "byMember": []}
 
-    async def get_weekly_report(self, project_id: str, *, days: int = 7) -> dict[str, Any]:
-        self._record("get_weekly_report", project_id=project_id, days=days)
-        return {"projectId": project_id, "rangeDays": days, "markdown": "# Weekly Report"}
+    async def get_weekly_report(self, space_id: str, *, days: int = 7) -> dict[str, Any]:
+        self._record("get_weekly_report", space_id=space_id, days=days)
+        return {"spaceId": space_id, "rangeDays": days, "markdown": "# Weekly Report"}
 
     async def list_milestones(
-        self, project_id: str, *, status: str | None = None
+        self, space_id: str, *, status: str | None = None
     ) -> list[dict[str, Any]]:
-        self._record("list_milestones", project_id=project_id, status=status)
+        self._record("list_milestones", space_id=space_id, status=status)
         return []
 
     async def create_milestone(
         self,
-        project_id: str,
+        space_id: str,
         *,
         name: str,
         description: str | None = None,
         target_date: str | None = None,
         status: str | None = None,
     ) -> dict[str, Any]:
-        self._record("create_milestone", project_id=project_id, name=name)
+        self._record("create_milestone", space_id=space_id, name=name)
         return {
             "id": "ms-1",
             "name": name,
@@ -648,7 +648,7 @@ class InMemoryFakeProjectGateway:
 
     async def update_milestone(
         self,
-        project_id: str,
+        space_id: str,
         milestone_id: str,
         *,
         name: str | None = None,
@@ -656,7 +656,7 @@ class InMemoryFakeProjectGateway:
         target_date: str | None = None,
         status: str | None = None,
     ) -> dict[str, Any]:
-        self._record("update_milestone", project_id=project_id, milestone_id=milestone_id)
+        self._record("update_milestone", space_id=space_id, milestone_id=milestone_id)
         return {
             "id": milestone_id,
             "name": name,
@@ -666,19 +666,19 @@ class InMemoryFakeProjectGateway:
         }
 
     async def link_milestone_work_items(
-        self, project_id: str, milestone_id: str, *, work_item_ids: Sequence[str]
+        self, space_id: str, milestone_id: str, *, work_item_ids: Sequence[str]
     ) -> dict[str, Any]:
-        self._record("link_milestone_work_items", project_id=project_id, milestone_id=milestone_id)
+        self._record("link_milestone_work_items", space_id=space_id, milestone_id=milestone_id)
         return {"linked": len(work_item_ids)}
 
-    async def list_status_updates(self, project_id: str) -> list[dict[str, Any]]:
-        self._record("list_status_updates", project_id=project_id)
+    async def list_status_updates(self, space_id: str) -> list[dict[str, Any]]:
+        self._record("list_status_updates", space_id=space_id)
         return []
 
     async def create_status_update(
-        self, project_id: str, *, status: Literal["on_track", "at_risk", "off_track"], message: str
+        self, space_id: str, *, status: Literal["on_track", "at_risk", "off_track"], message: str
     ) -> dict[str, Any]:
-        self._record("create_status_update", project_id=project_id, status=status)
+        self._record("create_status_update", space_id=space_id, status=status)
         return {"id": "su-1", "status": status, "message": message}
 
     async def list_work_item_relations(self, work_item_id: str) -> list[dict[str, Any]]:
@@ -706,8 +706,8 @@ class InMemoryFakeProjectGateway:
         )
         return {"ok": True}
 
-    async def list_project_states(self, project_id: str) -> list[dict[str, Any]]:
-        self._record("list_project_states", project_id=project_id)
+    async def list_project_states(self, space_id: str) -> list[dict[str, Any]]:
+        self._record("list_project_states", space_id=space_id)
         return []
 
     async def get_work_item_history(
@@ -799,7 +799,7 @@ def test_project_health_audit_rules_extensibility_and_widget_builders() -> None:
         ),
     ]
     analytics = ProjectAnalytics(
-        project_id="p1",
+        space_id="p1",
         total_items=2,
         completed_items=1,
         overdue_items=1,
@@ -823,7 +823,7 @@ def test_project_health_audit_rules_extensibility_and_widget_builders() -> None:
     report = audit_project_health(
         items,
         analytics,
-        project_id="p1",
+        space_id="p1",
         rules=(*DEFAULT_HEALTH_RULES, _NoDescriptionUrgentRule()),
     )
     categories = {f.category for f in report.findings}
@@ -1009,12 +1009,12 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
         assert listed_total == 1 and listed_wi[0].id == "wi-9"
         created_wi = await gw.work_items.create_work_item("p1", title="New Task")
         assert created_wi.id == "wi-10"
-        my_wi = await gw.work_items.get_my_work_items(project_id="p1")
+        my_wi = await gw.work_items.get_my_work_items(space_id="p1")
         assert len(my_wi) == 1 and my_wi[0].id == "wi-9"
         await gw.work_items.assign_work_item("p1", "wi-9", assignee_id="usr-1")
         await gw.work_items.assign_work_item("p1", "wi-9", assignee_id=None)
 
-        act, act_total = await gw.projects.list_activity(project_id="p1")
+        act, act_total = await gw.projects.list_activity(space_id="p1")
         assert act_total == 1 and len(act) == 1 and act[0].actor_name == "Alice"
 
         moved = await gw.work_items.update_work_item("wi-9", column_id="col-1")
@@ -1059,8 +1059,8 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
         {
             "action": "call_tools",
             "tool_calls": [
-                {"tool": "list_work_items", "args": {"project_id": "proj-1"}},
-                {"tool": "audit_project_health", "args": {"project_id": "proj-1"}},
+                {"tool": "list_work_items", "args": {"space_id": "proj-1"}},
+                {"tool": "audit_project_health", "args": {"space_id": "proj-1"}},
             ],
         }
     )
@@ -1089,7 +1089,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
                 "messages": [{"role": "user", "content": "Show project work items and health"}],
                 "space_id": "space-p1",
                 "chat_id": "pj-stream-1",
-                "context": {"project_id": "proj-1", "user_id": "usr-minh"},
+                "context": {"space_id": "proj-1", "user_id": "usr-minh"},
             },
         )
     assert res.status_code == 200
@@ -1147,7 +1147,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
                 "space_id": "s1",
                 "chat_id": "pj-hitl-approve",
                 "intent_hint": "project_agent",
-                "context": {"project_id": "proj-1", "user_id": "usr-minh"},
+                "context": {"space_id": "proj-1", "user_id": "usr-minh"},
             },
         )
         assert first.status_code == 200
@@ -1181,7 +1181,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
                     "tool_calls": [
                         {
                             "tool": "remove_project_member",
-                            "args": {"member": "An Tran", "project_id": "proj-1"},
+                            "args": {"member": "An Tran", "space_id": "proj-1"},
                         }
                     ],
                 }
@@ -1205,7 +1205,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
                 "space_id": "s1",
                 "chat_id": "pj-hitl-reject",
                 "intent_hint": "project_agent",
-                "context": {"project_id": "proj-1"},
+                "context": {"space_id": "proj-1"},
             },
         )
         intr2 = p1.json()["interrupts"][0]

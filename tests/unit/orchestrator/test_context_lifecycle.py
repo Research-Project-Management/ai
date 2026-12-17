@@ -60,7 +60,6 @@ def test_selector_keeps_role_relevant_context_and_hides_unrelated_context() -> N
             "space_id": "space-1",
             "file_content": "content",
             "target_urls": ("https://example.com",),
-            "project_id": "project-1",
             "secret_token": "do-not-forward",
         },
         "editor_agent",
@@ -124,7 +123,6 @@ def test_selector_preserves_reader_and_editor_ide_fields_and_redacts_for_airgap(
         "current_environment": "equation",
         "document_structure_summary": "1 Intro, 2 Methods",
         "use_rag": True,
-        "preset_id": "academic-strict",
         "reader_context": {"doc_id": "doc-1", "page": 4, "selected_text": "theorem"},
         "source_types": ["file", "library"],
         "allowed_domains": ("arxiv.org",),
@@ -147,7 +145,6 @@ def test_selector_preserves_reader_and_editor_ide_fields_and_redacts_for_airgap(
     assert editor_ctx["current_environment"] == "equation"
     assert editor_ctx["document_structure_summary"] == "1 Intro, 2 Methods"
     assert editor_ctx["use_rag"] is True
-    assert editor_ctx["preset_id"] == "academic-strict"
 
     web_ctx = select_agent_context(full_context, "web_search_agent")
     assert "reader_context" not in web_ctx

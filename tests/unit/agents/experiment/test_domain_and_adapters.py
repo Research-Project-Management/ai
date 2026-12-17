@@ -30,36 +30,34 @@ from ai.agents.experiment.domain.resolution import (
 )
 
 
-def test_resolve_effective_space_dual_space_aliasing() -> None:
-    """Dual-space resolver handles `personal`, `user_id` match, and explicit `project_id`."""
+def test_resolve_effective_space_scope_resolution() -> None:
+    """Resolver keeps the requested space while selecting its effective scope."""
     personal_by_flag = resolve_effective_space(
         space_id="user-42",
-        project_id=None,
         user_id="user-42",
         raw_context={"scope_type": "personal"},
     )
     assert personal_by_flag.scope_type == "personal"
     assert personal_by_flag.effective_space_id == "personal"
-    assert personal_by_flag.project_id is None
+    assert personal_by_flag.space_id == "user-42"
 
     personal_by_uid = resolve_effective_space(
         space_id="user-42",
-        project_id=None,
         user_id="user-42",
         raw_context={},
     )
     assert personal_by_uid.scope_type == "personal"
     assert personal_by_uid.effective_space_id == "personal"
+    assert personal_by_uid.space_id == "user-42"
 
     project_scope = resolve_effective_space(
         space_id="proj-uuid-99",
-        project_id="proj-uuid-99",
         user_id="user-42",
         raw_context={"scope_type": "project"},
     )
     assert project_scope.scope_type == "project"
     assert project_scope.effective_space_id == "proj-uuid-99"
-    assert project_scope.project_id == "proj-uuid-99"
+    assert project_scope.space_id == "proj-uuid-99"
 
 
 def test_parse_active_ui_context_accepts_snake_and_camel_case() -> None:
@@ -108,7 +106,7 @@ def test_entity_resolution_by_uuid_code_name_substring_and_ambiguity() -> None:
 
 def test_snapshot_formatter_respects_token_ceiling_and_encodes_uris() -> None:
     scope = resolve_effective_space(
-        space_id="proj-1", project_id="proj-1", user_id="u-1", raw_context={}
+        space_id="proj-1", user_id="u-1", raw_context={}
     )
     exps = tuple(
         ExperimentSummary(

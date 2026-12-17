@@ -271,7 +271,6 @@ def test_provenance_gate_blocks_phantom_citations_and_hallucinated_entity_ids() 
         id_prefix="proj",
         build_confirmation=lambda _s, i, _a: {"id": i},
         known_entity_ids=frozenset({"verified-uuid-1"}),
-        autonomy_level="autonomous",
         config={"configurable": {"harness_profile": "full"}},
     )
     assert blocked["approved_calls"] == []
@@ -291,7 +290,6 @@ def test_provenance_gate_blocks_phantom_citations_and_hallucinated_entity_ids() 
         id_prefix="proj",
         build_confirmation=lambda _s, i, _a: {"id": i},
         known_entity_ids=frozenset({"verified-uuid-1"}),
-        autonomy_level="autonomous",
         config={"configurable": {"harness_profile": "without_provenance"}},
     )
     assert len(allowed_when_ablated["approved_calls"]) == 1

@@ -23,7 +23,7 @@ from ai.agents.library.capabilities.analytics.literature_matrix import (
 )
 from ai.agents.library.capabilities.tools.compare import CompareItemsArgs, _handle_compare_items
 from ai.agents.library.capabilities.tools.read import AuditLibraryArgs, _handle_audit_library
-from ai.agents.library.workflow.prompts import build_planner_prompt
+from ai.agents.library.prompting.prompts import build_planner_prompt
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.persistence.spill import MemorySpillStore
 from ai.shared.workflow.spill import spill_hook

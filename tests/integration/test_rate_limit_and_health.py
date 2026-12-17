@@ -189,7 +189,6 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
                 "page_id": "page-7",
                 "document_ids": ["doc-a", "doc-b"],
                 "user_id": "legacy-user-ignored",
-                "project_id": "legacy-project-ignored",
                 "unknown_extra": 123,
             },
         )
@@ -199,7 +198,6 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     assert observed_configurable["page_id"] == "page-7"
     assert observed_configurable["document_ids"] == ["doc-a", "doc-b"]
     assert "user_id" not in observed_configurable
-    assert "project_id" not in observed_configurable
     assert observed_context["page_id"] == "page-7"
     assert observed_context["document_ids"] == ("doc-a", "doc-b")
 

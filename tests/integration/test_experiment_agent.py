@@ -155,7 +155,7 @@ def test_active_experiments_policy_routes_and_executes_deterministic_stats_and_s
                     }
                 ],
                 "context": {
-                    "project_id": "proj-1",
+                    "space_id": "proj-1",
                     "active_module": "experiments",
                     "experiments": {
                         "active_view": "compare",
@@ -232,7 +232,7 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
                 "chat_id": "chat-exp-hitl-1",
                 "intent_hint": "experiment_agent",
                 "messages": [{"role": "user", "content": "Đóng băng run-2 để nộp camera-ready"}],
-                "context": {"project_id": "proj-1"},
+                "context": {"space_id": "proj-1"},
             },
         )
         assert first.status_code == 200
@@ -314,7 +314,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
                     "chat_id": "chat-exp-saga-1",
                     "intent_hint": "experiments",
                     "messages": [{"role": "user", "content": "Tạo EXP-77 và gắn sao run-1"}],
-                    "context": {"project_id": "proj-1"},
+                    "context": {"space_id": "proj-1"},
                 },
             )
             assert chat_res.status_code == 200
@@ -447,7 +447,7 @@ def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
                     }
                 ],
                 "context": {
-                    "project_id": "proj-1",
+                    "space_id": "proj-1",
                     "page_id": "page-1",
                     "active_file_path": "main.tex",
                     "file_content": (

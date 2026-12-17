@@ -5,7 +5,7 @@ from langchain_core.runnables import RunnableConfig
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
 from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.workflow.prompts import build_grounded_answer_prompt, format_evidence_block
-from ai.agents.web_search.workflow.prompts import build_web_synthesis_prompt
+from ai.agents.web_search.prompting.prompts import build_web_synthesis_prompt
 from ai.orchestrator.governance.guards import CitationIntegrityGuard
 from ai.orchestrator.pipeline.synthesizer.synthesis import prepare_synthesis_bundle
 from ai.shared.citations.markers import (

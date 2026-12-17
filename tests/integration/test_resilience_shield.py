@@ -14,9 +14,9 @@ from redis.asyncio import Redis
 
 from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
 from ai.agents.editor.adapters.github.contracts import GitHubArtifactError
-from ai.agents.editor.workflow.prompts import build_planner_prompt as build_editor_planner_prompt
-from ai.agents.library.workflow.prompts import build_planner_prompt as build_library_planner_prompt
-from ai.agents.project.workflow.prompts import build_planner_prompt as build_project_planner_prompt
+from ai.agents.editor.prompting.prompts import build_planner_prompt as build_editor_planner_prompt
+from ai.agents.library.prompting.prompts import build_planner_prompt as build_library_planner_prompt
+from ai.agents.project.prompting.prompts import build_planner_prompt as build_project_planner_prompt
 from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
 from ai.orchestrator.prompting.prompts import build_supervisor_prompt
 from ai.shared.config.llm import LLMConfig
@@ -409,6 +409,25 @@ def test_llm_config_extra_api_keys_and_fallback_chain() -> None:
         assert getattr(active_agent, "model_name", "") == "claude-3-7-sonnet"
         # Router role always stays on platform model for fast control-plane routing
         assert active_router is r0
+
+
+def test_provider_attempt_timeout_leaves_budget_for_fallback() -> None:
+    cfg = LLMConfig(
+        api_key=SecretStr("key-primary"),
+        fallback_api_key=SecretStr("key-provider-fallback"),
+        fallback_base_url="https://fallback.example/v1",
+        fallback_model="fallback-model-v1",
+        attempt_timeout_seconds=7.0,
+        timeout_seconds=30.0,
+        max_retries=2,
+    )
+
+    client = build_chat_model(cfg)
+    assert isinstance(client, RunnableWithFallbacks)
+    assert client.runnable.request_timeout == 7.0
+    assert client.runnable.max_retries == 0
+    assert client.fallbacks[0].request_timeout == 7.0
+    assert client.fallbacks[0].max_retries == 0
 
 
 def test_build_chat_model_per_role_base_url_and_api_key() -> None:

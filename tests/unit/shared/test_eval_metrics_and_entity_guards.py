@@ -12,7 +12,6 @@ from ai.harness.blackboard import build_structured_handoff
 from ai.orchestrator.governance.guards import GroundednessIntegrityGuard
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.citation import CitationItem
-from ai.shared.contracts.hitl import resolve_hitl_policy
 from ai.shared.contracts.interaction import TodoItem
 from ai.shared.contracts.output import DraftOutput
 from ai.shared.retrieval.ordering import edge_priority_reorder, filter_distractors, pack_evidence
@@ -198,7 +197,7 @@ def test_entity_id_guard_blocks_hallucinated_ids_and_allows_verified_ids() -> No
     assert res_bad["approved_calls"] == []
     assert "Unverified entity ID" in res_bad["observations"][0]["error"]
 
-    # Verified ID passes cleanly under autonomous/destructive policy
+    # Verified ID passes cleanly under destructive policy
     res_ok = run_policy_gate(
         pending=[{"tool": "update_item", "args": {"item_id": "item-real-1", "title": "X"}}],
         observations=[],
@@ -208,16 +207,8 @@ def test_entity_id_guard_blocks_hallucinated_ids_and_allows_verified_ids() -> No
         id_prefix="lib",
         build_confirmation=lambda s, i, a: {"id": i},
         known_entity_ids=known,
-        autonomy_level="autonomous",
     )
     assert len(res_ok["approved_calls"]) == 1
-
-
-def test_configurable_autonomy_policy_is_monotonic_for_readonly() -> None:
-    assert resolve_hitl_policy("readonly", "autonomous") == "readonly"
-    assert resolve_hitl_policy("destructive", "supervised") == "all_writes"
-    assert resolve_hitl_policy("all_writes", "autonomous") == "destructive"
-    assert resolve_hitl_policy("destructive", "balanced") == "destructive"
 
 
 @pytest.mark.asyncio
@@ -237,28 +228,6 @@ async def test_groundedness_integrity_guard_flags_low_evidence_and_incomplete_to
     assert ver["grounded"] is False
     assert ver["low_evidence"] is True
     assert ver["incomplete_todos"] == 1
-
-
-@pytest.mark.asyncio
-async def test_mcp_registry_persists_across_replicas_via_base_store() -> None:
-    from langgraph.store.memory import InMemoryStore
-
-    from ai.shared.extensions.mcp import McpServerConfig, McpSpaceRegistry
-
-    shared_store = InMemoryStore()
-    worker_a = McpSpaceRegistry(store=shared_store)
-    await worker_a.aupsert(
-        "space-shared",
-        McpServerConfig(slug="zotero", url="https://zotero.example.com/mcp"),
-    )
-
-    # Fresh worker B with empty local cache hydrates from shared BaseStore
-    worker_b = McpSpaceRegistry(store=shared_store)
-    servers = await worker_b.alist_servers("space-shared")
-    assert len(servers) == 1
-    assert servers[0].slug == "zotero"
-    assert await worker_b.adelete("space-shared", "zotero") is True
-    assert await worker_b.alist_servers("space-shared") == []
 
 
 @pytest.mark.asyncio

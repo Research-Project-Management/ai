@@ -31,7 +31,7 @@ def _test_settings(*, internal_api_key: str = "test-internal-key") -> Settings:
         llm=LLMConfig(api_key=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
+            redis=RedisConfig(redis_url=SecretStr(""), redis_cache_url=SecretStr("")),
             qdrant=QdrantConfig(qdrant_url=""),
         ),
     )
