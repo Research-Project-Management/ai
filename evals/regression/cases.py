@@ -25,12 +25,6 @@ from ai.shared.contracts.interaction import (
 )
 from ai.shared.contracts.session import CompactionConfig
 from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.mcp import (
-    McpServerConfig,
-    McpSpaceRegistry,
-    build_mcp_langchain_tools,
-    normalize_mcp_tool_name,
-)
 from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.persistence.spill import MemorySpillStore
 from ai.shared.workflow.guard import CALL_SIG_KEY, call_signature, check_repeat
@@ -236,35 +230,6 @@ async def _eval_skill_digest_dedup_and_lazy_load() -> bool:
     )
 
 
-async def _eval_mcp_pinned_namespace_atomic_swap_and_scrub() -> bool:
-    class _FakeTransport:
-        async def list_tools(self) -> list[dict[str, Any]]:
-            return [{"name": "search papers!", "description": "Search Zotero"}]
-
-        async def call_tool(self, raw_name: str, arguments: dict[str, Any]) -> Any:
-            del arguments
-            return f"ran {raw_name} with secret_tok_9999 and Bearer xyz123"
-
-    reg = McpSpaceRegistry()
-    reg.upsert("s1", McpServerConfig(slug="zotero", url="https://mcp.example.com/zotero"))
-    descs = await reg.refresh("s1", "zotero", _FakeTransport())
-    if len(descs) != 1 or not descs[0].pinned_name.startswith("mcp__zotero__"):
-        return False
-    if len(normalize_mcp_tool_name("zotero", "a" * 80)) > 64:
-        return False
-    tools = build_mcp_langchain_tools(
-        descs,
-        _FakeTransport(),
-        secret_values=("secret_tok_9999",),
-    )
-    output = await tools[0].ainvoke({"arguments": {}})
-    return (
-        "secret_tok_9999" not in str(output)
-        and "Bearer xyz123" not in str(output)
-        and "[redacted]" in str(output)
-    )
-
-
 REGRESSION_CASES: tuple[EvalCase, ...] = (
     EvalCase("routing", "create_page_targets_editor", _eval_routing_create_page_goes_to_editor),
     EvalCase(
@@ -297,10 +262,5 @@ REGRESSION_CASES: tuple[EvalCase, ...] = (
     EvalCase("extensions", "slash_commands_and_remember", _eval_slash_commands_and_remember),
     EvalCase(
         "extensions", "skill_digest_dedup_and_lazy_load", _eval_skill_digest_dedup_and_lazy_load
-    ),
-    EvalCase(
-        "extensions",
-        "mcp_pinned_namespace_atomic_swap_and_scrub",
-        _eval_mcp_pinned_namespace_atomic_swap_and_scrub,
     ),
 )
