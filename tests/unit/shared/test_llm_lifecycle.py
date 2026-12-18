@@ -11,7 +11,6 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
     config = LLMConfig(
         api_key=SecretStr("response-key"),
         model="response-model",
-            orchestrator_model="openai/gpt-oss-20b",
             agent_model="specialist-model",
     )
     metrics = LLMCallMetrics()
@@ -40,7 +39,7 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
 
 
 def test_lifecycle_close_is_terminal_and_does_not_rewrite_routing() -> None:
-    config = LLMConfig(api_key=SecretStr("key"), model="response-model")
+    config = LLMConfig(api_keys=SecretStr("key"), model="response-model")
     lifecycle = LLMLifecycle(config, LLMCallMetrics())
 
     lifecycle.mark_draining()

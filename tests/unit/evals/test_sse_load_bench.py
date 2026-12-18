@@ -1,6 +1,7 @@
 """Tests for load-benchmark failure containment."""
 
 import asyncio
+from typing import Self
 
 import pytest
 from evals.bench.sse_load_bench import _run_one_sse
@@ -9,7 +10,7 @@ from evals.bench.sse_load_bench import _run_one_sse
 class _HangingStream:
     status_code = 200
 
-    async def __aenter__(self) -> "_HangingStream":
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *_args: object) -> None:

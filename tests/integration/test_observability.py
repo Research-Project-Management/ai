@@ -15,7 +15,12 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -28,7 +33,6 @@ from ai.shared.resilience.metrics import (
     StageExecutionMetrics,
     ToolExecutionMetrics,
 )
-from ai.shared.resilience.prometheus import render_prometheus_metrics
 from ai.shared.resilience.token_budget import (
     InMemoryTokenBudget,
     RedisTokenBudget,
@@ -43,7 +47,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("obs-test-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
@@ -143,7 +147,7 @@ async def test_in_memory_token_budget_cost_quota_and_sliding_window(
 
 async def test_create_token_budget_factory_and_in_memory_adapter() -> None:
     assert isinstance(create_token_budget(None), InMemoryTokenBudget)
-    redis_client = Redis.from_url("redis://localhost:6379", decode_responses=True)
+    redis_client = Redis.from_url("redis://localhost:18679", decode_responses=True)
     assert isinstance(create_token_budget(redis_client), RedisTokenBudget)
 
     budget: TokenBudget = create_token_budget(None, max_tokens=500, window_seconds=60)
@@ -420,27 +424,7 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         assert body["ingestion_queue"]["max_queue_size"] >= 1
         assert body["token_budget"]["total_tokens"] == 600
 
-        # 4. Prometheus /metrics requires auth and emits 0.0.4 text format
-        metrics_unauth = client.get("/metrics")
-        assert metrics_unauth.status_code == 401
-
-        metrics_res = client.get("/metrics", headers={"X-Internal-Key": "obs-test-key"})
-        assert metrics_res.status_code == 200
-        assert metrics_res.headers["content-type"].startswith("text/plain; version=0.0.4")
-        metrics_text = metrics_res.text
-        assert 'ai_tool_calls_total{tool="github_fetch"} 1' in metrics_text
-        assert 'ai_llm_calls_total{role="specialist",model="deepseek-v3.2"} 1' in metrics_text
-        assert 'ai_classification_events_total{kind="risk:write"} 1' in metrics_text
-        assert 'ai_classification_events_total{kind="low_confidence"} 1' in metrics_text
-        assert (
-            'ai_llm_tokens_total{role="specialist",model="deepseek-v3.2",direction="in"} 100'
-            in metrics_text
-        )
-        assert 'ai_circuit_breaker_state{service="github"} 0' in metrics_text
-        assert "ai_ingestion_queue_active 0" in metrics_text
-        assert "ai_ingestion_queue_capacity " in metrics_text
-
-        # 5. Existing /health contract remains unchanged
+        # 4. Existing /health contract remains unchanged
         base_health = client.get("/health")
         assert base_health.status_code == 200
         assert set(base_health.json().keys()) == {"status", "app_env", "components"}
@@ -604,68 +588,6 @@ def test_stage_execution_metrics_is_bounded_and_quantiled() -> None:
     }
 
 
-def test_render_prometheus_metrics_escapes_labels_and_formats_states() -> None:
-    text = render_prometheus_metrics(
-        tool_metrics={
-            'weird"tool\\n\n': {
-                "calls": 2,
-                "errors": 1,
-                "cache_hits": 1,
-                "total_latency_ms": 15.5,
-            }
-        },
-        llm_metrics={
-            "control:deepseek-v4-flash": {
-                "role": "control",
-                "model": "deepseek-v4-flash",
-                "calls": 3,
-                "errors": 0,
-                "input_tokens": 250,
-                "output_tokens": 90,
-                "total_latency_ms": 420.0,
-            }
-        },
-        circuit_breakers={
-            "qdrant": "closed",
-            "github": "half_open",
-            "web": "open",
-        },
-        ingestion_queue={"active_jobs": 2, "max_queue_size": 50},
-        stage_metrics={
-            "classifier": {
-                "calls": 2,
-                "errors": 1,
-                "total_latency_ms": 52.0,
-            }
-        },
-        stage_latency_quantiles={
-            "classifier": {
-                "p50_latency_ms": 12.0,
-                "p95_latency_ms": 40.0,
-                "max_latency_ms": 40.0,
-            }
-        },
-    )
-
-    assert 'ai_tool_calls_total{tool="weird\\"tool\\\\n\\n"} 2' in text
-    assert 'ai_llm_calls_total{role="control",model="deepseek-v4-flash"} 3' in text
-    assert (
-        'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="in"} 250' in text
-    )
-    assert (
-        'ai_llm_tokens_total{role="control",model="deepseek-v4-flash",direction="out"} 90' in text
-    )
-    assert 'ai_circuit_breaker_state{service="qdrant"} 0' in text
-    assert 'ai_circuit_breaker_state{service="github"} 1' in text
-    assert 'ai_circuit_breaker_state{service="web"} 2' in text
-    assert "ai_ingestion_queue_active 2" in text
-    assert "ai_ingestion_queue_capacity 50" in text
-    assert 'ai_orchestrator_stage_calls_total{stage="classifier"} 2' in text
-    assert 'ai_orchestrator_stage_errors_total{stage="classifier"} 1' in text
-    assert 'ai_orchestrator_stage_latency_ms_p95{stage="classifier"} 40.0' in text
-    assert text.endswith("\n")
-
-
 async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> None:
     class _StubTarget:
         def __init__(self, *, fail: bool = False) -> None:
@@ -691,10 +613,7 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     cfg = LLMConfig(
         api_key=SecretStr("sk-test"),
         model="gemini-2.5-flash",
-        orchestrator_model="deepseek-v4-flash",
         agent_model="deepseek-v3.2",
-        orchestrator_api_key=SecretStr(""),
-        agent_api_key=SecretStr(""),
     )
     metrics = LLMCallMetrics()
 

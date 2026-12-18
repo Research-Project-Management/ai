@@ -15,7 +15,12 @@ from redis.exceptions import RedisError
 from ai.agents.rag.capabilities.ingestion.queue import QueuedIngestionPayload
 from ai.composition.builder import enter_infra
 from ai.harness.blackboard import build_structured_handoff
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -40,11 +45,9 @@ from ai.worker import _process_queued_message
 def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning_effort() -> None:
     cfg = LLMConfig(
         base_url="https://api.platform.example/v1",
-        api_key=SecretStr("key-1"),
-        extra_api_keys=SecretStr("key-2, key-3"),
+        api_keys=SecretStr("key-1, key-2, key-3"),
         fallback_api_key=SecretStr(""),
         model="gemini-2.5-flash",
-        orchestrator_model="gemini-2.5-flash-lite",
         reasoning_effort="medium",
         max_retries=3,
     )
@@ -305,7 +308,7 @@ async def test_enter_infra_shares_single_postgres_pool(monkeypatch: pytest.Monke
 
     settings = Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("k")),
-        llm=LLMConfig(api_key=SecretStr("sk-1")),
+        llm=LLMConfig(api_keys=SecretStr("sk-1")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_pool"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("postgresql://u:p@localhost:5432/flux")),

@@ -14,7 +14,12 @@ from redis.exceptions import RedisError
 from ai.composition.bootstrap import _run_startup_warmup
 from ai.composition.builder import InfraBundle
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -48,7 +53,7 @@ def _test_settings(*, rate_limit: RateLimitConfig | None = None) -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),

@@ -140,7 +140,7 @@ async def _run(redis_url: str) -> dict[str, object]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--redis-url", default="redis://127.0.0.1:6379/0")
+    parser.add_argument("--redis-url", default="redis://127.0.0.1:18679/0")
     parser.add_argument(
         "--output",
         default="evals/research/orchestrator_worker_queue_recovery_2026-12-14.json",

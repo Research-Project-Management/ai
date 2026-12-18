@@ -30,7 +30,12 @@ from ai.api.kernel.admission.security import (
 from ai.api.kernel.lifecycle.execution import PreparedRun, start_background_run
 from ai.composition.bootstrap import AppContainer
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rag import IngestionConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -430,7 +435,7 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
 
     cfg = Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("k")),
-        llm=LLMConfig(api_key=SecretStr("sk-test")),
+        llm=LLMConfig(api_keys=SecretStr("sk-test")),
         ingestion=IngestionConfig(max_concurrency=2, max_queue_size=10),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),

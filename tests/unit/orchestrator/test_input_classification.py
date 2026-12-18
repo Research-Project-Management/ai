@@ -9,7 +9,9 @@ from ai.orchestrator.pipeline.classifier.calibration import (
     measure_calibration,
 )
 from ai.orchestrator.pipeline.classifier.classifier import classify_input
-from ai.orchestrator.pipeline.classifier.telemetry import build_classification_observation
+from ai.orchestrator.pipeline.classifier.telemetry import (
+    build_classification_observation,
+)
 from ai.orchestrator.prompting.prompts import build_supervisor_prompt
 from ai.shared.contracts.classification import ClassificationContext, ContextFact
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope

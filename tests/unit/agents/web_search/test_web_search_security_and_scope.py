@@ -7,19 +7,26 @@ import asyncio
 import httpx
 import pytest
 
-from ai.agents.web_search.capabilities.fetch.client_stage import ClientSuppliedFetchStage
+from ai.agents.web_search.capabilities.fetch.client_stage import (
+    ClientSuppliedFetchStage,
+)
 from ai.agents.web_search.capabilities.fetch.contracts import (
     AcademicIdentifiers,
     ClientSourcePayload,
     FetchRequest,
 )
-from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder, _fetch_cache_key
+from ai.agents.web_search.capabilities.fetch.ladder import (
+    UrlFetchLadder,
+    _fetch_cache_key,
+)
 from ai.agents.web_search.capabilities.fetch.mirror_stage import OpenAcademicMirrorStage
 from ai.agents.web_search.capabilities.fetch.security import (
     SsrfBlockedError,
     validate_safe_public_url,
 )
-from ai.agents.web_search.capabilities.ranking.sanitizer import sanitize_untrusted_web_text
+from ai.agents.web_search.capabilities.ranking.sanitizer import (
+    sanitize_untrusted_web_text,
+)
 from ai.agents.web_search.capabilities.search.contracts import (
     ProviderCategory,
     SearchHit,

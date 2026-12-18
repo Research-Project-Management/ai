@@ -17,7 +17,10 @@ from ai.agents.editor.adapters.gateway.contracts import (
     EditorScope,
 )
 from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
-from ai.agents.editor.adapters.github.contracts import GitHubArtifactContent, GitHubArtifactGateway
+from ai.agents.editor.adapters.github.contracts import (
+    GitHubArtifactContent,
+    GitHubArtifactGateway,
+)
 from ai.agents.editor.capabilities.tools.analysis import (
     LintPagesArgs,
     ScanCitationGapsArgs,
@@ -27,7 +30,9 @@ from ai.agents.editor.capabilities.tools.analysis import (
 )
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
 from ai.agents.editor.capabilities.tools.file_ops import EmptyArgs
-from ai.agents.editor.capabilities.tools.project_sources import collect_project_tex_files
+from ai.agents.editor.capabilities.tools.project_sources import (
+    collect_project_tex_files,
+)
 from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
     build_table_tools,

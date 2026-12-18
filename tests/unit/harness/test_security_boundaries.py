@@ -1,6 +1,8 @@
 """Adversarial authorization, provenance, and air-gap boundary tests."""
 
-from ai.agents.web_search.capabilities.ranking.sanitizer import sanitize_untrusted_web_text
+from ai.agents.web_search.capabilities.ranking.sanitizer import (
+    sanitize_untrusted_web_text,
+)
 from ai.harness.security.airgap import (
     filter_authorized_registry,
     has_external_web_scope,

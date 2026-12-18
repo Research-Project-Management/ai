@@ -8,15 +8,25 @@ import httpx
 import pytest
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
-from langchain_core.runnables import RunnableConfig, RunnableLambda, RunnableWithFallbacks
+from langchain_core.runnables import (
+    RunnableConfig,
+    RunnableLambda,
+    RunnableWithFallbacks,
+)
 from pydantic import SecretStr
 from redis.asyncio import Redis
 
 from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
 from ai.agents.editor.adapters.github.contracts import GitHubArtifactError
-from ai.agents.editor.prompting.prompts import build_planner_prompt as build_editor_planner_prompt
-from ai.agents.library.prompting.prompts import build_planner_prompt as build_library_planner_prompt
-from ai.agents.project.prompting.prompts import build_planner_prompt as build_project_planner_prompt
+from ai.agents.editor.prompting.prompts import (
+    build_planner_prompt as build_editor_planner_prompt,
+)
+from ai.agents.library.prompting.prompts import (
+    build_planner_prompt as build_library_planner_prompt,
+)
+from ai.agents.project.prompting.prompts import (
+    build_planner_prompt as build_project_planner_prompt,
+)
 from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
 from ai.orchestrator.prompting.prompts import build_supervisor_prompt
 from ai.shared.config.llm import LLMConfig
@@ -260,7 +270,7 @@ async def test_execute_tool_safely_with_circuit_breaker_and_cache(
 
 def test_create_tool_cache_factory() -> None:
     assert isinstance(create_tool_cache(None), InMemoryToolCache)
-    redis_client = Redis.from_url("redis://localhost:6379", decode_responses=True)
+    redis_client = Redis.from_url("redis://localhost:18679", decode_responses=True)
     assert isinstance(create_tool_cache(redis_client), RedisToolCache)
 
 
@@ -342,10 +352,9 @@ async def test_github_artifact_client_cache_and_circuit_breaker() -> None:
         assert http_calls["count"] == calls_at_trip
 
 
-def test_llm_config_extra_api_keys_and_fallback_chain() -> None:
+def test_llm_config_key_pool_and_fallback_chain() -> None:
     cfg = LLMConfig(
-        api_key=SecretStr("key-primary"),
-        extra_api_keys=SecretStr(" key-backup-1 , key-backup-2 , key-primary "),
+        api_keys=SecretStr("key-primary, key-backup-1, key-backup-2, key-primary"),
         fallback_api_key=SecretStr("key-provider-fallback"),
         fallback_model="fallback-model-v1",
     )
@@ -433,14 +442,9 @@ def test_provider_attempt_timeout_leaves_budget_for_fallback() -> None:
 def test_build_chat_model_per_role_base_url_and_api_key() -> None:
     cfg = LLMConfig(
         base_url="https://primary.example/v1",
-        api_key=SecretStr("sk-default-key"),
+        api_keys=SecretStr("sk-default-key"),
         model="model-default",
-        orchestrator_model="model-router",
-        orchestrator_base_url="https://router.example/v1",
-        orchestrator_api_key=SecretStr("sk-router-key"),
         agent_model="model-agent",
-        agent_base_url="",
-        agent_api_key=SecretStr("sk-agent-key"),
         fallback_base_url="https://fallback.example/v1",
         fallback_api_key=SecretStr("sk-fallback-key"),
         fallback_model="model-fallback",
@@ -452,8 +456,8 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
 
     for client, expected_key, expected_base, expected_model in (
         (default_client, "sk-default-key", "https://primary.example/v1", "model-default"),
-        (router_client, "sk-router-key", "https://router.example/v1", "model-router"),
-        (agent_client, "sk-agent-key", "https://primary.example/v1", "model-agent"),
+        (router_client, "sk-default-key", "https://primary.example/v1", "model-router"),
+        (agent_client, "sk-default-key", "https://primary.example/v1", "model-agent"),
     ):
         assert isinstance(client, RunnableWithFallbacks)
         primary = client.runnable
@@ -468,14 +472,8 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
     # When role keys/URLs are unset, all roles fall back to primary pool and base URL
     shared_cfg = LLMConfig(
         base_url="https://shared.example/v1",
-        api_key=SecretStr("sk-shared-key"),
-        extra_api_keys=SecretStr(""),
+        api_keys=SecretStr("sk-shared-key"),
         model="model-shared",
-        orchestrator_model="model-shared-router",
-        orchestrator_base_url="",
-        orchestrator_api_key=SecretStr(""),
-        agent_base_url="",
-        agent_api_key=SecretStr(""),
         fallback_api_key=SecretStr(""),
     )
     shared_router = build_chat_model(shared_cfg, role="orchestrator")

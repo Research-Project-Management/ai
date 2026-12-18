@@ -107,7 +107,7 @@ async def run_benchmark(*, qdrant_url: str, papers: int, concurrency: int) -> di
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Synthetic multi-paper Qdrant workload")
-    parser.add_argument("--qdrant-url", default="http://127.0.0.1:6333")
+    parser.add_argument("--qdrant-url", default="http://127.0.0.1:18633")
     parser.add_argument("--papers", type=int, default=30)
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--output", default=None)

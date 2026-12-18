@@ -9,9 +9,16 @@ from typing import Any, cast
 import httpx
 import pytest
 
-from ai.agents.editor.adapters.gateway.contracts import EditorDocument, EditorFileInfo, EditorScope
+from ai.agents.editor.adapters.gateway.contracts import (
+    EditorDocument,
+    EditorFileInfo,
+    EditorScope,
+)
 from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
-from ai.agents.editor.adapters.github.contracts import GitHubArtifactContent, GitHubArtifactError
+from ai.agents.editor.adapters.github.contracts import (
+    GitHubArtifactContent,
+    GitHubArtifactError,
+)
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
 from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,

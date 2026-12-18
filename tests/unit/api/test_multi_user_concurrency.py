@@ -13,7 +13,12 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig

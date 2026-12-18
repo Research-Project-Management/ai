@@ -1,0 +1,70 @@
+{
+  "schema": "flux.community_dataset.v1",
+  "purpose": "Pinned public benchmark snapshots for local AI-service evaluation.",
+  "policy": {
+    "source_only": "official publisher or official benchmark release",
+    "runtime_data": "never use as production user data",
+    "logs": "store metrics and IDs; do not copy full benchmark answers into traces"
+  },
+  "datasets": [
+    {
+      "id": "beir_scifact",
+      "task": "scientific_claim_retrieval",
+      "source": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip",
+      "publisher": "BEIR / Allen Institute for AI",
+      "license": "CC BY-SA 4.0 (BEIR distribution; verify upstream notices before redistribution)",
+      "local_path": "evals/external/community/beir/scifact/scifact",
+      "files": ["corpus.jsonl", "queries.jsonl", "qrels/test.tsv", "qrels/train.tsv"],
+      "size_bytes": 8291458,
+      "use": ["retrieval", "reranking", "claim_evidence", "recall_mrr_ndcg"]
+    },
+    {
+      "id": "qasper_dev_v03",
+      "task": "scientific_paper_qa",
+      "source": "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+      "publisher": "Allen Institute for AI",
+      "license": "CC BY 4.0",
+      "local_path": "evals/external/community/qasper/qasper-dev-v0.3.json",
+      "files": ["qasper-dev-v0.3.json"],
+      "size_bytes": 11398686,
+      "use": ["paper_retrieval", "answer_grounding", "evidence_selection", "abstention"]
+    },
+    {
+      "id": "beir_nfcorpus",
+      "task": "biomedical_information_retrieval",
+      "source": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/nfcorpus.zip",
+      "publisher": "BEIR",
+      "license": "See upstream BEIR/NFCorpus notices",
+      "local_path": "evals/external/community/beir/nfcorpus/nfcorpus",
+      "files": ["corpus.jsonl", "queries.jsonl", "qrels/dev.tsv", "qrels/test.tsv", "qrels/train.tsv"],
+      "size_bytes": 9563263,
+      "use": ["biomedical_retrieval", "reranking", "recall_mrr_ndcg"]
+    },
+    {
+      "id": "bfcl_v4",
+      "task": "function_calling_and_agentic_tools",
+      "source": "https://github.com/ShishirPatil/gorilla/tree/main/berkeley-function-call-leaderboard",
+      "publisher": "Berkeley / Gorilla",
+      "license": "See upstream release notices",
+      "local_path": "evals/external/gorilla/berkeley-function-call-leaderboard/bfcl_eval/data",
+      "use": ["tool_selection", "arguments", "multi_turn", "parallel_calls", "web_search"]
+    },
+    {
+      "id": "api_bank",
+      "task": "multi_turn_tool_use_and_api_calling",
+      "source": "https://github.com/AlibabaResearch/DAMO-ConvAI/tree/main/api-bank",
+      "publisher": "Alibaba DAMO-ConvAI",
+      "license": "See upstream repository license and dataset notices",
+      "local_path": "evals/external/community/api-bank-source/api-bank",
+      "files": ["data/all_apis.csv", "lv1-lv2-samples/**/*.jsonl", "lv3-samples/*.txt"],
+      "use": ["api_selection", "argument_filling", "multi_turn_state", "tool_execution"],
+      "status": "structural_smoke_pass_adapter_required",
+      "validated": {
+        "jsonl_files": 264,
+        "dialogue_records": 2582,
+        "api_rows": 101,
+        "invalid_jsonl": 0
+      }
+    }
+  ]
+}

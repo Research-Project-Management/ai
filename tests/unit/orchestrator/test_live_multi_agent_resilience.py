@@ -38,11 +38,6 @@ def test_reasoning_agent_role_caps_otpm_tokens_and_reasoning_effort() -> None:
         api_key=SecretStr("sk-primary"),
         model="gemini-2.5-flash",
         agent_model="qwen/qwen3.8-27b",
-        agent_base_url="https://api.groq.com/openai/v1",
-        agent_api_key=SecretStr("sk-groq"),
-        orchestrator_model="openai/gpt-oss-20b",
-        orchestrator_base_url="https://api.groq.com/openai/v1",
-        orchestrator_api_key=SecretStr("sk-groq"),
     )
     assert cfg.effective_reasoning_effort("specialist", "qwen/qwen3.8-27b") == "none"
     assert cfg.effective_reasoning_effort("control", "openai/gpt-oss-20b") == "low"
@@ -64,9 +59,6 @@ async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-primary"),
         model="gemini-2.5-flash",
-        orchestrator_model="openai/gpt-oss-20b",
-        orchestrator_base_url="https://api.groq.com/openai/v1",
-        orchestrator_api_key=SecretStr("sk-groq"),
     )
     hits: list[str] = []
 

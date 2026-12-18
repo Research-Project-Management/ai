@@ -26,8 +26,13 @@ from ai.agents.editor.capabilities.tools.clsi import (
     handle_word_count,
 )
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
-from ai.agents.editor.capabilities.tools.patch import ProposeEditArgs, handle_propose_edit
-from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.capabilities.tools.patch import (
+    ProposeEditArgs,
+    handle_propose_edit,
+)
+from ai.agents.editor.capabilities.tools.registry import (
+    build_default_editor_tool_registry,
+)
 from ai.agents.editor.domain.patching.validator import lint_latex_syntax
 
 

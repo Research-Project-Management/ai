@@ -11,7 +11,12 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import SecretStr
 
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -256,7 +261,7 @@ def test_specialist_shared_todo_write_and_load_skill_work_with_read_tier() -> No
     skill_args = skill_spec.args_schema.model_validate({"name": first_skill})
     skill_res = asyncio.run(skill_spec.handler(skill_args, {}))
     assert skill_res.status == "ok"
-    assert "instructions" in skill_res.data and skill_res.data["instructions"]
+    assert skill_res.data.get("instructions")
 
 
 def test_detached_runs_endpoint_handles_slash_commands_and_rate_limit_headers() -> None:

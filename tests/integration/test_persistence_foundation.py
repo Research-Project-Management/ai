@@ -6,7 +6,10 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 from fastapi.testclient import TestClient
-from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
+from langchain_core.callbacks import (
+    AsyncCallbackManagerForLLMRun,
+    CallbackManagerForLLMRun,
+)
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
@@ -16,7 +19,12 @@ from pydantic import SecretStr
 from ai.main import create_app
 from ai.orchestrator.governance.guards import CitationIntegrityGuard, DefaultInputGuard
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
@@ -89,7 +97,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),

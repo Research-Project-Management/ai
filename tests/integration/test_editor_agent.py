@@ -10,7 +10,10 @@ from typing import Any, Literal
 
 import httpx
 from fastapi.testclient import TestClient
-from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
+from langchain_core.callbacks import (
+    AsyncCallbackManagerForLLMRun,
+    CallbackManagerForLLMRun,
+)
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
@@ -42,7 +45,12 @@ from ai.agents.editor.domain.patching.validator import validate_patched_latex
 from ai.agents.editor.module import build_editor_module
 from ai.main import create_app
 from ai.shared.config.agents import EditorConfig
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -58,7 +66,7 @@ def _test_settings(*, hitl_policy: Literal["all_writes", "readonly"] = "all_writ
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         editor=EditorConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
@@ -1562,7 +1570,9 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
 async def test_editor_design_patterns_extensibility() -> None:
     from ai.agents.editor.application.config import EditorAgentConfig
     from ai.agents.editor.application.service import EditorApplication
-    from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+    from ai.agents.editor.capabilities.tools.registry import (
+        build_default_editor_tool_registry,
+    )
     from ai.agents.editor.domain.patching.contracts import MatchStrategy
     from ai.agents.editor.domain.patching.matcher import (
         DEFAULT_ANCHOR_STRATEGIES,
@@ -1682,8 +1692,13 @@ async def test_http_editor_gateway_create_page_and_tool_without_open_page() -> N
     import pytest
 
     from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
-    from ai.agents.editor.capabilities.tools.pages import CreatePageArgs, handle_create_page
-    from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+    from ai.agents.editor.capabilities.tools.pages import (
+        CreatePageArgs,
+        handle_create_page,
+    )
+    from ai.agents.editor.capabilities.tools.registry import (
+        build_default_editor_tool_registry,
+    )
 
     captured: list[tuple[str, str, dict[str, Any] | None]] = []
 

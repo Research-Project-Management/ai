@@ -14,7 +14,12 @@ from langchain_core.runnables import Runnable, RunnableConfig
 from pydantic import BaseModel, SecretStr, ValidationError
 from qdrant_client import AsyncQdrantClient
 
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
@@ -56,7 +61,7 @@ from ai.shared.workflow.turn import recent_tail
         "http://100.127.255.254/v1",
         "http://host.docker.internal:11434/v1",
         "http://ai-qdrant:6333",
-        "http://ai-redis:6379",
+        "http://ai-redis:18679",
         "https://user:pass@api.openai.com/v1",
     ],
 )
@@ -79,7 +84,7 @@ def test_parse_llm_override_accepts_public_url_and_stream_usage_enabled() -> Non
     assert valid is not None
     assert valid.base_url == "https://api.openai.com/v1"
 
-    model = build_chat_model(LLMConfig(api_key=SecretStr("sk-test")))
+    model = build_chat_model(LLMConfig(api_keys=SecretStr("sk-test")))
     assert getattr(model, "stream_usage", False) is True
 
 
@@ -95,7 +100,7 @@ def test_bound_context_aware_runnable_caps_bound_cache_size() -> None:
             del tools, kwargs
             return self
 
-    cfg = LLMConfig(api_key=SecretStr("sk-plat"))
+    cfg = LLMConfig(api_keys=SecretStr("sk-plat"))
     wrapper = ContextAwareChatRunnable(_StubToolModel(), config=cfg, role="agent")
     bound: Any = wrapper.bind_tools([{"type": "function", "function": {"name": "t"}}])
 
@@ -120,9 +125,9 @@ def test_staging_and_production_config_hardening() -> None:
         app_env=AppEnvironment.PRODUCTION,
         internal_api_key=SecretStr("strong-random-prod-secret"),
     )
-    base_llm = LLMConfig(api_key=SecretStr("sk-prod"))
+    base_llm = LLMConfig(api_keys=SecretStr("sk-prod"))
     pg_ok = PostgresConfig(database_url=SecretStr("postgresql://u:p@ai-postgres:5432/db"))
-    redis_ok = RedisConfig(redis_url=SecretStr("redis://ai-redis:6379"))
+    redis_ok = RedisConfig(redis_url=SecretStr("redis://ai-redis:18679"))
 
     with pytest.raises(ValidationError, match="REDIS_URL"):
         Settings(

@@ -40,31 +40,25 @@ class _StubChatModel:
 def test_llm_config_fast_role_inherits_router_and_scopes_reasoning_effort() -> None:
     cfg = LLMConfig(
         base_url="https://primary.example/v1",
-        api_key=SecretStr("primary-key"),
+        api_keys=SecretStr("primary-key"),
         model="gemini-2.5-flash",
-        orchestrator_model="openai/gpt-oss-20b",
-        orchestrator_base_url="https://api.groq.com/openai/v1",
-        orchestrator_api_key=SecretStr("groq-key"),
-        reasoning_effort="",
+        reasoning_effort="low",
     )
-    assert cfg.effective_orchestrator_model == "openai/gpt-oss-20b"
-    assert cfg.effective_base_url("orchestrator") == "https://api.groq.com/openai/v1"
-    assert cfg.role_api_key_pool("orchestrator")[0].get_secret_value() == "groq-key"
+    assert cfg.effective_default_model == "gemini-2.5-flash"
+    assert cfg.effective_base_url("orchestrator") == "https://primary.example/v1"
+    assert cfg.role_api_key_pool("orchestrator")[0].get_secret_value() == "primary-key"
     assert cfg.effective_reasoning_effort("orchestrator", "openai/gpt-oss-20b") == "low"
     assert cfg.effective_reasoning_effort("orchestrator", "llama-3.3-70b-versatile") is None
     assert cfg.effective_reasoning_effort("default", "gemini-2.5-flash") is None
 
     explicit = LLMConfig(
         base_url="https://primary.example/v1",
-        api_key=SecretStr("primary-key"),
+        api_keys=SecretStr("primary-key"),
         model="gemini-2.5-flash",
-        orchestrator_model="openai/gpt-oss-20b",
-        orchestrator_base_url="https://api.groq.com/openai/v1",
-        orchestrator_api_key=SecretStr("groq-key"),
     )
-    assert explicit.effective_orchestrator_model == "openai/gpt-oss-20b"
-    assert explicit.effective_base_url("orchestrator") == "https://api.groq.com/openai/v1"
-    assert explicit.role_api_key_pool("orchestrator")[0].get_secret_value() == "groq-key"
+    assert explicit.effective_default_model == "gemini-2.5-flash"
+    assert explicit.effective_base_url("orchestrator") == "https://primary.example/v1"
+    assert explicit.role_api_key_pool("orchestrator")[0].get_secret_value() == "primary-key"
 
 
 def test_parse_routing_decision_parses_fast_tier_only_for_direct() -> None:

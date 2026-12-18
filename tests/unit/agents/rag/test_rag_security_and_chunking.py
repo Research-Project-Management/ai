@@ -209,7 +209,10 @@ async def test_reranker_prefers_expanded_query_protocol_and_async_dns_offload() 
     import asyncio
     from collections.abc import Sequence
 
-    from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+    from ai.agents.rag.capabilities.retrieval.contracts import (
+        RankedPassage,
+        RetrievalQuery,
+    )
     from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
     from ai.agents.rag.capabilities.retrieval.reranker import HttpCrossEncoderReranker
 

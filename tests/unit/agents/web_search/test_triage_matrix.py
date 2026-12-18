@@ -12,7 +12,10 @@ from langchain_core.runnables import RunnableLambda
 
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.capabilities.ranking.deduplicator import deduplicate_hits
-from ai.agents.web_search.capabilities.ranking.scorer import score_search_hit, score_search_hits
+from ai.agents.web_search.capabilities.ranking.scorer import (
+    score_search_hit,
+    score_search_hits,
+)
 from ai.agents.web_search.capabilities.ranking.triage import curate_evidence_batch
 from ai.agents.web_search.capabilities.search.contracts import (
     ProviderCategory,
@@ -147,7 +150,7 @@ def test_bilingual_vietnamese_standalone_and_english_sub_queries_retain_scholar_
     )
     seo_farm_hits = [
         SearchHit(
-            provider="searxng",
+            provider="tavily",
             category="web",
             title=f"Tổng hợp mô hình ngôn ngữ lớn phần {idx}",
             url=f"https://seo-farm.example.com/bai-viet-{idx}",
@@ -159,12 +162,12 @@ def test_bilingual_vietnamese_standalone_and_english_sub_queries_retain_scholar_
     ]
 
     all_hits = [*seo_farm_hits, oa_sparse, oa_quant]
-    vi_only_scores = dict(
-        (h.url, sc) for h, sc in score_search_hits(standalone_vi, [oa_sparse, oa_quant])
-    )
-    matrix_scores = dict(
-        (h.url, sc) for h, sc in score_search_hits(active_queries, [oa_sparse, oa_quant])
-    )
+    vi_only_scores = {
+        h.url: sc for h, sc in score_search_hits(standalone_vi, [oa_sparse, oa_quant])
+    }
+    matrix_scores = {
+        h.url: sc for h, sc in score_search_hits(active_queries, [oa_sparse, oa_quant])
+    }
     assert matrix_scores[oa_sparse.url] > vi_only_scores[oa_sparse.url] + 0.30
     assert matrix_scores[oa_quant.url] > vi_only_scores[oa_quant.url] + 0.30
 
@@ -260,7 +263,7 @@ async def test_web_search_nodes_execute_passes_bilingual_queries_and_enforces_di
                 )
             return tuple(
                 SearchHit(
-                    provider="searxng",
+                    provider="tavily",
                     category="web",
                     title=f"Blog AI tổng hợp {idx}",
                     url=f"https://aggregator-blog.org/p-{idx}",

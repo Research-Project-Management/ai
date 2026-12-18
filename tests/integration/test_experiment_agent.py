@@ -16,7 +16,12 @@ from tests.unit.agents.experiment.fake_gateway import FakeExperimentGateway
 from ai.agents.experiment.domain.models import ExperimentSummary, RunSummaryRecord
 from ai.main import create_app
 from ai.shared.config.agents import ExperimentConfig
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -40,7 +45,7 @@ def _test_settings(
             internal_api_key=SecretStr("test-key"),
             backend_url=backend_url,
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         experiment=ExperimentConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(

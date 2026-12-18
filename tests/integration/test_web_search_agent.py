@@ -13,7 +13,9 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr, ValidationError
 
-from ai.agents.web_search.capabilities.fetch.client_stage import ClientSuppliedFetchStage
+from ai.agents.web_search.capabilities.fetch.client_stage import (
+    ClientSuppliedFetchStage,
+)
 from ai.agents.web_search.capabilities.fetch.contracts import (
     ClientSourcePayload,
     FetchRequest,
@@ -31,7 +33,9 @@ from ai.agents.web_search.capabilities.fetch.security import (
     validate_safe_public_url,
 )
 from ai.agents.web_search.capabilities.ranking.deduplicator import deduplicate_hits
-from ai.agents.web_search.capabilities.ranking.sanitizer import sanitize_untrusted_web_text
+from ai.agents.web_search.capabilities.ranking.sanitizer import (
+    sanitize_untrusted_web_text,
+)
 from ai.agents.web_search.capabilities.ranking.scorer import (
     score_search_hit,
     select_urls_for_deep_fetch,
@@ -47,7 +51,6 @@ from ai.agents.web_search.capabilities.search.contracts import (
 from ai.agents.web_search.capabilities.search.providers import (
     CachedSearchProvider,
     FallbackSearchProvider,
-    SearXNGSearchProvider,
     TavilySearchProvider,
 )
 from ai.agents.web_search.capabilities.search.registry import (
@@ -59,11 +62,19 @@ from ai.agents.web_search.capabilities.search.scholar import (
     OpenAlexSearchProvider,
 )
 from ai.agents.web_search.module import build_web_search_module
-from ai.agents.web_search.workflow.contracts import WEB_ABSTENTION_RESPONSE, WebSearchAgentConfig
+from ai.agents.web_search.workflow.contracts import (
+    WEB_ABSTENTION_RESPONSE,
+    WebSearchAgentConfig,
+)
 from ai.agents.web_search.workflow.graph import build_web_search_subgraph
 from ai.composition.bootstrap import RuntimeOverrides
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
@@ -79,7 +90,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),
@@ -96,7 +107,6 @@ def test_single_root_init_convention_for_web_search() -> None:
 
 def test_web_search_config_and_search_query_domain_validation() -> None:
     cfg = WebSearchConfig(
-        searxng_url="http://localhost:8080/",
         tavily_api_key=SecretStr("tvly-secret-token"),
         serper_api_key=SecretStr("serper-secret-token"),
         openalex_api_key=SecretStr("oa-secret-token"),
@@ -104,13 +114,8 @@ def test_web_search_config_and_search_query_domain_validation() -> None:
     rendered = f"{cfg!r} {cfg!s}"
     for secret in ("tvly-secret-token", "serper-secret-token", "oa-secret-token"):
         assert secret not in rendered
-    assert cfg.searxng_url == "http://localhost:8080"
-    assert cfg.has_searxng is True
     assert cfg.has_tavily is True
     assert cfg.has_serper is True
-
-    with pytest.raises(ValidationError):
-        WebSearchConfig(searxng_url="ftp://not-http.example")
 
     assert normalize_domain_entry("https://Docs.PyTorch.Org/tutorials/") == "docs.pytorch.org"
     assert normalize_domain_entry("*.arxiv.org") == "arxiv.org"
@@ -130,24 +135,19 @@ def test_web_search_config_and_search_query_domain_validation() -> None:
 
     default_registry = build_default_search_registry(
         WebSearchConfig(
-            searxng_url="http://localhost:8080",
             tavily_api_key=SecretStr(""),
             serper_api_key=SecretStr(""),
         ),
         allow_remote=True,
     )
-    assert default_registry.names == ("searxng", "openalex", "arxiv", "crossref")
+    assert default_registry.names == ("openalex", "arxiv", "crossref")
 
 
 async def test_search_providers_fallback_registry_swap_and_cache() -> None:
-    call_counts: dict[str, int] = {"searxng": 0, "tavily": 0, "openalex": 0, "arxiv": 0}
+    call_counts: dict[str, int] = {"tavily": 0, "openalex": 0, "arxiv": 0}
 
     def _handler(request: httpx.Request) -> httpx.Response:
         host = request.url.host
-        if host == "searx.local":
-            call_counts["searxng"] += 1
-            return httpx.Response(503, json={"error": "rate limited"})
-
         if host == "api.tavily.com":
             call_counts["tavily"] += 1
             body = json.loads(request.content.decode("utf-8"))
@@ -222,12 +222,11 @@ async def test_search_providers_fallback_registry_swap_and_cache() -> None:
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
         cache = ToolCacheSearchCache(InMemoryToolCache())
-        searx = SearXNGSearchProvider("http://searx.local", http_client=client)
         tavily = TavilySearchProvider("tvly-key", http_client=client)
         fallback = FallbackSearchProvider(
             name="web_primary",
             category="web",
-            providers=(searx, tavily),
+            providers=(tavily,),
         )
         cached_web = CachedSearchProvider(fallback, cache, ttl_seconds=600)
         openalex = OpenAlexSearchProvider(http_client=client)
@@ -246,7 +245,6 @@ async def test_search_providers_fallback_registry_swap_and_cache() -> None:
         # Second identical search must hit L2 cache without touching MockTransport
         second_hits = await cached_web.search(scoped_q)
         assert second_hits == first_hits
-        assert call_counts["searxng"] == 1
         assert call_counts["tavily"] == 1
 
         oa_hits = await openalex.search(SearchQuery(query="sparse attention", category="scholar"))
@@ -448,7 +446,7 @@ def test_ranking_dedup_triage_anti_injection_and_reverse_repack() -> None:
             score=0.8,
         ),
         SearchHit(
-            provider="searxng",
+            provider="tavily",
             category="web",
             title="Short Snippet Blog",
             url="https://pytorch.org/blog/attention",

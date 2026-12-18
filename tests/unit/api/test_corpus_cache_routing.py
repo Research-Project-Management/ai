@@ -20,7 +20,12 @@ from ai.api.kernel.container import resolve_cache_redis
 from ai.api.kernel.lifecycle.execution import PreparedRun, build_run_spec
 from ai.api.kernel.streaming.sse import iter_graph_events
 from ai.orchestrator.context.compaction import NullCompactor
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult

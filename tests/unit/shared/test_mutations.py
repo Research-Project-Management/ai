@@ -434,9 +434,15 @@ async def test_project_write_tools_record_update_comment_and_label_undos() -> No
         WorkItemComment,
         WorkItemSummary,
     )
-    from ai.agents.project.capabilities.tools.comments import AddCommentArgs, handle_add_comment
+    from ai.agents.project.capabilities.tools.comments import (
+        AddCommentArgs,
+        handle_add_comment,
+    )
     from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
-    from ai.agents.project.capabilities.tools.labels import CreateLabelArgs, handle_create_label
+    from ai.agents.project.capabilities.tools.labels import (
+        CreateLabelArgs,
+        handle_create_label,
+    )
     from ai.agents.project.capabilities.tools.work_items import (
         UpdateWorkItemArgs,
         handle_update_work_item,
@@ -596,12 +602,18 @@ async def test_project_write_tools_record_update_comment_and_label_undos() -> No
 
 async def test_library_write_tools_record_collection_and_note_undos() -> None:
 
-    from ai.agents.library.adapters.gateway.contracts import LibraryGateway, LibraryScope
+    from ai.agents.library.adapters.gateway.contracts import (
+        LibraryGateway,
+        LibraryScope,
+    )
     from ai.agents.library.capabilities.tools.collections import (
         ManageCollectionArgs,
         _handle_manage_collection,
     )
-    from ai.agents.library.capabilities.tools.notes import SaveNoteArgs, _handle_save_note
+    from ai.agents.library.capabilities.tools.notes import (
+        SaveNoteArgs,
+        _handle_save_note,
+    )
 
 
 

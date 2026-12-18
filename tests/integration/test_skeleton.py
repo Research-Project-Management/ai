@@ -8,7 +8,12 @@ from pydantic import SecretStr
 
 from ai.main import create_app
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
@@ -28,7 +33,7 @@ def _test_settings(*, internal_api_key: str = "test-internal-key") -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr(internal_api_key),
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr(""), redis_cache_url=SecretStr("")),

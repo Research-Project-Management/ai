@@ -15,7 +15,12 @@ from pydantic import BaseModel, SecretStr
 
 from ai.main import create_app
 from ai.orchestrator.governance.guards import CitationIntegrityGuard
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -42,7 +47,7 @@ from ai.shared.workflow.registry import ToolRegistry
 def _settings() -> Settings:
     return Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("test-key")),
-        llm=LLMConfig(api_key=SecretStr("k")),
+        llm=LLMConfig(api_keys=SecretStr("k")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="toolkit_test"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
@@ -537,7 +542,11 @@ def test_stream_channel_splitter_separates_reasoning_and_text_across_chunks() ->
 
 
 async def test_summarize_tool_input_and_run_tool_batch_forwards_summary() -> None:
-    from ai.shared.workflow.events import LangGraphToolEvents, NullToolEvents, summarize_tool_input
+    from ai.shared.workflow.events import (
+        LangGraphToolEvents,
+        NullToolEvents,
+        summarize_tool_input,
+    )
     from ai.shared.workflow.execute import run_tool_batch
 
     summary = summarize_tool_input(

@@ -12,7 +12,10 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 
-from ai.api.kernel.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
+from ai.api.kernel.post_turn import (
+    invalidate_corpus_on_mutations,
+    schedule_post_turn_compaction,
+)
 from ai.harness.blackboard import extract_blackboard_entries
 from ai.harness.governance.governor import should_reactively_replan
 from ai.harness.verification.contract import verify_turn_completion

@@ -9,9 +9,16 @@ from typing import Any, cast
 import httpx
 import pytest
 
-from ai.agents.editor.adapters.gateway.contracts import EditorDocument, EditorFileInfo, EditorScope
+from ai.agents.editor.adapters.gateway.contracts import (
+    EditorDocument,
+    EditorFileInfo,
+    EditorScope,
+)
 from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
-from ai.agents.editor.adapters.github.contracts import GitHubArtifactContent, GitHubArtifactError
+from ai.agents.editor.adapters.github.contracts import (
+    GitHubArtifactContent,
+    GitHubArtifactError,
+)
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
 from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
@@ -29,7 +36,10 @@ from ai.agents.editor.domain.context.structure_audit import audit_page_structure
 from ai.agents.editor.domain.patching.matcher import check_patch_overlap, resolve_patch
 from ai.agents.editor.domain.patching.validator import validate_patched_latex
 from ai.agents.editor.domain.tabular.builder import _escape_latex_text
-from ai.agents.editor.prompting.prompts import build_synthesizer_prompt, format_observations_block
+from ai.agents.editor.prompting.prompts import (
+    build_synthesizer_prompt,
+    format_observations_block,
+)
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
 from ai.shared.resilience.contracts import CircuitBreakerConfig, CircuitState
 
@@ -404,7 +414,9 @@ async def test_plan_and_act_sees_prior_ok_observations_when_patches_exist(
 
     from ai.agents.editor.application.config import EditorAgentConfig
     from ai.agents.editor.application.service import EditorApplication
-    from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+    from ai.agents.editor.capabilities.tools.registry import (
+        build_default_editor_tool_registry,
+    )
     from ai.agents.editor.workflow import nodes as editor_nodes_mod
     from ai.agents.editor.workflow.nodes import EditorWorkflowNodes
     from ai.agents.editor.workflow.state import EditorState

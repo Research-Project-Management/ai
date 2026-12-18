@@ -15,14 +15,26 @@ from ai.agents.library.adapters.gateway.contracts import (
     LibraryScope,
     NoteSummary,
 )
-from ai.agents.library.capabilities.analytics import literature_matrix as literature_matrix_mod
-from ai.agents.library.capabilities.analytics.curation_matrix import build_curation_audit_matrix
-from ai.agents.library.capabilities.analytics.facet_extractor import extract_abstract_facets
+from ai.agents.library.capabilities.analytics import (
+    literature_matrix as literature_matrix_mod,
+)
+from ai.agents.library.capabilities.analytics.curation_matrix import (
+    build_curation_audit_matrix,
+)
+from ai.agents.library.capabilities.analytics.facet_extractor import (
+    extract_abstract_facets,
+)
 from ai.agents.library.capabilities.analytics.literature_matrix import (
     build_literature_comparison_matrix,
 )
-from ai.agents.library.capabilities.tools.compare import CompareItemsArgs, _handle_compare_items
-from ai.agents.library.capabilities.tools.read import AuditLibraryArgs, _handle_audit_library
+from ai.agents.library.capabilities.tools.compare import (
+    CompareItemsArgs,
+    _handle_compare_items,
+)
+from ai.agents.library.capabilities.tools.read import (
+    AuditLibraryArgs,
+    _handle_audit_library,
+)
 from ai.agents.library.prompting.prompts import build_planner_prompt
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.persistence.spill import MemorySpillStore

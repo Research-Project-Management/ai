@@ -24,7 +24,12 @@ from ai.api.kernel.admission.dependencies import get_mutation_journal
 from ai.api.kernel.admission.security import verify_internal_key
 from ai.api.kernel.streaming.sse import stream_graph_events
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig

@@ -13,7 +13,9 @@ from ai.agents.editor.adapters.gateway.contracts import (
     EditorScope,
 )
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRuntime
-from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.capabilities.tools.registry import (
+    build_default_editor_tool_registry,
+)
 from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
     handle_insert_results_table,

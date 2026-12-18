@@ -188,7 +188,9 @@ async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instea
 
 
 def test_extract_relevant_spans_keeps_late_matching_paragraph() -> None:
-    from ai.agents.web_search.capabilities.ranking.sanitizer import extract_relevant_spans
+    from ai.agents.web_search.capabilities.ranking.sanitizer import (
+        extract_relevant_spans,
+    )
 
     lead = "Intro overview of the benchmark suite."
     filler = "\n\n".join(f"Unrelated boilerplate paragraph number {i}." * 8 for i in range(12))

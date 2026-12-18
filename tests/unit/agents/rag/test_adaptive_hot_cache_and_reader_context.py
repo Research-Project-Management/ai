@@ -21,8 +21,13 @@ from ai.agents.rag.capabilities.ingestion.parsers import build_default_parser_re
 from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.capabilities.retrieval.contracts import RetrievalQuery
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
-from ai.agents.rag.capabilities.retrieval.hot_cache import SourceChunkCache, score_hot_chunks_bm25
-from ai.agents.rag.capabilities.retrieval.reader_context import hydrate_and_extract_reader_context
+from ai.agents.rag.capabilities.retrieval.hot_cache import (
+    SourceChunkCache,
+    score_hot_chunks_bm25,
+)
+from ai.agents.rag.capabilities.retrieval.reader_context import (
+    hydrate_and_extract_reader_context,
+)
 from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.module import build_rag_module
 from ai.shared.contracts.knowledge import (

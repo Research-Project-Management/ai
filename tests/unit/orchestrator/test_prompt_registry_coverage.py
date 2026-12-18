@@ -1,6 +1,8 @@
 """Ensure every orchestrator prompt boundary emits release metadata."""
 
-from ai.agents.editor.prompting.prompts import build_planner_prompt as build_editor_planner_prompt
+from ai.agents.editor.prompting.prompts import (
+    build_planner_prompt as build_editor_planner_prompt,
+)
 from ai.agents.editor.prompting.prompts import (
     build_synthesizer_prompt as build_editor_synthesis_prompt,
 )
@@ -10,11 +12,15 @@ from ai.agents.experiment.prompting.prompts import (
 from ai.agents.experiment.prompting.prompts import (
     build_synthesizer_prompt as build_experiment_synthesis_prompt,
 )
-from ai.agents.library.prompting.prompts import build_planner_prompt as build_library_planner_prompt
+from ai.agents.library.prompting.prompts import (
+    build_planner_prompt as build_library_planner_prompt,
+)
 from ai.agents.library.prompting.prompts import (
     build_synthesizer_prompt as build_library_synthesis_prompt,
 )
-from ai.agents.project.prompting.prompts import build_planner_prompt as build_project_planner_prompt
+from ai.agents.project.prompting.prompts import (
+    build_planner_prompt as build_project_planner_prompt,
+)
 from ai.agents.project.prompting.prompts import (
     build_synthesizer_prompt as build_project_synthesis_prompt,
 )
@@ -32,7 +38,9 @@ from ai.agents.web_search.prompting.prompts import (
 )
 from ai.orchestrator.prompting.classifier_prompt import build_classification_messages
 from ai.orchestrator.prompting.compaction_prompt import build_compaction_messages
-from ai.orchestrator.prompting.context_planner_prompt import build_context_planning_messages
+from ai.orchestrator.prompting.context_planner_prompt import (
+    build_context_planning_messages,
+)
 from ai.orchestrator.prompting.prompts import (
     build_direct_system_prompt,
     build_fast_direct_system_prompt,

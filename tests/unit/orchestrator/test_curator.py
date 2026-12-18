@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from ai.orchestrator.context.curator import curate_turn_memories, persist_curated_memories
+from ai.orchestrator.context.curator import (
+    curate_turn_memories,
+    persist_curated_memories,
+)
 from ai.shared.contracts.harness import BlackboardEntry
 from ai.shared.contracts.memory import MemoryEntry, MemorySource
 

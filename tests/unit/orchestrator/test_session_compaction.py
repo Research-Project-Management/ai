@@ -14,7 +14,10 @@ from ai.orchestrator.context.compaction import (
     find_safe_cut_index,
     is_context_overflow_error,
 )
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy, resolve_turn_budget
+from ai.orchestrator.context.policy import (
+    SlidingWindowContextPolicy,
+    resolve_turn_budget,
+)
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.session import (
     CompactionConfig,

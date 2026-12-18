@@ -21,14 +21,19 @@ from pydantic import SecretStr
 from qdrant_client import AsyncQdrantClient
 
 from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
-from ai.agents.rag.capabilities.ingestion.contracts import UnsupportedDocumentFormatError
+from ai.agents.rag.capabilities.ingestion.contracts import (
+    UnsupportedDocumentFormatError,
+)
 from ai.agents.rag.capabilities.ingestion.parsers import (
     MarkdownTextParser,
     build_default_parser_registry,
 )
 from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine, filter_and_repack
+from ai.agents.rag.capabilities.retrieval.engine import (
+    RetrievalEngine,
+    filter_and_repack,
+)
 from ai.agents.rag.capabilities.retrieval.reranker import (
     HttpCrossEncoderReranker,
     LexicalHybridReranker,
@@ -37,7 +42,12 @@ from ai.agents.rag.entrypoint import build_rag_agent_definition
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_graph
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rag import RagConfig
@@ -56,7 +66,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         rag=RagConfig(enable_faithfulness_check=False),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_rag_col"),
         database=DatabaseConfig(

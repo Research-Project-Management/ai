@@ -24,7 +24,9 @@ from ai.agents.project.capabilities.tools.project_reads import (
     ActivityFeedArgs,
     handle_get_project_activity,
 )
-from ai.agents.project.capabilities.tools.registry import build_default_project_tool_registry
+from ai.agents.project.capabilities.tools.registry import (
+    build_default_project_tool_registry,
+)
 from ai.agents.project.capabilities.tools.relations import (
     AddWorkItemRelationArgs,
     ListProjectStatesArgs,

@@ -293,7 +293,9 @@ async def test_short_doc_overview_bypass_preserves_reading_order() -> None:
 
 
 def test_pdf_parser_rejoins_academic_hyphenated_line_breaks() -> None:
-    from ai.agents.rag.capabilities.ingestion.parsers import _normalize_academic_markdown
+    from ai.agents.rag.capabilities.ingestion.parsers import (
+        _normalize_academic_markdown,
+    )
 
     raw = "Sparse trans-\nformer architec-\nture cuts latency.\n\n\n\nNext section."
     assert _normalize_academic_markdown(raw) == (
@@ -302,7 +304,9 @@ def test_pdf_parser_rejoins_academic_hyphenated_line_breaks() -> None:
 
 
 async def test_coverage_matrix_rescues_missing_attached_source_in_crag_round_two() -> None:
-    from ai.agents.rag.capabilities.retrieval.coverage_matrix import RetrievalCoverageMatrix
+    from ai.agents.rag.capabilities.retrieval.coverage_matrix import (
+        RetrievalCoverageMatrix,
+    )
 
     passages_attempt_1 = [
         _passage("doc-a", 0, "Paper Alpha reports 12ms latency."),

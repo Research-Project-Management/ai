@@ -14,7 +14,10 @@ from ai.agents.rag.capabilities.ingestion.queue import (
     read_spool_bytes,
     write_spool_bytes,
 )
-from ai.shared.contracts.knowledge_ports import IngestDocumentRequest, IngestionJobRecord
+from ai.shared.contracts.knowledge_ports import (
+    IngestDocumentRequest,
+    IngestionJobRecord,
+)
 from ai.shared.persistence.stream import RedisStreamHub
 
 

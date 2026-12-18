@@ -11,7 +11,12 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
@@ -40,7 +45,6 @@ def _test_settings() -> Settings:
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform-secret"),
             model="gemini-2.5-flash",
-            orchestrator_model="deepseek-v4-flash",
             agent_model="deepseek-v4-pro",
         ),
         database=DatabaseConfig(

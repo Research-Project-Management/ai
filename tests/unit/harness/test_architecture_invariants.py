@@ -349,9 +349,13 @@ def test_strict_acyclic_dag_across_all_packages_subpackages_and_files() -> None:
             continue
         tree = ast.parse(py_file.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("ai."):
-                if node.module != src_mod:
-                    file_edges.add((src_mod, node.module))
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and node.module.startswith("ai.")
+                and node.module != src_mod
+            ):
+                file_edges.add((src_mod, node.module))
     file_sccs = _tarjan_sccs(file_edges)
     if file_sccs:
         cycle_failures.append(f"files: {file_sccs}")

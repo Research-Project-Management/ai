@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from ai.agents.project.capabilities.tools.registry import build_default_project_tool_registry
+from ai.agents.project.capabilities.tools.registry import (
+    build_default_project_tool_registry,
+)
 
 
 def test_every_project_write_declares_undo_policy() -> None:

@@ -15,7 +15,12 @@ from ai.shared.config.agents import (
     ProjectConfig,
 )
 from ai.shared.config.base import EnvConfigBase
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
@@ -95,7 +100,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_key=SecretStr("")),
+            llm=LLMConfig(api_keys=SecretStr("")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -109,7 +114,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_key=SecretStr("sk-prod")),
+            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(postgres=PostgresConfig(database_url=SecretStr(""))),
         )
 
@@ -121,12 +126,12 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
             app_env=AppEnvironment.PRODUCTION,
             internal_api_key=SecretStr("prod-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("sk-prod")),
+        llm=LLMConfig(api_keys=SecretStr("sk-prod")),
         database=DatabaseConfig(
             postgres=PostgresConfig(
                 database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
             ),
-            redis=RedisConfig(redis_url=SecretStr("redis://ai-redis:6379")),
+            redis=RedisConfig(redis_url=SecretStr("redis://ai-redis:18679")),
             qdrant=QdrantConfig(qdrant_url="http://ai-qdrant:6333"),
         ),
     )
@@ -140,7 +145,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_key=SecretStr("sk-prod")),
+            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -156,7 +161,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_key=SecretStr("sk-prod")),
+            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -172,12 +177,12 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_key=SecretStr("sk-prod")),
+            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
                 ),
-                redis=RedisConfig(redis_url=SecretStr("redis://ai-redis:6379")),
+            redis=RedisConfig(redis_url=SecretStr("redis://ai-redis:18679")),
                 qdrant=QdrantConfig(qdrant_url=""),
             ),
         )
@@ -186,74 +191,60 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
 def test_llm_role_model_resolution() -> None:
     default_cfg = LLMConfig(
         model="tozpie-1.0-flash",
-        orchestrator_model="",
         agent_model="",
     )
-    assert default_cfg.effective_orchestrator_model == "tozpie-1.0-flash"
+    assert default_cfg.effective_default_model == "tozpie-1.0-flash"
     assert default_cfg.effective_agent_model == "tozpie-1.0-flash"
 
     tiered_cfg = LLMConfig(
         model="tozpie-1.0-flash",
-        orchestrator_model="tozpie-1.0-lite",
         agent_model="tozpie-1.0-pro",
     )
-    assert tiered_cfg.effective_orchestrator_model == "tozpie-1.0-lite"
+    assert tiered_cfg.effective_default_model == "tozpie-1.0-flash"
     assert tiered_cfg.effective_agent_model == "tozpie-1.0-pro"
 
-    # Per-role base URL & API key isolation + fallback to primary when unset
+    # Explicit role credentials must not cross-contaminate each other.
     fallback_role_cfg = LLMConfig(
         base_url="https://primary.example/v1",
-        api_key=SecretStr("sk-primary"),
-        extra_api_keys=SecretStr("sk-extra"),
-        orchestrator_base_url="",
-        orchestrator_api_key=SecretStr(""),
-        agent_base_url="",
-        agent_api_key=SecretStr(""),
+        default_api_key=SecretStr("sk-default"),
+        orchestrator_api_key=SecretStr("sk-orchestrator"),
+        agent_api_key=SecretStr("sk-agent"),
     )
     assert fallback_role_cfg.effective_base_url("default") == "https://primary.example/v1"
     assert fallback_role_cfg.effective_base_url("orchestrator") == "https://primary.example/v1"
     assert fallback_role_cfg.effective_base_url("agent") == "https://primary.example/v1"
     assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("orchestrator")] == [
-        "sk-primary",
-        "sk-extra",
+        "sk-orchestrator",
     ]
     assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("agent")] == [
+        "sk-agent",
+    ]
+
+    shared_cfg = LLMConfig(
+        base_url="https://primary.example/v1",
+        default_api_key=SecretStr(""),
+        orchestrator_api_key=SecretStr(""),
+        agent_api_key=SecretStr(""),
+        api_keys=SecretStr("sk-primary,sk-extra"),
+    )
+    assert shared_cfg.effective_base_url("default") == "https://primary.example/v1"
+    assert shared_cfg.effective_base_url("orchestrator") == "https://primary.example/v1"
+    assert shared_cfg.effective_base_url("agent") == "https://primary.example/v1"
+    assert [k.get_secret_value() for k in shared_cfg.role_api_key_pool("orchestrator")] == [
+        "sk-primary",
+        "sk-extra",
+    ]
+    assert [k.get_secret_value() for k in shared_cfg.role_api_key_pool("agent")] == [
         "sk-primary",
         "sk-extra",
     ]
 
-    isolated_role_cfg = LLMConfig(
-        base_url="https://primary.example/v1",
-        api_key=SecretStr("sk-default-role"),
-        orchestrator_base_url="https://router.example/v1",
-        orchestrator_api_key=SecretStr("sk-router-secret"),
-        agent_base_url="https://agent.example/v1",
-        agent_api_key=SecretStr("sk-agent-secret"),
-    )
-    assert isolated_role_cfg.effective_base_url("default") == "https://primary.example/v1"
-    assert isolated_role_cfg.effective_base_url("orchestrator") == "https://router.example/v1"
-    assert isolated_role_cfg.effective_base_url("agent") == "https://agent.example/v1"
-    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("default")] == [
-        "sk-default-role"
-    ]
-    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("orchestrator")] == [
-        "sk-router-secret"
-    ]
-    assert [k.get_secret_value() for k in isolated_role_cfg.role_api_key_pool("agent")] == [
-        "sk-agent-secret"
-    ]
-    rendered_isolated = f"{isolated_role_cfg!r} {isolated_role_cfg!s}"
-    assert "sk-router-secret" not in rendered_isolated
-    assert "sk-agent-secret" not in rendered_isolated
-
     with pytest.raises(ValidationError):
-        LLMConfig(orchestrator_base_url="ftp://invalid-router")
-    with pytest.raises(ValidationError):
-        LLMConfig(agent_base_url="ftp://invalid-agent")
+        LLMConfig(base_url="ftp://invalid-primary")
 
     local_emb = build_embedder(
         EmbeddingConfig(provider="local_hash", dimensions=32),
-        LLMConfig(api_key=SecretStr("sk-test")),
+        LLMConfig(api_keys=SecretStr("sk-test")),
         allow_remote=True,
     )
     assert isinstance(local_emb, DeterministicHashEmbedder)
@@ -276,12 +267,12 @@ def test_embedding_config_fallback_and_alias_security() -> None:
     assert cfg.effective_fallback_model == "bge-m3"
     assert cfg.should_send_dimensions() is False
     assert cfg.should_send_dimensions("text-embedding-3-small") is True
-    assert cfg.effective_api_key(LLMConfig(api_key=SecretStr("sk-llm-only"))) == ""
+    assert cfg.effective_api_key(LLMConfig(api_keys=SecretStr("sk-llm-only"))) == ""
 
     with pytest.raises(ValidationError):
         EmbeddingConfig(fallback_base_url="ftp://invalid-emb")
 
-    emb = build_embedder(cfg, LLMConfig(api_key=SecretStr("sk-llm-only")), allow_remote=True)
+    emb = build_embedder(cfg, LLMConfig(api_keys=SecretStr("sk-llm-only")), allow_remote=True)
     assert isinstance(emb, FallbackEmbedder)
     assert emb.dimensions == 1024
 

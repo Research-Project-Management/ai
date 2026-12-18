@@ -180,8 +180,9 @@ async def test_metered_proxy_astream_records_audit_output_and_errors() -> None:
     assert records[0].output_tokens == 5
 
     failing_proxy = _DummyMeteredProxy(_FakeStreamTarget(fail=True))
-    with bind_run_audit(store, space_id="space-s", trace_id="trace-err"):
-        with pytest.raises(RuntimeError, match="stream interrupted"):
+    with bind_run_audit(store, space_id="space-s", trace_id="trace-err"), pytest.raises(
+        RuntimeError, match="stream interrupted"
+    ):
             async for _ in failing_proxy.astream([HumanMessage(content="fail")]):
                 pass
 

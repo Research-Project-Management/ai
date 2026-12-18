@@ -20,7 +20,6 @@ from ai.shared.llm.pool_router import (
 )
 from ai.shared.persistence.retention import prune_expired_checkpoints
 from ai.shared.resilience.logging import JsonLogFormatter, bind_log_context
-from ai.shared.resilience.prometheus import render_prometheus_metrics
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
 
@@ -116,20 +115,6 @@ def test_json_log_formatter_includes_bound_trace_and_space() -> None:
     assert parsed["level"] == "INFO"
 
 
-def test_prometheus_renders_active_runs_and_worker_pid() -> None:
-    text = render_prometheus_metrics(
-        tool_metrics={},
-        llm_metrics={},
-        circuit_breakers={"backend:library": "closed"},
-        ingestion_queue={"active_jobs": 1, "max_queue_size": 50},
-        active_background_runs=4,
-        worker_pid=12345,
-    )
-    assert "ai_active_background_runs 4" in text
-    assert 'ai_worker_process_info{pid="12345"} 1' in text
-    assert 'ai_circuit_breaker_state{service="backend:library"} 0' in text
-
-
 async def test_prune_expired_checkpoints_noop_when_unconfigured() -> None:
     assert await prune_expired_checkpoints("") == 0
 
@@ -173,7 +158,7 @@ async def test_schedule_close_unwraps_fallbacks_and_context_aware_aclose_drains_
     pool_1 = _make_stub("pool1")
     proxy = ContextAwareChatRunnable(
         pool_0,
-        config=LLMConfig(api_key=SecretStr("sk-plat")),
+        config=LLMConfig(api_keys=SecretStr("sk-plat")),
         role="agent",
         platform_pool=(pool_0, pool_1),
     )
@@ -201,7 +186,7 @@ async def test_context_aware_gateway_enforces_per_call_timeout() -> None:
     slow = RunnableLambda(_slow)
     proxy = ContextAwareChatRunnable(
         slow,
-        config=LLMConfig(api_key=SecretStr("sk-plat"), timeout_seconds=0.01),
+        config=LLMConfig(api_keys=SecretStr("sk-plat"), timeout_seconds=0.01),
         role="orchestrator",
         platform_pool=(slow,),
     )
@@ -232,7 +217,7 @@ async def test_provider_timeout_reaches_fallback_before_total_deadline() -> None
     proxy = ContextAwareChatRunnable(
         chain,
         config=LLMConfig(
-            api_key=SecretStr("sk-plat"),
+            api_keys=SecretStr("sk-plat"),
             attempt_timeout_seconds=0.05,
             timeout_seconds=0.2,
         ),

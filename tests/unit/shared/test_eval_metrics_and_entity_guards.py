@@ -14,7 +14,11 @@ from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.interaction import TodoItem
 from ai.shared.contracts.output import DraftOutput
-from ai.shared.retrieval.ordering import edge_priority_reorder, filter_distractors, pack_evidence
+from ai.shared.retrieval.ordering import (
+    edge_priority_reorder,
+    filter_distractors,
+    pack_evidence,
+)
 from ai.shared.workflow.gate import extract_known_entity_ids, run_policy_gate
 
 

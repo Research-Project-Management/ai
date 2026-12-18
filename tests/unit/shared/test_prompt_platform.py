@@ -1,4 +1,8 @@
-from ai.shared.prompting.composer import PromptComposer, build_prompt_message, versioned_prompt
+from ai.shared.prompting.composer import (
+    PromptComposer,
+    build_prompt_message,
+    versioned_prompt,
+)
 from ai.shared.prompting.contracts import PromptDefinition
 from ai.shared.prompting.registry import DEFAULT_PROMPT_REGISTRY, PromptRegistry
 from ai.shared.resilience.audit_context import _extract_prompt_metadata

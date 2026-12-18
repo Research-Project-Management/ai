@@ -23,7 +23,12 @@ from ai.agents.rag.capabilities.ingestion.job_store import (
 from ai.agents.rag.capabilities.ingestion.parsers import build_default_parser_registry
 from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rag import IngestionConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -47,7 +52,7 @@ def _test_settings(*, max_concurrency: int = 2, max_queue_size: int = 10) -> Set
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         ingestion=IngestionConfig(
             max_concurrency=max_concurrency,
             max_queue_size=max_queue_size,

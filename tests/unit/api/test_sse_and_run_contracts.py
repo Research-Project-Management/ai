@@ -28,7 +28,12 @@ from ai.api.kernel.admission.limits import (
 from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
 from ai.api.kernel.streaming.sse import RunSpec
 from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
+from ai.shared.config.database import (
+    DatabaseConfig,
+    PostgresConfig,
+    QdrantConfig,
+    RedisConfig,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
@@ -50,7 +55,7 @@ def _test_settings(*, token_budget_enabled: bool = True, max_tokens: int = 500_0
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_key=SecretStr("sk-platform"), model="gemini-2.5-flash"),
+        llm=LLMConfig(api_keys=SecretStr("sk-platform"), model="gemini-2.5-flash"),
         token_budget=TokenBudgetConfig(
             enabled=token_budget_enabled,
             max_tokens_per_window=max_tokens,
