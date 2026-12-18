@@ -176,7 +176,7 @@ jobs:
             export AI_IMAGE_TAG="$DEPLOY_TAG"
 
             docker compose -f docker-compose.yml pull ai-api ai-worker
-            docker compose -f docker-compose.yml up -d --no-build ai-api ai-worker ai-nginx
+            docker compose -f docker-compose.yml up -d --no-build ai-api ai-worker
 
             echo "Waiting for AI readiness probe (/health/ready)..."
             for i in $(seq 1 40); do
@@ -193,7 +193,7 @@ jobs:
               ROLLBACK_TAG="rollback-$(date +%s)"
               docker tag "$PREVIOUS_IMAGE_ID" "${DEPLOY_IMAGE}:${ROLLBACK_TAG}"
               export AI_IMAGE_TAG="$ROLLBACK_TAG"
-              docker compose -f docker-compose.yml up -d --no-build ai-api ai-worker ai-nginx
+              docker compose -f docker-compose.yml up -d --no-build ai-api ai-worker
               for i in $(seq 1 40); do
                 if curl -fsS http://127.0.0.1:18420/health/ready > /dev/null; then
                   echo "Rollback image is ready; deployment remains failed."

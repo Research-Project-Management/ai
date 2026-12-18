@@ -8,6 +8,7 @@ build/
 venv/
 .pytest_cache/
 .ruff_cache/
+.cache/
 .tmp/
 .pytest-tmp/
 .mypy_cache/
@@ -23,11 +24,6 @@ htmlcov/
 # IDE
 .vscode/
 .idea/
-
-# Runtime SearXNG artifacts (keep settings.yml tracked)
-infra/searxng/limiter.toml
-infra/searxng/uwsgi.ini
-infra/searxng/*.bak
 
 # Local classification monitoring windows (aggregate-only runtime artifacts)
 ops/classification-*.jsonl
