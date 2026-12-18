@@ -61,6 +61,7 @@ from ai.shared.llm.pool_router import ContextAwareChatRunnable
 from ai.shared.persistence.audit import MemoryAuditStore, create_audit_store
 from ai.shared.persistence.health import build_infrastructure_probes
 from ai.shared.persistence.lease import MemoryLeaseStore, create_lease_store
+from ai.shared.persistence.memory import StoreSpaceMemory
 from ai.shared.persistence.rate_limiter import (
     build_rate_limiter,
     build_user_rate_limiter,
@@ -258,7 +259,7 @@ def build_lifespan(
             )
             command_registry = CommandRegistry()
             skill_registry = SkillRegistry()
-            space_memory = None
+            space_memory = StoreSpaceMemory(infra.memory_store)
             context_budget = ContextBudget.for_context_window(
                 resolve_context_window(settings.llm.model)
             )

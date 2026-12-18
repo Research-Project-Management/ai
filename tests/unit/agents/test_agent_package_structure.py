@@ -37,7 +37,6 @@ def test_capabilities_and_adapters_use_the_canonical_namespaces() -> None:
         "editor/patching",
         "editor/tabular",
         "editor/tools",
-        "experiment/application",
         "library/analytics",
         "library/gateway",
         "library/tools",

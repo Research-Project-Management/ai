@@ -16,7 +16,7 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
     metrics = LLMCallMetrics()
     metrics.record_call(
             "orchestrator",
-        "openai/gpt-oss-20b",
+        "response-model",
         latency_ms=10,
         ok=False,
     )

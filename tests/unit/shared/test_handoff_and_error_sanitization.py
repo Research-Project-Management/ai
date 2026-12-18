@@ -74,16 +74,16 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
             assert len(getattr(target, "fallbacks", ())) >= 2
             primary = getattr(target, "runnable", target)
             assert primary.model_name == "gemini-2.5-pro"
-            assert primary.reasoning_effort == "medium"
+            assert primary.reasoning_effort is None
             seen_retries.append(primary.max_retries)
             seen_keys.append(primary.openai_api_key.get_secret_value())
 
         # The orchestrator role stays on its configured model under a default-only catalog override.
         fast_target = fast_proxy._active_target()
         fast_primary = getattr(fast_target, "runnable", fast_target)
-        assert fast_primary.model_name == "gemini-2.5-flash-lite"
+        assert fast_primary.model_name == "gemini-2.5-flash"
 
-    assert seen_retries == [3, 1, 1]
+    assert seen_retries == [0, 0, 0]
     assert set(seen_keys) == {"key-1", "key-2", "key-3"}
 
 

@@ -655,9 +655,9 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     assert snap["agent:deepseek-v3.2"]["input_tokens"] == 15
     assert snap["agent:deepseek-v3.2"]["output_tokens"] == 8
 
-    assert snap["orchestrator:deepseek-v4-flash"]["calls"] == 1
-    assert snap["orchestrator:deepseek-v4-flash"]["errors"] == 1
-    assert snap["orchestrator:deepseek-v4-flash"]["input_tokens"] == 0
+    assert snap["orchestrator:gemini-2.5-flash"]["calls"] == 1
+    assert snap["orchestrator:gemini-2.5-flash"]["errors"] == 1
+    assert snap["orchestrator:gemini-2.5-flash"]["input_tokens"] == 0
 
 
 def test_llm_call_metrics_bounds_stats_to_256_entries_with_other_bucket() -> None:

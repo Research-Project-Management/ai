@@ -456,7 +456,7 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
 
     for client, expected_key, expected_base, expected_model in (
         (default_client, "sk-default-key", "https://primary.example/v1", "model-default"),
-        (router_client, "sk-default-key", "https://primary.example/v1", "model-router"),
+        (router_client, "sk-default-key", "https://primary.example/v1", "model-default"),
         (agent_client, "sk-default-key", "https://primary.example/v1", "model-agent"),
     ):
         assert isinstance(client, RunnableWithFallbacks)

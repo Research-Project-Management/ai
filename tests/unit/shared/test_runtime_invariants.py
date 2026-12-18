@@ -125,7 +125,11 @@ def test_staging_and_production_config_hardening() -> None:
         app_env=AppEnvironment.PRODUCTION,
         internal_api_key=SecretStr("strong-random-prod-secret"),
     )
-    base_llm = LLMConfig(api_keys=SecretStr("sk-prod"))
+    base_llm = LLMConfig(
+        default_api_key=SecretStr("sk-prod"),
+        orchestrator_api_key=SecretStr("sk-prod"),
+        agent_api_key=SecretStr("sk-prod"),
+    )
     pg_ok = PostgresConfig(database_url=SecretStr("postgresql://u:p@ai-postgres:5432/db"))
     redis_ok = RedisConfig(redis_url=SecretStr("redis://ai-redis:18679"))
 

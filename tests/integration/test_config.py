@@ -126,7 +126,11 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
             app_env=AppEnvironment.PRODUCTION,
             internal_api_key=SecretStr("prod-key"),
         ),
-        llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+        llm=LLMConfig(
+            default_api_key=SecretStr("sk-prod"),
+            orchestrator_api_key=SecretStr("sk-prod"),
+            agent_api_key=SecretStr("sk-prod"),
+        ),
         database=DatabaseConfig(
             postgres=PostgresConfig(
                 database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")

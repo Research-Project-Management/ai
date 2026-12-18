@@ -43,7 +43,7 @@ def _test_settings() -> Settings:
         ),
         llm=LLMConfig(
             base_url="https://api.platform.example/v1",
-            api_key=SecretStr("sk-platform-secret"),
+            api_keys=SecretStr("sk-platform-secret"),
             model="gemini-2.5-flash",
             agent_model="deepseek-v4-pro",
         ),
