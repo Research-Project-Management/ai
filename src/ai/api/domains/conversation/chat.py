@@ -1,5 +1,6 @@
 """Chat and HITL resume endpoints (SSE streaming, synchronous, stateful & stateless)."""
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -274,7 +275,29 @@ async def _invoke_prepared_sync(
                 log_context="sync invoke",
             ),
         ):
-            result = await prepared.graph.ainvoke(prepared.graph_input, config=prepared.run_config)
+            try:
+                result = await asyncio.wait_for(
+                    prepared.graph.ainvoke(prepared.graph_input, config=prepared.run_config),
+                    timeout=container.settings.rag.timeout_seconds,
+                )
+            except TimeoutError:
+                logging.getLogger(__name__).warning(
+                    "Chat workflow deadline exceeded for space=%s after %.1fs",
+                    prepared.space.space_id,
+                    container.settings.rag.timeout_seconds,
+                )
+                return ChatResponse(
+                    content="Chưa đủ bằng chứng trong phạm vi dữ liệu được yêu cầu để trả lời chắc chắn.",
+                    route="rag",
+                    status="completed",
+                    artifacts={
+                        "abstained": True,
+                        "answer_outcome": "insufficient",
+                        "timeout": True,
+                    },
+                    stateless=prepared.stateless,
+                    trace_id=prepared.space.trace_id,
+                )
         sync_resp = await _build_sync_response(
             prepared=prepared,
             result=result,

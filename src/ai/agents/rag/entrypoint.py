@@ -1,5 +1,7 @@
 """External adapter exposing the RAG workflow as a shared agent definition."""
 
+import asyncio
+import logging
 from typing import Any, cast
 
 from langchain_core.messages import HumanMessage
@@ -12,7 +14,7 @@ from ai.agents.rag.capabilities.retrieval.reader_context import (
     hydrate_and_extract_reader_context,
 )
 from ai.agents.rag.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
-from ai.agents.rag.workflow.contracts import RagAgentConfig
+from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_graph
 from ai.agents.rag.workflow.policies.grading import EvidenceGrader
 from ai.agents.rag.workflow.policies.verification import AnswerVerifier
@@ -30,6 +32,8 @@ from ai.shared.grounding.policy import (
 )
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.turn import latest_query, recent_tail
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def resolve_source_scope(
@@ -184,7 +188,38 @@ def build_rag_agent_definition(
             "query_prepared": bool(state.get("planner_delegated")),
             "attempt": 0,
         }
-        result = await graph.ainvoke(graph_input, config=run_config)
+        try:
+            result = await asyncio.wait_for(
+                graph.ainvoke(graph_input, config=run_config),
+                timeout=cfg.timeout_seconds,
+            )
+        except TimeoutError:
+            _LOGGER.warning(
+                "RAG workflow deadline exceeded for space=%s after %.1fs",
+                space_id,
+                cfg.timeout_seconds,
+            )
+            return AgentResult(
+                agent=AGENT_NAME,
+                task_id=str(state.get("active_task_id") or ""),
+                content=ABSTENTION_RESPONSE,
+                status="ok",
+                artifacts={
+                    "abstained": True,
+                    "answer_outcome": "insufficient",
+                    "evidence_verdict": "insufficient",
+                    "release_decision": "abstain",
+                    "timeout": True,
+                    "missing_info": "RAG workflow deadline exceeded",
+                },
+                evidence_set=EvidenceSet(
+                    task_id=str(state.get("active_task_id") or "rag:turn"),
+                    status="insufficient",
+                    items=(),
+                    missing=("RAG workflow deadline exceeded",),
+                ),
+                is_final=True,
+            )
         raw_usage = result.get("usage")
         abstained = bool(result.get("abstain", False))
         evidence_verdict = str(
@@ -290,6 +325,7 @@ def build_rag_agent_definition(
         handler=run_rag_agent,
         capabilities=AGENT_CAPABILITIES,
         timeout_seconds=cfg.timeout_seconds,
+        retry_max_attempts=1,
     )
 
 

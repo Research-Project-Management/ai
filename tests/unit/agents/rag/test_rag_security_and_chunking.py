@@ -309,3 +309,45 @@ async def test_reranker_prefers_expanded_query_protocol_and_async_dns_offload() 
     assert len(resolver_tids) == 1
     assert resolver_tids[0] != main_tid
     await asyncio.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_retrieval_degrades_to_empty_batch_with_bounded_search_timeout() -> None:
+    import asyncio
+    from collections.abc import Sequence
+
+    from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
+    from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+
+    class _SlowStore:
+        async def search(
+            self,
+            *,
+            space_id: str,
+            query: str,
+            limit: int = 5,
+            source_types: Sequence[str] = (),
+            source_ids: Sequence[str] = (),
+        ) -> list[KnowledgeHit]:
+            del space_id, query, limit, source_types, source_ids
+            await asyncio.sleep(0.05)
+            return []
+
+    class _Reranker:
+        async def rerank(
+            self, query: str, candidates: Sequence[KnowledgeHit], *, top_k: int
+        ) -> list[RankedPassage]:
+            del query, candidates, top_k
+            return []
+
+    started = asyncio.get_running_loop().time()
+    batch = await RetrievalEngine(
+        knowledge_store=_SlowStore(),
+        reranker=_Reranker(),
+        search_timeout_seconds=0.01,
+    ).retrieve(
+        RetrievalQuery(space_id="sp-1", primary_query="slow", expanded_queries=("slow-2",))
+    )
+
+    assert batch.passages == ()
+    assert asyncio.get_running_loop().time() - started < 0.2

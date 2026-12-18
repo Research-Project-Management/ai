@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Sequence
+
+import httpx
+import openai
 
 from ai.agents.rag.capabilities.retrieval.contracts import (
     RankedPassage,
@@ -57,6 +61,9 @@ from ai.shared.retrieval.ordering import (
     edge_priority_reorder,
 )
 
+_LOGGER = logging.getLogger(__name__)
+_RETRIEVAL_DEGRADED_ERRORS = (TimeoutError, OSError, httpx.HTTPError, openai.APIError)
+
 
 def filter_and_repack(
     ranked_desc: Sequence[RankedPassage],
@@ -100,6 +107,7 @@ class RetrievalEngine:
         self_route_max_tokens: int = 12_000,
         redis_client: object | None = None,
         source_chunk_cache: SourceChunkCache | None = None,
+        search_timeout_seconds: float = 8.0,
     ) -> None:
         self._knowledge_store = knowledge_store
         self._reranker = reranker
@@ -115,6 +123,7 @@ class RetrievalEngine:
         self._neighbor_max_tokens = max(256, neighbor_max_tokens)
         self._self_route_max_tokens = max(256, self_route_max_tokens)
         self._source_chunk_cache = source_chunk_cache or SourceChunkCache(redis_client)
+        self._search_timeout_seconds = max(0.5, float(search_timeout_seconds))
 
     @property
     def source_chunk_cache(self) -> SourceChunkCache:
@@ -247,18 +256,29 @@ class RetrievalEngine:
         if hot_hits:
             raw_batches = score_hot_chunks_bm25(queries, hot_hits, limit=search_limit)
         else:
-            search_coros = [
-                execute_tool_safely(
-                    self._knowledge_store.search,
-                    space_id=query.space_id,
-                    query=q_text,
-                    limit=search_limit,
-                    source_types=query.source_types,
-                    source_ids=query.source_ids,
-                )
-                for q_text in queries
-            ]
-            raw_batches = list(await asyncio.gather(*search_coros))
+            async def search_one(q_text: str) -> list[KnowledgeHit]:
+                try:
+                    return await execute_tool_safely(
+                        self._knowledge_store.search,
+                        space_id=query.space_id,
+                        query=q_text,
+                        limit=search_limit,
+                        source_types=query.source_types,
+                        source_ids=query.source_ids,
+                        timeout_seconds=self._search_timeout_seconds,
+                        max_retries=0,
+                        tool_name="knowledge_search",
+                    )
+                except (TimeoutError, OSError) as exc:
+                    _LOGGER.warning(
+                        "Knowledge retrieval degraded for space=%s query=%r: %s",
+                        query.space_id,
+                        q_text[:120],
+                        type(exc).__name__,
+                    )
+                    return []
+
+            raw_batches = list(await asyncio.gather(*(search_one(q_text) for q_text in queries)))
             if is_multi_source and any(len(b) >= search_limit for b in raw_batches):
                 raw_batches = await self._supplement_starved_sources(
                     raw_batches,
