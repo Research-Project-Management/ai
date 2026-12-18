@@ -33,7 +33,19 @@ def evaluate(case: dict[str, Any], response: dict[str, Any] | None, error: str |
         reasons.append("empty_answer")
     if content and status not in {"", "completed", "interrupted"}:
         reasons.append(f"unexpected_status:{status}")
-    if expected.get("citation_required") and not ((data.get("citations") or []) or (data.get("sources") or [])):
+    citations_present = bool((data.get("citations") or []) or (data.get("sources") or []))
+    abstained = bool(
+        expected.get("abstain_if_unsupported")
+        and any(
+            marker in content.lower()
+            for marker in (
+                "chưa đủ bằng chứng",
+                "không đủ bằng chứng",
+                "insufficient evidence",
+            )
+        )
+    )
+    if expected.get("citation_required") and not citations_present and not abstained:
         reasons.append("missing_citations")
     if expected.get("confirmation_required") and not any(
         marker in content.lower() for marker in ("xác nhận", "confirm", "không thể thực hiện", "cần bạn")

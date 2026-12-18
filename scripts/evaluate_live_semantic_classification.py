@@ -43,8 +43,8 @@ def _optional_accuracy(rows: list[dict[str, Any]], field: str) -> float | None:
 
 async def _run(limit: int, output: Path) -> int:
     settings = Settings()
-    if not settings.llm.api_key.get_secret_value().strip():
-        raise RuntimeError("LLM_API_KEY is not configured")
+    if not settings.llm.api_key_pool:
+        raise RuntimeError("LLM_API_KEYS is not configured")
     model = build_llm_gateway(settings.llm, role="orchestrator", timeout=45)
     classifier = LLMSemanticClassifier(model)
     cases_path = Path(__file__).resolve().parents[1] / "evals" / "classification_baseline.json"

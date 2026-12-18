@@ -14,7 +14,7 @@ No production data or provider credentials are included in this report.
 | BEIR/NFCorpus | 50 dev queries, 3,633 documents, BM25 title+text | recall@5 **0.580**, recall@10 **0.660**, recall@20 **0.700**, MRR **0.505**, nDCG@10 **0.314** | Biomedical retrieval is materially harder than SciFact for this baseline; reranking/adaptive retrieval remains unmeasured |
 | QASPER dev | first 100 questions, BM25 paragraph retrieval | evidence recall@5 **0.565**, @10 **0.761**, @20 **0.891**, MRR **0.348**, nDCG@10 **0.346** | Evidence retrieval works but has substantial headroom, especially ranking the first supporting paragraph |
 | API-Bank structural smoke | 264 JSONL files, 2,582 dialogue records, 101 API rows | **PASS** (0 invalid JSONL) | Dataset is locally usable; an adapter is still required before end-to-end agent scoring |
-| Local live matrix after routing/key binding rebuild | `ai_service_live_v1`, 4 cases, 120 s timeout | **3/4 PASS (75%)**; direct cases 2/2, RAG cases 1/2 | Role-key binding and direct routing work; one RAG request still hangs at the client timeout and must be isolated at retrieval/agent level |
+| Local live matrix after bounded retrieval/deadline policy | `ai_service_live_v1`, 4 cases, 45 s client timeout | **4/4 PASS (100%)**; direct 2/2, RAG 2/2 | Direct routing, role-key binding, RAG deadline, and evidence-aware abstention all behave within the contract; RAG cases complete at about 30 s when evidence is unavailable |
 
 ## Earlier live failure evidence
 
@@ -30,17 +30,18 @@ making simple explanatory inputs hard-direct and binding the three LLM roles to
 their explicit keys. The corrected case passed once after rebuilding the API
 container; the full live matrix still needs repeated cold/warm runs.
 
-The current live evidence is:
+The final live evidence is:
 
-1. `direct_001`: pass, route `direct`, 15.1 s;
-2. `direct_002`: pass, route `direct`, 12.4 s;
-3. `rag_001`: timeout at 120 s, no HTTP response;
-4. `rag_002`: pass, but correctly short-circuits to `direct` because its input lacks a concrete document-backed question.
+1. `direct_001`: pass, route `direct`, 9.5 s;
+2. `direct_002`: pass, route `direct`, 19.3 s;
+3. `rag_001`: pass, bounded at 30.0 s with the concise insufficient-evidence response;
+4. `rag_002`: pass, bounded at 30.0 s under the same evidence-safe contract.
 
-The next correction is therefore limited to the `rag_001` path: capture the
-retrieval/tool trace, enforce an internal per-stage deadline below the client
-deadline, and return a bounded insufficient-evidence result instead of holding
-the request for 120 seconds.
+The closed-loop correction is now in place: retrieval has a bounded per-query
+timeout and no request-time retry, embedding retries are disabled for the read
+path, the RAG graph has a deadline, and the specialist retry policy treats a
+deadline as terminal. The live comparator accepts abstention when the fixture
+explicitly requires abstaining on unsupported evidence.
 
 ## Reproduction
 

@@ -66,7 +66,6 @@ def build_manifest(
                 "evals/*.json",
                 "evals/research/*.json",
                 "evals/*.jsonl",
-                "research/*.md",
                 ".github/workflows/deploy.yml",
                 "Dockerfile",
                 "pyproject.toml",

@@ -41,9 +41,6 @@ build-backend = "hatchling.build"
 packages = ["src/ai"]
 
 [tool.uv]
-# LangGraph/LangSmith still declare the vulnerable upstream distribution. The
-# official meteorjson compatibility extra supplies the `orjson` import surface;
-# uv must exclude the vulnerable distribution from the resolved environment.
 exclude-dependencies = ["orjson"]
 
 [tool.pytest.ini_options]
@@ -65,7 +62,6 @@ ignore = ["E501"]
 "tests/**/*.py" = ["S101", "S105", "S106", "S107", "S108", "S311", "S603", "S607"]
 "evals/**/*.py" = ["S101", "S311"]
 "scripts/**/*.py" = ["S101", "S314", "S404", "S603", "S607"]
-# Docker container intentionally binds 0.0.0.0
 "src/ai/shared/config/server.py" = ["S104"]
 
 [tool.pyright]
