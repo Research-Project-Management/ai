@@ -22,12 +22,11 @@ def _matches_client_source(request: FetchRequest, source: ClientSourcePayload) -
         and request.identifiers.doi.lower() == source.doi.strip().lower()
     ):
         return True
-    if request.identifiers.arxiv_id and source.arxiv_id:
-        if strip_arxiv_version(request.identifiers.arxiv_id) == strip_arxiv_version(
-            source.arxiv_id
-        ):
-            return True
-    return False
+    return bool(
+        request.identifiers.arxiv_id
+        and source.arxiv_id
+        and strip_arxiv_version(request.identifiers.arxiv_id) == strip_arxiv_version(source.arxiv_id)
+    )
 
 
 class ClientSuppliedFetchStage:

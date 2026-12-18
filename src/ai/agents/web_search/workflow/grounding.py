@@ -113,7 +113,7 @@ class WebGrounding:
                 )
                 parsed = parse_json_object(extract_text(candidate.content))
                 if not isinstance(parsed.get("claims") if parsed else None, list):
-                    raise ValueError("invalid grounding assessment")
+                    raise TypeError("invalid grounding assessment")
                 response, payload = candidate, parsed
                 break
             except (RuntimeError, ValueError, TypeError, TimeoutError, OSError):

@@ -114,9 +114,9 @@ class RuntimeEvent(BaseModel):
 
 
 __all__ = [
+    "TERMINAL_RUNTIME_PHASES",
     "RuntimeEvent",
     "RuntimePhase",
     "RuntimeSnapshot",
     "RuntimeTransitionError",
-    "TERMINAL_RUNTIME_PHASES",
 ]

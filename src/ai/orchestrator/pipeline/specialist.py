@@ -16,7 +16,11 @@ from ai.orchestrator.runtime.round import (
 from ai.shared.contracts.agents.handoff import AgentHandoff
 from ai.shared.contracts.agents.invocation import project_agent_state
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
-from ai.shared.contracts.control_plane import ContextSelectionMode, FanoutMode, ReplanMode
+from ai.shared.contracts.control_plane import (
+    ContextSelectionMode,
+    FanoutMode,
+    ReplanMode,
+)
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.research import ResearchTask
 from ai.shared.contracts.run_control import RunUsage

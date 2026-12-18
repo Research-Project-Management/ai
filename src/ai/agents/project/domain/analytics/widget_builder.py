@@ -5,7 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Literal
 
-from ai.agents.project.adapters.gateway.contracts import ProjectAnalytics, WorkItemSummary
+from ai.agents.project.adapters.gateway.contracts import (
+    ProjectAnalytics,
+    WorkItemSummary,
+)
 
 
 def _to_widget_work_item(item: WorkItemSummary) -> dict[str, Any]:

@@ -11,7 +11,11 @@ from ai.agents.experiment.application.contracts import (
     ExperimentToolRuntime,
     ExperimentToolSpec,
 )
-from ai.agents.experiment.domain.models import FigureFormat, LatexTableStyle, MetricDirection
+from ai.agents.experiment.domain.models import (
+    FigureFormat,
+    LatexTableStyle,
+    MetricDirection,
+)
 from ai.shared.resilience.mutations import record_irreversible_mutation
 
 

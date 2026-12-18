@@ -1,6 +1,6 @@
 """Contracts for execution usage telemetry and active run cancellation."""
 
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, Self, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -91,9 +91,9 @@ class ThreadLease(Protocol):
         """Idempotently release this lease if still owned."""
         ...
 
-    async def __aenter__(self) -> "ThreadLease": ...
+    async def __aenter__(self) -> Self: ...
 
-    async def __aexit__(self, *exc_info: Any) -> None: ...
+    async def __aexit__(self, *exc_info: object) -> None: ...
 
 
 @runtime_checkable

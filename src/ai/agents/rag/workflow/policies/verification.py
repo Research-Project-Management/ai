@@ -10,7 +10,11 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
-from ai.agents.rag.workflow.contracts import CragConfidence, RagAgentConfig, VerifyResult
+from ai.agents.rag.workflow.contracts import (
+    CragConfidence,
+    RagAgentConfig,
+    VerifyResult,
+)
 from ai.agents.rag.workflow.policies.confidence import detect_faithfulness_risks
 from ai.agents.rag.workflow.prompts import build_verify_prompt, format_passage_snippets
 from ai.shared.citations.markers import extract_cited_indices, sanitize_citation_markers

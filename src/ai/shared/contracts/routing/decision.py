@@ -6,7 +6,10 @@ from pydantic import BaseModel, ConfigDict
 
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.routing.topology import ExecutionTopology
-from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION, ContractSchemaVersion
+from ai.shared.contracts.versioning import (
+    CURRENT_CONTRACT_SCHEMA_VERSION,
+    ContractSchemaVersion,
+)
 
 
 class RouteDecision(BaseModel):

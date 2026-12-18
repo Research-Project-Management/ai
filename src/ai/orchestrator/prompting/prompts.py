@@ -9,9 +9,15 @@ from typing import Any
 
 from ai.orchestrator.governance.context_policy import render_context_policy
 from ai.orchestrator.governance.supervisor_policy import SUPERVISOR_POLICY_RULES
-from ai.orchestrator.prompting.context_sections import render_request_context, render_space_memory
+from ai.orchestrator.prompting.context_sections import (
+    render_request_context,
+    render_space_memory,
+)
 from ai.shared.contracts.agents.result import AgentResult
-from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
+from ai.shared.contracts.classification import (
+    ClassificationContext,
+    ClassificationResult,
+)
 from ai.shared.contracts.harness import BlackboardEntry
 from ai.shared.prompting.composer import PromptComposer, versioned_text
 from ai.shared.prompting.primitives import (

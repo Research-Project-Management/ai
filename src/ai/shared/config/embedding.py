@@ -59,13 +59,13 @@ class EmbeddingConfig(EnvConfigBase):
         return self.base_url.strip() or llm.base_url.strip()
 
     def effective_api_key(self, llm: LLMConfig) -> str:
-        """Use EMBEDDING_API_KEY, avoiding leaking LLM_API_KEY to an explicit local endpoint."""
+        """Use EMBEDDING_API_KEY, avoiding primary-provider credentials for explicit endpoints."""
         explicit_key = self.api_key.get_secret_value().strip()
         if explicit_key:
             return explicit_key
         if self.base_url.strip():
             return ""
-        return llm.api_key.get_secret_value().strip()
+        return llm.api_key_pool[0].get_secret_value() if llm.api_key_pool else ""
 
 
 __all__ = ["EmbeddingConfig"]

@@ -6,7 +6,11 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ai.agents.experiment.application.service import ExperimentApplication
-from ai.agents.experiment.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
+from ai.agents.experiment.manifest import (
+    AGENT_CAPABILITIES,
+    AGENT_DESCRIPTION,
+    AGENT_NAME,
+)
 from ai.agents.experiment.workflow.graph import build_experiment_subgraph
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition

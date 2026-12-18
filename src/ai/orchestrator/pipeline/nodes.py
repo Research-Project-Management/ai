@@ -18,7 +18,9 @@ from ai.orchestrator.composition import OrchestratorExtensions
 from ai.orchestrator.context.compaction import NullCompactor
 from ai.orchestrator.context.planner import ContextPlanner
 from ai.orchestrator.governance.lifecycle import execution_event
-from ai.orchestrator.pipeline.classifier.classify_node import classify as classify_pipeline
+from ai.orchestrator.pipeline.classifier.classify_node import (
+    classify as classify_pipeline,
+)
 from ai.orchestrator.pipeline.classifier.semantic import SemanticClassifier
 from ai.orchestrator.pipeline.context_node import plan_context as plan_context_node
 from ai.orchestrator.pipeline.coordinator import coordinate
@@ -32,7 +34,9 @@ from ai.orchestrator.pipeline.planner.plan_node import supervise
 from ai.orchestrator.pipeline.selector.select_node import materialize_plan
 from ai.orchestrator.pipeline.selector.select_node import select as select_pipeline
 from ai.orchestrator.pipeline.specialist import SpecialistNodeRunner
-from ai.orchestrator.pipeline.synthesizer.synthesize_node import synthesize as synthesize_output
+from ai.orchestrator.pipeline.synthesizer.synthesize_node import (
+    synthesize as synthesize_output,
+)
 from ai.orchestrator.pipeline.termination import (
     dispatch_from_coordinator,
     route_after_validation,

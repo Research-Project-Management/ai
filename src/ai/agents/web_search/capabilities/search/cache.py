@@ -6,7 +6,11 @@ from typing import Any
 
 from redis.asyncio import Redis
 
-from ai.agents.web_search.capabilities.search.contracts import SearchCache, SearchHit, SearchQuery
+from ai.agents.web_search.capabilities.search.contracts import (
+    SearchCache,
+    SearchHit,
+    SearchQuery,
+)
 from ai.shared.resilience.cache import create_tool_cache
 from ai.shared.resilience.contracts import ToolCache
 

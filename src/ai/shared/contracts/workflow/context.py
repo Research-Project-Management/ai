@@ -19,7 +19,6 @@ class WorkflowContext(TypedDict, total=False):
     schema_version: ContractSchemaVersion
     request_id: str
     trace_id: str
-    space_id: str
     chat_id: str
     page_id: str | None
     document_ids: tuple[str, ...]

@@ -7,7 +7,7 @@ import logging
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ai.shared.config.llm import LLMConfig
 from ai.shared.llm.override import LLMOverride
@@ -196,11 +196,10 @@ def resolve_catalog_override(
     resolved_id = _resolve_selectable_id(model_id or "")
     if resolved_id is None:
         return None
-    raw_key = config.api_key.get_secret_value().strip()
-    if not raw_key:
+    if not config.api_key_pool:
         return None
     return LLMOverride(
-        api_key=SecretStr(raw_key),
+        api_key=config.api_key_pool[0],
         model=resolved_id,
         base_url=config.base_url.strip(),
         is_byok=False,

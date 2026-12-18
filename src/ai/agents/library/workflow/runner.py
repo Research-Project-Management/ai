@@ -7,7 +7,10 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.agents.library.application.contracts import LibraryLifecycleEvent, LibraryOperation
+from ai.agents.library.application.contracts import (
+    LibraryLifecycleEvent,
+    LibraryOperation,
+)
 from ai.agents.library.application.service import LibraryApplication
 from ai.agents.library.capabilities.tools.contracts import ToolResult
 from ai.agents.library.prompting.prompts import (

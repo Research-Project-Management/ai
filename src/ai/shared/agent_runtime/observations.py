@@ -99,9 +99,13 @@ def harvest_tool_observations(observations: Sequence[Mapping[str, Any]]) -> Tool
             error_count += 1
             err_text = str(obs.get("error") or "").strip()
             low_err = err_text.lower()
-            if err_text and any(m in low_err for m in _AMBIGUITY_MARKERS):
-                if err_text not in ambiguity_questions and len(ambiguity_questions) < 3:
-                    ambiguity_questions.append(err_text)
+            if (
+                err_text
+                and any(m in low_err for m in _AMBIGUITY_MARKERS)
+                and err_text not in ambiguity_questions
+                and len(ambiguity_questions) < 3
+            ):
+                ambiguity_questions.append(err_text)
 
     all_failed = error_count > 0 and ok_count == 0 and rejected_count == 0
     unresolved = tuple(ambiguity_questions) if all_failed and ambiguity_questions else ()

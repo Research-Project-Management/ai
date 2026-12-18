@@ -10,7 +10,10 @@ from typing import Any, Final, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from ai.agents.project.adapters.gateway.contracts import ProjectAnalytics, WorkItemSummary
+from ai.agents.project.adapters.gateway.contracts import (
+    ProjectAnalytics,
+    WorkItemSummary,
+)
 
 _OVERDUE_HIGH_SEVERITY_THRESHOLD: Final[int] = 3
 _MAX_SUMMARY_TITLES: Final[int] = 5

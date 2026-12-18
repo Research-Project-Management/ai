@@ -17,7 +17,10 @@ from ai.agents.project.adapters.gateway.contracts import (
     ProjectSummary,
     WorkflowState,
 )
-from ai.agents.project.domain.resolution.contracts import CandidateItem, ResolutionResult
+from ai.agents.project.domain.resolution.contracts import (
+    CandidateItem,
+    ResolutionResult,
+)
 from ai.agents.project.domain.resolution.resolver import (
     resolve_entity,
     resolve_label,

@@ -14,7 +14,11 @@ from redis.exceptions import RedisError
 
 from ai.agents.rag.cache.redis import CORPUS_VERSION_PREFIX, bump_corpus_version
 from ai.agents.rag.capabilities.retrieval.hot_bm25 import score_hot_chunks_bm25
-from ai.shared.contracts.knowledge import KnowledgeHit, KnowledgeStore, SourceDocumentReader
+from ai.shared.contracts.knowledge import (
+    KnowledgeHit,
+    KnowledgeStore,
+    SourceDocumentReader,
+)
 from ai.shared.resilience.contracts import await_redis
 from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
 from ai.shared.resilience.tool_runner import execute_tool_safely

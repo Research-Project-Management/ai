@@ -20,7 +20,10 @@ from ai.orchestrator.pipeline.classifier.semantic import (
 )
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
-from ai.orchestrator.pipeline.worker.invocation import SpecialistNode, make_specialist_node
+from ai.orchestrator.pipeline.worker.invocation import (
+    SpecialistNode,
+    make_specialist_node,
+)
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.control_plane import (
@@ -38,7 +41,11 @@ from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.resilience.metrics import ClassificationMetrics, StageExecutionMetrics, measure_stage
+from ai.shared.resilience.metrics import (
+    ClassificationMetrics,
+    StageExecutionMetrics,
+    measure_stage,
+)
 
 
 def build_root_graph(

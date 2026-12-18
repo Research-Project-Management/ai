@@ -5,7 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, cast
 
-from ai.shared.contracts.workflow.context import WorkflowContext, normalize_workflow_context
+from ai.shared.contracts.workflow.context import (
+    WorkflowContext,
+    normalize_workflow_context,
+)
 
 
 def apply_context_updates(

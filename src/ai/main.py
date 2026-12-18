@@ -10,7 +10,6 @@ from ai.api.domains.conversation.threads import router as threads_router
 from ai.api.domains.extensions import router as extensions_router
 from ai.api.domains.health import router as health_router
 from ai.api.domains.knowledge import router as knowledge_router
-from ai.api.domains.memory import router as memory_router
 from ai.api.domains.runs import router as runs_router
 from ai.composition.bootstrap import RuntimeOverrides, build_lifespan
 from ai.shared.config.settings import Settings, load_settings
@@ -38,7 +37,6 @@ def create_app(
         runs_router,
         threads_router,
         knowledge_router,
-        memory_router,
         extensions_router,
         agents_router,
     ):

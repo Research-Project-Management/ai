@@ -10,7 +10,10 @@ from ai.agents.editor.adapters.gateway.contracts import (
     EditorGatewayError,
     EditorGitHubGateway,
 )
-from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient, _detect_format
+from ai.agents.editor.adapters.github.client import (
+    HttpGitHubArtifactClient,
+    _detect_format,
+)
 from ai.agents.editor.adapters.github.contracts import (
     GitHubArtifactContent,
     GitHubArtifactError,
@@ -18,7 +21,10 @@ from ai.agents.editor.adapters.github.contracts import (
 )
 from ai.agents.editor.capabilities.tools.contracts import CachedFile, EditorToolRuntime
 from ai.agents.editor.capabilities.tools.file_ops import resolve_and_cache_file
-from ai.agents.editor.domain.tabular.builder import escape_latex_text, render_latex_booktabs
+from ai.agents.editor.domain.tabular.builder import (
+    escape_latex_text,
+    render_latex_booktabs,
+)
 from ai.agents.editor.domain.tabular.contracts import TableStyleOptions, TabularMatrix
 from ai.agents.editor.domain.tabular.parser import TabularDataParser
 
@@ -240,9 +246,11 @@ async def resolve_file_table_payload(
             )
         return (
             None,
-            "This page is not linked to a GitHub repository and the data file was not found in "
-            "Page files. Link a repository in Editor Settings -> GitHub, upload the CSV/TSV/JSON "
-            "into Page files, or specify `repo` ('owner/repo').",
+            (
+                "This page is not linked to a GitHub repository and the data file was not found in "
+                "Page files. Link a repository in Editor Settings -> GitHub, upload the CSV/TSV/JSON "
+                "into Page files, or specify `repo` ('owner/repo')."
+            ),
         )
 
     resolved_repo = requested_repo or (linked[0] if linked else "")

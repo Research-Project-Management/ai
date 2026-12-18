@@ -13,7 +13,10 @@ from ai.agents.editor.capabilities.tools.contracts import (
     EditorToolRuntime,
     EditorToolSpec,
 )
-from ai.agents.editor.capabilities.tools.file_ops import EmptyArgs, resolve_and_cache_file
+from ai.agents.editor.capabilities.tools.file_ops import (
+    EmptyArgs,
+    resolve_and_cache_file,
+)
 from ai.agents.editor.capabilities.tools.project_sources import (
     collect_project_tex_files,
     ensure_known_cite_keys,

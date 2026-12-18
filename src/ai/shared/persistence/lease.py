@@ -8,7 +8,6 @@ import logging
 import secrets
 import time
 from collections.abc import Awaitable, Callable
-from typing import Any
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -85,10 +84,10 @@ class _LeaseHandle:
             self._heartbeat = None
         await self._release_fn()
 
-    async def __aenter__(self) -> ThreadLease:
+    async def __aenter__(self) -> _LeaseHandle:
         return self
 
-    async def __aexit__(self, *exc_info: Any) -> None:
+    async def __aexit__(self, *exc_info: object) -> None:
         del exc_info
         await self.release()
 

@@ -51,4 +51,4 @@ class AgentDefinition(BaseModel):
         return value
 
 
-__all__ = ["AgentDefinition", "RESERVED_NODE_NAMES"]
+__all__ = ["RESERVED_NODE_NAMES", "AgentDefinition"]

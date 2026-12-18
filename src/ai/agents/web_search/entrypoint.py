@@ -12,8 +12,16 @@ from ai.agents.web_search.capabilities.fetch.extractor import extract_urls_from_
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.capabilities.search.contracts import normalize_domain_entry
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
-from ai.agents.web_search.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
-from ai.agents.web_search.workflow.contracts import VALID_MODES, SearchMode, WebSearchAgentConfig
+from ai.agents.web_search.manifest import (
+    AGENT_CAPABILITIES,
+    AGENT_DESCRIPTION,
+    AGENT_NAME,
+)
+from ai.agents.web_search.workflow.contracts import (
+    VALID_MODES,
+    SearchMode,
+    WebSearchAgentConfig,
+)
 from ai.agents.web_search.workflow.graph import build_web_search_subgraph
 from ai.agents.web_search.workflow.state import WebSearchState
 from ai.shared.contracts.agents.definition import AgentDefinition

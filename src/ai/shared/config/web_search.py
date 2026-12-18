@@ -11,7 +11,6 @@ class WebSearchConfig(EnvConfigBase):
 
     model_config = SettingsConfigDict(env_prefix="WEB_SEARCH_")
 
-    searxng_url: str = ""
     tavily_api_key: SecretStr = Field(default=SecretStr(""))
     tavily_base_url: str = Field(default="https://api.tavily.com")
     serper_api_key: SecretStr = Field(default=SecretStr(""))
@@ -39,10 +38,6 @@ class WebSearchConfig(EnvConfigBase):
         return bool(self.reader_base_url.strip())
 
     @property
-    def has_searxng(self) -> bool:
-        return bool(self.searxng_url.strip())
-
-    @property
     def has_tavily(self) -> bool:
         return bool(self.tavily_api_key.get_secret_value().strip())
 
@@ -51,7 +46,6 @@ class WebSearchConfig(EnvConfigBase):
         return bool(self.serper_api_key.get_secret_value().strip())
 
     @field_validator(
-        "searxng_url",
         "tavily_base_url",
         "serper_base_url",
         "openalex_base_url",

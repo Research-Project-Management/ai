@@ -63,7 +63,7 @@ def build_assess_support_node(*, llm: ChatRunnable):
                 candidate_payload = parse_json_object(extract_text(candidate.content))
                 candidate_claims = candidate_payload.get("claims") if candidate_payload else None
                 if not isinstance(candidate_claims, list):
-                    raise ValueError("support assessor returned no claims list")
+                    raise TypeError("support assessor returned no claims list")
                 response = candidate
                 payload = candidate_payload
                 break

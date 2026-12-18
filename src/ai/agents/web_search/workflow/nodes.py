@@ -37,9 +37,15 @@ from ai.agents.web_search.workflow.grounding import (
     evidence_from_web,
     links_from_citations,
 )
-from ai.agents.web_search.workflow.plan_parser import build_fetch_requests, parse_search_plan
+from ai.agents.web_search.workflow.plan_parser import (
+    build_fetch_requests,
+    parse_search_plan,
+)
 from ai.agents.web_search.workflow.state import WebSearchState
-from ai.shared.citations.markers import sanitize_citation_markers, select_indexed_citations
+from ai.shared.citations.markers import (
+    sanitize_citation_markers,
+    select_indexed_citations,
+)
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream

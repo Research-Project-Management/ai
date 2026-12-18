@@ -1,6 +1,5 @@
 """Deep readiness and resilience observability endpoints."""
 
-import os
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response, status
@@ -11,16 +10,12 @@ from ai.api.kernel.admission.dependencies import (
     get_server_config,
     get_token_budget,
 )
-from ai.api.kernel.admission.security import (
-    verify_internal_key,
-    verify_metrics_key,
-)
+from ai.api.kernel.admission.security import verify_internal_key
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.schemas import HealthResponse
 from ai.shared.config.server import ServerConfig
 from ai.shared.contracts.health import HealthProbe
 from ai.shared.resilience.health_runner import evaluate_health
-from ai.shared.resilience.prometheus import render_prometheus_metrics
 from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
 from ai.shared.resilience.token_budget import TokenBudget
 
@@ -91,26 +86,3 @@ async def resilience_health(
             **(cache_stats if isinstance(cache_stats, dict) else {}),
         },
     }
-
-
-@router.get("/metrics", dependencies=[Depends(verify_metrics_key)])
-async def prometheus_metrics(
-    container: Annotated[RuntimeContainerPort, Depends(get_container)],
-) -> Response:
-    """Expose runtime tool, LLM, breaker, and ingestion queue metrics in Prometheus 0.0.4 text."""
-    breakers, tool_metrics, llm_metrics, ingestion_queue = _collect_runtime_snapshots(container)
-    payload = render_prometheus_metrics(
-        tool_metrics=tool_metrics,
-        llm_metrics=llm_metrics,
-        circuit_breakers=breakers,
-        ingestion_queue=ingestion_queue,
-        active_background_runs=container.background_tasks.active_count,
-        worker_pid=os.getpid(),
-        classification_metrics=container.classification_metrics.snapshot(),
-        stage_metrics=container.stage_metrics.snapshot(),
-        stage_latency_quantiles=container.stage_metrics.latency_snapshot(),
-    )
-    return Response(
-        content=payload,
-        media_type="text/plain; version=0.0.4; charset=utf-8",
-    )

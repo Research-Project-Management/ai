@@ -27,7 +27,12 @@ from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.skills import SkillRegistry
-from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream, without_nostream
+from ai.shared.llm.output import (
+    extract_text,
+    strip_reasoning,
+    with_nostream,
+    without_nostream,
+)
 
 _MAX_TOOL_CACHE_ENTRIES = 64
 

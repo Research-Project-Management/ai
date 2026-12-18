@@ -21,7 +21,9 @@ from ai.agents.project.capabilities.tools.contracts import (
     ProjectToolRuntime,
     ProjectToolSpec,
 )
-from ai.agents.project.capabilities.tools.registry import build_default_project_tool_registry
+from ai.agents.project.capabilities.tools.registry import (
+    build_default_project_tool_registry,
+)
 from ai.agents.project.domain.resolution.context_builder import format_project_context
 from ai.agents.project.domain.resolution.contracts import ProjectContextSnapshot
 

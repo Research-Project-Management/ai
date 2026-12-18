@@ -9,7 +9,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from redis.exceptions import RedisError
 
 from ai.shared.contracts.harness import HarnessProfile
-from ai.shared.contracts.hooks import HookContext, HookPatch, SpillMeta, SpillStore, ToolHook
+from ai.shared.contracts.hooks import (
+    HookContext,
+    HookPatch,
+    SpillMeta,
+    SpillStore,
+    ToolHook,
+)
 from ai.shared.contracts.session import ContextBudget
 from ai.shared.contracts.text import prune_head_tail
 

@@ -11,7 +11,9 @@ from ai.orchestrator.governance.lifecycle import admission_event
 from ai.orchestrator.pipeline.classifier.context import build_classification_context
 from ai.orchestrator.pipeline.classifier.semantic import SemanticClassifier
 from ai.orchestrator.pipeline.classifier.service import classify_input
-from ai.orchestrator.pipeline.classifier.telemetry import build_classification_observation
+from ai.orchestrator.pipeline.classifier.telemetry import (
+    build_classification_observation,
+)
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.resilience.metrics import ClassificationMetrics
 

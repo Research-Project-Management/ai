@@ -11,7 +11,9 @@ from ai.agents.rag.capabilities.retrieval.contracts import (
     RetrievalBatch,
     RetrievalQuery,
 )
-from ai.agents.rag.capabilities.retrieval.coverage_matrix import select_quota_stratified_passages
+from ai.agents.rag.capabilities.retrieval.coverage_matrix import (
+    select_quota_stratified_passages,
+)
 from ai.agents.rag.capabilities.retrieval.fusion import (
     _MAX_MULTI_DOC_TOP_K,
     _MIN_CHUNKS_PER_SCOPED_DOC,
@@ -41,8 +43,14 @@ from ai.agents.rag.capabilities.retrieval.temporal import (
     _is_overview_query,
     _is_timeline_query,
 )
-from ai.agents.rag.capabilities.retrieval.window_expansion import expand_neighbor_windows
-from ai.shared.contracts.knowledge import KnowledgeHit, KnowledgeStore, SourceDocumentReader
+from ai.agents.rag.capabilities.retrieval.window_expansion import (
+    expand_neighbor_windows,
+)
+from ai.shared.contracts.knowledge import (
+    KnowledgeHit,
+    KnowledgeStore,
+    SourceDocumentReader,
+)
 from ai.shared.contracts.session import estimate_tokens
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.retrieval.ordering import (

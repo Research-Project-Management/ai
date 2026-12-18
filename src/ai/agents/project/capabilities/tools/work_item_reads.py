@@ -16,7 +16,9 @@ from ai.agents.project.capabilities.tools.contracts import (
     ProjectToolRuntime,
     ProjectToolSpec,
 )
-from ai.agents.project.domain.analytics.widget_builder import build_work_item_overview_widget
+from ai.agents.project.domain.analytics.widget_builder import (
+    build_work_item_overview_widget,
+)
 
 _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",

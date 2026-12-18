@@ -4,7 +4,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION, ContractSchemaVersion
+from ai.shared.contracts.versioning import (
+    CURRENT_CONTRACT_SCHEMA_VERSION,
+    ContractSchemaVersion,
+)
 
 
 class EvidenceItem(BaseModel):

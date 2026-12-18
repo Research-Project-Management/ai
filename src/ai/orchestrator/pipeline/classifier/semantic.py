@@ -8,7 +8,10 @@ from typing import Any, Protocol
 from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.prompting.classifier_prompt import build_classification_messages
-from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
+from ai.shared.contracts.classification import (
+    ClassificationContext,
+    ClassificationResult,
+)
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object

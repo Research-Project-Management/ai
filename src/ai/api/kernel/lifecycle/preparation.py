@@ -19,8 +19,15 @@ from ai.api.kernel.admission.limits import (
 )
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.lifecycle.commands import execute_slash_command
-from ai.api.kernel.lifecycle.execution import PreparedRun, acquire_thread_lease, budget_scope
-from ai.api.kernel.lifecycle.message_diff import resolve_graph_messages, to_langchain_messages
+from ai.api.kernel.lifecycle.execution import (
+    PreparedRun,
+    acquire_thread_lease,
+    budget_scope,
+)
+from ai.api.kernel.lifecycle.message_diff import (
+    resolve_graph_messages,
+    to_langchain_messages,
+)
 from ai.api.kernel.lifecycle.reception import build_input_envelope
 from ai.api.kernel.schemas import ChatRequest, ResumeRequest
 from ai.shared.config.server import AppEnvironment

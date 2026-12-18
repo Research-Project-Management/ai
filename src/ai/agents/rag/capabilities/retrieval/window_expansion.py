@@ -8,7 +8,11 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
-from ai.shared.contracts.knowledge import KnowledgeHit, KnowledgeStore, NeighborChunkProvider
+from ai.shared.contracts.knowledge import (
+    KnowledgeHit,
+    KnowledgeStore,
+    NeighborChunkProvider,
+)
 from ai.shared.contracts.session import estimate_tokens
 from ai.shared.resilience.tool_runner import execute_tool_safely
 

@@ -8,7 +8,9 @@ from collections.abc import Sequence
 
 import httpx
 
-from ai.agents.web_search.capabilities.fetch.client_stage import ClientSuppliedFetchStage
+from ai.agents.web_search.capabilities.fetch.client_stage import (
+    ClientSuppliedFetchStage,
+)
 from ai.agents.web_search.capabilities.fetch.contracts import (
     TERMINAL_SECURITY_BLOCKS,
     AcademicIdentifiers,
@@ -27,7 +29,10 @@ from ai.agents.web_search.capabilities.fetch.security import (
     DnsResolver,
 )
 from ai.agents.web_search.capabilities.search.contracts import SearchCache
-from ai.agents.web_search.capabilities.search.scope import canonicalize_url, is_url_in_scope
+from ai.agents.web_search.capabilities.search.scope import (
+    canonicalize_url,
+    is_url_in_scope,
+)
 from ai.shared.config.web_search import WebSearchConfig
 
 logger = logging.getLogger(__name__)

@@ -8,7 +8,9 @@ from langchain_core.runnables import RunnableConfig
 from ai.agents.rag.cache.port import ResponseCache
 from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
-from ai.agents.rag.capabilities.retrieval.reader_context import hydrate_and_extract_reader_context
+from ai.agents.rag.capabilities.retrieval.reader_context import (
+    hydrate_and_extract_reader_context,
+)
 from ai.agents.rag.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_graph

@@ -14,7 +14,9 @@ from ai.agents.project.capabilities.tools.contracts import (
     ProjectToolSpec,
 )
 from ai.agents.project.capabilities.tools.project_reads import ProjectRefArgs
-from ai.agents.project.capabilities.tools.work_item_reads import project_compact_work_items
+from ai.agents.project.capabilities.tools.work_item_reads import (
+    project_compact_work_items,
+)
 from ai.agents.project.domain.analytics.contribution_matrix import (
     ContributionRubricWeights,
     evaluate_member_contributions,

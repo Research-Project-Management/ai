@@ -7,7 +7,10 @@ from langchain_core.runnables import RunnableConfig
 from openai import APIError
 
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
-from ai.agents.rag.workflow.prompts import build_grounded_answer_prompt, format_evidence_block
+from ai.agents.rag.workflow.prompts import (
+    build_grounded_answer_prompt,
+    format_evidence_block,
+)
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable

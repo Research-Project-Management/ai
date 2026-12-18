@@ -5,8 +5,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, cast
 
-from ai.agents.web_search.capabilities.fetch.contracts import AcademicIdentifiers, FetchRequest
-from ai.agents.web_search.capabilities.fetch.extractor import extract_academic_identifiers
+from ai.agents.web_search.capabilities.fetch.contracts import (
+    AcademicIdentifiers,
+    FetchRequest,
+)
+from ai.agents.web_search.capabilities.fetch.extractor import (
+    extract_academic_identifiers,
+)
 from ai.agents.web_search.capabilities.ranking.deduplicator import (
     canonicalize_url,
     compute_canonical_id,

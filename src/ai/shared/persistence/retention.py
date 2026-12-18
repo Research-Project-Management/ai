@@ -48,31 +48,30 @@ async def prune_expired_checkpoints(
         clean_url,
         autocommit=True,
         prepare_threshold=0,
-    ) as conn:
-        async with conn.cursor() as cur:
-            await cur.execute("SELECT to_regclass('public.checkpoints')")
-            reg_row = await cur.fetchone()
-            if not reg_row or reg_row[0] is None:
-                return 0
+    ) as conn, conn.cursor() as cur:
+        await cur.execute("SELECT to_regclass('public.checkpoints')")
+        reg_row = await cur.fetchone()
+        if not reg_row or reg_row[0] is None:
+            return 0
 
-            await cur.execute(_SELECT_EXPIRED_SQL, (retention_days, batch_size))
-            rows = await cur.fetchall()
-            if not rows:
-                return 0
+        await cur.execute(_SELECT_EXPIRED_SQL, (retention_days, batch_size))
+        rows = await cur.fetchall()
+        if not rows:
+            return 0
 
-            await cur.executemany(
-                "DELETE FROM checkpoint_writes "
-                "WHERE thread_id = %s AND checkpoint_ns = %s AND checkpoint_id = %s",
-                rows,
-            )
-            await cur.executemany(
-                "DELETE FROM checkpoints "
-                "WHERE thread_id = %s AND checkpoint_ns = %s AND checkpoint_id = %s",
-                rows,
-            )
-            logger.info(
-                "Pruned %d expired LangGraph checkpoint(s) older than %d day(s)",
-                len(rows),
-                retention_days,
-            )
-            return len(rows)
+        await cur.executemany(
+            "DELETE FROM checkpoint_writes "
+            "WHERE thread_id = %s AND checkpoint_ns = %s AND checkpoint_id = %s",
+            rows,
+        )
+        await cur.executemany(
+            "DELETE FROM checkpoints "
+            "WHERE thread_id = %s AND checkpoint_ns = %s AND checkpoint_id = %s",
+            rows,
+        )
+        logger.info(
+            "Pruned %d expired LangGraph checkpoint(s) older than %d day(s)",
+            len(rows),
+            retention_days,
+        )
+        return len(rows)

@@ -6,10 +6,17 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
-from ai.agents.rag.capabilities.retrieval.coverage_matrix import select_quota_stratified_passages
-from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine, filter_and_repack
+from ai.agents.rag.capabilities.retrieval.coverage_matrix import (
+    select_quota_stratified_passages,
+)
+from ai.agents.rag.capabilities.retrieval.engine import (
+    RetrievalEngine,
+    filter_and_repack,
+)
 from ai.agents.rag.capabilities.retrieval.fusion import _compute_effective_top_k
-from ai.agents.rag.capabilities.retrieval.structure_reader import order_preserving_repack
+from ai.agents.rag.capabilities.retrieval.structure_reader import (
+    order_preserving_repack,
+)
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.workflow.turn import dedupe_str_list

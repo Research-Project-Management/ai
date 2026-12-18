@@ -6,7 +6,10 @@ import json
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
+from ai.shared.contracts.classification import (
+    ClassificationContext,
+    ClassificationResult,
+)
 from ai.shared.prompting.composer import PromptComposer
 from ai.shared.prompting.registry import DEFAULT_PROMPT_REGISTRY
 

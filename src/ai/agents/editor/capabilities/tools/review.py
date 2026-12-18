@@ -12,7 +12,10 @@ from ai.agents.editor.capabilities.tools.contracts import (
     EditorToolRuntime,
     EditorToolSpec,
 )
-from ai.agents.editor.capabilities.tools.file_ops import find_file_by_path, resolve_and_cache_file
+from ai.agents.editor.capabilities.tools.file_ops import (
+    find_file_by_path,
+    resolve_and_cache_file,
+)
 from ai.agents.editor.domain.context.latex_scanner import normalize_newlines
 from ai.agents.editor.domain.patching.matcher import (
     find_unique_anchor,

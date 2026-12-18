@@ -7,7 +7,10 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ai.shared.prompting.contracts import PromptDefinition
-from ai.shared.prompting.evaluation import PromptEvaluation, require_prompt_regression_pass
+from ai.shared.prompting.evaluation import (
+    PromptEvaluation,
+    require_prompt_regression_pass,
+)
 from ai.shared.prompting.registry import PromptRegistry
 
 PromptReleasePhase = Literal["draft", "canary", "active", "deprecated"]
@@ -196,7 +199,7 @@ class PromptReleaseManager:
             for (candidate, version), phase in self._phases.items()
             if candidate == prompt_id and phase == "active"
         ]
-        return sorted(versions)[-1] if versions else None
+        return max(versions) if versions else None
 
 
 __all__ = [

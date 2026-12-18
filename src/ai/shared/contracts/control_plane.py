@@ -10,8 +10,8 @@ FanoutMode = Literal["planned", "single_target"]
 ReplanMode = Literal["enabled", "disabled"]
 
 __all__ = [
-    "ContextPlanningMode",
     "ContextCompactionMode",
+    "ContextPlanningMode",
     "ContextSelectionMode",
     "CoordinatorMode",
     "FanoutMode",

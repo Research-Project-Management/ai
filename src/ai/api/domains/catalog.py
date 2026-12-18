@@ -6,7 +6,11 @@ from fastapi import APIRouter, Depends
 
 from ai.api.kernel.admission.dependencies import get_agent_registry
 from ai.api.kernel.admission.security import verify_internal_key
-from ai.api.kernel.schemas import AgentInfoResponse, AgentListResponse, ModelListResponse
+from ai.api.kernel.schemas import (
+    AgentInfoResponse,
+    AgentListResponse,
+    ModelListResponse,
+)
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.llm.catalog import list_model_catalog
 

@@ -20,7 +20,10 @@ from ai.agents.editor.adapters.gateway.contracts import (
     EditorScope,
     EditorWordCount,
 )
-from ai.agents.editor.adapters.gateway.scope_routes import encoded_doc_id, encoded_space_id
+from ai.agents.editor.adapters.gateway.scope_routes import (
+    encoded_doc_id,
+    encoded_space_id,
+)
 from ai.shared.gateway.transport import BackendTransport
 
 

@@ -2,10 +2,15 @@
 
 from collections.abc import Sequence
 
-from ai.agents.web_search.capabilities.fetch.extractor import extract_academic_identifiers
+from ai.agents.web_search.capabilities.fetch.extractor import (
+    extract_academic_identifiers,
+)
 from ai.agents.web_search.capabilities.search.contracts import SearchHit
 from ai.agents.web_search.capabilities.search.scholar_parsers import normalize_doi
-from ai.agents.web_search.capabilities.search.scope import canonicalize_url, strip_arxiv_version
+from ai.agents.web_search.capabilities.search.scope import (
+    canonicalize_url,
+    strip_arxiv_version,
+)
 
 
 def compute_canonical_id(

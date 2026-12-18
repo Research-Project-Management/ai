@@ -17,7 +17,9 @@ from ai.agents.editor.capabilities.tools.contracts import (
     EditorToolRuntime,
 )
 from ai.agents.editor.capabilities.tools.file_ops import find_file_by_path
-from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.capabilities.tools.registry import (
+    build_default_editor_tool_registry,
+)
 from ai.agents.editor.domain.context.builder import (
     build_editor_context_snapshot,
     format_context_for_prompt,

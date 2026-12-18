@@ -7,8 +7,13 @@ from typing import Protocol
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.prompting.context_planner_prompt import build_context_planning_messages
-from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
+from ai.orchestrator.prompting.context_planner_prompt import (
+    build_context_planning_messages,
+)
+from ai.shared.contracts.classification import (
+    ClassificationContext,
+    ClassificationResult,
+)
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.workflow.context_plan import ContextPlan
 from ai.shared.llm.factory import ChatRunnable

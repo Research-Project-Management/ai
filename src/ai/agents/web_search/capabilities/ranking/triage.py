@@ -7,7 +7,9 @@ from typing import Final
 from urllib.parse import urlparse
 
 from ai.agents.web_search.capabilities.fetch.contracts import FetchResult
-from ai.agents.web_search.capabilities.fetch.extractor import extract_academic_identifiers
+from ai.agents.web_search.capabilities.fetch.extractor import (
+    extract_academic_identifiers,
+)
 from ai.agents.web_search.capabilities.ranking.contracts import (
     BlockedSourceReport,
     CuratedEvidenceBatch,
@@ -18,7 +20,9 @@ from ai.agents.web_search.capabilities.ranking.deduplicator import (
     compute_canonical_id,
     deduplicate_hits,
 )
-from ai.agents.web_search.capabilities.ranking.sanitizer import sanitize_untrusted_web_text
+from ai.agents.web_search.capabilities.ranking.sanitizer import (
+    sanitize_untrusted_web_text,
+)
 from ai.agents.web_search.capabilities.ranking.scorer import (
     PreparedQuery,
     _authority_bonus,

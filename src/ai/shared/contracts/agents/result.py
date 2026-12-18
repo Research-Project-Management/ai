@@ -8,7 +8,10 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.errors import AgentError
 from ai.shared.contracts.research import EvidenceSet, Finding, SourceProposal
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION, ContractSchemaVersion
+from ai.shared.contracts.versioning import (
+    CURRENT_CONTRACT_SCHEMA_VERSION,
+    ContractSchemaVersion,
+)
 from ai.shared.contracts.workflow.artifacts import ArtifactEnvelope
 
 AgentStopReason = Literal[

@@ -5,7 +5,10 @@ from __future__ import annotations
 import re
 
 from ai.orchestrator.pipeline.classifier.calibration import calibrate_rule_confidence
-from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
+from ai.shared.contracts.classification import (
+    ClassificationContext,
+    ClassificationResult,
+)
 from ai.shared.contracts.reception import InputEnvelope
 
 _RESEARCH_TERMS = (

@@ -6,7 +6,12 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.shared.contracts.hooks import HookContext, HookPatch, RepeatToolGuardConfig, ToolHook
+from ai.shared.contracts.hooks import (
+    HookContext,
+    HookPatch,
+    RepeatToolGuardConfig,
+    ToolHook,
+)
 
 CALL_SIG_KEY = "_call_sig"
 

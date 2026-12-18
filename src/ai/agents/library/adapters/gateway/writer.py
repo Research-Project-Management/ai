@@ -19,7 +19,10 @@ from ai.agents.library.adapters.gateway.contracts import (
     LibraryGatewayError,
     LibraryScope,
 )
-from ai.agents.library.adapters.gateway.mapping import clean_str_list, normalize_read_status
+from ai.agents.library.adapters.gateway.mapping import (
+    clean_str_list,
+    normalize_read_status,
+)
 from ai.shared.gateway.transport import BackendTransport
 
 

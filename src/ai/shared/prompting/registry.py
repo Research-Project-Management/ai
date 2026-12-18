@@ -27,7 +27,7 @@ class PromptRegistry:
         active = [definition for definition in matches if definition.status == "active"]
         if not active:
             raise KeyError(f"No active prompt definition registered for {prompt_id!r}")
-        return sorted(active, key=lambda item: item.version)[-1]
+        return max(active, key=lambda item: item.version)
 
     def list(self) -> tuple[PromptDefinition, ...]:
         return tuple(self._definitions.values())

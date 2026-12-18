@@ -6,8 +6,13 @@ import logging
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.pipeline.classifier.classifier import classify_input as classify_rules
-from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
+from ai.orchestrator.pipeline.classifier.classifier import (
+    classify_input as classify_rules,
+)
+from ai.shared.contracts.classification import (
+    ClassificationContext,
+    ClassificationResult,
+)
 from ai.shared.contracts.reception import InputEnvelope
 
 from .semantic import SemanticClassifier
@@ -29,6 +34,7 @@ _MULTI_STEP_MARKERS = (
     "nếu",
     "and then",
 )
+_HARD_DIRECT_EVIDENCE = frozenset({"greeting_term", "explanation_term"})
 
 
 def _latest_user_text(envelope: InputEnvelope) -> str:
@@ -73,6 +79,26 @@ def _apply_routing_guards(
     )
 
 
+def _is_hard_direct(classification: ClassificationResult) -> bool:
+    """Keep high-precision conversational routes out of specialist planning.
+
+    The semantic classifier may enrich ambiguous requests, but it must not
+    override deterministic admission rules for greetings and short explanations.
+    This is an O(1) policy check over the already-produced evidence markers.
+    """
+    execution = classification.execution
+    task = classification.task
+    return (
+        execution.execution_mode == "direct"
+        and execution.disposition == "direct"
+        and not execution.requires_evidence
+        and not task.missing_slots
+        and task.ambiguity == "low"
+        and task.confidence >= 0.9
+        and bool(_HARD_DIRECT_EVIDENCE.intersection(task.classification_evidence))
+    )
+
+
 async def classify_input(
     envelope: InputEnvelope,
     config: RunnableConfig,
@@ -103,6 +129,9 @@ async def classify_input(
         # Do not spend the planner LLM call on semantic classification: test and
         # production callers expect the specialist to receive the first model call.
         return classify_rules(envelope, classification_context)
+    deterministic = classify_rules(envelope, classification_context)
+    if _is_hard_direct(deterministic):
+        return deterministic
     if semantic_classifier is not None:
         try:
             classification = await semantic_classifier.classify(

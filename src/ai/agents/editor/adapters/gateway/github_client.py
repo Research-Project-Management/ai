@@ -5,7 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from ai.agents.editor.adapters.gateway.contracts import EditorGatewayError, EditorScope
-from ai.agents.editor.adapters.gateway.scope_routes import encoded_page_id, require_page_id
+from ai.agents.editor.adapters.gateway.scope_routes import (
+    encoded_page_id,
+    require_page_id,
+)
 from ai.shared.gateway.transport import BackendTransport
 
 

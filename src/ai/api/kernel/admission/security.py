@@ -22,21 +22,7 @@ def verify_internal_key(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid internal API key")
 
 
-def verify_metrics_key(
-    request: Request,
-    server_cfg: Annotated[ServerConfig, Depends(get_server_config)],
-    x_internal_key: Annotated[str | None, Header(alias="X-Internal-Key")] = None,
-) -> None:
-    """Validate the internal key from a header or Prometheus bearer token."""
-    expected = server_cfg.internal_api_key.get_secret_value().strip()
-    if not expected:
-        return
-    provided = (x_internal_key or "").strip() or extract_bearer_token(request)
-    if not provided or not hmac.compare_digest(provided, expected):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid internal API key")
-
-
 def extract_bearer_token(request: Request) -> str:
-    """Extract a bearer token from the Authorization header."""
+    """Extract a bearer token for internal delegation authentication."""
     value = request.headers.get("authorization", "").strip()
     return value[7:].strip() if value[:7].lower() == "bearer " else ""

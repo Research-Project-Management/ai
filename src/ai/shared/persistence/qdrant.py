@@ -23,7 +23,6 @@ async def create_qdrant_client(
         api_key=api_key,
         timeout=config.qdrant_timeout_seconds,
         prefer_grpc=config.qdrant_prefer_grpc,
-        grpc_port=config.qdrant_grpc_port,
     )
     try:
         yield client

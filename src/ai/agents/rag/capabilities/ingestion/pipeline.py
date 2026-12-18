@@ -11,7 +11,10 @@ from ai.agents.rag.capabilities.ingestion.contracts import (
     ParsedPage,
 )
 from ai.agents.rag.capabilities.ingestion.digest import upsert_timeline_digest
-from ai.agents.rag.capabilities.ingestion.parsers import ParserRegistry, PdfMarkdownParser
+from ai.agents.rag.capabilities.ingestion.parsers import (
+    ParserRegistry,
+    PdfMarkdownParser,
+)
 from ai.agents.rag.capabilities.retrieval.hot_cache import SourceChunkCache
 from ai.shared.contracts.knowledge import (
     KnowledgeChunkInput,

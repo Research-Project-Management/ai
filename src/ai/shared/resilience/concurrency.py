@@ -10,7 +10,7 @@ import sys
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, Self
 
 from redis.exceptions import RedisError
 
@@ -211,10 +211,10 @@ class ConcurrencyPermit:
         self._released = True
         await self._release_fn()
 
-    async def __aenter__(self) -> ConcurrencyPermit:
+    async def __aenter__(self) -> Self:
         return self
 
-    async def __aexit__(self, *exc_info: Any) -> None:
+    async def __aexit__(self, *exc_info: object) -> None:
         del exc_info
         await self.release()
 

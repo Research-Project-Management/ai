@@ -7,7 +7,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ai.agents.project.adapters.gateway.contracts import ProjectGatewayError, WorkItemSummary
+from ai.agents.project.adapters.gateway.contracts import (
+    ProjectGatewayError,
+    WorkItemSummary,
+)
 from ai.agents.project.adapters.gateway.transport import work_item_route
 from ai.agents.project.capabilities.tools.contracts import (
     ProjectToolResult,

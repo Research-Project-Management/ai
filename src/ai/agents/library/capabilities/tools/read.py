@@ -6,8 +6,14 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from ai.agents.library.adapters.gateway.contracts import ItemSummary, LibraryGateway, LibraryScope
-from ai.agents.library.capabilities.analytics.curation_matrix import build_curation_audit_matrix
+from ai.agents.library.adapters.gateway.contracts import (
+    ItemSummary,
+    LibraryGateway,
+    LibraryScope,
+)
+from ai.agents.library.capabilities.analytics.curation_matrix import (
+    build_curation_audit_matrix,
+)
 from ai.agents.library.capabilities.tools.compare import build_compare_tools
 from ai.agents.library.capabilities.tools.contracts import LibraryToolSpec, ToolResult
 from ai.shared.contracts.citation import CitationItem

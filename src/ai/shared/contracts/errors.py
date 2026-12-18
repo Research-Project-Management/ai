@@ -7,7 +7,10 @@ from typing import Final, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION, ContractSchemaVersion
+from ai.shared.contracts.versioning import (
+    CURRENT_CONTRACT_SCHEMA_VERSION,
+    ContractSchemaVersion,
+)
 
 _URL_RE: Final[re.Pattern[str]] = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s\"')>\]]+")
 _PATH_RE: Final[re.Pattern[str]] = re.compile(r"(?:/[\w.-]+){2,}|[A-Za-z]:\\[^\s\"']+")
@@ -147,12 +150,12 @@ def sanitize_error_message(exc: Exception | str, *, max_len: int = 150) -> str:
 
 
 __all__ = [
+    "CONTEXT_OVERFLOW_MARKERS",
+    "SECRET_RE",
     "AgentError",
     "BackendGatewayError",
-    "CONTEXT_OVERFLOW_MARKERS",
     "ErrorCode",
     "ErrorRemediation",
     "ErrorSeverity",
-    "SECRET_RE",
     "sanitize_error_message",
 ]

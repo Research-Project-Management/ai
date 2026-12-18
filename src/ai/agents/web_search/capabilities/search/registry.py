@@ -18,7 +18,6 @@ from ai.agents.web_search.capabilities.search.contracts import (
 from ai.agents.web_search.capabilities.search.providers import (
     CachedSearchProvider,
     FallbackSearchProvider,
-    SearXNGSearchProvider,
     SerperGoogleSearchProvider,
     TavilySearchProvider,
 )
@@ -164,15 +163,6 @@ def build_default_search_registry(
         return registry
 
     web_chain: list[SearchProvider] = []
-    if config.has_searxng:
-        web_chain.append(
-            SearXNGSearchProvider(
-                config.searxng_url,
-                timeout_seconds=config.timeout_seconds,
-                user_agent=config.user_agent,
-                http_client=http_client,
-            )
-        )
     if config.has_tavily:
         web_chain.append(
             TavilySearchProvider(

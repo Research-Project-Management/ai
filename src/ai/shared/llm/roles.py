@@ -25,4 +25,4 @@ def profile_for(use_case: LLMUseCase) -> LLMProfile:
     return USE_CASE_PROFILE[use_case]
 
 
-__all__ = ["LLMProfile", "LLMUseCase", "USE_CASE_PROFILE", "profile_for"]
+__all__ = ["USE_CASE_PROFILE", "LLMProfile", "LLMUseCase", "profile_for"]

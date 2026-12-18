@@ -9,7 +9,10 @@ from langchain_core.messages import HumanMessage
 
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION
-from ai.shared.contracts.workflow.context import WorkflowContext, normalize_workflow_context
+from ai.shared.contracts.workflow.context import (
+    WorkflowContext,
+    normalize_workflow_context,
+)
 from ai.shared.llm.output import extract_text
 
 

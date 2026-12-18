@@ -29,7 +29,10 @@ from ai.agents.rag.module import build_rag_module
 from ai.composition.builder import build_models, enter_infra
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
-from ai.shared.contracts.knowledge_ports import IngestDocumentRequest, IngestionJobRecord
+from ai.shared.contracts.knowledge_ports import (
+    IngestDocumentRequest,
+    IngestionJobRecord,
+)
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
 from ai.shared.persistence.redis import await_redis
 from ai.shared.persistence.retention import prune_expired_checkpoints

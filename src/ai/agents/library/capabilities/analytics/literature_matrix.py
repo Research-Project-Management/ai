@@ -8,7 +8,11 @@ from collections.abc import Mapping, Sequence
 from statistics import median
 from typing import Any, Final
 
-from ai.agents.library.adapters.gateway.contracts import ItemDetail, ItemSummary, NoteSummary
+from ai.agents.library.adapters.gateway.contracts import (
+    ItemDetail,
+    ItemSummary,
+    NoteSummary,
+)
 from ai.agents.library.capabilities.analytics.curation_matrix import (
     detect_has_pdf,
     extract_label_values,

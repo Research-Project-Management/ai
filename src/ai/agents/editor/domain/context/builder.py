@@ -5,8 +5,14 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
-from ai.agents.editor.domain.context.contracts import CompileErrorItem, EditorContextSnapshot
-from ai.agents.editor.domain.context.latex_scanner import normalize_newlines, normalize_path
+from ai.agents.editor.domain.context.contracts import (
+    CompileErrorItem,
+    EditorContextSnapshot,
+)
+from ai.agents.editor.domain.context.latex_scanner import (
+    normalize_newlines,
+    normalize_path,
+)
 from ai.agents.editor.domain.context.preamble import (
     extract_local_symbols,
     extract_preamble_summary,

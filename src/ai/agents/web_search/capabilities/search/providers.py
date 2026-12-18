@@ -1,4 +1,4 @@
-"""Web `SearchProvider` adapters (SearXNG, Tavily, Serper), failover chain, and cache decorator."""
+"""Web `SearchProvider` adapters, failover chain, and cache decorator."""
 
 import logging
 from collections.abc import Sequence
@@ -76,55 +76,6 @@ def _collect_web_hits(
         if len(hits) >= query.max_results:
             break
     return tuple(hits)
-
-
-class SearXNGSearchProvider:
-    """Self-hosted SearXNG JSON metasearch adapter (`GET /search?format=json`)."""
-
-    def __init__(
-        self,
-        base_url: str,
-        *,
-        timeout_seconds: float = 10.0,
-        user_agent: str = "FluxResearchAI/0.1",
-        http_client: httpx.AsyncClient | None = None,
-    ) -> None:
-        self._base_url = base_url.strip().rstrip("/")
-        self._timeout_seconds = timeout_seconds
-        self._user_agent = user_agent
-        self._http_client = http_client
-
-    @property
-    def name(self) -> str:
-        return "searxng"
-
-    @property
-    def category(self) -> ProviderCategory:
-        return "web"
-
-    async def search(self, query: SearchQuery) -> tuple[SearchHit, ...]:
-        scoped_query = apply_site_operators(
-            query.query,
-            allowed_domains=query.allowed_domains,
-            blocked_domains=query.blocked_domains,
-        )
-        response = await http_request(
-            method="GET",
-            url=f"{self._base_url}/search",
-            http_client=self._http_client,
-            timeout_seconds=self._timeout_seconds,
-            headers={"User-Agent": self._user_agent, "Accept": "application/json"},
-            params={"q": scoped_query, "format": "json"},
-        )
-        response.raise_for_status()
-        payload = response.json()
-        raw_results = payload.get("results") if isinstance(payload, dict) else []
-        return _collect_web_hits(
-            raw_results,
-            provider=self.name,
-            category=self.category,
-            query=query,
-        )
 
 
 class TavilySearchProvider:

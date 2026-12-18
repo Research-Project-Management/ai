@@ -8,7 +8,7 @@ from collections import Counter, defaultdict, deque
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import wraps
-from math import log
+from math import log2
 
 _MAX_LLM_STATS_ENTRIES = 256
 _MAX_LATENCY_SAMPLES = 512
@@ -438,9 +438,9 @@ def jensen_shannon_divergence(
         right_probability = right_normalized.get(key, 0.0)
         midpoint = (left_probability + right_probability) / 2.0
         if left_probability > 0:
-            divergence += 0.5 * left_probability * log(left_probability / midpoint, 2)
+            divergence += 0.5 * left_probability * log2(left_probability / midpoint)
         if right_probability > 0:
-            divergence += 0.5 * right_probability * log(right_probability / midpoint, 2)
+            divergence += 0.5 * right_probability * log2(right_probability / midpoint)
     return round(divergence, 6)
 
 

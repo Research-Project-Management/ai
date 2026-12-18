@@ -9,7 +9,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai.shared.contracts.routing.topology import ExecutionTopology
-from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION, ContractSchemaVersion
+from ai.shared.contracts.versioning import (
+    CURRENT_CONTRACT_SCHEMA_VERSION,
+    ContractSchemaVersion,
+)
 
 
 class TaskUnderstanding(BaseModel):
@@ -54,7 +57,7 @@ class ContextFact(BaseModel):
         if not self.expires_at:
             return True
         try:
-            expiry = datetime.fromisoformat(self.expires_at.replace("Z", "+00:00"))
+            expiry = datetime.fromisoformat(self.expires_at)
         except ValueError:
             # Invalid expiry metadata is unsafe to treat as current context.
             return False
@@ -176,11 +179,11 @@ class ClassificationResult(BaseModel):
 
 
 __all__ = [
+    "ClassificationContext",
+    "ClassificationResult",
     "ContextFact",
     "ContextScope",
     "ContextSource",
-    "ClassificationContext",
-    "ClassificationResult",
     "ExecutionDecision",
     "TaskUnderstanding",
 ]

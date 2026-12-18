@@ -40,8 +40,6 @@ def resolve_role_model(config: LLMConfig, role: ModelRole, model: str | None) ->
     """Resolve effective model identifier for `role` when `model` is not explicitly set."""
     if model is not None and model.strip():
         return model.strip()
-    if role == "orchestrator":
-        return config.effective_orchestrator_model
     if role == "agent":
         return config.effective_agent_model
     if role == "fallback":
@@ -140,8 +138,7 @@ def build_primary_platform_fallback(
     """Build cross-provider fallback to the default model when a role endpoint is distinct."""
     if role == "default":
         return None
-    primary_raw_key = config.api_key.get_secret_value().strip()
-    if not primary_raw_key:
+    if not config.api_key_pool:
         return None
     role_model = resolve_role_model(config, role, None)
     role_base = config.effective_base_url(role)

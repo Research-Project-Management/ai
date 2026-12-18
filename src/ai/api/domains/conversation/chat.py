@@ -37,7 +37,10 @@ from ai.api.kernel.lifecycle.execution import (
     start_background_run,
 )
 from ai.api.kernel.lifecycle.preparation import prepare_run_input
-from ai.api.kernel.post_turn import invalidate_corpus_on_mutations, schedule_post_turn_compaction
+from ai.api.kernel.post_turn import (
+    invalidate_corpus_on_mutations,
+    schedule_post_turn_compaction,
+)
 from ai.api.kernel.schemas import ChatRequest, ChatResponse, ResumeRequest
 from ai.api.kernel.streaming.sse import (
     format_sse,

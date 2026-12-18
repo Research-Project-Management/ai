@@ -120,7 +120,7 @@ class BackgroundRunRunner:
             final_status = "cancelled"
             raise
         except Exception as exc:
-            logger.exception("Detached run %s failed unexpectedly: %s", run_id, exc)
+            logger.exception("Detached run %s failed unexpectedly", run_id)
             trace.record_halt(str(exc))
             final_status = "error"
         finally:

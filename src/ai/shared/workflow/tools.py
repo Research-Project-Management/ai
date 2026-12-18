@@ -11,7 +11,11 @@ from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, Field, field_validator
 
 from ai.shared.contracts.hooks import SpillStore
-from ai.shared.contracts.interaction import TodoItem, coerce_todo_items, validate_todo_list
+from ai.shared.contracts.interaction import (
+    TodoItem,
+    coerce_todo_items,
+    validate_todo_list,
+)
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.workflow.events import TODO_UPDATED, LangGraphToolEvents

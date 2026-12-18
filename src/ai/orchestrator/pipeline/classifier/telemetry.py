@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
+from ai.shared.contracts.classification import (
+    ClassificationContext,
+    ClassificationResult,
+)
 from ai.shared.contracts.reception import InputEnvelope
 
 CLASSIFIER_VERSION = "rules-v3-l5-taxonomy"

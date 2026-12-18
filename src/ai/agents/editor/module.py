@@ -14,7 +14,9 @@ from ai.agents.editor.adapters.github.contracts import GitHubArtifactGateway
 from ai.agents.editor.application.config import EditorAgentConfig
 from ai.agents.editor.application.service import EditorApplication
 from ai.agents.editor.capabilities.tools.contracts import EditorToolRegistry
-from ai.agents.editor.capabilities.tools.registry import build_default_editor_tool_registry
+from ai.agents.editor.capabilities.tools.registry import (
+    build_default_editor_tool_registry,
+)
 from ai.agents.editor.entrypoint import build_editor_agent_definition
 from ai.shared.config.agents import EditorConfig
 from ai.shared.contracts.agents.definition import AgentDefinition

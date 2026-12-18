@@ -59,8 +59,20 @@ class Settings(BaseModel):
     @model_validator(mode="after")
     def _validate_production_readiness(self) -> Self:
         if self.server.is_production:
-            if not self.llm.api_key.get_secret_value().strip():
-                raise ValueError("LLM_API_KEY must be set when APP_ENV=production")
+            missing_roles = tuple(
+                role
+                for role, key in (
+                    ("default", self.llm.default_api_key),
+                    ("orchestrator", self.llm.orchestrator_api_key),
+                    ("agent", self.llm.agent_api_key),
+                )
+                if not key.get_secret_value().strip()
+            )
+            if missing_roles:
+                raise ValueError(
+                    "LLM_DEFAULT_API_KEY, LLM_ORCHESTRATOR_API_KEY and "
+                    f"LLM_AGENT_API_KEY are required; missing: {', '.join(missing_roles)}"
+                )
             if not self.database.postgres.is_configured:
                 raise ValueError("DATABASE_URL must be set when APP_ENV=production")
             if not self.database.redis.is_configured or _is_loopback_url(

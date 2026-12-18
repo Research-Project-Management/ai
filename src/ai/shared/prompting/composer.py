@@ -5,11 +5,15 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from functools import wraps
-from typing import Any, TypeVar, cast
+from typing import Any, Self, TypeVar, cast
 
 from langchain_core.messages import SystemMessage
 
-from ai.shared.prompting.contracts import PromptDefinition, PromptMetadata, RenderedPrompt
+from ai.shared.prompting.contracts import (
+    PromptDefinition,
+    PromptMetadata,
+    RenderedPrompt,
+)
 from ai.shared.prompting.registry import DEFAULT_PROMPT_REGISTRY
 
 _PromptBuilder = TypeVar("_PromptBuilder", bound=Callable[..., str])
@@ -18,7 +22,7 @@ _PromptBuilder = TypeVar("_PromptBuilder", bound=Callable[..., str])
 class VersionedPromptText(str):
     """String-compatible prompt value carrying render metadata to the message seam."""
 
-    def __new__(cls, text: str, metadata: PromptMetadata) -> VersionedPromptText:
+    def __new__(cls, text: str, metadata: PromptMetadata) -> Self:
         value = super().__new__(cls, text)
         value.metadata = metadata
         return value

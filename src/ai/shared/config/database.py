@@ -2,7 +2,14 @@
 
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 
 from ai.shared.config.base import EnvConfigBase, validate_http_url
 
@@ -41,7 +48,7 @@ class PostgresConfig(EnvConfigBase):
 class RedisConfig(EnvConfigBase):
     """Redis configuration split across control-plane state and ephemeral cache tiers."""
 
-    redis_url: SecretStr = Field(default=SecretStr("redis://localhost:6379"))
+    redis_url: SecretStr = Field(default=SecretStr("redis://localhost:18679"))
     redis_cache_url: SecretStr = Field(default=SecretStr(""))
     redis_socket_connect_timeout: float = Field(default=1.5, gt=0.0, le=30.0)
     redis_socket_timeout: float = Field(default=2.0, gt=0.0, le=30.0)
@@ -72,11 +79,10 @@ class RedisConfig(EnvConfigBase):
 class QdrantConfig(EnvConfigBase):
     """Qdrant vector store configuration."""
 
-    qdrant_url: str = Field(default="http://localhost:6333")
+    qdrant_url: str = Field(default="http://localhost:18633")
     qdrant_api_key: SecretStr = Field(default=SecretStr(""))
     qdrant_timeout_seconds: int = Field(default=10, ge=1, le=120)
     qdrant_prefer_grpc: bool = Field(default=False)
-    qdrant_grpc_port: int = Field(default=6334, ge=1, le=65535)
 
     @property
     def is_configured(self) -> bool:
