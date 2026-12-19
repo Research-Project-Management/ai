@@ -34,13 +34,20 @@ def apply_input_policy(result: ClassificationResult) -> ClassificationResult:
 
 
 def is_blocking_clarification(classification: ClassificationResult | None) -> bool:
-    """Return True only when missing slots, sub-threshold confidence, or write risk block LLM execution."""
+    """Return True only when execution is unsafe or impossible without the missing input.
+
+    Read-only or proposal requests that merely lack optional preferences are answered
+    with sensible defaults. Blocking is reserved for: sub-threshold confidence, write or
+    destructive risk without a resolved target, and evidence retrieval without a subject.
+    """
     if classification is None or classification.execution.disposition != "clarify":
         return False
+    execution = classification.execution
+    task = classification.task
     return bool(
-        classification.task.confidence < 0.5
-        or classification.task.missing_slots
-        or classification.execution.risk_level in {"write", "destructive"}
+        task.confidence < 0.5
+        or execution.risk_level in {"write", "destructive"}
+        or (task.missing_slots and execution.requires_evidence)
     )
 
 

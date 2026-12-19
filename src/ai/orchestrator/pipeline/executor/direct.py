@@ -153,17 +153,14 @@ class DirectNodeRunner:
         current_round = int(state.get("direct_tool_round") or 0)
         prior_tool_msgs = list(state.get("direct_tool_messages") or ())
         classification = state.get("classification_result")
-        if (
-            is_blocking_clarification(classification)
-            and classification is not None
-            and not prior_tool_msgs
-        ):
-            missing = ", ".join(classification.task.missing_slots) or "the missing scope"
-            reason = classification.execution.clarification_reason or (
-                "Additional task details are required before execution"
-            )
+        question = (
+            classification.execution.clarification_question
+            if classification is not None
+            else None
+        )
+        if question and is_blocking_clarification(classification) and not prior_tool_msgs:
             return {
-                "final_response": f"{reason}. Please provide {missing}?",
+                "final_response": question.strip(),
                 "direct_tool_messages": [],
                 "route": "direct",
                 "usage": RunUsage(),

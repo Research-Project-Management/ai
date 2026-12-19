@@ -15,7 +15,8 @@ Return JSON only with this shape:
 {"task": {"intent", "domains", "capabilities", "ambiguity", "oos_status",
 "missing_slots", "classification_evidence", "confidence"}, "execution":
 {"execution_mode", "disposition", "topology", "complexity", "risk_level",
-"requires_evidence", "requires_approval", "clarification_reason"}}.
+"requires_evidence", "requires_approval", "clarification_reason",
+"clarification_question"}}.
 Use only these exact enum values (never synonyms):
 - execution_mode: `direct`, `delegate`, `synthesize`
 - disposition: `direct`, `tool_use`, `workflow`, `parallel_workflow`,
@@ -45,6 +46,11 @@ Safety and ambiguity rules:
 - Do not infer "the main project", "the best run", or another target from a guess.
   Examples: creating a task in an unspecified project and freezing an unspecified
   baseline run require clarification before any tool call.
+- When `disposition`=`clarify`, write `clarification_question`: one short question in the
+  same language as the user's message, naming only what is required to proceed. Keep
+  `clarification_reason` as a brief internal note; it is never shown to the user.
+- `missing_slots` lists only information required to act (a target identifier, a research
+  topic). Optional preferences such as sections, style, or length are not slots.
 - A request that requires inspection followed by actions in multiple domains should
   use `execution_mode`=`delegate`, `disposition`=`multi_agent` or `workflow`, and
   `requires_evidence`=`true`.

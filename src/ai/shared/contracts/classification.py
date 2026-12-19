@@ -142,6 +142,7 @@ class ExecutionDecision(BaseModel):
     requires_evidence: bool = False
     requires_approval: bool = False
     clarification_reason: str | None = None
+    clarification_question: str | None = None
 
 
 class ClassificationResult(BaseModel):

@@ -8,6 +8,7 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.governance.admission import is_blocking_clarification
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.orchestrator.prompting.prompts import build_direct_system_prompt
 from ai.shared.contracts.agents.definition import AgentDefinition
@@ -63,7 +64,7 @@ async def test_direct_executor_prepends_flux_identity_and_language_system_prompt
     sent = captured[0]
     assert isinstance(sent[0], SystemMessage)
     assert isinstance(sent[0].content, str)
-    assert "Flux AI Assistant" in sent[0].content
+    assert "AI assistant of Flux" in sent[0].content
     assert "same language" in sent[0].content
     assert "Tools currently visible to this response" in sent[0].content
     assert isinstance(sent[1], HumanMessage)
@@ -171,6 +172,7 @@ async def test_direct_executor_runs_llm_for_non_blocking_clarify_and_blocks_miss
         disposition="clarify",
         risk_level="write",
         clarification_reason="Target project is required",
+        clarification_question="Bạn muốn tạo task trong dự án nào?",
     )
     res_blocked = await nodes.direct_executor(
         {
@@ -180,5 +182,53 @@ async def test_direct_executor_runs_llm_for_non_blocking_clarify_and_blocks_miss
         },
         {},
     )
-    assert res_blocked["final_response"] == "Target project is required. Please provide space_id?"
+    assert res_blocked["final_response"] == "Bạn muốn tạo task trong dự án nào?"
     assert len(calls) == 1
+
+    # Without a user-facing question the model answers instead of leaking the internal reason.
+    unanswered = blocking.model_copy(
+        update={
+            "execution": blocking.execution.model_copy(update={"clarification_question": None})
+        }
+    )
+    res_fallback = await nodes.direct_executor(
+        {
+            "messages": [HumanMessage(content="Tạo task trong dự án")],
+            "classification_result": unanswered,
+            "round_count": 0,
+        },
+        {},
+    )
+    assert res_fallback["final_response"] == "LLM handled non-blocking request."
+    assert len(calls) == 2
+
+
+def test_clarification_blocks_only_when_execution_is_unsafe_or_impossible() -> None:
+    """Missing optional preferences on read-only drafting must not block the answer."""
+    drafting = ClassificationResult.from_flat(
+        intent="general_request",
+        ambiguity="medium",
+        missing_slots=("sections", "style"),
+        confidence=0.8,
+        disposition="clarify",
+        risk_level="read",
+    )
+    assert is_blocking_clarification(drafting) is False
+
+    research = ClassificationResult.from_flat(
+        intent="research",
+        ambiguity="medium",
+        missing_slots=("topic",),
+        confidence=0.8,
+        disposition="clarify",
+        risk_level="read",
+        requires_evidence=True,
+    )
+    assert is_blocking_clarification(research) is True
+
+    low_confidence = ClassificationResult.from_flat(
+        intent="general_request",
+        confidence=0.2,
+        disposition="clarify",
+    )
+    assert is_blocking_clarification(low_confidence) is True
