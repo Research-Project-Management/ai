@@ -14,7 +14,8 @@ import openai
 from fastapi import HTTPException, status
 
 from ai.shared.contracts.errors import CONTEXT_OVERFLOW_MARKERS, sanitize_error_message
-from ai.shared.contracts.output import ResponseEnvelope, ResponseError, ResponseMeta
+from ai.shared.contracts.output import AIResponse
+from ai.shared.output.response import assemble_error_response
 from ai.shared.resilience.contracts import CircuitOpenError
 
 logger = logging.getLogger(__name__)
@@ -45,20 +46,17 @@ class ClassifiedUpstreamError:
     retryable: bool = False
     retry_after: str | None = None
 
-    def to_response_envelope(self) -> ResponseEnvelope:
+    def to_response_envelope(self) -> AIResponse:
         """Build the canonical v2 error envelope without exposing provider details."""
         action = "retry" if self.retryable else "none"
         if self.code in {"upstream_authentication_error", "upstream_permission_error"}:
             action = "reauthenticate"
-        return ResponseEnvelope(
-            status="error",
-            error=ResponseError(
-                code=self.code,
-                message=self.message,
-                retryable=self.retryable,
-                action=action,
-            ),
-            meta=ResponseMeta(trace_id=self.trace_id),
+        return assemble_error_response(
+            code=self.code,
+            message=self.message,
+            trace_id=self.trace_id,
+            retryable=self.retryable,
+            action=action,
         )
 
     def to_http_exception(self) -> HTTPException:
@@ -85,6 +83,7 @@ class ClassifiedUpstreamError:
             "message": self.message,
             "is_byok": self.is_byok,
             "retryable": self.retryable,
+            "response": self.to_response_envelope().model_dump(mode="json"),
         }
         if self.retry_after is not None:
             payload["retry_after"] = self.retry_after

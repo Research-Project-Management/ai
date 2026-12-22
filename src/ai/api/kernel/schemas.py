@@ -8,9 +8,10 @@ from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.health import ComponentStatus
 from ai.shared.contracts.knowledge import KnowledgeHit
 from ai.shared.contracts.knowledge_ports import IngestionJobStatus, TimelineEventInput
-from ai.shared.contracts.output import AnswerEnvelope, ResponseEnvelope, ResponseMeta
+from ai.shared.contracts.output import AIResponse
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.catalog import ModelCatalogEntry
+from ai.shared.output.response import compile_response
 from ai.shared.resilience.mutations import RevertStepResult
 from ai.shared.workflow.rewind import CheckpointSummary
 
@@ -55,40 +56,38 @@ class ResumeRequest(BaseModel):
 
 
 class ChatResponse(BaseModel):
-    content: str
-    answer: AnswerEnvelope | None = None
-    route: str = "direct"
-    status: Literal["completed", "interrupted", "error"] = "completed"
+    model_config = ConfigDict(extra="ignore")
+
+    response: AIResponse | None = None
+    content: str = Field(default="", exclude=True)
+    route: str = Field(default="direct", exclude=True)
+    status: Literal["completed", "interrupted", "error"] = Field(default="completed", exclude=True)
     outcome: Literal[
         "completed", "needs_clarification", "abstained", "operational_error", "policy_blocked", "interrupted"
-    ] = "completed"
-    citations: list[dict[str, Any]] = Field(default_factory=list)
-    artifacts: dict[str, Any] = Field(default_factory=dict)
-    interrupts: list[Any] = Field(default_factory=list)
-    usage: RunUsage = Field(default_factory=RunUsage)
-    harness_telemetry: HarnessTelemetry = Field(default_factory=HarnessTelemetry)
-    stateless: bool = False
-    trace_id: str = ""
-    response: ResponseEnvelope | None = None
+    ] = Field(default="completed", exclude=True)
+    citations: list[dict[str, Any]] = Field(default_factory=list, exclude=True)
+    artifacts: dict[str, Any] = Field(default_factory=dict, exclude=True)
+    interrupts: list[Any] = Field(default_factory=list, exclude=True)
+    usage: RunUsage = Field(default_factory=RunUsage, exclude=True)
+    harness_telemetry: HarnessTelemetry = Field(default_factory=HarnessTelemetry, exclude=True)
+    stateless: bool = Field(default=False, exclude=True)
+    trace_id: str = Field(default="", exclude=True)
 
     @model_validator(mode="after")
     def _ensure_response_envelope(self) -> "ChatResponse":
         """Expose the canonical v2 envelope while preserving legacy fields."""
         if self.response is None:
-            self.response = ResponseEnvelope(
+            self.response = compile_response(
                 status=self.status,
-                data={
-                    "answer": self.answer.model_dump(mode="json") if self.answer is not None else None,
-                    "content": self.content,
-                    "route": self.route,
-                    "outcome": self.outcome,
-                    "citations": self.citations,
-                    "artifacts": self.artifacts,
-                },
-                meta=ResponseMeta(
-                    trace_id=self.trace_id,
-                    usage=self.usage.model_dump(mode="json"),
-                ),
+                content=self.content,
+                route=self.route,
+                outcome=self.outcome,
+                citations=self.citations,
+                artifacts=self.artifacts,
+                trace_id=self.trace_id,
+                usage=self.usage,
+                interrupts=self.interrupts,
+                stateless=self.stateless,
             )
         return self
 

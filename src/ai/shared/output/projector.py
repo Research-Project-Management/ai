@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 from ai.shared.contracts.output import (
+    AIResponse,
     AnswerBlock,
     AnswerClaim,
-    AnswerEnvelope,
     AnswerFollowUp,
+    AnswerProvenance,
+    AnswerQuality,
     AnswerUncertainty,
 )
 
@@ -60,7 +62,7 @@ def _claims(artifacts: Mapping[str, Any], citations: Sequence[Mapping[str, Any]]
             AnswerClaim(
                 id=str(raw.get("id") or f"claim_{index}"),
                 text=str(raw["text"]).strip(),
-                support=str(raw.get("support") or "supported"),
+                support=cast(Any, str(raw.get("support") or "supported")),
                 citation_ids=[value for value in linked_ids if value in citation_ids],
             )
         )
@@ -71,9 +73,9 @@ def _uncertainty(*, stance: str, artifacts: Mapping[str, Any]) -> AnswerUncertai
     raw = artifacts.get("uncertainty")
     if isinstance(raw, Mapping):
         return AnswerUncertainty(
-            level=str(raw.get("level") or "medium"),
-            reason=str(raw.get("reason") or "model_limit"),
-            user_action=str(raw.get("user_action") or "none"),
+            level=cast(Any, str(raw.get("level") or "medium")),
+            reason=cast(Any, str(raw.get("reason") or "model_limit")),
+            user_action=cast(Any, str(raw.get("user_action") or "none")),
         )
     if stance == "needs_clarification":
         return AnswerUncertainty(level="medium", reason="ambiguous_intent", user_action="clarify")
@@ -95,7 +97,7 @@ def _follow_up(artifacts: Mapping[str, Any]) -> AnswerFollowUp | None:
         return None
     options = raw.get("options")
     return AnswerFollowUp(
-        kind=kind,
+        kind=cast(Any, kind),
         question=str(raw.get("question") or "").strip() or None,
         options=[str(value).strip() for value in options if str(value).strip()]
         if isinstance(options, list)
@@ -109,15 +111,25 @@ def project_answer(
     status: str,
     citations: Sequence[Mapping[str, Any]] = (),
     artifacts: Mapping[str, Any] | None = None,
-) -> AnswerEnvelope:
+) -> AIResponse:
     """Build a stable answer envelope without inventing claims or evidence."""
     safe_artifacts = artifacts or {}
     normalized_citations = _citations(citations)
     claims = _claims(safe_artifacts, normalized_citations)
     stance = _stance(status=status, artifacts=safe_artifacts)
     block_type = "callout" if stance == "insufficient_evidence" else "paragraph"
-    return AnswerEnvelope(
-        stance=stance,
+    return AIResponse(
+        status="error" if status != "completed" else "completed",
+        kind=(
+            "clarification"
+            if stance == "needs_clarification"
+            else "refusal"
+            if stance == "refused"
+            else "research_answer"
+            if normalized_citations
+            else "conversation_answer"
+        ),
+        stance=cast(Any, stance),
         summary=_summary(content),
         blocks=[AnswerBlock(id="block_1", type=block_type, content=content.strip())]
         if content.strip()
@@ -126,6 +138,21 @@ def project_answer(
         citations=normalized_citations,
         uncertainty=_uncertainty(stance=stance, artifacts=safe_artifacts),
         follow_up=_follow_up(safe_artifacts),
+        provenance=AnswerProvenance(
+            agents=[str(safe_artifacts["agent"]) ]
+            if str(safe_artifacts.get("agent") or "").strip()
+            else [],
+            models=[str(safe_artifacts["model"]) ]
+            if str(safe_artifacts.get("model") or "").strip()
+            else [],
+            sources=[str(item["id"]) for item in normalized_citations if item.get("id")],
+            trace_id=str(safe_artifacts.get("trace_id") or ""),
+        ),
+        quality=AnswerQuality(
+            schema_valid=True,
+            grounded=bool(normalized_citations) and stance == "supported",
+            confidence=(0.9 if stance == "supported" and normalized_citations else 0.45),
+        ),
     )
 
 

@@ -13,6 +13,7 @@ from typing import Any
 from ai.shared.contracts.stream import (
     RunLifecycleStatus,
     RunStreamState,
+    StreamCursorExpiredError,
     StreamEnvelope,
 )
 
@@ -99,7 +100,13 @@ class MemoryStreamHub:
         if ch is None:
             return None
         last_seq = ch.events[-1].seq if ch.events else 0
-        return RunStreamState(run_id=ch.run_id, status=ch.status, last_seq=last_seq)
+        oldest_seq = ch.events[0].seq if ch.events else 0
+        return RunStreamState(
+            run_id=ch.run_id,
+            status=ch.status,
+            last_seq=last_seq,
+            oldest_seq=oldest_seq,
+        )
 
     async def subscribe(
         self,
@@ -113,6 +120,11 @@ class MemoryStreamHub:
             return
 
         cursor = max(0, after_seq)
+        if ch.events and cursor < ch.events[0].seq - 1:
+            raise StreamCursorExpiredError(
+                requested_seq=cursor,
+                oldest_seq=ch.events[0].seq,
+            )
         while True:
             async with ch.cond:
                 if ch.events and ch.events[-1].seq > cursor:

@@ -24,6 +24,7 @@ class DraftOutput(BaseModel):
 
 AnswerBlockType = Literal[
     "paragraph",
+    "heading",
     "bullets",
     "steps",
     "table",
@@ -31,6 +32,13 @@ AnswerBlockType = Literal[
     "quote",
     "callout",
     "question",
+    "citation",
+    "warning",
+    "uncertainty",
+    "diff",
+    "approval",
+    "progress",
+    "error",
 ]
 AnswerStance = Literal[
     "supported",
@@ -81,26 +89,69 @@ class AnswerFollowUp(BaseModel):
     options: list[str] = Field(default_factory=list)
 
 
-class AnswerEnvelope(BaseModel):
-    """Stable projection for UI and downstream clients, independent of provider output."""
+class AnswerProvenance(BaseModel):
+    """Traceable origin summary for a rendered answer."""
 
-    schema_version: Literal["chat.answer.v1"] = "chat.answer.v1"
-    stance: AnswerStance
-    summary: str
+    agents: list[str] = Field(default_factory=list)
+    models: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    trace_id: str = ""
+
+
+class AnswerQuality(BaseModel):
+    """Explicit quality signals; absence of evidence never becomes confidence."""
+
+    schema_valid: bool = True
+    grounded: bool = False
+    language: str | None = None
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class OutputValidation(BaseModel):
+    """Machine-readable validation result for task-specific output constraints."""
+
+    schema_valid: bool = True
+    constraints_passed: bool = True
+    checks: list[dict[str, Any]] = Field(default_factory=list)
+
+
+ResponseKind = Literal[
+    "conversation_answer",
+    "research_answer",
+    "comparison",
+    "clarification",
+    "citation_report",
+    "document_patch",
+    "action_proposal",
+    "action_result",
+    "refusal",
+    "uncertainty",
+    "error",
+]
+
+
+class AIResponse(BaseModel):
+    """Typed source of truth shared by HTTP, SSE, persistence, and UI adapters."""
+
+    kind: ResponseKind = "conversation_answer"
+    status: Literal["completed", "interrupted", "error"]
+    stance: AnswerStance | None = None
+    summary: str = ""
+    route: str = "direct"
+    outcome: str = "completed"
     blocks: list[AnswerBlock] = Field(default_factory=list)
     claims: list[AnswerClaim] = Field(default_factory=list)
     citations: list[dict[str, Any]] = Field(default_factory=list)
+    validation: OutputValidation = Field(default_factory=OutputValidation)
+    quality: AnswerQuality = Field(default_factory=AnswerQuality)
+    provenance: AnswerProvenance = Field(default_factory=AnswerProvenance)
+    error: ResponseError | None = None
     uncertainty: AnswerUncertainty | None = None
     follow_up: AnswerFollowUp | None = None
-
-
-class ResponseMeta(BaseModel):
-    """Operational metadata shared by success and error responses."""
-
-    trace_id: str = ""
-    latency_ms: float = Field(default=0.0, ge=0.0)
+    artifacts: dict[str, Any] = Field(default_factory=dict)
+    interrupts: list[Any] = Field(default_factory=list)
     usage: dict[str, Any] = Field(default_factory=dict)
-    attempts: list[dict[str, Any]] = Field(default_factory=list)
+    stateless: bool = False
 
 
 class ResponseError(BaseModel):
@@ -110,16 +161,6 @@ class ResponseError(BaseModel):
     message: str
     retryable: bool = False
     action: Literal["retry", "clarify", "provide_source", "reauthenticate", "none"] = "none"
-
-
-class ResponseEnvelope(BaseModel):
-    """Single transport envelope for future sync, SSE, frontend, and evaluator clients."""
-
-    schema_version: Literal["chat.response.v2"] = "chat.response.v2"
-    status: Literal["completed", "interrupted", "error"]
-    data: dict[str, Any] | None = None
-    error: ResponseError | None = None
-    meta: ResponseMeta = Field(default_factory=ResponseMeta)
 
 
 class OutputGuard(Protocol):
@@ -138,13 +179,15 @@ __all__ = [
     "AnswerBlockType",
     "AnswerClaim",
     "AnswerClaimSupport",
-    "AnswerEnvelope",
     "AnswerFollowUp",
+    "AnswerProvenance",
+    "AnswerQuality",
+    "AIResponse",
+    "OutputValidation",
+    "ResponseKind",
     "AnswerStance",
     "AnswerUncertainty",
     "DraftOutput",
     "OutputGuard",
-    "ResponseEnvelope",
     "ResponseError",
-    "ResponseMeta",
 ]

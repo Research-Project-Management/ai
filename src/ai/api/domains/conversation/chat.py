@@ -5,7 +5,7 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from dataclasses import replace
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import StreamingResponse
@@ -55,7 +55,7 @@ from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.grounding.release import release_answer
-from ai.shared.output.projector import project_answer
+from ai.shared.output.response import assemble_error_response, compile_response
 from ai.shared.resilience.deadline import with_deadline
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.token_budget import TokenBudget
@@ -153,11 +153,17 @@ async def _build_sync_response(
         if snapshot.interrupts:
             return ChatResponse(
                 content="",
-                answer=project_answer(
+                response=compile_response(
                     content="",
                     status="interrupted",
+                    route=route,
+                    outcome="interrupted",
                     citations=citations,
                     artifacts=artifacts,
+                    trace_id=prepared.space.trace_id,
+                    usage=usage,
+                    interrupts=[item.value for item in snapshot.interrupts],
+                    stateless=prepared.stateless,
                 ),
                 route=route,
                 status="interrupted",
@@ -173,15 +179,20 @@ async def _build_sync_response(
 
     return ChatResponse(
         content=final_response,
-        answer=project_answer(
+        response=compile_response(
             content=final_response,
             status="completed",
+            route=route,
+            outcome=cast(Any, _public_outcome(status="completed", artifacts=artifacts)),
             citations=citations,
             artifacts=artifacts,
+            trace_id=prepared.space.trace_id,
+            usage=usage,
+            stateless=prepared.stateless,
         ),
         route=route,
         status="completed",
-        outcome=_public_outcome(status="completed", artifacts=artifacts),
+        outcome=cast(Any, _public_outcome(status="completed", artifacts=artifacts)),
         citations=citations,
         artifacts=artifacts,
         usage=usage,
@@ -286,7 +297,7 @@ async def _invoke_prepared_sync(
         _apply_headers(response, rate_limit_headers(prepared.limit_result))
         return ChatResponse(
             content=prepared.command_reply,
-            answer=project_answer(content=prepared.command_reply, status="completed"),
+            response=compile_response(content=prepared.command_reply, status="completed"),
             route="command",
             status="completed",
             usage=RunUsage(),
@@ -330,14 +341,12 @@ async def _invoke_prepared_sync(
                 )
                 return ChatResponse(
                     content="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
-                    answer=project_answer(
-                        content="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
-                        status="error",
-                        artifacts={
-                            "abstained": False,
-                            "answer_outcome": "operational_error",
-                            "timeout": True,
-                        },
+                    response=assemble_error_response(
+                        code="tool_timeout",
+                        message="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+                        trace_id=prepared.space.trace_id,
+                        retryable=True,
+                        action="retry",
                     ),
                     route="orchestrator_timeout",
                     status="error",

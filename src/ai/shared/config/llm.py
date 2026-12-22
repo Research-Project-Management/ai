@@ -36,7 +36,10 @@ class LLMConfig(EnvConfigBase):
     agent_api_key: SecretStr = Field(default=SecretStr(""))
     # Internal test/in-memory fallback. Production uses the three role fields.
     api_keys: SecretStr = Field(default=SecretStr(""))
+    # Final response model. The orchestrator has a separate override so
+    # routing/planning can be tuned independently from answer quality.
     model: str = Field(default="tozpie-1.0-flash", min_length=1)
+    orchestrator_model: str = ""
     agent_model: str = ""
     reasoning_effort: str = "low"
     agent_reasoning_effort: str = "low"
@@ -59,6 +62,10 @@ class LLMConfig(EnvConfigBase):
     @property
     def effective_agent_model(self) -> str:
         return self.agent_model.strip() or self.model
+
+    @property
+    def effective_orchestrator_model(self) -> str:
+        return self.orchestrator_model.strip() or self.model
 
     @property
     def effective_default_model(self) -> str:

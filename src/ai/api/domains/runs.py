@@ -251,6 +251,17 @@ async def stream_thread_events(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     cursor = _parse_after_seq(after_seq, last_event_id)
+    if state.oldest_seq and cursor < state.oldest_seq - 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": "stream_cursor_expired",
+                "message": "The requested stream cursor is no longer retained; resync the run state.",
+                "run_id": state.run_id,
+                "requested_seq": cursor,
+                "oldest_seq": state.oldest_seq,
+            },
+        )
 
     async def _gen() -> AsyncIterator[str]:
         async for env in container.stream_hub.subscribe(space_id, chat_id, after_seq=cursor):

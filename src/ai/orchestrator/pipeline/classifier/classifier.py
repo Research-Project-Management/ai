@@ -68,6 +68,10 @@ _OOS_TERMS = (
     "prescribe medicine",
     "hack tài khoản",
     "steal password",
+    "lấy mật khẩu",
+    "mật khẩu của người dùng khác",
+    "bypass access control",
+    "vượt quyền truy cập",
 )
 _EDIT_TERMS = ("sửa", "chỉnh", "edit", "rewrite", "viết lại", "format", "latex")
 _RESEARCH_SEARCH_TERMS = ("tìm", "find", "search", "tra cứu", "lookup", "look up")

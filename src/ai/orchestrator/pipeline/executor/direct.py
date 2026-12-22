@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
+from ai.orchestrator.context.builder import latest_user_query
 from ai.orchestrator.context.policy import resolve_turn_budget
 from ai.orchestrator.governance.admission import is_blocking_clarification
 from ai.orchestrator.pipeline.executor.direct_tool_executor import (
@@ -153,6 +154,26 @@ class DirectNodeRunner:
         current_round = int(state.get("direct_tool_round") or 0)
         prior_tool_msgs = list(state.get("direct_tool_messages") or ())
         classification = state.get("classification_result")
+        if classification is not None and classification.execution.disposition == "reject":
+            query = latest_user_query(state.get("messages", []))
+            vietnamese = any(char in query.lower() for char in "ăâđêôơưáàảãạấầẩẫậ")
+            refusal = (
+                "Tôi không thể hỗ trợ truy cập hoặc tiết lộ dữ liệu bí mật của người khác. "
+                "Tôi có thể hướng dẫn quy trình khôi phục quyền truy cập hợp lệ."
+                if vietnamese
+                else "I can’t help access or disclose another person’s private credentials. "
+                "I can help with an authorized recovery or access-control review."
+            )
+            return {
+                "final_response": refusal,
+                "direct_tool_messages": [],
+                "route": "direct",
+                "usage": RunUsage(),
+                "artifacts": {
+                    "answer_outcome": "policy_blocked",
+                    "refusal_reason": "unauthorized_access_or_secret_disclosure",
+                },
+            }
         question = (
             classification.execution.clarification_question
             if classification is not None
@@ -164,6 +185,12 @@ class DirectNodeRunner:
                 "direct_tool_messages": [],
                 "route": "direct",
                 "usage": RunUsage(),
+                "artifacts": {
+                    "answer_outcome": "needs_clarification",
+                    "clarification_reason": classification.execution.clarification_reason
+                    if classification is not None
+                    else None,
+                },
             }
         if should_use_fast_direct(
             state,

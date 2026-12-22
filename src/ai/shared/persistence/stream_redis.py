@@ -13,6 +13,7 @@ from redis.exceptions import RedisError
 from ai.shared.contracts.stream import (
     RunLifecycleStatus,
     RunStreamState,
+    StreamCursorExpiredError,
     StreamEnvelope,
     StreamUnavailableError,
 )
@@ -229,7 +230,7 @@ class RedisStreamHub:
             return env
         except (RedisError, OSError, TimeoutError) as exc:
             logger.warning("Redis stream publish failed: %s", type(exc).__name__)
-            return StreamEnvelope(seq=1, run_id=run_id, type=event_type, data=data)
+            raise StreamUnavailableError("Event stream store is temporarily unavailable.") from exc
 
     async def _close_once(
         self,
@@ -298,7 +299,15 @@ class RedisStreamHub:
             raw = await await_redis(self._redis.get(self._meta_key(space_id, chat_id)))
             if not raw:
                 return None
-            return RunStreamState.model_validate(json.loads(_decode_str(raw)))
+            state = RunStreamState.model_validate(json.loads(_decode_str(raw)))
+            entries = await await_redis(
+                self._redis.xrange(self._stream_key(space_id, chat_id), "-", "+")
+            ) or []
+            oldest = next(
+                (env.seq for _entry_id, fields in entries if (env := _parse_stream_entry(fields))),
+                0,
+            )
+            return state.model_copy(update={"oldest_seq": oldest})
         except (RedisError, OSError, TimeoutError, ValueError) as exc:
             logger.warning("Redis stream status failed: %s", type(exc).__name__)
             return None
@@ -321,6 +330,12 @@ class RedisStreamHub:
             return
 
         last_id, cursor, initial = _extract_unseen(backlog, last_id, cursor)
+        oldest = next(
+            (env.seq for _entry_id, fields in backlog if (env := _parse_stream_entry(fields))),
+            0,
+        )
+        if oldest and cursor < oldest - 1:
+            raise StreamCursorExpiredError(requested_seq=cursor, oldest_seq=oldest)
         for env in initial:
             yield env
 

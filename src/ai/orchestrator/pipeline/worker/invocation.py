@@ -66,7 +66,7 @@ def make_specialist_node(
                     if hasattr(handler, "ainvoke")
                     else handler(state, attempt_config)
                 )
-                remaining = remaining_seconds(attempt_config)
+                remaining = remaining_seconds(cast(Any, attempt_config))
                 timeout_seconds = agent_definition.timeout_seconds
                 if remaining is not None:
                     timeout_seconds = min(timeout_seconds, remaining)

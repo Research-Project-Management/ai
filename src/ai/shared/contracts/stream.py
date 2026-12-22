@@ -16,11 +16,21 @@ class StreamUnavailableError(RuntimeError):
     """Raised when the backing event stream store cannot initialize a run stream."""
 
 
+class StreamCursorExpiredError(RuntimeError):
+    """Raised when a reconnect cursor is older than the retained event log."""
+
+    def __init__(self, *, requested_seq: int, oldest_seq: int) -> None:
+        super().__init__(f"Stream cursor {requested_seq} expired; oldest retained sequence is {oldest_seq}.")
+        self.requested_seq = requested_seq
+        self.oldest_seq = oldest_seq
+
+
 class StreamEnvelope(BaseModel):
     """Unified sequenced event envelope flowing from `ai/` through `backend/` to `frontend/`."""
 
     model_config = ConfigDict(frozen=True)
 
+    schema_version: Literal["chat.stream.v1"] = "chat.stream.v1"
     seq: int = Field(..., ge=1)
     run_id: str = Field(..., min_length=1)
     type: str = Field(..., min_length=1)
@@ -30,6 +40,7 @@ class StreamEnvelope(BaseModel):
     def to_sse(self) -> str:
         """Render as a W3C SSE frame carrying `id: <seq>` for `Last-Event-ID` resumption."""
         payload = {
+            "schema_version": self.schema_version,
             **self.data,
             "seq": self.seq,
             "run_id": self.run_id,
@@ -50,6 +61,7 @@ class RunStreamState(BaseModel):
     run_id: str = Field(..., min_length=1)
     status: RunLifecycleStatus = "running"
     last_seq: int = Field(default=0, ge=0)
+    oldest_seq: int = Field(default=0, ge=0)
 
 
 @runtime_checkable
@@ -120,6 +132,7 @@ __all__ = [
     "RunLifecycleStatus",
     "RunStreamHub",
     "RunStreamState",
+    "StreamCursorExpiredError",
     "StreamEnvelope",
     "StreamUnavailableError",
 ]

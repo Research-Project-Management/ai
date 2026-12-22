@@ -39,7 +39,7 @@ from ai.shared.contracts.runtime import RuntimePhase
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.llm.override import LLMOverride
-from ai.shared.output.projector import project_answer
+from ai.shared.output.response import assemble_error_response, compile_response
 from ai.shared.resilience.concurrency import ConcurrencyPermit
 from ai.shared.resilience.deadline import remaining_seconds
 from ai.shared.resilience.metrics import ToolExecutionMetrics
@@ -248,6 +248,14 @@ async def _handle_cancellation(
                 **({"artifacts": cancel_arts} if cancel_arts else {}),
                 "usage": final_usage.model_dump(),
                 "runtime_phase": "cancelled",
+                "response": compile_response(
+                    status="interrupted",
+                    content=partial,
+                    outcome="interrupted",
+                    artifacts=cancel_arts,
+                    trace_id=spec.trace_id,
+                    usage=final_usage,
+                ).model_dump(mode="json"),
             },
         )
     )
@@ -268,13 +276,20 @@ async def _emit_completion_or_interrupt(
     if spec.graph.checkpointer is not None:
         snapshot = await spec.graph.aget_state(spec.run_config)
         if snapshot.interrupts:
-            await finalize_once()
+            final_usage = await finalize_once()
             return (
                 "hitl.interrupted",
                 {
                     "trace_id": spec.trace_id,
                     "chat_id": spec.chat_id,
                     "interrupts": [item.value for item in snapshot.interrupts],
+                    "response": compile_response(
+                        status="interrupted",
+                        content="",
+                        outcome="interrupted",
+                        trace_id=spec.trace_id,
+                        usage=final_usage,
+                    ).model_dump(mode="json"),
                 },
             )
         values = snapshot.values or {}
@@ -307,12 +322,16 @@ async def _emit_completion_or_interrupt(
     )
     if revert_art is not None:
         artifacts = {**artifacts, "revertible_turn": revert_art}
-    answer = project_answer(
-        content=translator.observed_text,
+    response = compile_response(
         status="completed",
+        content=translator.observed_text,
+        route=route,
+        outcome="completed",
         citations=citations,
         artifacts=artifacts,
-    ).model_dump(mode="json")
+        trace_id=spec.trace_id,
+        usage=final_usage,
+    )
     return (
         "run.finished",
         {
@@ -320,7 +339,7 @@ async def _emit_completion_or_interrupt(
             "route": route,
             "reason": "completed",
             "citations": citations,
-            "answer": answer,
+            "response": response.model_dump(mode="json"),
             **({"artifacts": artifacts} if artifacts else {}),
             "usage": final_usage.model_dump(),
             "harness_telemetry": telemetry.model_dump(),
@@ -429,6 +448,13 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             if classified is not None:
                 yield "run.error", classified.to_sse_payload()
             else:
+                response = assemble_error_response(
+                    code="internal_error",
+                    message=_sanitize_sse_error(exc),
+                    trace_id=spec.trace_id,
+                    retryable=True,
+                    action="retry",
+                ).model_dump(mode="json")
                 yield (
                     "run.error",
                     {
@@ -437,6 +463,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
                         "message": _sanitize_sse_error(exc),
                         "is_byok": is_byok,
                         "retryable": True,
+                        "response": response,
                         "runtime_phase": "failed",
                     },
                 )

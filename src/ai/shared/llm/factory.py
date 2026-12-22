@@ -42,6 +42,8 @@ def resolve_role_model(config: LLMConfig, role: ModelRole, model: str | None) ->
         return model.strip()
     if role == "agent":
         return config.effective_agent_model
+    if role == "orchestrator":
+        return config.effective_orchestrator_model
     if role == "fallback":
         return config.effective_fallback_model
     return config.effective_default_model
