@@ -44,6 +44,7 @@ from ai.worker import _process_queued_message
 
 def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning_effort() -> None:
     cfg = LLMConfig(
+        _env_file=None,
         base_url="https://api.platform.example/v1",
         api_keys=SecretStr("key-1, key-2, key-3"),
         fallback_api_key=SecretStr(""),

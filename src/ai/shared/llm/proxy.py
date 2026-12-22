@@ -13,19 +13,25 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable, RunnableConfig
 
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.llm.errors import classify_upstream_failure, failure_metadata
 from ai.shared.llm.output import extract_text
 from ai.shared.resilience.audit_context import record_current_model_call
+from ai.shared.resilience.deadline import remaining_seconds
 
 ChatRunnable = Runnable[LanguageModelInput, AIMessage]
 
 
+def _failure_text(exc: BaseException) -> str:
+    metadata = failure_metadata(exc)
+    if metadata["kind"] == "unknown":
+        return f"{metadata['exception']}: {exc}"
+    return f"{metadata['kind']}:{metadata['exception']}"
+
+
 def _classify_upstream_error(exc: BaseException) -> tuple[bool, bool]:
     """Return `(is_rate_limit, is_failover_eligible)` for an LLM exception."""
-    status_code = getattr(exc, "status_code", None)
-    is_429 = status_code == 429 or "ratelimit" in type(exc).__name__.lower()
-    is_5xx = isinstance(status_code, int) and 500 <= status_code < 600
-    is_timeout = isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower()
-    return is_429, (is_429 or is_5xx or is_timeout)
+    failure = classify_upstream_failure(exc)
+    return failure.rate_limited, failure.retryable
 
 
 def _extract_token_counts(message: Any) -> tuple[int, int]:
@@ -71,7 +77,18 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         response: AIMessage | None = None
         ok = False
         try:
-            response = self._resolve_target().invoke(input, config=config, **kwargs)
+            target = self._resolve_target()
+            try:
+                response = target.invoke(input, config=config, **kwargs)
+            except Exception as exc:
+                is_429, can_failover = _classify_upstream_error(exc)
+                if not can_failover:
+                    raise
+                self._on_upstream_error(target, is_rate_limit=is_429)
+                alt = self._fallback_on_upstream_error(target, exc)
+                if alt is None or alt is target:
+                    raise
+                response = alt.invoke(input, config=config, **kwargs)
             ok = True
             return response
         finally:
@@ -137,7 +154,13 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         kwargs: dict[str, Any],
     ) -> AIMessage:
         sem = self._concurrency_semaphore()
-        timeout_seconds = self._request_timeout_seconds()
+        configured_timeout = self._request_timeout_seconds()
+        remaining = remaining_seconds(config)
+        timeout_seconds = configured_timeout
+        if remaining is not None:
+            timeout_seconds = remaining if timeout_seconds is None else min(timeout_seconds, remaining)
+        if timeout_seconds is not None and timeout_seconds <= 0:
+            raise TimeoutError("request deadline exhausted before provider call")
 
         async def _invoke() -> AIMessage:
             if sem is not None:
@@ -188,9 +211,9 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
                     fb_429, fb_fail = _classify_upstream_error(fb_exc)
                     if fb_fail:
                         self._on_upstream_error(alt, is_rate_limit=fb_429)
-                    err_msg = f"{type(fb_exc).__name__}: {fb_exc}"
+                    err_msg = _failure_text(fb_exc)
                     raise
-            err_msg = f"{type(exc).__name__}: {exc}"
+            err_msg = _failure_text(exc)
             raise
         finally:
             in_tok, out_tok = _extract_token_counts(response) if response is not None else (0, 0)
@@ -252,21 +275,76 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         closing = False
         sem = self._concurrency_semaphore()
         target: ChatRunnable | None = None
+        attempted_targets: set[int] = set()
+        stream_started = False
         try:
-            async with AsyncExitStack() as stack:
-                if sem is not None:
-                    await stack.enter_async_context(sem)
-                target = self._resolve_target()
-                async for chunk in target.astream(input, config=config, **kwargs):
-                    last_chunk = chunk
-                    c_in, c_out = _extract_token_counts(chunk)
-                    in_tok += c_in
-                    out_tok += c_out
-                    part = extract_text(getattr(chunk, "content", ""))
-                    if part:
-                        text_parts.append(part)
-                    yield chunk
-            ok = True
+            while True:
+                target = self._resolve_target() if not attempted_targets else target
+                if target is None or id(target) in attempted_targets:
+                    raise RuntimeError("no unused LLM target remains")
+                attempted_targets.add(id(target))
+                try:
+                    async with AsyncExitStack() as stack:
+                        if sem is not None:
+                            await stack.enter_async_context(sem)
+                        timeout_seconds = self._request_timeout_seconds()
+                        remaining = remaining_seconds(config)
+                        if remaining is not None:
+                            timeout_seconds = (
+                                remaining
+                                if timeout_seconds is None
+                                else min(timeout_seconds, remaining)
+                            )
+                        if timeout_seconds is not None and timeout_seconds <= 0:
+                            raise TimeoutError("request deadline exhausted before stream")
+
+                        target_ref = target
+
+                        async def _iterate(stream_target: ChatRunnable = target_ref) -> AsyncIterator[AIMessage]:
+                            async for item in stream_target.astream(input, config=config, **kwargs):
+                                yield item
+
+                        iterator = _iterate()
+                        if timeout_seconds is None:
+                            async for chunk in iterator:
+                                last_chunk = chunk
+                                stream_started = True
+                                c_in, c_out = _extract_token_counts(chunk)
+                                in_tok += c_in
+                                out_tok += c_out
+                                part = extract_text(getattr(chunk, "content", ""))
+                                if part:
+                                    text_parts.append(part)
+                                yield chunk
+                        else:
+                            async with asyncio.timeout(timeout_seconds):
+                                async for chunk in iterator:
+                                    last_chunk = chunk
+                                    stream_started = True
+                                    c_in, c_out = _extract_token_counts(chunk)
+                                    in_tok += c_in
+                                    out_tok += c_out
+                                    part = extract_text(getattr(chunk, "content", ""))
+                                    if part:
+                                        text_parts.append(part)
+                                    yield chunk
+                    ok = True
+                    break
+                except (GeneratorExit, asyncio.CancelledError):
+                    raise
+                except Exception as exc:
+                    is_429, can_failover = _classify_upstream_error(exc)
+                    if can_failover:
+                        self._on_upstream_error(target, is_rate_limit=is_429)
+                    alt = (
+                        self._fallback_on_upstream_error(target, exc)
+                        if can_failover and not stream_started
+                        else None
+                    )
+                    if alt is None or id(alt) in attempted_targets:
+                        err_msg = _failure_text(exc)
+                        raise
+                    target = alt
         except (GeneratorExit, asyncio.CancelledError):
             closing = True
             raise
@@ -276,7 +354,7 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
                 status_code == 429 or "ratelimit" in type(exc).__name__.lower()
             ):
                 self._on_rate_limit(target)
-            err_msg = f"{type(exc).__name__}: {exc}"
+            err_msg = _failure_text(exc)
             raise
         finally:
             self._record_metric(

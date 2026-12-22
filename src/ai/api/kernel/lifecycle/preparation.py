@@ -290,6 +290,23 @@ async def prepare_run_input(
             delta_messages,
             input_envelope=input_envelope,
         )
+        readiness = getattr(container.knowledge_store, "has_space_content", None)
+        if readiness is not None:
+            try:
+                corpus_ready = bool(await readiness(space_id=space.space_id))
+                graph_input["context"]["corpus_ready"] = corpus_ready
+                graph_input["input_envelope"] = input_envelope.model_copy(
+                    update={
+                        "request_context": {
+                            **input_envelope.request_context,
+                            "corpus_ready": corpus_ready,
+                        }
+                    }
+                )
+            except (OSError, RuntimeError, TimeoutError, ValueError):
+                # Unknown readiness is fail-closed: RAG must never execute without
+                # an authoritative positive corpus check.
+                graph_input["context"]["corpus_ready"] = None
         return PreparedRun(
             space=space,
             limit_result=limit_result,

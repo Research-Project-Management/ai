@@ -2,12 +2,13 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.health import ComponentStatus
 from ai.shared.contracts.knowledge import KnowledgeHit
 from ai.shared.contracts.knowledge_ports import IngestionJobStatus, TimelineEventInput
+from ai.shared.contracts.output import AnswerEnvelope, ResponseEnvelope, ResponseMeta
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.catalog import ModelCatalogEntry
 from ai.shared.resilience.mutations import RevertStepResult
@@ -55,8 +56,12 @@ class ResumeRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     content: str
+    answer: AnswerEnvelope | None = None
     route: str = "direct"
-    status: Literal["completed", "interrupted"] = "completed"
+    status: Literal["completed", "interrupted", "error"] = "completed"
+    outcome: Literal[
+        "completed", "needs_clarification", "abstained", "operational_error", "policy_blocked", "interrupted"
+    ] = "completed"
     citations: list[dict[str, Any]] = Field(default_factory=list)
     artifacts: dict[str, Any] = Field(default_factory=dict)
     interrupts: list[Any] = Field(default_factory=list)
@@ -64,6 +69,28 @@ class ChatResponse(BaseModel):
     harness_telemetry: HarnessTelemetry = Field(default_factory=HarnessTelemetry)
     stateless: bool = False
     trace_id: str = ""
+    response: ResponseEnvelope | None = None
+
+    @model_validator(mode="after")
+    def _ensure_response_envelope(self) -> "ChatResponse":
+        """Expose the canonical v2 envelope while preserving legacy fields."""
+        if self.response is None:
+            self.response = ResponseEnvelope(
+                status=self.status,
+                data={
+                    "answer": self.answer.model_dump(mode="json") if self.answer is not None else None,
+                    "content": self.content,
+                    "route": self.route,
+                    "outcome": self.outcome,
+                    "citations": self.citations,
+                    "artifacts": self.artifacts,
+                },
+                meta=ResponseMeta(
+                    trace_id=self.trace_id,
+                    usage=self.usage.model_dump(mode="json"),
+                ),
+            )
+        return self
 
 
 class HealthResponse(BaseModel):

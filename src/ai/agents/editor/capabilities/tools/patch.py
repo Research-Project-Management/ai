@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from pydantic import BaseModel, Field
@@ -21,6 +22,7 @@ from ai.agents.editor.domain.patching.pipeline import build_verified_patch
 
 logger = logging.getLogger(__name__)
 _LIVE_CONFLICT_LINE_RADIUS = 3
+_PRESENCE_CHECK_TIMEOUT_SECONDS = 2.0
 
 
 async def _detect_live_presence_conflicts(
@@ -34,7 +36,10 @@ async def _detect_live_presence_conflicts(
     if not isinstance(runtime.gateway, EditorPresenceGateway) or not runtime.scope.page_id.strip():
         return []
     try:
-        users = await runtime.gateway.get_presence(runtime.scope)
+        users = await asyncio.wait_for(
+            runtime.gateway.get_presence(runtime.scope),
+            timeout=_PRESENCE_CHECK_TIMEOUT_SECONDS,
+        )
     except (EditorGatewayError, OSError, TimeoutError) as exc:
         logger.debug("Presence check skipped for patch conflict guard: %s", exc)
         return []

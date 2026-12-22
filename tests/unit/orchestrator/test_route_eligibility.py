@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+from ai.orchestrator.governance.route_eligibility import enforce_route_eligibility
+from ai.shared.contracts.agents.assignment import AgentTaskAssignment
+from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
+from ai.shared.contracts.classification import ClassificationResult
+from ai.shared.contracts.routing.decision import RouteDecision
+
+
+def _registry(*names: AgentName) -> AgentRegistry:
+    from ai.shared.contracts.agents.definition import AgentDefinition
+
+    return AgentRegistry(
+        AgentDefinition(name=name.value, description=name.value, handler=lambda _: None)
+        for name in names
+    )
+
+
+def _decision() -> RouteDecision:
+    return RouteDecision(
+        mode="delegate",
+        disposition="workflow",
+        targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction="answer"),),
+    )
+
+
+def test_rag_requires_ready_corpus() -> None:
+    result = enforce_route_eligibility(
+        _decision(),
+        request_context={"corpus_ready": False},
+        classification=None,
+        registry=_registry(AgentName.RAG),
+    )
+    assert result.mode == "direct"
+    assert not result.targets
+    assert "corpus unavailable" in result.reasoning
+
+
+def test_evidence_request_without_space_corpus_uses_web_search() -> None:
+    classification = ClassificationResult.from_flat(
+        intent="research",
+        execution_mode="delegate",
+        disposition="workflow",
+        requires_evidence=True,
+    )
+    result = enforce_route_eligibility(
+        _decision(),
+        request_context={"corpus_ready": False},
+        classification=classification,
+        registry=_registry(AgentName.RAG, AgentName.WEB_SEARCH),
+    )
+    assert result.targets[0].agent == AgentName.WEB_SEARCH
+
+
+def test_space_grounding_without_corpus_requires_attachment() -> None:
+    result = enforce_route_eligibility(
+        _decision(),
+        request_context={"corpus_ready": False, "evidence_scope": "space"},
+        classification=None,
+        registry=_registry(AgentName.RAG, AgentName.WEB_SEARCH),
+    )
+    assert result.mode == "direct"
+    assert result.disposition == "clarify"
+
+
+def test_unknown_readiness_blocks_existing_rag_route() -> None:
+    result = enforce_route_eligibility(
+        _decision(),
+        request_context={"corpus_ready": None},
+        classification=None,
+        registry=_registry(AgentName.RAG),
+    )
+    assert result.mode == "direct"
+    assert not result.targets

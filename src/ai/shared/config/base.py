@@ -1,13 +1,19 @@
 """Base configuration class for immutable, environment-backed settings."""
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_AI_REPO_ROOT = Path(__file__).resolve().parents[4]
+_ENV_FILE = _AI_REPO_ROOT / ".env"
 
 
 class EnvConfigBase(BaseSettings):
     """Canonical base class shared by all domain config models."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Startup must not depend on the process current working directory.
+        env_file=str(_ENV_FILE),
         env_file_encoding="utf-8",
         extra="ignore",
         frozen=True,

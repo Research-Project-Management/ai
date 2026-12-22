@@ -9,6 +9,7 @@ from ai.harness.governance.governor import format_round_signature
 from ai.harness.governance.policy import PolicyContext
 from ai.orchestrator.context.builder import latest_user_query
 from ai.orchestrator.governance.admission import apply_classification_to_routing
+from ai.orchestrator.governance.route_eligibility import enforce_route_eligibility
 from ai.orchestrator.runtime.round import build_delegation_plan
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -215,6 +216,12 @@ async def supervise(owner: Any, state: WorkflowState, config: RunnableConfig) ->
         registry=authorized_registry,
         prior_outputs=prior_outputs,
         remaining_stages=state.get("remaining_stages"),
+    )
+    decision = enforce_route_eligibility(
+        decision,
+        request_context=req_ctx,
+        classification=classification,
+        registry=authorized_registry,
     )
     if was_adjusted:
         policy_adjusted = 1

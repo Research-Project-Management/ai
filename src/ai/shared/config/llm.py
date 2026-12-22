@@ -133,7 +133,12 @@ class LLMConfig(EnvConfigBase):
 
     @property
     def has_fallback(self) -> bool:
-        return bool(self.fallback_api_key.get_secret_value().strip())
+        """Return true only when a complete, explicit fallback target is configured."""
+        return bool(
+            self.fallback_base_url.strip()
+            and self.fallback_api_key.get_secret_value().strip()
+            and self.effective_fallback_model.strip()
+        )
 
     @field_validator(
         "base_url",

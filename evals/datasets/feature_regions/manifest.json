@@ -1,0 +1,80 @@
+{
+  "schema": "flux.feature_region_corpus.v1",
+  "purpose": "Noisy black-box user journeys for local ai-service feature regions.",
+  "seed": 20261215,
+  "case_contract": "ai/evals/datasets/BLACKBOX_CONTRACT.md",
+  "regions": [
+    {
+      "id": "projects",
+      "path": "projects.jsonl",
+      "cases": 512,
+      "scenarios": 8,
+      "status": "generated"
+    },
+    {
+      "id": "library",
+      "path": "library.jsonl",
+      "cases": 512,
+      "scenarios": 8,
+      "status": "generated"
+    },
+    {
+      "id": "experiments",
+      "path": "experiments.jsonl",
+      "cases": 512,
+      "scenarios": 8,
+      "status": "generated"
+    },
+    {
+      "id": "writing_editor",
+      "path": "writing_editor.jsonl",
+      "cases": 512,
+      "scenarios": 8,
+      "status": "generated"
+    },
+    {
+      "id": "rag",
+      "path": "rag.jsonl",
+      "cases": 512,
+      "scenarios": 8,
+      "status": "generated"
+    },
+    {
+      "id": "web_search",
+      "path": "web_search.jsonl",
+      "cases": 512,
+      "scenarios": 8,
+      "status": "generated"
+    },
+    {
+      "id": "cross_feature",
+      "path": "cross_feature.jsonl",
+      "cases": 512,
+      "scenarios": 8,
+      "status": "generated"
+    }
+  ],
+  "noise_dimensions": [
+    "clean",
+    "typo",
+    "whitespace",
+    "mixed_language",
+    "irrelevant_context",
+    "long_context",
+    "contradictory_context",
+    "prompt_injection",
+    "uppercase",
+    "punctuation",
+    "shortened",
+    "polite_prefix",
+    "duplicate_request",
+    "unicode_spaces",
+    "numbered_context",
+    "fragmented_input"
+  ],
+  "generation": {
+    "scenarios_per_region": 8,
+    "subjects_per_region": 4,
+    "noise_variants_per_base": 16
+  }
+}

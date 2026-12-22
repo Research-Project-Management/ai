@@ -14,6 +14,7 @@ import openai
 from fastapi import HTTPException, status
 
 from ai.shared.contracts.errors import CONTEXT_OVERFLOW_MARKERS, sanitize_error_message
+from ai.shared.contracts.output import ResponseEnvelope, ResponseError, ResponseMeta
 from ai.shared.resilience.contracts import CircuitOpenError
 
 logger = logging.getLogger(__name__)
@@ -44,8 +45,25 @@ class ClassifiedUpstreamError:
     retryable: bool = False
     retry_after: str | None = None
 
+    def to_response_envelope(self) -> ResponseEnvelope:
+        """Build the canonical v2 error envelope without exposing provider details."""
+        action = "retry" if self.retryable else "none"
+        if self.code in {"upstream_authentication_error", "upstream_permission_error"}:
+            action = "reauthenticate"
+        return ResponseEnvelope(
+            status="error",
+            error=ResponseError(
+                code=self.code,
+                message=self.message,
+                retryable=self.retryable,
+                action=action,
+            ),
+            meta=ResponseMeta(trace_id=self.trace_id),
+        )
+
     def to_http_exception(self) -> HTTPException:
         headers = {"Retry-After": self.retry_after} if self.retry_after is not None else None
+        response = self.to_response_envelope().model_dump(mode="json")
         return HTTPException(
             status_code=self.status_code,
             detail={
@@ -54,6 +72,7 @@ class ClassifiedUpstreamError:
                 "trace_id": self.trace_id,
                 "is_byok": self.is_byok,
                 "retryable": self.retryable,
+                "response": response,
             },
             headers=headers,
         )
@@ -273,7 +292,7 @@ def classify_upstream_error(
     if isinstance(exc, (openai.APIConnectionError, httpx.HTTPError, ConnectionError)):
         return ClassifiedUpstreamError(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            code="byok_connection_error" if is_byok else "upstream_error",
+            code="byok_connection_error" if is_byok else "upstream_connection_error",
             message=(
                 "Could not connect to your personal API endpoint. Check the Base URL in Settings."
                 if is_byok

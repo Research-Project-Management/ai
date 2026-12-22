@@ -119,6 +119,10 @@ def test_chat_sync_translates_upstream_503_and_releases_thread_lease() -> None:
         detail = r1.json()["detail"]
         assert detail["error"] == "upstream_unavailable"
         assert detail["trace_id"] == "trace-503"
+        assert detail["response"]["schema_version"] == "chat.response.v2"
+        assert detail["response"]["status"] == "error"
+        assert detail["response"]["error"]["code"] == "upstream_unavailable"
+        assert detail["response"]["meta"]["trace_id"] == "trace-503"
 
         # Lease must be released so the immediate retry does not get 409 thread_busy.
         r2 = client.post("/chat/sync", json=payload, headers=_HEADERS)
@@ -172,6 +176,13 @@ def test_translate_upstream_error_auth_circuit_and_non_upstream_passthrough() ->
     sys_err = translate_upstream_error(auth_exc, trace_id="t2", is_byok=False)
     assert sys_err is not None
     assert sys_err.status_code == 502
+
+    connection_err = translate_upstream_error(
+        httpx.ConnectError("DNS lookup failed"), trace_id="t-connection"
+    )
+    assert connection_err is not None
+    assert connection_err.detail["error"] == "upstream_connection_error"
+    assert connection_err.detail["retryable"] is True
 
     cb_err = translate_upstream_error(CircuitOpenError("llm", 12.2), trace_id="t3")
     assert cb_err is not None

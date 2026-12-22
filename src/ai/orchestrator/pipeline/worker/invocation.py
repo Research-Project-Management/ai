@@ -18,6 +18,7 @@ from ai.shared.contracts.errors import BackendGatewayError
 from ai.shared.contracts.interaction import coerce_todo_items
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.output import with_nostream, without_nostream
+from ai.shared.resilience.deadline import remaining_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +66,13 @@ def make_specialist_node(
                     if hasattr(handler, "ainvoke")
                     else handler(state, attempt_config)
                 )
-                raw_result = await asyncio.wait_for(coro, timeout=agent_definition.timeout_seconds)
+                remaining = remaining_seconds(attempt_config)
+                timeout_seconds = agent_definition.timeout_seconds
+                if remaining is not None:
+                    timeout_seconds = min(timeout_seconds, remaining)
+                if timeout_seconds <= 0:
+                    raise TimeoutError("request deadline exhausted before specialist call")
+                raw_result = await asyncio.wait_for(coro, timeout=timeout_seconds)
                 out = normalize_agent_output(agent_definition.name, raw_result)
             except GraphBubbleUp:
                 raise

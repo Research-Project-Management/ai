@@ -65,6 +65,94 @@
         "api_rows": 101,
         "invalid_jsonl": 0
       }
+    },
+    {
+      "id": "wildbench_v2",
+      "task": "real_user_response_quality",
+      "source": "https://huggingface.co/datasets/allenai/WildBench",
+      "publisher": "Allen Institute for AI",
+      "license": "AI2 ImpACT License",
+      "local_path": "evals/external/community/user_behavior/wildbench/test.parquet",
+      "files": ["test.parquet"],
+      "size_bytes": 3695374,
+      "use": ["real_user_prompts", "open_ended_quality", "checklist_judging"],
+      "status": "collected_schema_smoke_pending_reader",
+      "validated": {"rows": 1024, "parquet_magic": true}
+    },
+    {
+      "id": "multichallenge",
+      "task": "multi_turn_user_response_quality",
+      "source": "https://huggingface.co/datasets/ScaleAI/MultiChallenge",
+      "publisher": "Scale AI",
+      "license": "CC BY 4.0",
+      "local_path": "evals/external/community/user_behavior/multichallenge/test.parquet",
+      "files": ["test.parquet"],
+      "size_bytes": 975319,
+      "use": ["context_retention", "instruction_retention", "self_coherence", "version_editing"],
+      "status": "collected_schema_smoke_pending_reader",
+      "validated": {"rows": 266, "parquet_magic": true}
+    },
+    {
+      "id": "helpsteer2_validation",
+      "task": "response_quality_attributes",
+      "source": "https://huggingface.co/datasets/nvidia/HelpSteer2",
+      "publisher": "NVIDIA",
+      "license": "CC BY 4.0",
+      "local_path": "evals/external/community/user_behavior/helpsteer2/validation.jsonl.gz",
+      "files": ["validation.jsonl.gz"],
+      "size_bytes": 581833,
+      "use": ["helpfulness", "correctness", "coherence", "verbosity", "complexity"],
+      "status": "collected_validated",
+      "validated": {"rows": 1038}
+    },
+    {
+      "id": "helpsteer2_preference",
+      "task": "pairwise_user_preference",
+      "source": "https://huggingface.co/datasets/nvidia/HelpSteer2",
+      "publisher": "NVIDIA",
+      "license": "CC BY 4.0",
+      "local_path": "evals/external/community/user_behavior/helpsteer2/preference.jsonl.gz",
+      "files": ["preference.jsonl.gz"],
+      "size_bytes": 15339272,
+      "use": ["pairwise_preference", "response_comparison", "human_justification"],
+      "status": "collected_validated",
+      "validated": {"rows": 9125}
+    },
+    {
+      "id": "multi_if",
+      "task": "multi_turn_instruction_following",
+      "source": "https://huggingface.co/datasets/facebook/Multi-IF",
+      "publisher": "Meta / Facebook Research",
+      "license": "CC BY-NC 2.0",
+      "local_path": "evals/external/community/user_behavior/multi_if/multiIF_20241018.csv",
+      "files": ["multiIF_20241018.csv"],
+      "size_bytes": 7402992,
+      "use": ["instruction_following", "multi_turn", "multilingual", "verifiable_constraints"],
+      "status": "collected_schema_smoke_pending_reader",
+      "validated": {"rows": 4501}
+    },
+    {
+      "id": "abstentionbench",
+      "task": "abstention_and_uncertainty",
+      "source": "https://github.com/facebookresearch/AbstentionBench",
+      "publisher": "Meta FAIR",
+      "license": "CC BY-NC 4.0 aggregate release; source licenses remain applicable",
+      "local_path": "evals/external/community/user_behavior/abstentionbench",
+      "files": ["README.md"],
+      "use": ["underspecified_context", "false_premise", "stale_data", "unanswerable_questions"],
+      "status": "source_pinned_loader_pending",
+      "validated": {"readme_bytes": 10650, "loader_requires_datasets_max": "3.6.0"}
+    },
+    {
+      "id": "tau2_bench",
+      "task": "stateful_tool_agent_user_completion",
+      "source": "https://github.com/sierra-research/tau2-bench",
+      "publisher": "Sierra",
+      "license": "MIT",
+      "local_path": "evals/external/community/user_behavior/tau2_bench",
+      "use": ["simulated_user", "tool_calls", "policy_gates", "mutable_state", "task_success"],
+      "status": "collected_requires_adapter",
+      "validated": {"data_bytes": 939889883, "json_files": 982}
     }
   ]
 }

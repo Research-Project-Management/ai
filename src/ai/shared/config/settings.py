@@ -13,6 +13,7 @@ from ai.shared.config.agents import (
     ProjectConfig,
 )
 from ai.shared.config.byok_budget import ByokBudgetConfig
+from ai.shared.config.chat import ChatConfig
 from ai.shared.config.database import DatabaseConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
@@ -47,6 +48,7 @@ class Settings(BaseModel):
     rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
     token_budget: TokenBudgetConfig = Field(default_factory=TokenBudgetConfig)
     byok_budget: ByokBudgetConfig = Field(default_factory=ByokBudgetConfig)
+    chat: ChatConfig = Field(default_factory=ChatConfig)
     ingestion: IngestionConfig = Field(default_factory=IngestionConfig)
     rerank: RerankConfig = Field(default_factory=RerankConfig)
     rag: RagConfig = Field(default_factory=RagConfig)

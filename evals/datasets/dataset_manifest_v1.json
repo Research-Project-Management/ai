@@ -94,6 +94,18 @@
       "covers": ["faithfulness", "unanswerable", "multi_hop_research"],
       "source": ["Salesforce FaithEval", "Google FRAMES"],
       "requires_real_llm": true
+    },
+    {
+      "id": "feature_region_user_corpus_v1",
+      "path": "evals/datasets/feature_regions/manifest.json",
+      "kind": "synthetic_blackbox_user_journeys",
+      "status": "generated_ready_for_local_runner",
+      "cases": 3584,
+      "regions": ["projects", "library", "experiments", "writing_editor", "rag", "web_search", "cross_feature"],
+      "covers": ["noisy_input", "clarification", "abstention", "grounding", "tool_routing", "mutation_approval", "handoff", "prompt_injection"],
+      "requires_real_llm": true,
+      "requires_backend_tools": true,
+      "source": "Flux synthetic business contracts; deterministic seed 20261215"
     }
   ]
 }

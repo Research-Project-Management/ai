@@ -39,7 +39,9 @@ from ai.shared.contracts.runtime import RuntimePhase
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.llm.override import LLMOverride
+from ai.shared.output.projector import project_answer
 from ai.shared.resilience.concurrency import ConcurrencyPermit
+from ai.shared.resilience.deadline import remaining_seconds
 from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
@@ -305,6 +307,12 @@ async def _emit_completion_or_interrupt(
     )
     if revert_art is not None:
         artifacts = {**artifacts, "revertible_turn": revert_art}
+    answer = project_answer(
+        content=translator.observed_text,
+        status="completed",
+        citations=citations,
+        artifacts=artifacts,
+    ).model_dump(mode="json")
     return (
         "run.finished",
         {
@@ -312,6 +320,7 @@ async def _emit_completion_or_interrupt(
             "route": route,
             "reason": "completed",
             "citations": citations,
+            "answer": answer,
             **({"artifacts": artifacts} if artifacts else {}),
             "usage": final_usage.model_dump(),
             "harness_telemetry": telemetry.model_dump(),
@@ -361,6 +370,20 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
         )
     yield "run.started", started_payload
 
+    async def _bounded_graph_events() -> AsyncIterator[Any]:
+        """Apply the request deadline to graph work beyond individual LLM calls."""
+        event_stream = spec.graph.astream_events(
+            spec.graph_input, config=spec.run_config, version="v2"
+        )
+        deadline = remaining_seconds(spec.run_config)
+        if deadline is None:
+            async for event in event_stream:
+                yield event
+            return
+        async with asyncio.timeout(deadline):
+            async for event in event_stream:
+                yield event
+
     with bind_run_context(
         delegation_token=spec.delegation_token,
         llm_override=spec.llm_override,
@@ -371,9 +394,7 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
         trace_id=spec.trace_id,
     ):
         try:
-            async for event in spec.graph.astream_events(
-                spec.graph_input, config=spec.run_config, version="v2"
-            ):
+            async for event in _bounded_graph_events():
                 _record_graph_span(spec.trace_recorder, event, graph_span_starts)
                 if spec.cancel_registry is not None and spec.space_id:
                     now = time.monotonic()

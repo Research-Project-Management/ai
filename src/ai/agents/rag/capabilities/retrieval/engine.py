@@ -269,7 +269,7 @@ class RetrievalEngine:
                         max_retries=0,
                         tool_name="knowledge_search",
                     )
-                except (TimeoutError, OSError) as exc:
+                except _RETRIEVAL_DEGRADED_ERRORS as exc:
                     _LOGGER.warning(
                         "Knowledge retrieval degraded for space=%s query=%r: %s",
                         query.space_id,

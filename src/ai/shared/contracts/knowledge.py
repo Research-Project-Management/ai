@@ -78,6 +78,10 @@ class KnowledgeStore(Protocol):
         """Return True when at least one chunk exists for `source_id` in `space_id`."""
         ...
 
+    async def has_space_content(self, *, space_id: str) -> bool:
+        """Return True when the space has at least one indexed knowledge chunk."""
+        ...
+
     async def search(
         self,
         *,

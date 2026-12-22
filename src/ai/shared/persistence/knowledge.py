@@ -296,6 +296,23 @@ class QdrantKnowledgeStore:
         )
         return res.count > 0
 
+    async def has_space_content(self, *, space_id: str) -> bool:
+        """Return True when at least one indexed chunk exists in the space."""
+        await self._ensure_collection()
+        res = await self._qdrant.count(
+            collection_name=self._target,
+            count_filter=models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="space_id",
+                        match=models.MatchValue(value=space_id),
+                    )
+                ]
+            ),
+            exact=False,
+        )
+        return res.count > 0
+
     async def has_source_snapshot(
         self,
         *,

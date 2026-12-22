@@ -347,6 +347,7 @@ def build_lifespan(
                     infra.redis,
                     infra.qdrant,
                     redis_cache_client=infra.redis_cache,
+                    llm_config=settings.llm,
                 )
             )
 

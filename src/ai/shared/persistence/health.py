@@ -1,8 +1,10 @@
 """Deep infrastructure health probes and concurrent evaluator."""
 
 import asyncio
+import socket
 import time
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 import httpx
 import psycopg
@@ -14,6 +16,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ai.shared.config.database import DatabaseConfig
+from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.health import ComponentStatus, HealthProbe
 from ai.shared.persistence.redis import await_redis
 from ai.shared.resilience.health_runner import evaluate_health
@@ -184,6 +187,59 @@ class RedisProbe:
         )
 
 
+class LLMEndpointProbe:
+    """Readiness probe for provider DNS/TCP reachability without spending an LLM call."""
+
+    name = "llm_provider"
+
+    def __init__(self, config: LLMConfig) -> None:
+        self._config = config
+
+    @property
+    def required(self) -> bool:
+        return bool(self._config.base_url.strip() and self._config.role_api_key_pool("default"))
+
+    async def check(self) -> ComponentStatus:
+        start = time.perf_counter()
+        parsed = urlparse(self._config.base_url.strip())
+        host = parsed.hostname
+        if not self.required:
+            return ComponentStatus(
+                name=self.name,
+                status="disabled",
+                required=False,
+                latency_ms=_elapsed_ms(start),
+                detail="LLM provider is not configured",
+            )
+        if not host:
+            return ComponentStatus(
+                name=self.name,
+                status="degraded",
+                required=True,
+                latency_ms=_elapsed_ms(start),
+                detail="LLM provider URL has no hostname",
+            )
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        try:
+            await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except (OSError, ValueError) as exc:
+            # Readiness converts DNS failures into a component status so callers get a stable 503.
+            return ComponentStatus(
+                name=self.name,
+                status="degraded",
+                required=True,
+                latency_ms=_elapsed_ms(start),
+                detail=f"provider {type(exc).__name__}: DNS target unreachable",
+            )
+        return ComponentStatus(
+            name=self.name,
+            status="ok",
+            required=True,
+            latency_ms=_elapsed_ms(start),
+            detail="provider hostname resolves",
+        )
+
+
 class QdrantProbe:
     """Health probe issuing `get_collections` against Qdrant."""
 
@@ -248,8 +304,9 @@ def build_infrastructure_probes(
     qdrant_client: AsyncQdrantClient | None,
     *,
     redis_cache_client: Redis | None = None,
+    llm_config: LLMConfig | None = None,
 ) -> tuple[HealthProbe, ...]:
-    """Assemble PostgreSQL, Redis, optional cache Redis, and Qdrant health probes."""
+    """Assemble persistence and provider reachability probes."""
     probes: list[HealthProbe] = [
         PostgresCheckpointerProbe(
             checkpointer,
@@ -274,6 +331,8 @@ def build_infrastructure_probes(
             configured=database_config.qdrant.is_configured,
         )
     )
+    if llm_config is not None:
+        probes.append(LLMEndpointProbe(llm_config))
     return tuple(probes)
 
 
@@ -281,6 +340,7 @@ __all__ = [
     "PostgresCheckpointerProbe",
     "QdrantProbe",
     "RedisProbe",
+    "LLMEndpointProbe",
     "build_infrastructure_probes",
     "evaluate_health",
 ]

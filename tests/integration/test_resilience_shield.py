@@ -354,7 +354,9 @@ async def test_github_artifact_client_cache_and_circuit_breaker() -> None:
 
 def test_llm_config_key_pool_and_fallback_chain() -> None:
     cfg = LLMConfig(
+        _env_file=None,
         api_keys=SecretStr("key-primary, key-backup-1, key-backup-2, key-primary"),
+        fallback_base_url="https://fallback.example/v1",
         fallback_api_key=SecretStr("key-provider-fallback"),
         fallback_model="fallback-model-v1",
     )
@@ -441,6 +443,7 @@ def test_provider_attempt_timeout_leaves_budget_for_fallback() -> None:
 
 def test_build_chat_model_per_role_base_url_and_api_key() -> None:
     cfg = LLMConfig(
+        _env_file=None,
         base_url="https://primary.example/v1",
         api_keys=SecretStr("sk-default-key"),
         model="model-default",
@@ -471,6 +474,7 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
 
     # When role keys/URLs are unset, all roles fall back to primary pool and base URL
     shared_cfg = LLMConfig(
+        _env_file=None,
         base_url="https://shared.example/v1",
         api_keys=SecretStr("sk-shared-key"),
         model="model-shared",

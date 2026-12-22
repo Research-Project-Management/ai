@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Request, Response
@@ -54,10 +55,28 @@ from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.grounding.release import release_answer
+from ai.shared.output.projector import project_answer
+from ai.shared.resilience.deadline import with_deadline
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.token_budget import TokenBudget
 
 logger = logging.getLogger(__name__)
+
+
+def _public_outcome(*, status: str, artifacts: dict[str, Any]) -> str:
+    """Expose one stable user-facing outcome instead of leaking internal labels."""
+    if status == "interrupted":
+        return "interrupted"
+    raw = str(artifacts.get("answer_outcome") or "")
+    if raw == "operational_error" or artifacts.get("timeout") is True:
+        return "operational_error"
+    if artifacts.get("abstained") is True or raw in {"insufficient", "abstain"}:
+        return "abstained"
+    if raw in {"needs_clarification", "clarify"}:
+        return "needs_clarification"
+    if raw in {"policy_blocked", "blocked"}:
+        return "policy_blocked"
+    return "completed"
 router = APIRouter(tags=["chat"], dependencies=[Depends(verify_internal_key)])
 
 
@@ -134,8 +153,15 @@ async def _build_sync_response(
         if snapshot.interrupts:
             return ChatResponse(
                 content="",
+                answer=project_answer(
+                    content="",
+                    status="interrupted",
+                    citations=citations,
+                    artifacts=artifacts,
+                ),
                 route=route,
                 status="interrupted",
+                outcome="interrupted",
                 citations=citations,
                 artifacts=artifacts,
                 interrupts=[item.value for item in snapshot.interrupts],
@@ -147,8 +173,15 @@ async def _build_sync_response(
 
     return ChatResponse(
         content=final_response,
+        answer=project_answer(
+            content=final_response,
+            status="completed",
+            citations=citations,
+            artifacts=artifacts,
+        ),
         route=route,
         status="completed",
+        outcome=_public_outcome(status="completed", artifacts=artifacts),
         citations=citations,
         artifacts=artifacts,
         usage=usage,
@@ -178,6 +211,11 @@ async def _stream_prepared_run(
             media_type="text/event-stream",
             headers=_sse_headers(prepared.limit_result),
         )
+
+    prepared = replace(
+        prepared,
+        run_config=with_deadline(prepared.run_config, container.settings.chat.timeout_seconds),
+    )
 
     if not prepared.stateless and prepared.space.chat_id.strip():
         await start_background_run(
@@ -248,6 +286,7 @@ async def _invoke_prepared_sync(
         _apply_headers(response, rate_limit_headers(prepared.limit_result))
         return ChatResponse(
             content=prepared.command_reply,
+            answer=project_answer(content=prepared.command_reply, status="completed"),
             route="command",
             status="completed",
             usage=RunUsage(),
@@ -276,23 +315,36 @@ async def _invoke_prepared_sync(
             ),
         ):
             try:
+                run_config = with_deadline(
+                    prepared.run_config, container.settings.chat.timeout_seconds
+                )
                 result = await asyncio.wait_for(
-                    prepared.graph.ainvoke(prepared.graph_input, config=prepared.run_config),
-                    timeout=container.settings.rag.timeout_seconds,
+                    prepared.graph.ainvoke(prepared.graph_input, config=run_config),
+                    timeout=container.settings.chat.timeout_seconds,
                 )
             except TimeoutError:
                 logging.getLogger(__name__).warning(
                     "Chat workflow deadline exceeded for space=%s after %.1fs",
                     prepared.space.space_id,
-                    container.settings.rag.timeout_seconds,
+                    container.settings.chat.timeout_seconds,
                 )
                 return ChatResponse(
-                    content="Chưa đủ bằng chứng trong phạm vi dữ liệu được yêu cầu để trả lời chắc chắn.",
-                    route="rag",
-                    status="completed",
+                    content="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+                    answer=project_answer(
+                        content="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+                        status="error",
+                        artifacts={
+                            "abstained": False,
+                            "answer_outcome": "operational_error",
+                            "timeout": True,
+                        },
+                    ),
+                    route="orchestrator_timeout",
+                    status="error",
+                    outcome="operational_error",
                     artifacts={
-                        "abstained": True,
-                        "answer_outcome": "insufficient",
+                        "abstained": False,
+                        "answer_outcome": "operational_error",
                         "timeout": True,
                     },
                     stateless=prepared.stateless,
