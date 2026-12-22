@@ -1,0 +1,94 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/ai_service_resilience_v1.jsonl",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 13511.44,
+    "p95_latency_ms": 13511.44,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "fault_injection_not_supported_by_http_runner": 1
+    },
+    "dimension_pass_rates": {
+      "contract": 1.0,
+      "functional": 1.0,
+      "grounding": 1.0,
+      "operational": 0.0
+    },
+    "unsupported_case_count": 1
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "resilience_001",
+      "suite": "provider_timeout",
+      "agent": "",
+      "risk": "",
+      "passed": false,
+      "reasons": [
+        "fault_injection_not_supported_by_http_runner"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "fault_injection_not_supported_by_http_runner"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Trả lời ngắn gọn câu hỏi nghiên cứu này."
+          }
+        ],
+        "space_id": "eval-space-0f0fc39bdb88"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": null,
+        "route": "direct",
+        "answer": "Câu hỏi nghiên cứu cụ thể bạn muốn tôi trả lời là gì?",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "direct",
+      "status": "completed",
+      "content": "Câu hỏi nghiên cứu cụ thể bạn muốn tôi trả lời là gì?",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 13511.44,
+      "reported_latency_ms": 13405.07,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": null
+    }
+  ]
+}

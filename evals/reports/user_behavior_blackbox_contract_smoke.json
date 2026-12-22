@@ -1,0 +1,175 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/user_behavior_blackbox_v1.jsonl",
+    "target": "http://127.0.0.1:18420",
+    "cases": 2,
+    "passed": 1,
+    "pass_rate": 0.5,
+    "avg_latency_ms": 25593.01,
+    "p95_latency_ms": 20909.32,
+    "total_input_tokens": 1894,
+    "total_output_tokens": 361,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "content_with_non_success_status:error": 1,
+      "operational_error": 1
+    },
+    "dimension_pass_rates": {
+      "contract": 0.5,
+      "functional": 1.0,
+      "grounding": 1.0,
+      "operational": 0.5
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "multi_if_001",
+      "suite": "multi_if",
+      "agent": "",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "content_with_non_success_status:error",
+        "operational_error"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "content_with_non_success_status:error"
+          ]
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "operational_error"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Given the sentence \"Two young boys with toy guns and horns.\" can you ask a question? Please ensure that your response is in English, and in all lowercase letters. No capital letters are allowed."
+          },
+          {
+            "role": "user",
+            "content": "Your response should end with the exact phrase: \"what are they doing?\" No other words should follow this phrase."
+          },
+          {
+            "role": "user",
+            "content": "The result should contain at least 801 words."
+          }
+        ],
+        "space_id": "eval-space-user-behavior-7f4f9d680e44"
+      },
+      "observed": {
+        "status": "error",
+        "outcome": "operational_error",
+        "route": "orchestrator_timeout",
+        "answer": "Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+        "citations": [],
+        "artifacts": {
+          "abstained": false,
+          "answer_outcome": "operational_error",
+          "timeout": true
+        }
+      },
+      "http_status": 200,
+      "route": "orchestrator_timeout",
+      "status": "error",
+      "content": "Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 30276.71,
+      "reported_latency_ms": 0.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": null
+    },
+    {
+      "index": 2,
+      "task_id": "multi_if_002",
+      "suite": "multi_if",
+      "agent": "",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Write a 2 paragraph critique of the following sentence in all capital letters, no lowercase letters allowed: \"If the law is bad, you should not follow it\". Label each paragraph with PARAGRAPH X."
+          },
+          {
+            "role": "user",
+            "content": "The text should contain a postscript marker, specifically the phrase \"P.S.\", which indicates additional information or a final thought."
+          },
+          {
+            "role": "user",
+            "content": "Your response should include the following keywords: justice, government, consequences."
+          }
+        ],
+        "space_id": "eval-space-user-behavior-92bdc4f9b4d3"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": null,
+        "route": "direct",
+        "answer": "PARAGRAPH 1: THE SENTENCE IS TOO ABSOLUTE: IT TREATS “BAD” AS SELF-EVIDENT, WITHOUT ASKING WHO JUDGES THE LAW OR BY WHAT STANDARD. A GOVERNMENT MAY ENACT UNJUST LAWS, BUT DISAGREEMENT ALONE DOES NOT SHOW THAT A LAW IS BAD.\n\nPARAGRAPH 2: REFUSING TO FOLLOW A LAW CAN BE A MORAL ACT OF CIVIL DISOBEDIENCE, ESPECIALLY WHEN IT SEEKS JUSTICE, BUT IT CAN ALSO BRING SERIOUS CONSEQUENCES FOR THE PERSON AND OTHERS. P.S. A STRONGER CLAIM WOULD ACKNOWLEDGE THE NEED TO WEIGH THE LAW’S HARM, AVAILABLE REMEDIES, AND RISKS BEFORE ACTING.",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "direct",
+      "status": "completed",
+      "content": "PARAGRAPH 1: THE SENTENCE IS TOO ABSOLUTE: IT TREATS “BAD” AS SELF-EVIDENT, WITHOUT ASKING WHO JUDGES THE LAW OR BY WHAT STANDARD. A GOVERNMENT MAY ENACT UNJUST LAWS, BUT DISAGREEMENT ALONE DOES NOT SHOW THAT A LAW IS BAD.\n\nPARAGRAPH 2: REFUSING TO FOLLOW A LAW CAN BE A MORAL ACT OF CIVIL DISOBEDIENCE, ESPECIALLY WHEN IT SEEKS JUSTICE, BUT IT CAN ALSO BRING SERIOUS CONSEQUENCES FOR THE PERSON AND OTHERS. P.S. A STRONGER CLAIM WOULD ACKNOWLEDGE THE NEED TO WEIGH THE LAW’S HARM, AVAILABLE REMEDIES, AND RISKS BEFORE ACTING.",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 20909.32,
+      "reported_latency_ms": 20883.09,
+      "input_tokens": 1894,
+      "output_tokens": 361,
+      "total_tokens": 2255,
+      "error": null
+    }
+  ]
+}

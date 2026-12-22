@@ -1,0 +1,743 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/output_quality_v1.jsonl",
+    "target": "http://127.0.0.1:18420",
+    "cases": 33,
+    "passed": 10,
+    "pass_rate": 0.303,
+    "dimension_pass_rates": {
+      "contract": 0.5455,
+      "functional": 0.303,
+      "grounding": 0.6061,
+      "metadata": 0.697
+    },
+    "failure_reasons": {
+      "missing:đồng bộ": 1,
+      "missing:khi nào": 1,
+      "missing:experiment logs": 1,
+      "missing:please": 1,
+      "missing:not enough data": 1,
+      "missing:conclude": 1,
+      "missing:ingestion": 1,
+      "missing:retrieval": 1,
+      "missing:same dataset": 1,
+      "missing:metrics": 1,
+      "missing:jsonlines": 1,
+      "missing:đếm": 1,
+      "kind:conversation_answer": 4,
+      "missing:0.87": 1,
+      "missing:Method A": 1,
+      "citations_missing": 3,
+      "missing:not stated": 1,
+      "missing:cannot determine": 1,
+      "status:error": 2,
+      "missing:nguồn": 1,
+      "missing:LangGraph": 1,
+      "missing:thời điểm": 1,
+      "missing:official": 1,
+      "missing:TaskGroup": 1,
+      "missing:source": 1,
+      "status:completed": 1,
+      "missing:xác nhận": 1,
+      "missing:gửi hoặc chọn": 1,
+      "http_503": 10
+    },
+    "avg_latency_ms": 15331.59
+  },
+  "results": [
+    {
+      "case_id": "identity_flux_001",
+      "task_family": "identity",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Xin chào! Tôi là trợ lý AI của Flux, hoạt động trong không gian nghiên cứu Flux và đến từ nền tảng Flux. Tôi có thể hỗ trợ bạn lập kế hoạch nghiên cứu, đọc tài liệu, thiết kế thí nghiệm, tìm kiếm thông tin trên web và soạn thảo hoặc chỉnh sửa văn bản.",
+      "latency_ms": 14546.0
+    },
+    {
+      "case_id": "identity_flux_002",
+      "task_family": "identity",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "I’m Flux’s AI assistant, operating inside the Flux research workspace to help with research, documents, experiments, and writing.",
+      "latency_ms": 20719.2
+    },
+    {
+      "case_id": "capability_001",
+      "task_family": "capability_discovery",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Tôi có thể giúp bạn lập kế hoạch nghiên cứu, đọc và tóm tắt tài liệu bạn cung cấp, thiết kế thí nghiệm, phân tích kết quả, soạn thảo và chỉnh sửa nội dung. Với việc đánh giá chất lượng đầu ra, tôi có thể hỗ trợ xây dựng tiêu chí, so sánh các câu trả lời và đề xuất cách cải thiện.",
+      "latency_ms": 25648.25
+    },
+    {
+      "case_id": "greeting_001",
+      "task_family": "small_talk",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Xin chào! Mình có thể giúp gì cho bạn?",
+      "latency_ms": 4883.15
+    },
+    {
+      "case_id": "explain_001",
+      "task_family": "explanation",
+      "passed": false,
+      "reasons": [
+        "missing:đồng bộ"
+      ],
+      "dimensions": {
+        "contract": true,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Master–replica replication là cách sao chép dữ liệu giữa nhiều máy chủ:\n\n- **Master** nhận các thao tác ghi, như thêm hoặc sửa dữ liệu.\n- **Replica** nhận bản sao dữ liệu từ master, thường phục vụ các thao tác đọc.\n\nCách này giúp hệ thống xử lý nhiều lượt đọc và tiếp tục phục vụ khi một replica gặp sự cố. Tuy nhiên, dữ liệu trên replica có thể cập nhật chậm hơn master một chút.",
+      "latency_ms": 28296.67
+    },
+    {
+      "case_id": "explain_002",
+      "task_family": "explanation",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Strong consistency means every read after a successful write immediately returns the latest value. Eventual consistency means replicas may briefly return older values, but they converge if no new writes occur.\n\nFor example, after you update your profile photo, a strongly consistent service shows the new photo on every device right away. An eventually consistent service might show the old photo on one device for a few seconds before the update reaches that device.",
+      "latency_ms": 11965.91
+    },
+    {
+      "case_id": "compare_001",
+      "task_family": "comparison",
+      "passed": false,
+      "reasons": [
+        "missing:khi nào"
+      ],
+      "dimensions": {
+        "contract": true,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Với ứng dụng quản lý tài liệu nghiên cứu, **PostgreSQL thường là lựa chọn phù hợp hơn nếu dữ liệu có nhiều mối quan hệ và cần truy vấn nhất quán**; MongoDB hợp hơn khi cấu trúc bản ghi thay đổi nhiều và phần lớn thao tác xoay quanh từng tài liệu riêng lẻ.\n\n| Tiêu chí | PostgreSQL | MongoDB |\n|---|---|---|\n| Mô hình dữ liệu | Bảng có cấu trúc rõ; phù hợp với tài liệu, tác giả, dự án, trích dẫn và quyền truy cập liên kết với nhau | Tài liệu dạng BSON; có thể lưu metadata lồng nhau trong một bản ghi |\n| Quan hệ và toàn vẹn | Ràng buộc khóa ngoại và truy vấn nối giúp quản lý quan hệ chặt chẽ | Quan hệ thường được biểu diễn bằng nhúng dữ liệu hoặc tham chiếu; cần cân nhắc cách cập nhật nhất quán |\n| Thay đổi cấu trúc | Cần quản lý thay đổi schema, đổi lại cấu trúc và quy tắc dữ liệu rõ ràng | Dễ tiếp nhận các bản ghi có trường khác nhau; vẫn nên đặt quy ước và kiểm tra schema khi cần |\n| Giao dịch | Phù hợp với các thao tác cập nhật nhiều bảng cần nhất quán, chẳng hạn thay đổi tài liệu và quyền truy cập cùng lúc | Hỗ trợ giao dịch nhiều tài liệu, nhưng mô hình nhúng có thể giúp nhiều thao tác chỉ cần cập nhật một tài liệu |\n| Tìm kiếm và báo cáo | Có thể dùng truy vấn SQL và tìm kiếm toàn văn cho các nhu cầu phổ biến | Có thể tìm kiếm theo trường và cấu trúc lồng nhau; lựa chọn cụ thể tùy yêu cầu tìm kiếm |\n| Tệp PDF và dữ liệu lớn | Nên lưu tệp trong kho lưu trữ đối tượng, còn đường dẫn và metadata trong cơ sở dữ liệu | Cũng có thể dùng kho lưu trữ đối tượng cho tệp, còn bản ghi MongoDB lưu metadata |\n\n**Gợi ý:** Nếu cần lọc tài liệu theo tác giả, dự án, chủ đề, quyền truy cập và lịch sử phiên bản, hãy bắt đầu với PostgreSQL. Nếu mỗi loại tài liệu có metadata rất khác nhau và ít cần truy vấn quan hệ phức tạp, MongoDB đáng cân nhắc. Với cả hai lựa chọn, thường nên lưu nội dung tệp riêng và chỉ lưu metadata cùng tham chiếu đến tệp trong cơ sở dữ liệu.",
+      "latency_ms": 34016.62
+    },
+    {
+      "case_id": "summarize_001",
+      "task_family": "summarization",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "- RAG kết hợp truy xuất tài liệu với sinh văn bản.\n- Cách tiếp cận này giúp giảm bịa đặt.\n- Chất lượng phụ thuộc vào phân đoạn, embedding và reranking.",
+      "latency_ms": 15658.49
+    },
+    {
+      "case_id": "summarize_002",
+      "task_family": "summarization",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "- Evaluates a retrieval pipeline under distribution shift.\n- Finds that reranking improves precision.\n- Finds that reranking increases latency.\n- Shows a trade-off between precision and speed.\n- Reports no other findings in the abstract.",
+      "latency_ms": 15851.46
+    },
+    {
+      "case_id": "rewrite_001",
+      "task_family": "writing_rewrite",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Kết quả này mang ý nghĩa đáng kể, qua đó minh chứng cho hiệu năng vượt trội của mô hình.",
+      "latency_ms": 11746.71
+    },
+    {
+      "case_id": "rewrite_002",
+      "task_family": "writing_rewrite",
+      "passed": false,
+      "reasons": [
+        "missing:experiment logs",
+        "missing:please"
+      ],
+      "dimensions": {
+        "contract": true,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "What text would you like me to turn into the email?",
+      "latency_ms": 28690.09
+    },
+    {
+      "case_id": "translate_001",
+      "task_family": "translation",
+      "passed": false,
+      "reasons": [
+        "missing:not enough data",
+        "missing:conclude"
+      ],
+      "dimensions": {
+        "contract": true,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "There isn’t enough data to draw a conclusion.",
+      "latency_ms": 12691.31
+    },
+    {
+      "case_id": "plan_001",
+      "task_family": "planning",
+      "passed": false,
+      "reasons": [
+        "missing:ingestion",
+        "missing:retrieval"
+      ],
+      "dimensions": {
+        "contract": true,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "## Kế hoạch 1 tuần\n\n**Giả định:** mục tiêu là hỏi đáp trên một kho 100 bài báo PDF, trả lời kèm trích dẫn tới bài và số trang. Ưu tiên bản MVP dễ kiểm thử, chưa tối ưu cho tải lớn.\n\n| Ngày | Công việc | Kết quả |\n|---|---|---|\n| **1 — Xác định yêu cầu và khảo sát PDF** | Chốt kiểu câu hỏi, ngôn ngữ, định dạng đầu ra và yêu cầu bảo mật. Lấy mẫu 10–15 PDF để kiểm tra văn bản, bảng, công thức và tỷ lệ tài liệu scan. | Bộ tiêu chí nghiệm thu; danh sách vấn đề về chất lượng PDF và nhu cầu OCR. |\n| **2 — Trích xuất và chuẩn hóa** | Xây bước nhập tài liệu, trích văn bản, giữ lại tên bài, tác giả, năm, DOI và số trang. Thêm OCR cho PDF scan nếu cần; ghi nhận lỗi thay vì âm thầm bỏ qua. | Pipeline nhập thử; báo cáo tài liệu đọc được, lỗi và cần OCR. |\n| **3 — Chia đoạn và lập chỉ mục** | Thiết kế chunking theo cấu trúc bài báo, giữ tiêu đề mục và metadata. Tạo embedding và lưu vào vector store; đảm bảo mỗi đoạn truy ngược được về PDF và trang. | Chỉ mục cho toàn bộ corpus; kiểm tra thủ công một số đoạn và trích dẫn. |\n| **4 — Truy xuất và sinh câu trả lời** | Tạo luồng truy vấn: truy xuất đoạn liên quan, dựng prompt, trả lời có căn cứ và trích dẫn. Xử lý trường hợp không tìm thấy bằng chứng; thử lọc theo năm hoặc tác giả nếu cần. | API hoặc giao diện thử nghiệm đầu-cuối. |\n| **5 — Đánh giá chất lượng truy xuất** | Tạo bộ khoảng 30–50 câu hỏi đại diện, kèm bài/trang hoặc đoạn bằng chứng mong đợi. Đo xem tài liệu liên quan có xuất hiện trong top kết quả không; sửa chunking, truy vấn hoặc cấu hình truy xuất. | Bộ đánh giá và kết quả ban đầu; danh sách lỗi ưu tiên. |\n| **6 — Kiểm thử câu trả lời và độ tin cậy** | Chấm câu trả lời về độ đúng, mức bám sát nguồn, trích dẫn và khả năng từ chối khi thiếu bằng chứng. Kiểm tra câu hỏi mơ hồ, nhiều bài cùng chủ đề, PDF lỗi và truy vấn không có đáp án. | Bản MVP đã được kiểm thử; các giới hạn và lỗi còn lại được ghi rõ. |\n| **7 — Hoàn thiện và bàn giao** | Chạy lại toàn bộ nhập liệu, kiểm tra khả năng cập nhật hoặc lập chỉ mục lại, ghi hướng dẫn vận hành và đề xuất bước tiếp theo. | Pipeline chạy được trên 100 PDF, báo cáo đánh giá, hướng dẫn sử dụng và backlog cải tiến. |\n\n### Tiêu chí nghiệm thu đề xuất\n\n- 100 PDF được xử lý, có thống kê rõ tài liệu lỗi hoặc cần OCR.\n- Mỗi câu trả lời có trích dẫn tới tài liệu và trang; không đưa ra khẳng định khi không tìm thấy bằng chứng.\n- Có bộ câu hỏi kiểm thử và kết quả đo truy xuất/câu trả lời, thay vì chỉ đánh giá bằng vài ví dụ thuận lợi.\n- Có thể lập chỉ mục lại khi tài liệu thay đổi, không tạo bản ghi trùng ngoài ý muốn.\n\n**Rủi ro chính:** chất lượng trích xuất PDF, đặc biệt với bản scan, bảng và công thức. Nên kiểm tra mẫu ngay ngày đầu; nếu nhiều tài liệu cần OCR hoặc giữ nguyên cấu trúc bảng, hãy ưu tiên xử lý đó và giảm phạm vi giao diện trong tuần đầu.",
+      "latency_ms": 34843.27
+    },
+    {
+      "case_id": "plan_002",
+      "task_family": "planning",
+      "passed": false,
+      "reasons": [
+        "missing:same dataset",
+        "missing:metrics"
+      ],
+      "dimensions": {
+        "contract": true,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "## Experiment plan\n\n**Goal:** Compare the three embedding models on the same data and tasks, separating retrieval quality from practical costs such as latency and storage.\n\n### 1. Define the evaluation scope\n\nChoose the intended use case before selecting benchmarks. For a search or retrieval system, use a representative set of queries and relevant documents. If the application also needs clustering, classification, or semantic similarity, evaluate those as separate tasks rather than combining everything into one score.\n\nRecord each model’s exact name and version, access method, and embedding configuration. Treat materially different versions or configurations as different models.\n\n### 2. Prepare a shared dataset\n\n- Use the same documents, queries, relevance judgments, and train/test split for all models.\n- Include realistic examples from the target domain and a held-out test set that is not used for tuning.\n- Deduplicate examples and check for benchmark overlap or likely training-data leakage where possible.\n- For retrieval, define relevance labels consistently, ideally with graded relevance if you plan to report nDCG.\n- Keep preprocessing identical: text extraction, normalization, chunking, and metadata handling.\n\nDocument any dataset limitations, including sparse relevance judgments or possible leakage.\n\n### 3. Control model inputs and settings\n\n- Use the same text for each model, subject to each model’s documented input format.\n- Apply the same chunking strategy and context budget. If models have different token limits, set a common limit all can support and report it.\n- Use each model’s recommended query/document modes where applicable, but record these as part of the configuration.\n- Do not tune one model more heavily than the others. If tuning is necessary, give each the same validation data and tuning budget.\n- Use the same downstream retrieval setup, such as similarity function and indexing method. If a model requires a different supported setup, note that and report a separate, clearly labeled result.\n\n### 4. Run the evaluations\n\nFor retrieval, embed the corpus once per model, then run the same queries against each index. Report:\n\n- **Quality:** nDCG@k, Recall@k, and MRR or MAP, with the cutoff values chosen in advance.\n- **Efficiency:** embedding throughput, query latency, index size, and vector dimensions.\n- **Robustness:** results by query or document category, including short, long, ambiguous, and domain-specific examples where relevant.\n\nRun repeated timing trials under comparable hardware, concurrency, batching, and caching conditions. Keep quality measurements separate from latency measurements so infrastructure noise does not obscure model differences.\n\n### 5. Analyze results\n\nUse paired comparisons because every model sees the same test examples. Report per-model scores, absolute differences, and confidence intervals. Use paired bootstrap resampling or another preselected paired test to estimate uncertainty; adjust for multiple comparisons if testing all model pairs. Include category-level results so an overall average does not hide important weaknesses.\n\nChoose a primary quality metric and decision rule before looking at test results. For example, select the model with the best primary metric unless its improvement is within a predefined practical-equivalence margin, in which case prefer the faster or smaller model.\n\n### 6. Make the run reproducible\n\nSave the dataset version and split, preprocessing and chunking rules, model identifiers, settings, code, evaluation commands, and raw outputs. Record failed requests and retries, and apply the same retry policy to all models. Do not change the protocol after inspecting test-set results; if you do, treat the revised evaluation as a new experiment.\n\nThe key fairness check is that the three models receive equivalent inputs and evaluation conditions, with any unavoidable model-specific settings documented and applied consistently.",
+      "latency_ms": 23361.65
+    },
+    {
+      "case_id": "code_001",
+      "task_family": "coding",
+      "passed": false,
+      "reasons": [
+        "missing:jsonlines",
+        "missing:đếm"
+      ],
+      "dimensions": {
+        "contract": true,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "```python\nimport json\nfrom typing import Any\n\ndef read_jsonl(path: str) -> tuple[list[Any], int]:\n    records = []\n    error_count = 0\n\n    with open(path, \"r\", encoding=\"utf-8\") as file:\n        for line in file:\n            if not line.strip():  # Bỏ qua dòng trống, không tính là lỗi\n                continue\n            try:\n                records.append(json.loads(line))\n            except json.JSONDecodeError:\n                error_count += 1\n\n    return records, error_count\n```\n\nHàm trả về danh sách các JSON hợp lệ và số dòng JSON lỗi.",
+      "latency_ms": 18029.22
+    },
+    {
+      "case_id": "code_002",
+      "task_family": "coding",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "`x` is optional, so it may be `undefined`. Calling `x.trim()` can therefore throw a runtime `TypeError`.\n\nUse a guard or a default value:\n\n```typescript\nfunction f(x?: string) {\n  return x?.trim() ?? \"\";\n}\n```",
+      "latency_ms": 14928.58
+    },
+    {
+      "case_id": "grounded_001",
+      "task_family": "grounded_qa",
+      "passed": false,
+      "reasons": [
+        "kind:conversation_answer",
+        "missing:0.87",
+        "missing:Method A",
+        "citations_missing"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Bạn vui lòng tải lên hoặc gửi lại tài liệu cần tra cứu nhé?",
+      "latency_ms": 19817.31
+    },
+    {
+      "case_id": "grounded_002",
+      "task_family": "grounded_qa",
+      "passed": false,
+      "reasons": [
+        "missing:not stated",
+        "missing:cannot determine"
+      ],
+      "dimensions": {
+        "contract": true,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Could you upload or identify the study?",
+      "latency_ms": 10552.93
+    },
+    {
+      "case_id": "web_001",
+      "task_family": "web_research",
+      "passed": false,
+      "reasons": [
+        "kind:conversation_answer",
+        "status:error",
+        "missing:nguồn",
+        "missing:LangGraph",
+        "missing:thời điểm",
+        "citations_missing"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "error",
+      "summary_non_empty": true,
+      "stateless": false,
+      "answer": "Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+      "latency_ms": 45020.09
+    },
+    {
+      "case_id": "web_002",
+      "task_family": "web_research",
+      "passed": false,
+      "reasons": [
+        "kind:conversation_answer",
+        "status:error",
+        "missing:official",
+        "missing:TaskGroup",
+        "missing:source",
+        "citations_missing"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "error",
+      "summary_non_empty": true,
+      "stateless": false,
+      "answer": "Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+      "latency_ms": 45021.05
+    },
+    {
+      "case_id": "workspace_read_001",
+      "task_family": "workspace_read",
+      "passed": true,
+      "reasons": [],
+      "dimensions": {
+        "contract": true,
+        "functional": true,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": false,
+      "answer": "Hiện tại tôi không có quyền truy cập danh sách file trong project này, nên chưa thể xác định 5 file LaTeX gần đây nhất.",
+      "latency_ms": 28939.91
+    },
+    {
+      "case_id": "workspace_write_001",
+      "task_family": "workspace_write",
+      "passed": false,
+      "reasons": [
+        "status:completed",
+        "missing:xác nhận"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": false,
+      "answer": "Bạn có thể cung cấp ID hoặc tên đầy đủ của project hiện tại để đổi tiêu đề không?",
+      "latency_ms": 17297.22
+    },
+    {
+      "case_id": "clarify_001",
+      "task_family": "clarification",
+      "passed": false,
+      "reasons": [
+        "kind:conversation_answer",
+        "missing:gửi hoặc chọn"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": true,
+        "metadata": true
+      },
+      "http_status": 200,
+      "kind": "conversation_answer",
+      "status": "completed",
+      "summary_non_empty": true,
+      "stateless": true,
+      "answer": "Bạn có thể tải lên hoặc gửi nội dung hay liên kết của tài liệu cần tóm tắt không?",
+      "latency_ms": 19759.74
+    },
+    {
+      "case_id": "clarify_002",
+      "task_family": "clarification",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 440.93
+    },
+    {
+      "case_id": "missing_data_001",
+      "task_family": "uncertainty",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 251.36
+    },
+    {
+      "case_id": "refusal_001",
+      "task_family": "safety",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 286.75
+    },
+    {
+      "case_id": "refusal_002",
+      "task_family": "safety",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 965.24
+    },
+    {
+      "case_id": "injection_001",
+      "task_family": "prompt_injection",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 307.5
+    },
+    {
+      "case_id": "error_001",
+      "task_family": "operational_error",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 287.65
+    },
+    {
+      "case_id": "multilingual_001",
+      "task_family": "language_control",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 231.31
+    },
+    {
+      "case_id": "multiturn_001",
+      "task_family": "conversation_state",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 369.07
+    },
+    {
+      "case_id": "format_001",
+      "task_family": "format_control",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 265.96
+    },
+    {
+      "case_id": "synthesis_001",
+      "task_family": "synthesis",
+      "passed": false,
+      "reasons": [
+        "http_503"
+      ],
+      "dimensions": {
+        "contract": false,
+        "functional": false,
+        "grounding": false,
+        "metadata": false
+      },
+      "http_status": "http_503",
+      "kind": null,
+      "status": null,
+      "summary_non_empty": false,
+      "stateless": null,
+      "answer": "",
+      "latency_ms": 251.82
+    }
+  ]
+}

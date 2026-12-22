@@ -9,6 +9,7 @@ from ai.shared.resilience.metrics import LLMCallMetrics
 
 def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
     config = LLMConfig(
+        _env_file=None,
         api_key=SecretStr("response-key"),
         model="response-model",
             agent_model="specialist-model",

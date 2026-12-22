@@ -119,7 +119,7 @@ def test_chat_sync_translates_upstream_503_and_releases_thread_lease() -> None:
         detail = r1.json()["detail"]
         assert detail["error"] == "upstream_unavailable"
         assert detail["trace_id"] == "trace-503"
-        assert detail["response"]["schema_version"] == "chat.response.v2"
+        assert detail["response"]["kind"] == "error"
         assert detail["response"]["status"] == "error"
         assert detail["response"]["error"]["code"] == "upstream_unavailable"
         assert detail["response"]["meta"]["trace_id"] == "trace-503"

@@ -1,0 +1,496 @@
+{
+  "summary": {
+    "dataset": "D:\\project\\flux\\ai\\evals\\reports\\feature_regions_live_cases.jsonl",
+    "target": "http://127.0.0.1:64431",
+    "cases": 7,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 5451.58,
+    "p95_latency_ms": 5326.9,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "JSONDecodeError: Expecting value: line 1 column 1 (char 0)": 21
+    },
+    "dimension_pass_rates": {
+      "contract": 0.0,
+      "functional": 0.0,
+      "grounding": 1.0,
+      "operational": 0.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "cross_feature_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Lấy bài báo vừa thêm từ ngoài về, lưu vào library rồi cho biết có thể đọc bằng RAG không.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-0671573aa44a"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 500,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 6316.78,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+    },
+    {
+      "index": 2,
+      "task_id": "experiments_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Tạo protocol cho thí nghiệm A.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-07fc6806218a"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 500,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 5308.48,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+    },
+    {
+      "index": 3,
+      "task_id": "library_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Thêm bài báo về RAG vào library và lấy metadata.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-05ebffb219a1"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 500,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 5294.01,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+    },
+    {
+      "index": 4,
+      "task_id": "projects_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Tạo kế hoạch khảo sát trong space hiện tại.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-53e3d19eecbf"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 500,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 5306.9,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+    },
+    {
+      "index": 5,
+      "task_id": "rag_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Dựa trên tài liệu trong space, chính sách ingest là gì?",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-67cc21b64f86"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 500,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 5309.2,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+    },
+    {
+      "index": 6,
+      "task_id": "web_search_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Tìm thông tin mới nhất về quy định mới nhất, ghi ngày truy cập và nguồn.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-bb4cc5b777f1"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 500,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 5326.9,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+    },
+    {
+      "index": 7,
+      "task_id": "writing_editor_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Lập dàn ý cho đoạn phương pháp.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-7618556baeaa"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 500,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 5298.81,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+    }
+  ]
+}

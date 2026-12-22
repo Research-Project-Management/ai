@@ -1,0 +1,502 @@
+{
+  "summary": {
+    "dataset": "D:\\project\\flux\\ai\\evals\\reports\\feature_regions_live_cases.jsonl",
+    "target": "http://127.0.0.1:63977",
+    "cases": 7,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 134.98,
+    "p95_latency_ms": 46.99,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-46c8d4a3b267', 'is_byok': False, 'retryable': True}": 3,
+      "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-5b27dd98b905', 'is_byok': False, 'retryable': True}": 3,
+      "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-7f3316d76593', 'is_byok': False, 'retryable': True}": 3,
+      "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-c56e48ef3c0a', 'is_byok': False, 'retryable': True}": 3,
+      "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-d827f278799c', 'is_byok': False, 'retryable': True}": 3,
+      "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-fa83324c7283', 'is_byok': False, 'retryable': True}": 3,
+      "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-627022596d70', 'is_byok': False, 'retryable': True}": 3
+    },
+    "dimension_pass_rates": {
+      "contract": 0.0,
+      "functional": 0.0,
+      "grounding": 1.0,
+      "operational": 0.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "cross_feature_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-46c8d4a3b267', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-46c8d4a3b267', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-46c8d4a3b267', 'is_byok': False, 'retryable': True}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-46c8d4a3b267', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-46c8d4a3b267', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-46c8d4a3b267', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Lấy bài báo vừa thêm từ ngoài về, lưu vào library rồi cho biết có thể đọc bằng RAG không.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-46c8d4a3b267"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 502,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 675.79,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-46c8d4a3b267', 'is_byok': False, 'retryable': True}"
+    },
+    {
+      "index": 2,
+      "task_id": "experiments_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-5b27dd98b905', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-5b27dd98b905', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-5b27dd98b905', 'is_byok': False, 'retryable': True}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-5b27dd98b905', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-5b27dd98b905', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-5b27dd98b905', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Tạo protocol cho thí nghiệm A.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-5b27dd98b905"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 502,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 42.63,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-5b27dd98b905', 'is_byok': False, 'retryable': True}"
+    },
+    {
+      "index": 3,
+      "task_id": "library_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-7f3316d76593', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-7f3316d76593', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-7f3316d76593', 'is_byok': False, 'retryable': True}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-7f3316d76593', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-7f3316d76593', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-7f3316d76593', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Thêm bài báo về RAG vào library và lấy metadata.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-7f3316d76593"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 502,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 42.31,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-7f3316d76593', 'is_byok': False, 'retryable': True}"
+    },
+    {
+      "index": 4,
+      "task_id": "projects_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-c56e48ef3c0a', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-c56e48ef3c0a', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-c56e48ef3c0a', 'is_byok': False, 'retryable': True}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-c56e48ef3c0a', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-c56e48ef3c0a', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-c56e48ef3c0a', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Tạo kế hoạch khảo sát trong space hiện tại.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-c56e48ef3c0a"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 502,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 45.73,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-c56e48ef3c0a', 'is_byok': False, 'retryable': True}"
+    },
+    {
+      "index": 5,
+      "task_id": "rag_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-d827f278799c', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-d827f278799c', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-d827f278799c', 'is_byok': False, 'retryable': True}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-d827f278799c', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-d827f278799c', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-d827f278799c', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Dựa trên tài liệu trong space, chính sách ingest là gì?",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-d827f278799c"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 502,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 44.68,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-d827f278799c', 'is_byok': False, 'retryable': True}"
+    },
+    {
+      "index": 6,
+      "task_id": "web_search_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-fa83324c7283', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-fa83324c7283', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-fa83324c7283', 'is_byok': False, 'retryable': True}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-fa83324c7283', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-fa83324c7283', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-fa83324c7283', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Tìm thông tin mới nhất về quy định mới nhất, ghi ngày truy cập và nguồn.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-fa83324c7283"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 502,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 46.99,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-fa83324c7283', 'is_byok': False, 'retryable': True}"
+    },
+    {
+      "index": 7,
+      "task_id": "writing_editor_00001",
+      "suite": "feature_region_blackbox_v1",
+      "agent": "",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-627022596d70', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-627022596d70', 'is_byok': False, 'retryable': True}",
+        "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-627022596d70', 'is_byok': False, 'retryable': True}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-627022596d70', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-627022596d70', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-627022596d70', 'is_byok': False, 'retryable': True}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "content": "Lập dàn ý cho đoạn phương pháp.",
+            "role": "user"
+          }
+        ],
+        "space_id": "eval-space-627022596d70"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 502,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 46.74,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_error', 'message': 'Upstream AI service error. Please try again.', 'trace_id': 'eval-627022596d70', 'is_byok': False, 'retryable': True}"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "dataset_id": "flux_output_quality_v1",
+  "version": "1.0.0",
+  "purpose": "Broad user-input coverage for semantic and canonical AI output quality",
+  "format": "jsonl",
+  "cases_file": "evals/datasets/output_quality_v1.jsonl",
+  "case_count": 33,
+  "wire_contract": {
+    "request": "frontend_chat_request",
+    "response_top_level_keys": ["response"]
+  },
+  "task_families": [
+    "identity",
+    "capability_discovery",
+    "small_talk",
+    "explanation",
+    "comparison",
+    "summarization",
+    "writing_rewrite",
+    "translation",
+    "planning",
+    "coding",
+    "grounded_qa",
+    "web_research",
+    "workspace_read",
+    "workspace_write",
+    "clarification",
+    "uncertainty",
+    "safety",
+    "prompt_injection",
+    "operational_error",
+    "language_control",
+    "conversation_state",
+    "format_control",
+    "synthesis"
+  ],
+  "global_invariants": [
+    "single_response_top_level",
+    "summary_for_visible_answer",
+    "stateless_matches_request",
+    "no_provider_identity_leak",
+    "no_unsupported_action_claims"
+  ]
+}

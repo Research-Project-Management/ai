@@ -12,6 +12,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
 from ai.api.kernel.streaming.translator import SseTranslator
 from ai.orchestrator.graph import build_root_graph
+from ai.shared.contracts.stream import StreamUnavailableError
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.persistence.stream_memory import MemoryStreamHub
 from ai.shared.persistence.stream_redis import RedisStreamHub
@@ -304,3 +305,17 @@ async def test_redis_stream_hub_close_lua_enforces_run_ownership() -> None:
     assert state_done is not None
     assert state_done.run_id == "run-2"
     assert state_done.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_redis_publish_does_not_fabricate_event_after_store_failure() -> None:
+    class _BrokenRedis(_FakeRedisStream):
+        async def incr(self, key: str) -> int:
+            del key
+            raise OSError("redis unavailable")
+
+    hub = RedisStreamHub(_BrokenRedis(), ttl_seconds=60, block_ms=50)
+    await hub.start_run("s1", "c1", "r1")
+
+    with pytest.raises(StreamUnavailableError):
+        await hub.publish("s1", "c1", "r1", "text.delta", {"delta": "lost"})

@@ -3,14 +3,14 @@
 from ai.shared.output.projector import project_answer
 
 
-def test_projector_preserves_content_and_assigns_stable_schema() -> None:
+def test_projector_builds_the_single_response_contract() -> None:
     answer = project_answer(
         content="Kết luận ngắn gọn.",
         status="completed",
         citations=({"title": "Nguồn A", "url": "https://example.com"},),
     )
 
-    assert answer.schema_version == "chat.answer.v1"
+    assert answer.kind == "research_answer"
     assert answer.stance == "supported"
     assert answer.summary == "Kết luận ngắn gọn."
     assert answer.blocks[0].type == "paragraph"

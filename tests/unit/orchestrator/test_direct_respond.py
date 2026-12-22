@@ -65,6 +65,7 @@ async def test_direct_executor_prepends_flux_identity_and_language_system_prompt
     assert isinstance(sent[0], SystemMessage)
     assert isinstance(sent[0].content, str)
     assert "AI assistant of Flux" in sent[0].content
+    assert "underlying provider or model as your identity" in sent[0].content
     assert "same language" in sent[0].content
     assert "Tools currently visible to this response" in sent[0].content
     assert isinstance(sent[1], HumanMessage)
@@ -83,6 +84,14 @@ def test_direct_prompt_has_explicit_runtime_sections() -> None:
         "capabilities",
     )
     assert prompt.count("- search_library") == 1
+
+
+def test_direct_prompt_defines_flux_identity_for_identity_questions() -> None:
+    prompt = build_direct_system_prompt()
+
+    assert "Flux's AI assistant" in prompt
+    assert "come from the Flux platform" in prompt
+    assert "Do not identify the underlying provider or model" in prompt
 
 
 def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() -> None:
