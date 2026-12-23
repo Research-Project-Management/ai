@@ -264,8 +264,7 @@ def build_verifier(llm: ChatRunnable, cfg: RagAgentConfig) -> AnswerVerifier:
     # `enable_faithfulness_check`; production settings populate both flags and
     # therefore select the cheaper adaptive fast path.
     explicit_full_check = (
-        cfg.enable_faithfulness_check
-        and "enable_adaptive_faithfulness" not in cfg.model_fields_set
+        cfg.enable_faithfulness_check and "enable_adaptive_faithfulness" not in cfg.model_fields_set
     )
     if cfg.enable_adaptive_faithfulness and not explicit_full_check:
         return AdaptiveFaithfulnessVerifier(

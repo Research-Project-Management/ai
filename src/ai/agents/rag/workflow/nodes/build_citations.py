@@ -76,7 +76,9 @@ def build_citations_node():
                 for index in requested_indices
                 if evidence[index - 1].evidence_id in supported_ids
             ]
-            supported_indices = {citation.index for citation in citations if citation.index is not None}
+            supported_indices = {
+                citation.index for citation in citations if citation.index is not None
+            }
             cleaned_answer, _, removed_count = sanitize_citation_markers(
                 answer,
                 valid_indices=frozenset(supported_indices),

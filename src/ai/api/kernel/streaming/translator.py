@@ -28,6 +28,7 @@ LIVE_STREAM_NODES = frozenset(
         "direct_executor",
         "synthesizer",
         "compose_answer",
+        "synthesize",
         "synthesize_answer",
         "synthesize_response",
     }

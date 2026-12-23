@@ -95,9 +95,7 @@ async def handle_delete_work_item(
                     space_id=item.space_id,
                     label=item.title or args.work_item_id,
                     undo_method="POST",
-                    undo_path=(
-                        f"/api/v1/projects/{encode_seg(item.space_id)}/archives/restore"
-                    ),
+                    undo_path=(f"/api/v1/projects/{encode_seg(item.space_id)}/archives/restore"),
                     undo_body={"workItemIds": [args.work_item_id]},
                 )
             )

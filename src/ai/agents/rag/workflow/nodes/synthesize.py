@@ -18,7 +18,7 @@ from ai.shared.llm.output import extract_text, strip_reasoning
 from ai.shared.prompting.composer import build_prompt_message
 
 
-def build_answer_node(*, llm: ChatRunnable, agent_config: RagAgentConfig):
+def build_synthesize_node(*, llm: ChatRunnable, agent_config: RagAgentConfig):
     del agent_config
 
     async def answer(state: RagState, config: RunnableConfig) -> dict[str, Any]:

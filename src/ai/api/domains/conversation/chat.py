@@ -77,6 +77,8 @@ def _public_outcome(*, status: str, artifacts: dict[str, Any]) -> str:
     if raw in {"policy_blocked", "blocked"}:
         return "policy_blocked"
     return "completed"
+
+
 router = APIRouter(tags=["chat"], dependencies=[Depends(verify_internal_key)])
 
 

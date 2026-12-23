@@ -7,7 +7,11 @@ def verify_observations(observations: list[dict[str, object]]) -> tuple[bool, st
     """Fail closed when an executed batch has no successful postcondition evidence."""
     if not observations:
         return False, "No tool observation was produced"
-    errors = [str(item.get("error") or "tool failed") for item in observations if item.get("status") != "ok"]
+    errors = [
+        str(item.get("error") or "tool failed")
+        for item in observations
+        if item.get("status") != "ok"
+    ]
     if errors:
         return False, "; ".join(errors[:3])
     missing_data = [str(item.get("tool") or "tool") for item in observations if "data" not in item]

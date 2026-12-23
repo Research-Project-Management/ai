@@ -25,6 +25,7 @@ from ai.agents.rag.capabilities.ingestion.job_runner import IngestionJobRunner
 from ai.agents.rag.capabilities.ingestion.job_store import build_ingestion_job_store
 from ai.agents.rag.capabilities.ingestion.parsers import ParserRegistry
 from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
+from ai.agents.rag.capabilities.ingestion.queue import RedisIngestionQueue
 from ai.agents.rag.capabilities.retrieval.contracts import Reranker
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
@@ -287,10 +288,6 @@ def build_lifespan(
             )
             external_ingest_queue = None
             if settings.ingestion.worker_mode == "worker" and infra.redis is not None:
-                from ai.agents.rag.capabilities.ingestion.queue import (
-                    RedisIngestionQueue,
-                )
-
                 external_ingest_queue = RedisIngestionQueue(
                     infra.redis,
                     stream_key=settings.ingestion.queue_stream_key,

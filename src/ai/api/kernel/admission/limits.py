@@ -60,7 +60,11 @@ async def enforce_space_rate_limit(
         user_result = await user_limiter.check(f"{space_id}:{clean_user}")
         if not user_result.allowed:
             _raise_rate_limit_exceeded(
-                space_id, user_result, scope="user", user_id=clean_user, reason="user_rate_limit_exceeded"
+                space_id,
+                user_result,
+                scope="user",
+                user_id=clean_user,
+                reason="user_rate_limit_exceeded",
             )
     result = await limiter.check(space_id)
     if not result.allowed:

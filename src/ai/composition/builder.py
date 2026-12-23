@@ -104,8 +104,12 @@ def build_models(
     default: ChatRunnable = default_llm or build_llm_gateway(
         settings.llm, role="default", temperature=temperature, metrics=llm_metrics
     )
-    orchestrator: ChatRunnable = orchestrator_llm or default_llm or build_llm_gateway(
-        settings.llm, role="orchestrator", temperature=temperature, metrics=llm_metrics
+    orchestrator: ChatRunnable = (
+        orchestrator_llm
+        or default_llm
+        or build_llm_gateway(
+            settings.llm, role="orchestrator", temperature=temperature, metrics=llm_metrics
+        )
     )
     agent: ChatRunnable = default_llm or build_llm_gateway(
         settings.llm, role="agent", temperature=temperature, metrics=llm_metrics

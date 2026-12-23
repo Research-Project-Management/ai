@@ -148,7 +148,6 @@ class RuntimeContainerPort(Protocol):
     @property
     def command_registry(self) -> CommandRegistry: ...
 
-
     @property
     def skill_registry(self) -> SkillRegistry: ...
 

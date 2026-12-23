@@ -20,7 +20,9 @@ class StreamCursorExpiredError(RuntimeError):
     """Raised when a reconnect cursor is older than the retained event log."""
 
     def __init__(self, *, requested_seq: int, oldest_seq: int) -> None:
-        super().__init__(f"Stream cursor {requested_seq} expired; oldest retained sequence is {oldest_seq}.")
+        super().__init__(
+            f"Stream cursor {requested_seq} expired; oldest retained sequence is {oldest_seq}."
+        )
         self.requested_seq = requested_seq
         self.oldest_seq = oldest_seq
 

@@ -40,10 +40,7 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
             "verification_feedback": verdict.feedback,
             "verification_retries": int(state.get("verification_retries", 0)) + 1,
             "artifacts": dict(draft.artifacts),
-            "harness_telemetry": HarnessTelemetry(
-                phantom_citations_stripped=stripped_citations,
-                verifier_replans=1,
-            ),
+            "harness_telemetry": HarnessTelemetry(verifier_replans=1),
             "governance_events": [
                 output_event(
                     state,

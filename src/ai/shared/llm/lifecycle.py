@@ -110,7 +110,9 @@ class LLMLifecycle:
         model = resolve_role_model(self._config, role, None)
         key = f"{role}:{model}"
         cumulative = self._metrics.snapshot().get(key, {})
-        recent = self._metrics.recent_snapshot(window_seconds=self._HEALTH_WINDOW_SECONDS).get(key, {})
+        recent = self._metrics.recent_snapshot(window_seconds=self._HEALTH_WINDOW_SECONDS).get(
+            key, {}
+        )
         calls = int(cumulative.get("calls", 0))
         errors = int(cumulative.get("errors", 0))
         recent_calls = int(recent.get("calls", 0))

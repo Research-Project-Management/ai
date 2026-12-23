@@ -63,7 +63,12 @@ class ChatResponse(BaseModel):
     route: str = Field(default="direct", exclude=True)
     status: Literal["completed", "interrupted", "error"] = Field(default="completed", exclude=True)
     outcome: Literal[
-        "completed", "needs_clarification", "abstained", "operational_error", "policy_blocked", "interrupted"
+        "completed",
+        "needs_clarification",
+        "abstained",
+        "operational_error",
+        "policy_blocked",
+        "interrupted",
     ] = Field(default="completed", exclude=True)
     citations: list[dict[str, Any]] = Field(default_factory=list, exclude=True)
     artifacts: dict[str, Any] = Field(default_factory=dict, exclude=True)

@@ -6,7 +6,7 @@ from langgraph.graph.state import CompiledStateGraph
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
 from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
-from ai.agents.web_search.workflow.nodes import WebSearchNodes
+from ai.agents.web_search.workflow.nodes.suite import WebSearchNodes
 from ai.agents.web_search.workflow.state import WebSearchState
 from ai.shared.llm.factory import ChatRunnable
 
@@ -27,25 +27,23 @@ def build_web_search_subgraph(
         agent_config=cfg,
     )
 
-    def _route_after_eval(state: WebSearchState) -> str:
-        return state.get("next_route", "answer")
+    def _route_after_grade(state: WebSearchState) -> str:
+        return state.get("next_route", "synthesize")
 
     builder = StateGraph(WebSearchState)
-    builder.add_node("plan_search", nodes.plan_search)
-    builder.add_node("execute_search_and_fetch", nodes.execute_search_and_fetch)
-    builder.add_node("evaluate_coverage", nodes.evaluate_coverage)
-    builder.add_node("synthesize_answer", nodes.synthesize_answer)
-    builder.add_node("assess_grounding", nodes.assess_grounding)
-    builder.add_node("release_answer", nodes.release_answer)
-    builder.add_edge(START, "plan_search")
-    builder.add_edge("plan_search", "execute_search_and_fetch")
-    builder.add_edge("execute_search_and_fetch", "evaluate_coverage")
+    builder.add_node("plan", nodes.plan)
+    builder.add_node("retrieve", nodes.retrieve)
+    builder.add_node("grade", nodes.grade)
+    builder.add_node("synthesize", nodes.synthesize)
+    builder.add_node("ground", nodes.ground)
+    builder.add_edge(START, "plan")
+    builder.add_edge("plan", "retrieve")
+    builder.add_edge("retrieve", "grade")
     builder.add_conditional_edges(
-        "evaluate_coverage",
-        _route_after_eval,
-        {"retry": "plan_search", "answer": "synthesize_answer"},
+        "grade",
+        _route_after_grade,
+        {"retry": "plan", "synthesize": "synthesize"},
     )
-    builder.add_edge("synthesize_answer", "assess_grounding")
-    builder.add_edge("assess_grounding", "release_answer")
-    builder.add_edge("release_answer", END)
+    builder.add_edge("synthesize", "ground")
+    builder.add_edge("ground", END)
     return builder.compile()

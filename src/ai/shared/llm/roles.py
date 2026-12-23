@@ -4,7 +4,14 @@ from typing import Final, Literal
 
 LLMProfile = Literal["orchestrator", "agent", "default", "fallback", "embedding"]
 LLMUseCase = Literal[
-    "classifier", "context", "supervisor", "coordinator", "agent", "default", "orchestrator", "fallback"
+    "classifier",
+    "context",
+    "supervisor",
+    "coordinator",
+    "agent",
+    "default",
+    "orchestrator",
+    "fallback",
 ]
 
 USE_CASE_PROFILE: Final[dict[LLMUseCase, LLMProfile]] = {

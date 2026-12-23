@@ -211,9 +211,7 @@ class LibraryReader:
     async def get_item_state(self, scope: LibraryScope, item_id: str) -> dict[str, Any]:
         """Read the user-scoped state used to verify organization mutations."""
         enc_id = quote(item_id.strip(), safe="")
-        raw = await self._transport.request(
-            "GET", library_route(scope, f"items/{enc_id}/state")
-        )
+        raw = await self._transport.request("GET", library_route(scope, f"items/{enc_id}/state"))
         return raw if isinstance(raw, dict) else {}
 
     async def audit_health(

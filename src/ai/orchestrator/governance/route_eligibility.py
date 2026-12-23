@@ -14,7 +14,9 @@ def _has_agent(decision: RouteDecision, agent: AgentName) -> bool:
     return any(target.agent == agent for target in decision.targets)
 
 
-def _replace_agent(decision: RouteDecision, *, source: AgentName, target: AgentName) -> RouteDecision:
+def _replace_agent(
+    decision: RouteDecision, *, source: AgentName, target: AgentName
+) -> RouteDecision:
     assignments = tuple(
         assignment.model_copy(update={"agent": target})
         if assignment.agent == source
@@ -55,7 +57,11 @@ def enforce_route_eligibility(
 
     scope = str(request_context.get("evidence_scope") or "").strip().lower()
     requires_evidence = bool(classification and classification.execution.requires_evidence)
-    if scope != "space" and AgentName.WEB_SEARCH in registry.names and (requires_evidence or scope == "web"):
+    if (
+        scope != "space"
+        and AgentName.WEB_SEARCH in registry.names
+        and (requires_evidence or scope == "web")
+    ):
         return _replace_agent(decision, source=AgentName.RAG, target=AgentName.WEB_SEARCH)
 
     return decision.model_copy(
@@ -65,7 +71,11 @@ def enforce_route_eligibility(
             "targets": (),
             "reasoning": (
                 f"{decision.reasoning}; rag_agent blocked: corpus unavailable"
-                + ("; attach or index a Space document" if scope == "space" else "; use direct response")
+                + (
+                    "; attach or index a Space document"
+                    if scope == "space"
+                    else "; use direct response"
+                )
             ),
         }
     )

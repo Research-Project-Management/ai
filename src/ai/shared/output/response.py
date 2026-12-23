@@ -7,6 +7,7 @@ from typing import Any, Literal, cast
 
 from ai.shared.contracts.output import (
     AIResponse,
+    AnswerBlock,
     ResponseError,
 )
 from ai.shared.output.projector import project_answer
@@ -33,7 +34,11 @@ def resolve_response_kind(
         return "clarification"
     if stance == "refused" or normalized in {"refused", "policy_blocked", "blocked"}:
         return "refusal"
-    if stance == "insufficient_evidence" or normalized in {"abstained", "insufficient", "insufficient_evidence"}:
+    if stance == "insufficient_evidence" or normalized in {
+        "abstained",
+        "insufficient",
+        "insufficient_evidence",
+    }:
         return "uncertainty"
     if citations or route in {"rag_agent", "web_search_agent", "research"}:
         return "research_answer"
@@ -97,8 +102,6 @@ def compose_canonical_response(
     """Compile the execution result into the single source-of-truth contract."""
     blocks = list(response.blocks) if response is not None else []
     if not blocks and content.strip():
-        from ai.shared.contracts.output import AnswerBlock
-
         blocks = [AnswerBlock(id="block_1", type="paragraph", content=content.strip())]
     kind = resolve_response_kind(
         status=status,
@@ -148,7 +151,9 @@ def assemble_error_response(
     retryable: bool = False,
     action: Literal["retry", "clarify", "provide_source", "reauthenticate", "none"] = "none",
     route: str = "error",
-    outcome: Literal["completed", "clarified", "abstained", "operational_error"] = "operational_error",
+    outcome: Literal[
+        "completed", "clarified", "abstained", "operational_error"
+    ] = "operational_error",
 ) -> AIResponse:
     """Build one canonical safe error envelope for HTTP and SSE adapters."""
     return AIResponse(

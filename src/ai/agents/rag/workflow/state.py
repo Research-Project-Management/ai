@@ -40,7 +40,7 @@ class RagState(TypedDict, total=False):
     faithfulness_issues: list[str]
     complexity: Literal["simple", "complex"]
     verified: bool
-    next_route: Literal["retry", "answer"]
+    next_route: Literal["retry", "synthesize"]
     usage: RunUsage
     final_answer: str
     draft_answer: str

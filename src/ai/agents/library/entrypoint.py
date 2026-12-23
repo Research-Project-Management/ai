@@ -72,7 +72,10 @@ def build_library_agent_definition(
             state, exclude_agent="library_agent", include_citations=True
         )
         request_id = str(
-            state.get("trace_id") or configurable.get("run_id") or configurable.get("thread_id") or "library-request"
+            state.get("trace_id")
+            or configurable.get("run_id")
+            or configurable.get("thread_id")
+            or "library-request"
         )
         operation_id = str(configurable.get("idempotency_key") or request_id)
         return {
@@ -98,9 +101,7 @@ def build_library_agent_definition(
                 operation.model_dump(mode="json") if isinstance(operation, LibraryOperation) else {}
             ),
             "library_lifecycle": [
-                event.model_dump(mode="json")
-                for event in events
-                if hasattr(event, "model_dump")
+                event.model_dump(mode="json") for event in events if hasattr(event, "model_dump")
             ],
             "postcondition_verification": dict(verification)
             if isinstance(verification, dict)

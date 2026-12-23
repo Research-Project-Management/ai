@@ -149,7 +149,8 @@ class LibraryWorkflowRunner:
         verified, verification_error = verify_observations(outcome.observations)
         async_status = any(
             isinstance(item.get("data"), dict)
-            and str(item["data"].get("status") or "").lower() in {"queued", "accepted", "processing"}
+            and str(item["data"].get("status") or "").lower()
+            in {"queued", "accepted", "processing"}
             for item in outcome.observations
         )
         operation_verified = verified and not async_status

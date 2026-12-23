@@ -62,7 +62,9 @@ class LibraryApplication:
     ) -> ToolResult:
         """Execute a validated library tool specification against the configured gateway."""
         scope = self.build_scope(state)
-        precondition_error = await self._validate_domain_preconditions(spec.name, scope, validated_args)
+        precondition_error = await self._validate_domain_preconditions(
+            spec.name, scope, validated_args
+        )
         if precondition_error is not None:
             return ToolResult(tool=spec.name, status="rejected", error=precondition_error)
         result = await spec.handler(self.gateway, scope, validated_args)
@@ -73,7 +75,9 @@ class LibraryApplication:
                 entity_id=spec.name,
                 label=spec.name,
             )
-        if result.status != "ok" or not getattr(self.gateway, "supports_postcondition_verification", False):
+        if result.status != "ok" or not getattr(
+            self.gateway, "supports_postcondition_verification", False
+        ):
             return result
         verified, error = await self._verify_postcondition(spec.name, scope, validated_args)
         if verified:
@@ -86,7 +90,9 @@ class LibraryApplication:
         """Apply Library domain transitions before a state-changing gateway call."""
         transitions: dict[str, tuple[tuple[str, str], ...]] = {
             "trash_items": tuple((item_id, "trashed") for item_id in getattr(args, "item_ids", ())),
-            "restore_items": tuple((item_id, "restored") for item_id in getattr(args, "item_ids", ())),
+            "restore_items": tuple(
+                (item_id, "restored") for item_id in getattr(args, "item_ids", ())
+            ),
             "merge_duplicates": tuple(
                 [(item_id, "merged") for item_id in getattr(args, "duplicate_item_ids", ())]
             ),
@@ -138,7 +144,10 @@ class LibraryApplication:
         if expected_status is not None:
             actual_status = str(current.get("readStatus") or current.get("read_status") or "")
             if actual_status != expected_status:
-                return False, f"read status verification failed: expected {expected_status}, got {actual_status}"
+                return (
+                    False,
+                    f"read status verification failed: expected {expected_status}, got {actual_status}",
+                )
         expected_starred = getattr(args, "is_starred", None)
         if expected_starred is not None and bool(current.get("isStarred")) != expected_starred:
             return False, "starred-state verification failed"

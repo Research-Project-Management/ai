@@ -6,8 +6,10 @@ Python 3.12+ multi-agent service (FastAPI + LangGraph + Pydantic v2 + Qdrant + R
 
 - `src/ai/api/` — FastAPI routers, SSE streaming, schemas, dependencies
 - `src/ai/orchestrator/` — supervisor graph, routing, guards, citations, rewind
-- `src/ai/agents/` — isolated domain agents (`editor`, `library`, `project`, `rag`, `web_search`)
+- `src/ai/agents/` — isolated domain agents (`editor`, `experiment`, `library`, `project`, `rag`, `web_search`)
 - `src/ai/shared/` — shared config, contracts, gateway transport, LLM factory, persistence, resilience, workflow primitives
+- `src/ai/composition/` — app/worker wiring (builds infra, models, and agent modules)
+- `src/ai/workers/` — background worker logic (ingestion queue processing); `src/ai/worker.py` is only the entrypoint
 - `scripts/gates/` — AST, architecture, and diff-coverage quality gates
 - `tests/` — unit & integration tests (`pytest`)
 - `evals/` — offline/live agent evaluation benchmarks (`longmemeval`)

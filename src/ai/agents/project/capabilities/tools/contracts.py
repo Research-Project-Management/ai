@@ -64,9 +64,7 @@ class ProjectToolRuntime:
             self.projects = await self.gateway.projects.list_projects()
         return self.projects
 
-    async def resolve_space_id(
-        self, explicit: str | None = None
-    ) -> tuple[str | None, str | None]:
+    async def resolve_space_id(self, explicit: str | None = None) -> tuple[str | None, str | None]:
         raw = (explicit or "").strip()
         if raw:
             if self.scope.space_id and raw == self.scope.space_id.strip():
@@ -143,12 +141,10 @@ class ProjectToolRuntime:
                 k: [s.model_dump(mode="json") for s in v] for k, v in self.states_by_space.items()
             },
             "members_cache": {
-                k: [m.model_dump(mode="json") for m in v]
-                for k, v in self.members_by_space.items()
+                k: [m.model_dump(mode="json") for m in v] for k, v in self.members_by_space.items()
             },
             "labels_cache": {
-                k: [lb.model_dump(mode="json") for lb in v]
-                for k, v in self.labels_by_space.items()
+                k: [lb.model_dump(mode="json") for lb in v] for k, v in self.labels_by_space.items()
             },
             "widgets": self.widgets,
         }
@@ -168,9 +164,7 @@ class ProjectToolRuntime:
             return None, res.error
         return res.match.id, None
 
-    async def resolve_member_id(
-        self, space_id: str, member: str
-    ) -> tuple[str | None, str | None]:
+    async def resolve_member_id(self, space_id: str, member: str) -> tuple[str | None, str | None]:
         res = await self.resolve_member(space_id, member)
         if not res.ok or res.match is None:
             return None, res.error

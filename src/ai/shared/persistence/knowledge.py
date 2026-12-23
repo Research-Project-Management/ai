@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -32,6 +33,8 @@ from ai.shared.persistence.knowledge_snapshot import has_source_snapshot
 from ai.shared.persistence.sparse_bm25 import chunk_text, compute_sparse_vector
 
 _UPSERT_BATCH_SIZE = 128
+_DELETE_SWEEP_MAX_PASSES = 1000
+logger = logging.getLogger(__name__)
 
 
 def _extract_superseded_ids(doc: KnowledgeDocumentInput) -> list[str]:
@@ -440,8 +443,9 @@ class QdrantKnowledgeStore:
             wait=True,
         )
         # Local Qdrant in-memory mode can retain points under single-field FilterSelector;
-        # sweep any remaining point IDs explicitly.
-        while True:
+        # sweep any remaining point IDs explicitly. Bounded: abort if a pass makes no progress.
+        previous_ids: set[Any] = set()
+        for _ in range(_DELETE_SWEEP_MAX_PASSES):
             points, _ = await self._qdrant.scroll(
                 collection_name=self._target,
                 scroll_filter=space_filter,
@@ -450,13 +454,21 @@ class QdrantKnowledgeStore:
                 with_vectors=False,
             )
             if not points:
-                break
+                return True
+            ids = {p.id for p in points}
+            if ids == previous_ids:
+                logger.error("delete_space made no progress for space %s; aborting sweep", space_id)
+                return False
+            previous_ids = ids
             await self._qdrant.delete(
                 collection_name=self._target,
                 points_selector=models.PointIdsList(points=[p.id for p in points]),
                 wait=True,
             )
-        return True
+        logger.error(
+            "delete_space exceeded %d sweep passes for space %s", _DELETE_SWEEP_MAX_PASSES, space_id
+        )
+        return False
 
 
 @asynccontextmanager

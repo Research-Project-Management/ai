@@ -175,9 +175,7 @@ class DirectNodeRunner:
                 },
             }
         question = (
-            classification.execution.clarification_question
-            if classification is not None
-            else None
+            classification.execution.clarification_question if classification is not None else None
         )
         if question and is_blocking_clarification(classification) and not prior_tool_msgs:
             return {

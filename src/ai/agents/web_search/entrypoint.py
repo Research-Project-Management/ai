@@ -167,7 +167,9 @@ def build_web_search_agent_definition(
             Evidence(
                 evidence_id=str(item.evidence_id or item.source_id),
                 source_id=str(item.source_id),
-                source_kind="scholar" if str(getattr(item, "evidence_type", "")).lower() == "scholar" else "web",
+                source_kind="scholar"
+                if str(getattr(item, "evidence_type", "")).lower() == "scholar"
+                else "web",
                 excerpt=str(item.snippet or item.title or "Source reference"),
                 locator=item.locator or item.url,
             )
@@ -196,7 +198,9 @@ def build_web_search_agent_definition(
                 request_id=request_id,
                 url=str(item.url),
                 title=str(item.title or ""),
-                source_kind="scholar" if str(getattr(item, "evidence_type", "")).lower() == "scholar" else "web",
+                source_kind="scholar"
+                if str(getattr(item, "evidence_type", "")).lower() == "scholar"
+                else "web",
                 evidence_ids=(str(item.evidence_id or item.source_id),),
                 reason="Discovered by external research.",
             )

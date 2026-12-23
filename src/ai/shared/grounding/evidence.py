@@ -46,7 +46,9 @@ def from_passage(passage: RankedPassage) -> Evidence:
     )
     source_version = raw_version if isinstance(raw_version, str) and raw_version.strip() else None
     raw_revision = passage.metadata.get("source_revision") or passage.metadata.get("revision")
-    source_revision = raw_revision if isinstance(raw_revision, str) and raw_revision.strip() else None
+    source_revision = (
+        raw_revision if isinstance(raw_revision, str) and raw_revision.strip() else None
+    )
     raw_hash = passage.metadata.get("content_hash") or passage.metadata.get("file_hash")
     content_hash = raw_hash if isinstance(raw_hash, str) and raw_hash.strip() else None
     raw_ingestion_version = passage.metadata.get("ingestion_version")

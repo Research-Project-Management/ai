@@ -44,11 +44,14 @@ async def prune_expired_checkpoints(
 
     from psycopg import AsyncConnection
 
-    async with await AsyncConnection.connect(
-        clean_url,
-        autocommit=True,
-        prepare_threshold=0,
-    ) as conn, conn.cursor() as cur:
+    async with (
+        await AsyncConnection.connect(
+            clean_url,
+            autocommit=True,
+            prepare_threshold=0,
+        ) as conn,
+        conn.cursor() as cur,
+    ):
         await cur.execute("SELECT to_regclass('public.checkpoints')")
         reg_row = await cur.fetchone()
         if not reg_row or reg_row[0] is None:

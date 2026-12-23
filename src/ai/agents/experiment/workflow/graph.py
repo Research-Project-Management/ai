@@ -30,6 +30,4 @@ def build_experiment_subgraph(
         agent_config=agent_config,
         hooks=hooks,
     )
-    return compile_tool_agent_graph(
-        ExperimentState, nodes, max_steps=agent_config.max_steps
-    )
+    return compile_tool_agent_graph(ExperimentState, nodes, max_steps=agent_config.max_steps)

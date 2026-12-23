@@ -62,11 +62,7 @@ def select_ranked_passages(
 
     if policy.min_keep > 0 and len(selected) < policy.min_keep:
         selected_ids = {id(passage) for passage in selected}
-        selected.extend(
-            passage
-            for passage in above_absolute
-            if id(passage) not in selected_ids
-        )
+        selected.extend(passage for passage in above_absolute if id(passage) not in selected_ids)
         selected = selected[: policy.min_keep]
 
     ranked = tuple(selected[: policy.max_items])

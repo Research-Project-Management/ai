@@ -300,9 +300,10 @@ class RedisStreamHub:
             if not raw:
                 return None
             state = RunStreamState.model_validate(json.loads(_decode_str(raw)))
-            entries = await await_redis(
-                self._redis.xrange(self._stream_key(space_id, chat_id), "-", "+")
-            ) or []
+            entries = (
+                await await_redis(self._redis.xrange(self._stream_key(space_id, chat_id), "-", "+"))
+                or []
+            )
             oldest = next(
                 (env.seq for _entry_id, fields in entries if (env := _parse_stream_entry(fields))),
                 0,

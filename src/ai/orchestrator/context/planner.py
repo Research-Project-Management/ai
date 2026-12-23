@@ -83,9 +83,7 @@ def default_context_plan(
 
     available = set(available_keys)
     required = tuple(
-        key
-        for key in ("active_topic", "current_artifact", "space_constraints")
-        if key in available
+        key for key in ("active_topic", "current_artifact", "space_constraints") if key in available
     )
     optional = tuple(
         key

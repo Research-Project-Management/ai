@@ -33,7 +33,7 @@ def _parse_query_preparation(
     )
 
 
-def build_prepare_node(*, llm: ChatRunnable, agent_config: RagAgentConfig):
+def build_plan_node(*, llm: ChatRunnable, agent_config: RagAgentConfig):
     async def prepare(state: RagState, config: RunnableConfig) -> dict[str, Any]:
         query = str(state.get("query") or "")
         attempt = state.get("attempt", 0) + 1

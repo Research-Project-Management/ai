@@ -82,9 +82,7 @@ _AGENT_KEYS: dict[str, frozenset[str]] = {
             "search_mode",
         }
     ),
-    "library_agent": frozenset(
-        {"documents", "attached_sources", "space_memory", "search_mode"}
-    ),
+    "library_agent": frozenset({"documents", "attached_sources", "space_memory", "search_mode"}),
     "project_agent": frozenset(
         {
             "space_id",
@@ -114,7 +112,11 @@ def scope_agent_context(
     normalized = normalize_workflow_context(context)
     role_keys = _AGENT_KEYS.get(agent, frozenset())
     planned_keys = frozenset(plan.agent_keys.get(agent, ())) if plan is not None else frozenset()
-    allowed = _COMMON_KEYS if mode == "common_only" else _COMMON_KEYS | role_keys | (planned_keys & role_keys)
+    allowed = (
+        _COMMON_KEYS
+        if mode == "common_only"
+        else _COMMON_KEYS | role_keys | (planned_keys & role_keys)
+    )
     selected = {key: value for key, value in normalized.items() if key in allowed}
     extension_values = normalized.get("extensions")
     if isinstance(extension_values, Mapping):

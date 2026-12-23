@@ -45,7 +45,7 @@ class WebSearchState(TypedDict, total=False):
     search_provider_failures: list[str]
     abstain: bool
     verified: bool
-    next_route: Literal["retry", "answer"]
+    next_route: Literal["retry", "synthesize"]
     usage: RunUsage
     final_answer: str
     citations: list[CitationItem]

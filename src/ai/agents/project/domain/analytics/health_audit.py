@@ -409,9 +409,7 @@ def audit_project_health(
     rules: Sequence[ProjectHealthRule] = DEFAULT_HEALTH_RULES,
 ) -> ProjectHealthReport:
     """Evaluate all `ProjectHealthRule` checks and synthesize a normalized health score."""
-    ctx = HealthAuditContext.from_items(
-        space_id, items, analytics, cpm=cpm, milestones=milestones
-    )
+    ctx = HealthAuditContext.from_items(space_id, items, analytics, cpm=cpm, milestones=milestones)
     findings = tuple(f for rule in rules for f in rule.evaluate(ctx))
     score = max(
         0,

@@ -7,9 +7,7 @@ from .support import SupportLink, SupportStatus
 
 GroundingStatus = Literal["grounded", "partial", "unsupported", "not_assessed"]
 AnswerOutcome = Literal["complete", "partial", "insufficient"]
-ReleaseDecision = Literal[
-    "release_complete", "release_partial", "abstain", "operational_error"
-]
+ReleaseDecision = Literal["release_complete", "release_partial", "abstain", "operational_error"]
 _SUPPORT_STATUS_MAP: dict[str, SupportStatus] = {
     "supported": "supported",
     "partial": "partial",

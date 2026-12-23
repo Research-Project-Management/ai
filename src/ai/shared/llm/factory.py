@@ -11,9 +11,7 @@ from ai.shared.config.llm import LLMConfig, supports_reasoning_effort
 from ai.shared.llm.override import LLMOverride
 from ai.shared.llm.proxy import ChatRunnable
 
-ModelRole = Literal[
-    "default", "orchestrator", "agent", "fallback"
-]
+ModelRole = Literal["default", "orchestrator", "agent", "fallback"]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
 _CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})

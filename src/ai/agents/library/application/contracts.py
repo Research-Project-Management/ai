@@ -33,6 +33,8 @@ LibraryOperationStatus = Literal[
     "rejected",
     "failed",
 ]
+
+
 class LibraryOperation(BaseModel):
     """Durable identity and outcome contract for one Library request."""
 

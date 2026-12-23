@@ -127,9 +127,7 @@ async def handle_remove_work_item_relation(
                 entity_id=f"{args.work_item_id}:{args.target_work_item_id}",
                 label=f"{args.work_item_id} -> {args.target_work_item_id}",
                 undo_method="POST",
-                undo_path=(
-                    f"/api/v1/work-items/{encode_seg(args.work_item_id)}/relations"
-                ),
+                undo_path=(f"/api/v1/work-items/{encode_seg(args.work_item_id)}/relations"),
                 undo_body={
                     "targetWorkItemId": args.target_work_item_id,
                     "type": previous_type,

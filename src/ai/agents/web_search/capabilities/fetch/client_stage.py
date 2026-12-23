@@ -25,7 +25,8 @@ def _matches_client_source(request: FetchRequest, source: ClientSourcePayload) -
     return bool(
         request.identifiers.arxiv_id
         and source.arxiv_id
-        and strip_arxiv_version(request.identifiers.arxiv_id) == strip_arxiv_version(source.arxiv_id)
+        and strip_arxiv_version(request.identifiers.arxiv_id)
+        == strip_arxiv_version(source.arxiv_id)
     )
 
 

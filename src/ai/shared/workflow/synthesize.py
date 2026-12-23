@@ -48,7 +48,11 @@ def format_peer_findings(peer_findings: Sequence[Mapping[str, Any]]) -> str:
                 parts.append(
                     "Finding: "
                     + statement
-                    + (f"\nEvidence IDs: {', '.join(map(str, evidence_ids))}" if evidence_ids else "")
+                    + (
+                        f"\nEvidence IDs: {', '.join(map(str, evidence_ids))}"
+                        if evidence_ids
+                        else ""
+                    )
                 )
         typed_evidence = finding.get("evidence_set")
         if isinstance(typed_evidence, Mapping):
@@ -63,7 +67,9 @@ def format_peer_findings(peer_findings: Sequence[Mapping[str, Any]]) -> str:
                 if isinstance(item, Mapping) and str(item.get("url") or "").strip()
             ]
             if proposal_lines:
-                parts.append("Source proposals:\n" + "\n".join(f"- {url}" for url in proposal_lines))
+                parts.append(
+                    "Source proposals:\n" + "\n".join(f"- {url}" for url in proposal_lines)
+                )
         raw_cites = finding.get("citations")
         if isinstance(raw_cites, Sequence) and not isinstance(raw_cites, str | bytes) and raw_cites:
             cite_lines: list[str] = []

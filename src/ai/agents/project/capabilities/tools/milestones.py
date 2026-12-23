@@ -139,8 +139,7 @@ async def handle_update_milestone(
                 entity_id=args.milestone_id,
                 label=str(updated.get("name") or args.milestone_id),
                 path=(
-                    f"/api/v1/spaces/{encode_seg(pid)}/milestones/"
-                    f"{encode_seg(args.milestone_id)}"
+                    f"/api/v1/spaces/{encode_seg(pid)}/milestones/{encode_seg(args.milestone_id)}"
                 ),
                 before_state=before_state,
                 method="PATCH",

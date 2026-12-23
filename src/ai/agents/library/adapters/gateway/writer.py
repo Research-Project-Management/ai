@@ -127,7 +127,9 @@ class LibraryWriter:
                 body = {"itemIds": item_ids}
             case _:
                 assert_never(action)
-        return _normalize_response_payload(await self._transport.request("POST", path, json_body=body))
+        return _normalize_response_payload(
+            await self._transport.request("POST", path, json_body=body)
+        )
 
     async def manage_collection(
         self,

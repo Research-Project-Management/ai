@@ -19,7 +19,9 @@ def verify_internal_key(
         return
     provided = (x_internal_key or "").strip()
     if not provided or not hmac.compare_digest(provided, expected):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid internal API key")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid internal API key"
+        )
 
 
 def extract_bearer_token(request: Request) -> str:

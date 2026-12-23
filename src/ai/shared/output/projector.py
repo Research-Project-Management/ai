@@ -47,7 +47,9 @@ def _citations(raw: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return result
 
 
-def _claims(artifacts: Mapping[str, Any], citations: Sequence[Mapping[str, Any]]) -> list[AnswerClaim]:
+def _claims(
+    artifacts: Mapping[str, Any], citations: Sequence[Mapping[str, Any]]
+) -> list[AnswerClaim]:
     raw_claims = artifacts.get("claims")
     if not isinstance(raw_claims, list):
         return []
@@ -84,7 +86,9 @@ def _uncertainty(*, stance: str, artifacts: Mapping[str, Any]) -> AnswerUncertai
             level="high", reason="missing_evidence", user_action="provide_source"
         )
     if stance == "mixed":
-        return AnswerUncertainty(level="medium", reason="model_limit", user_action="verify_externally")
+        return AnswerUncertainty(
+            level="medium", reason="model_limit", user_action="verify_externally"
+        )
     return None
 
 
@@ -139,10 +143,10 @@ def project_answer(
         uncertainty=_uncertainty(stance=stance, artifacts=safe_artifacts),
         follow_up=_follow_up(safe_artifacts),
         provenance=AnswerProvenance(
-            agents=[str(safe_artifacts["agent"]) ]
+            agents=[str(safe_artifacts["agent"])]
             if str(safe_artifacts.get("agent") or "").strip()
             else [],
-            models=[str(safe_artifacts["model"]) ]
+            models=[str(safe_artifacts["model"])]
             if str(safe_artifacts.get("model") or "").strip()
             else [],
             sources=[str(item["id"]) for item in normalized_citations if item.get("id")],

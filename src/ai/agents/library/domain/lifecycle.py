@@ -53,7 +53,9 @@ def advance_item_state(current: str | None, target: LibraryItemState) -> Library
     """Validate one item lifecycle transition and return its target state."""
     allowed = _ITEM_TRANSITIONS.get(current)
     if allowed is None or target not in allowed:
-        raise InvalidLibraryTransition(f"Invalid Library item transition: {current!r} -> {target!r}")
+        raise InvalidLibraryTransition(
+            f"Invalid Library item transition: {current!r} -> {target!r}"
+        )
     return target
 
 

@@ -212,7 +212,9 @@ class LLMCallMetrics:
                 for key, stat in self._stats.items()
             }
 
-    def recent_snapshot(self, *, window_seconds: float = 300.0) -> dict[str, dict[str, int | float | str]]:
+    def recent_snapshot(
+        self, *, window_seconds: float = 300.0
+    ) -> dict[str, dict[str, int | float | str]]:
         """Return bounded health observations from the recent rolling window.
 
         Cumulative counters remain available through :meth:`snapshot` for audit and

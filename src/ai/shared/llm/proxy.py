@@ -158,7 +158,9 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         remaining = remaining_seconds(config)
         timeout_seconds = configured_timeout
         if remaining is not None:
-            timeout_seconds = remaining if timeout_seconds is None else min(timeout_seconds, remaining)
+            timeout_seconds = (
+                remaining if timeout_seconds is None else min(timeout_seconds, remaining)
+            )
         if timeout_seconds is not None and timeout_seconds <= 0:
             raise TimeoutError("request deadline exhausted before provider call")
 
@@ -300,7 +302,9 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
 
                         target_ref = target
 
-                        async def _iterate(stream_target: ChatRunnable = target_ref) -> AsyncIterator[AIMessage]:
+                        async def _iterate(
+                            stream_target: ChatRunnable = target_ref,
+                        ) -> AsyncIterator[AIMessage]:
                             async for item in stream_target.astream(input, config=config, **kwargs):
                                 yield item
 

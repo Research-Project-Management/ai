@@ -30,18 +30,14 @@ def build_experiment_agent_definition(
 ) -> AgentDefinition:
     """Build the pluggable `experiment_agent` definition projecting IDs & LaTeX assets to Blackboard."""
     agent_config = config or ToolAgentConfig()
-    subgraph = build_experiment_subgraph(
-        llm, application, config=agent_config, hooks=hooks
-    )
+    subgraph = build_experiment_subgraph(llm, application, config=agent_config, hooks=hooks)
 
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
         raw_space = context.get("space_id") or configurable.get("space_id")
         space_id = (
-            str(raw_space).strip()
-            if isinstance(raw_space, str) and raw_space.strip()
-            else None
+            str(raw_space).strip() if isinstance(raw_space, str) and raw_space.strip() else None
         )
         return {
             "peer_findings": extract_peer_findings(

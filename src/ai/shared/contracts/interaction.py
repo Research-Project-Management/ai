@@ -174,7 +174,6 @@ class ClarificationAnswer(BaseModel):
         return len(self.selected) == 0 and not (self.custom or "").strip()
 
 
-
 __all__ = [
     "ClarificationAnswer",
     "ClarificationQuestion",

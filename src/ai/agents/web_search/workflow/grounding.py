@@ -69,7 +69,9 @@ def links_from_citations(
     return [
         SupportLink(
             claim_id=claim.claim_id,
-            evidence_ids=tuple(by_index[index] for index in claim.citation_indices if index in by_index),
+            evidence_ids=tuple(
+                by_index[index] for index in claim.citation_indices if index in by_index
+            ),
             status="pending",
         )
         for claim in claims
@@ -92,7 +94,9 @@ class WebGrounding:
     ) -> tuple[list[SupportLink], RunUsage]:
         """Assess only cited evidence; missing/invalid assessor output fails closed."""
         if not claims or not evidence or not links or not any(link.evidence_ids for link in links):
-            return [link.model_copy(update={"status": "insufficient"}) for link in links], RunUsage()
+            return [
+                link.model_copy(update={"status": "insufficient"}) for link in links
+            ], RunUsage()
         claim_text = "\n".join(f"{c.claim_id}: {c.text}" for c in claims)
         evidence_text = "\n\n".join(
             f"{item.evidence_id} | {item.title} | {item.url}\n{item.content}" for item in evidence
@@ -105,22 +109,26 @@ class WebGrounding:
         )
         response = None
         payload: dict[str, Any] | None = None
+        messages = [
+            prompt,
+            HumanMessage(content=f"Claims:\n{claim_text}\n\nEvidence:\n{evidence_text}"),
+        ]
+        call_config = with_nostream(config)
         for _ in range(2):
             try:
-                candidate = await self._llm.ainvoke(
-                    [prompt, HumanMessage(content=f"Claims:\n{claim_text}\n\nEvidence:\n{evidence_text}")],
-                    config=with_nostream(config),
-                )
+                candidate = await self._llm.ainvoke(messages, config=call_config)
                 parsed = parse_json_object(extract_text(candidate.content))
-                if not isinstance(parsed.get("claims") if parsed else None, list):
-                    raise TypeError("invalid grounding assessment")
-                response, payload = candidate, parsed
-                break
             except (RuntimeError, ValueError, TypeError, TimeoutError, OSError):
                 # Try the next bounded grounding attempt; the final result is handled below.
                 continue
+            if not isinstance(parsed.get("claims") if parsed else None, list):
+                continue
+            response, payload = candidate, parsed
+            break
         if response is None or payload is None:
-            return [link.model_copy(update={"status": "insufficient"}) for link in links], RunUsage()
+            return [
+                link.model_copy(update={"status": "insufficient"}) for link in links
+            ], RunUsage()
         allowed = {link.claim_id: set(link.evidence_ids) for link in links}
         assessed: dict[str, SupportLink] = {}
         for item in payload["claims"]:
@@ -157,7 +165,11 @@ class WebGrounding:
         repaired = answer
         for claim, link in zip(claims, links, strict=False):
             indices = [evidence_index[eid] for eid in link.evidence_ids if eid in supported_ids]
-            if indices and claim.text in repaired and not extract_cited_indices(claim.text, max_index=len(evidence)):
+            if (
+                indices
+                and claim.text in repaired
+                and not extract_cited_indices(claim.text, max_index=len(evidence))
+            ):
                 repaired = repaired.replace(claim.text, f"{claim.text} [[cite:{indices[0]}]]", 1)
         requested = extract_cited_indices(repaired, max_index=len(evidence))
         citations = [
