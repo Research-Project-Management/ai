@@ -347,6 +347,8 @@ async def _invoke_prepared_sync(
                         trace_id=prepared.space.trace_id,
                         retryable=True,
                         action="retry",
+                        route="orchestrator_timeout",
+                        outcome="operational_error",
                     ),
                     route="orchestrator_timeout",
                     status="error",

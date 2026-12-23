@@ -147,11 +147,16 @@ def assemble_error_response(
     trace_id: str,
     retryable: bool = False,
     action: Literal["retry", "clarify", "provide_source", "reauthenticate", "none"] = "none",
+    route: str = "error",
+    outcome: Literal["completed", "clarified", "abstained", "operational_error"] = "operational_error",
 ) -> AIResponse:
     """Build one canonical safe error envelope for HTTP and SSE adapters."""
     return AIResponse(
         status="error",
         kind="error",
+        summary=message,
+        route=route,
+        outcome=outcome,
         error=ResponseError(
             code=code,
             message=message,
