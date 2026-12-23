@@ -44,21 +44,30 @@ def test_chat_response_preserves_runtime_metadata_in_canonical_response() -> Non
 
 
 def test_response_kind_is_derived_from_semantic_outcome() -> None:
-    assert compile_response(
-        content="Cần thêm thông tin.",
-        status="completed",
-        outcome="needs_clarification",
-        route="direct",
-    ).kind == "clarification"
-    assert compile_response(
-        content="Không thể thực hiện.",
-        status="completed",
-        outcome="policy_blocked",
-        route="direct",
-    ).kind == "refusal"
-    assert compile_response(
-        content="Timeout.",
-        status="error",
-        outcome="tool_timeout",
-        route="orchestrator_timeout",
-    ).kind == "error"
+    assert (
+        compile_response(
+            content="Cần thêm thông tin.",
+            status="completed",
+            outcome="needs_clarification",
+            route="direct",
+        ).kind
+        == "clarification"
+    )
+    assert (
+        compile_response(
+            content="Không thể thực hiện.",
+            status="completed",
+            outcome="policy_blocked",
+            route="direct",
+        ).kind
+        == "refusal"
+    )
+    assert (
+        compile_response(
+            content="Timeout.",
+            status="error",
+            outcome="tool_timeout",
+            route="orchestrator_timeout",
+        ).kind
+        == "error"
+    )

@@ -19,6 +19,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.agents.project.adapters.gateway.contracts import (
     ActivityEntry,
@@ -457,9 +458,7 @@ class InMemoryFakeProjectGateway:
         relation: Literal["assigned", "created", "subscribed", "all"] = "assigned",
     ) -> list[WorkItemSummary]:
         self._record("get_my_work_items", space_id=space_id, relation=relation)
-        return [
-            w for w in self.work_item_rows.values() if not space_id or w.space_id == space_id
-        ]
+        return [w for w in self.work_item_rows.values() if not space_id or w.space_id == space_id]
 
     async def get_work_item(self, work_item_id: str) -> WorkItemSummary:
         self._record("get_work_item", work_item_id=work_item_id)
@@ -1159,7 +1158,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
             },
         )
         assert first.status_code == 200
-        b1 = first.json()
+        b1 = chat_view(first.json())
         assert b1["status"] == "interrupted"
         intr = b1["interrupts"][0]
         assert intr["tool"] == "delete_work_item"
@@ -1176,7 +1175,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
             },
         )
         assert resumed.status_code == 200
-        b2 = resumed.json()
+        b2 = chat_view(resumed.json())
         assert b2["status"] == "completed"
         assert approve_gw.deleted_ids == ["wi-1"]
 
@@ -1216,7 +1215,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
                 "context": {"space_id": "proj-1"},
             },
         )
-        intr2 = p1.json()["interrupts"][0]
+        intr2 = chat_view(p1.json())["interrupts"][0]
         assert intr2["tool"] == "remove_project_member"
         p2 = client.post(
             "/chat/resume/sync",
@@ -1228,8 +1227,8 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
             },
         )
         assert p2.status_code == 200
-        assert p2.json()["status"] == "completed"
-        assert "cancelled" in p2.json()["content"].lower()
+        assert chat_view(p2.json())["status"] == "completed"
+        assert "cancelled" in chat_view(p2.json())["content"].lower()
         assert reject_gw.removed_members == []
 
 

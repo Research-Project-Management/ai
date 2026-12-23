@@ -23,6 +23,7 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.main import create_app
@@ -339,7 +340,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
             },
         )
         assert first.status_code == 200
-        first_body = first.json()
+        first_body = chat_view(first.json())
         assert first_body["status"] == "interrupted"
         assert first_body["interrupts"] == [{"action": "delete_task", "task_id": "T-42"}]
 
@@ -353,7 +354,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
             },
         )
         assert resumed.status_code == 200
-        resumed_body = resumed.json()
+        resumed_body = chat_view(resumed.json())
         assert resumed_body["status"] == "completed"
         assert resumed_body["content"] == "Task T-42 deleted."
 

@@ -15,6 +15,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, Huma
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.main import create_app
 from ai.orchestrator.governance.guards import CitationIntegrityGuard, DefaultInputGuard
@@ -136,7 +137,7 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
             },
         )
         assert stateless_res.status_code == 200
-        stateless_body = stateless_res.json()
+        stateless_body = chat_view(stateless_res.json())
         assert stateless_body["stateless"] is True
         # Usage accumulates both the supervisor router call (12/8/20) and direct response (12/8/20).
         assert stateless_body["usage"]["input_tokens"] == 24
@@ -146,8 +147,8 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
 
         state_ephemeral = client.get("/threads/ephemeral-1/state?space_id=s1", headers=headers)
         assert state_ephemeral.status_code == 200
-        assert state_ephemeral.json()["exists"] is False
-        assert state_ephemeral.json()["status"] == "empty"
+        assert chat_view(state_ephemeral.json())["exists"] is False
+        assert chat_view(state_ephemeral.json())["status"] == "empty"
 
         implicit_stateless = client.post(
             "/chat/sync",
@@ -158,7 +159,7 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
             },
         )
         assert implicit_stateless.status_code == 200
-        assert implicit_stateless.json()["stateless"] is True
+        assert chat_view(implicit_stateless.json())["stateless"] is True
 
         stateful = client.post(
             "/chat/sync",
@@ -170,11 +171,11 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
             },
         )
         assert stateful.status_code == 200
-        assert stateful.json()["stateless"] is False
+        assert chat_view(stateful.json())["stateless"] is False
 
         state_ok = client.get("/threads/thread-1/state?space_id=s1", headers=headers)
         assert state_ok.status_code == 200
-        state_data = state_ok.json()
+        state_data = chat_view(state_ok.json())
         assert state_data["exists"] is True
         assert state_data["status"] == "idle"
         assert state_data["message_count"] == 2
@@ -187,10 +188,10 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
 
         del_ok = client.delete("/threads/thread-1?space_id=s1", headers=headers)
         assert del_ok.status_code == 200
-        assert del_ok.json()["deleted"] is True
+        assert chat_view(del_ok.json())["deleted"] is True
 
         after_del = client.get("/threads/thread-1/state?space_id=s1", headers=headers)
-        assert after_del.json()["exists"] is False
+        assert chat_view(after_del.json())["exists"] is False
 
         for space, cid in (("s1", "t-a"), ("s1", "t-b"), ("s2", "t-c")):
             res = client.post(
@@ -206,7 +207,7 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
 
         purge_s1 = client.delete("/spaces/s1/threads", headers=headers)
         assert purge_s1.status_code == 200
-        assert purge_s1.json()["deleted_threads"] == 2
+        assert chat_view(purge_s1.json())["deleted_threads"] == 2
 
         assert (
             client.get("/threads/t-a/state?space_id=s1", headers=headers).json()["exists"] is False
@@ -374,7 +375,9 @@ async def test_agents_discovery_specialist_timeout_and_tool_runner() -> None:
         ]
     )
 
-    app = create_app(settings=_test_settings(), default_llm=_stub_llm("recovered"), registry=registry)
+    app = create_app(
+        settings=_test_settings(), default_llm=_stub_llm("recovered"), registry=registry
+    )
     headers = {"X-Internal-Key": "test-key"}
     with TestClient(app) as client:
         res = client.get("/agents", headers=headers)
@@ -451,7 +454,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
             },
         )
         assert rejected.status_code == 400
-        assert rejected.json()["detail"]["error"] == "input_guard_rejected"
+        assert chat_view(rejected.json())["detail"]["error"] == "input_guard_rejected"
 
         cited = client.post(
             "/chat/sync",
@@ -463,8 +466,8 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
             },
         )
         assert cited.status_code == 200
-        assert len(cited.json()["citations"]) == 2
-        assert [c["source_id"] for c in cited.json()["citations"]] == ["doc-1", "doc-2"]
+        assert len(chat_view(cited.json())["citations"]) == 2
+        assert [c["source_id"] for c in chat_view(cited.json())["citations"]] == ["doc-1", "doc-2"]
 
     sse_app = create_app(
         settings=_test_settings(),

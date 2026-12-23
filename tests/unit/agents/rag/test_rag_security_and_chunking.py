@@ -345,9 +345,7 @@ async def test_retrieval_degrades_to_empty_batch_with_bounded_search_timeout() -
         knowledge_store=_SlowStore(),
         reranker=_Reranker(),
         search_timeout_seconds=0.01,
-    ).retrieve(
-        RetrievalQuery(space_id="sp-1", primary_query="slow", expanded_queries=("slow-2",))
-    )
+    ).retrieve(RetrievalQuery(space_id="sp-1", primary_query="slow", expanded_queries=("slow-2",)))
 
     assert batch.passages == ()
     assert asyncio.get_running_loop().time() - started < 0.2

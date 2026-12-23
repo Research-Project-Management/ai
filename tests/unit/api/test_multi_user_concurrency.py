@@ -11,6 +11,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.main import create_app
 from ai.shared.config.database import (
@@ -101,7 +102,7 @@ def test_two_tier_rate_limit_isolates_noisy_neighbor_in_same_space() -> None:
             },
         )
         assert r_blocked.status_code == 429
-        detail = r_blocked.json()["detail"]
+        detail = chat_view(r_blocked.json())["detail"]
         assert detail["scope"] == "user"
         assert detail["reason"] == "user_rate_limit_exceeded"
 
@@ -116,7 +117,7 @@ def test_two_tier_rate_limit_isolates_noisy_neighbor_in_same_space() -> None:
             },
         )
         assert r_b.status_code == 200
-        assert r_b.json()["content"] == "echo:hello-b"
+        assert chat_view(r_b.json())["content"] == "echo:hello-b"
 
 
 @pytest.mark.asyncio
@@ -224,7 +225,7 @@ async def test_thirty_concurrent_users_across_five_spaces_zero_contamination() -
                         "messages": [{"role": "user", "content": token}],
                     },
                 )
-                return resp.status_code, token, resp.json().get("content", "")
+                return resp.status_code, token, chat_view(resp.json()).get("content", "")
 
             results = await asyncio.gather(*(_user_turn(i) for i in range(30)))
             for code, token, content in results:

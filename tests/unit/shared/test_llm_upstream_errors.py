@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda, RunnableWithFallbacks
 from pydantic import SecretStr
@@ -22,6 +23,7 @@ def test_connection_error_is_retryable_and_failover_eligible() -> None:
     assert failure.rate_limited is False
 
 
+@pytest.mark.real_dotenv
 def test_env_file_is_absolute_and_independent_of_current_directory() -> None:
     env_file = Path(str(EnvConfigBase.model_config["env_file"]))
 
@@ -41,11 +43,13 @@ def test_dns_os_error_in_exception_chain_is_retryable() -> None:
 
 
 def test_authentication_error_is_not_retryable() -> None:
-    failure = classify_upstream_failure(httpx.HTTPStatusError(
-        "unauthorized",
-        request=httpx.Request("POST", "https://provider.example/v1/chat/completions"),
-        response=httpx.Response(401),
-    ))
+    failure = classify_upstream_failure(
+        httpx.HTTPStatusError(
+            "unauthorized",
+            request=httpx.Request("POST", "https://provider.example/v1/chat/completions"),
+            response=httpx.Response(401),
+        )
+    )
 
     assert failure.kind == "authentication"
     assert failure.retryable is False

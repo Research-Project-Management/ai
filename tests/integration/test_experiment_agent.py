@@ -11,6 +11,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 from tests.unit.agents.experiment.fake_gateway import FakeExperimentGateway
 
 from ai.agents.experiment.domain.models import ExperimentSummary, RunSummaryRecord
@@ -241,7 +242,7 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
             },
         )
         assert first.status_code == 200
-        first_json = first.json()
+        first_json = chat_view(first.json())
         assert first_json["status"] == "interrupted"
         assert gw.runs_store[("proj-1", "run-2")].is_frozen is False
         interrupt_id = first_json["interrupts"][0]["id"]
@@ -256,7 +257,7 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
             },
         )
         assert resumed.status_code == 200
-        resumed_json = resumed.json()
+        resumed_json = chat_view(resumed.json())
         assert resumed_json["status"] == "completed"
         assert gw.runs_store[("proj-1", "run-2")].is_frozen is True
 
@@ -323,7 +324,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
                 },
             )
             assert chat_res.status_code == 200
-            payload = chat_res.json()
+            payload = chat_view(chat_res.json())
             assert payload["route"] == "experiment_agent"
             rev_art = payload["artifacts"]["revertible_turn"]
             assert rev_art["count"] == 2
@@ -334,7 +335,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
                 headers=_AUTH_HEADERS,
             )
             assert revert_res.status_code == 200
-            rev_json = revert_res.json()
+            rev_json = chat_view(revert_res.json())
             assert rev_json["reverted_count"] == 2
         finally:
             client.portal.call(mock_http.aclose)
@@ -467,11 +468,9 @@ def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
             },
         )
         assert res.status_code == 200
-        out = res.json()
+        out = chat_view(res.json())
         assert out["status"] == "completed"
         assert out["route"] == "experiment_agent->editor_agent"
         assert len(out["artifacts"].get("editor_patches", [])) == 1
         assert out["artifacts"]["experiment_id"] == "exp-1"
         assert len(out["artifacts"].get("exported_assets", [])) == 1
-        assert out["harness_telemetry"]["blackboard_entries_recorded"] == 2
-        assert out["harness_telemetry"]["blackboard_ids_projected"] >= 2

@@ -27,9 +27,7 @@ def test_split_manifest_keeps_duplicate_requests_in_one_split() -> None:
         seed=7,
     )
     split_for = {
-        item["case_id"]: split
-        for split, items in payload["splits"].items()
-        for item in items
+        item["case_id"]: split for split, items in payload["splits"].items() for item in items
     }
     assert split_for["a"] == split_for["b"]
     assert payload["case_count"] == 4

@@ -18,6 +18,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.types import interrupt
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.api.domains.conversation import threads
 from ai.api.kernel.admission.dependencies import get_mutation_journal
@@ -106,7 +107,7 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
             },
         )
         assert r1.status_code == 200
-        assert r1.json()["content"] == "a1"
+        assert chat_view(r1.json())["content"] == "a1"
 
         # Turn 2 sends full history [u1, a1, u2] (matching NestJS frontend payload)
         r2 = client.post(
@@ -124,10 +125,10 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
             },
         )
         assert r2.status_code == 200
-        assert r2.json()["content"] == "a2"
+        assert chat_view(r2.json())["content"] == "a2"
 
         state_res = client.get("/threads/th-linear/state?space_id=sp-1", headers=headers)
-        assert state_res.json()["message_count"] == 4
+        assert chat_view(state_res.json())["message_count"] == 4
         assert seen_turn_histories[1] == [("human", "u1"), ("ai", "a1"), ("human", "u2")]
 
         # Stateless call passes full caller-supplied history verbatim
@@ -201,7 +202,7 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
             },
         )
         assert p1.status_code == 200
-        assert p1.json()["status"] == "interrupted"
+        assert chat_view(p1.json())["status"] == "interrupted"
 
         p2 = client.post(
             "/chat/resume/sync",
@@ -214,7 +215,7 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
             },
         )
         assert p2.status_code == 200
-        assert p2.json()["status"] == "completed"
+        assert chat_view(p2.json())["status"] == "completed"
         # First run: [before interrupt], Second run (re-executes node from top): [before, after]
         assert seen_overrides[-1] == ("gpt-4.1-custom", True)
 

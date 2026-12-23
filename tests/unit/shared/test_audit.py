@@ -91,7 +91,7 @@ async def test_redis_audit_store_round_trips_and_fails_soft() -> None:
         await record_current_model_call(
             raw_input=[HumanMessage(content="hi")],
             model="gpt-5-mini",
-        role="orchestrator",
+            role="orchestrator",
             output_text='{"mode":"direct"}',
             input_tokens=10,
             output_tokens=5,
@@ -110,7 +110,7 @@ async def test_redis_audit_store_round_trips_and_fails_soft() -> None:
         await record_current_model_call(
             raw_input="test",
             model="m",
-        role="default",
+            role="default",
             output_text="",
             input_tokens=0,
             output_tokens=0,
@@ -180,11 +180,12 @@ async def test_metered_proxy_astream_records_audit_output_and_errors() -> None:
     assert records[0].output_tokens == 5
 
     failing_proxy = _DummyMeteredProxy(_FakeStreamTarget(fail=True))
-    with bind_run_audit(store, space_id="space-s", trace_id="trace-err"), pytest.raises(
-        RuntimeError, match="stream interrupted"
+    with (
+        bind_run_audit(store, space_id="space-s", trace_id="trace-err"),
+        pytest.raises(RuntimeError, match="stream interrupted"),
     ):
-            async for _ in failing_proxy.astream([HumanMessage(content="fail")]):
-                pass
+        async for _ in failing_proxy.astream([HumanMessage(content="fail")]):
+            pass
 
     err_records = await store.list_by_trace("space-s", "trace-err")
     assert len(err_records) == 1

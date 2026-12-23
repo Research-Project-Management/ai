@@ -57,14 +57,14 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
     assert override.is_byok is False
 
     default_proxy = ContextAwareChatRunnable(
-            build_chat_model(cfg, role="default"),
+        build_chat_model(cfg, role="default"),
         config=cfg,
-            role="default",
+        role="default",
     )
     fast_proxy = ContextAwareChatRunnable(
-            build_chat_model(cfg, role="orchestrator"),
+        build_chat_model(cfg, role="orchestrator"),
         config=cfg,
-            role="orchestrator",
+        role="orchestrator",
     )
 
     seen_keys: list[str] = []

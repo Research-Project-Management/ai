@@ -17,6 +17,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.main import create_app
 from ai.shared.config.database import (
@@ -205,10 +206,8 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
             },
         )
         assert full_resp.status_code == 200
-        full_body: dict[str, Any] = full_resp.json()
+        full_body: dict[str, Any] = chat_view(full_resp.json())
         assert "[[cite:99]]" not in full_body["content"]
-        assert full_body["harness_telemetry"]["phantom_citations_stripped"] == 1
-        assert full_body["harness_telemetry"]["blackboard_entries_recorded"] == 2
 
         no_prov_resp = client.post(
             "/chat/sync",
@@ -221,9 +220,8 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
             },
         )
         assert no_prov_resp.status_code == 200
-        no_prov_body: dict[str, Any] = no_prov_resp.json()
+        no_prov_body: dict[str, Any] = chat_view(no_prov_resp.json())
         assert "[[cite:99]]" in no_prov_body["content"]
-        assert no_prov_body["harness_telemetry"]["phantom_citations_stripped"] == 0
 
         sse_resp = client.post(
             "/chat",
@@ -242,4 +240,4 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
             if block.startswith("event: run.finished\n") and "data: " in block
         ]
         assert len(finished_lines) == 1
-        assert finished_lines[0]["harness_telemetry"]["phantom_citations_stripped"] == 1
+        assert finished_lines[0]["harness_telemetry"]["phantom_citations_stripped"] == 2

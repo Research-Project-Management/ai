@@ -25,7 +25,7 @@ from ai.agents.web_search.capabilities.search.contracts import (
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
 from ai.agents.web_search.capabilities.search.scholar import OpenAlexSearchProvider
 from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
-from ai.agents.web_search.workflow.nodes import WebSearchNodes
+from ai.agents.web_search.workflow.nodes.suite import WebSearchNodes
 
 
 async def test_openalex_cited_by_count_projected_and_bounded_impact_bonus_applied() -> None:
@@ -282,7 +282,7 @@ async def test_web_search_nodes_execute_passes_bilingual_queries_and_enforces_di
         agent_config=WebSearchAgentConfig(top_k_evidence=4, min_relevance_score=0.40),
     )
 
-    out = await nodes.execute_search_and_fetch(
+    out = await nodes.retrieve(
         {
             "query": "Cơ chế chú ý nhanh đạt hiệu suất bao nhiêu trên A100?",
             "standalone_query": "Cơ chế chú ý nhanh hiệu suất A100",

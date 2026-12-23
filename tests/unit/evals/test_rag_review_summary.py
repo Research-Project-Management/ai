@@ -18,8 +18,14 @@ def test_summary_does_not_impute_missing_human_labels() -> None:
 def test_summary_reports_agreement_and_disagreement() -> None:
     report = summarize(
         [
-            {"blind_id": "x", "reviews": {"reviewer_a": _review("yes"), "reviewer_b": _review("yes")}},
-            {"blind_id": "y", "reviews": {"reviewer_a": _review("yes"), "reviewer_b": _review("no")}},
+            {
+                "blind_id": "x",
+                "reviews": {"reviewer_a": _review("yes"), "reviewer_b": _review("yes")},
+            },
+            {
+                "blind_id": "y",
+                "reviews": {"reviewer_a": _review("yes"), "reviewer_b": _review("no")},
+            },
         ]
     )
 

@@ -102,21 +102,15 @@ def test_answer_outcome_distinguishes_complete_partial_and_insufficient() -> Non
 
 def test_release_decision_is_the_single_final_policy() -> None:
     assert (
-        resolve_release_decision(
-            answer_outcome="complete", abstained=False, verified=True
-        )
+        resolve_release_decision(answer_outcome="complete", abstained=False, verified=True)
         == "release_complete"
     )
     assert (
-        resolve_release_decision(
-            answer_outcome="partial", abstained=False, verified=True
-        )
+        resolve_release_decision(answer_outcome="partial", abstained=False, verified=True)
         == "release_partial"
     )
     assert (
-        resolve_release_decision(
-            answer_outcome="complete", abstained=False, verified=False
-        )
+        resolve_release_decision(answer_outcome="complete", abstained=False, verified=False)
         == "abstain"
     )
     assert (

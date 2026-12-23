@@ -19,6 +19,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 from qdrant_client import AsyncQdrantClient
+from tests.support.wire import chat_view
 
 from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
 from ai.agents.rag.capabilities.ingestion.contracts import (
@@ -407,7 +408,7 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers=headers)
         assert agents_res.status_code == 200
-        agent_names = [item["name"] for item in agents_res.json()["agents"]]
+        agent_names = [item["name"] for item in chat_view(agents_res.json())["agents"]]
         assert "rag_agent" in agent_names
 
         ingest_res = client.post(
@@ -422,7 +423,7 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
             files={"file": ("attention.pdf", pdf_bytes, "application/pdf")},
         )
         assert ingest_res.status_code == 202
-        queued_body = ingest_res.json()
+        queued_body = chat_view(ingest_res.json())
         assert queued_body["status"] == "queued"
         job_id = queued_body["job_id"]
 
@@ -431,7 +432,7 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
         while time.monotonic() < deadline:
             poll_res = client.get(f"/knowledge/jobs/{job_id}", headers=headers)
             assert poll_res.status_code == 200
-            ingest_body = poll_res.json()
+            ingest_body = chat_view(poll_res.json())
             if ingest_body["status"] in {"completed", "failed"}:
                 break
             time.sleep(0.02)
@@ -446,7 +447,7 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
             json={"space_id": "s-api", "query": "attention latency 42 percent", "limit": 3},
         )
         assert search_res.status_code == 200
-        hits = search_res.json()["hits"]
+        hits = chat_view(search_res.json())["hits"]
         assert len(hits) >= 1
         assert hits[0]["source_id"] == "att-1"
         assert hits[0]["page"] == 1
@@ -465,7 +466,7 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
             },
         )
         assert chat_res.status_code == 200
-        chat_body = chat_res.json()
+        chat_body = chat_view(chat_res.json())
         assert chat_body["route"] == "rag_agent"
         assert "42%" in chat_body["content"]
         assert len(chat_body["citations"]) == 1

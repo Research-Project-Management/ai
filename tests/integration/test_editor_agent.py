@@ -19,6 +19,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.agents.editor.adapters.gateway.contracts import (
     EditorCitationEntry,
@@ -948,7 +949,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
             },
         )
     assert res.status_code == 200
-    body = res.json()
+    body = chat_view(res.json())
     assert body["route"] == "library_agent->editor_agent"
     assert len(body["artifacts"]["editor_patches"]) == 1
     assert body["artifacts"]["editor_patches"][0]["kind"] == "insert_preamble"
@@ -1202,7 +1203,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
             },
         )
         assert first.status_code == 200
-        first_body = first.json()
+        first_body = chat_view(first.json())
         assert first_body["status"] == "interrupted"
         intr = first_body["interrupts"][0]
         assert intr["tool"] == "resolve_citation"
@@ -1219,7 +1220,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
             },
         )
         assert resumed.status_code == 200
-        resumed_body = resumed.json()
+        resumed_body = chat_view(resumed.json())
         assert resumed_body["status"] == "completed"
         assert "arxiv1706_03762" in resumed_body["content"]
         assert approve_gw.resolved_identifiers == ["1706.03762"]
@@ -1269,7 +1270,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
             },
         )
         assert p1.status_code == 200
-        intr2 = p1.json()["interrupts"][0]
+        intr2 = chat_view(p1.json())["interrupts"][0]
         p2 = client.post(
             "/chat/resume/sync",
             headers=headers,
@@ -1280,8 +1281,8 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
             },
         )
         assert p2.status_code == 200
-        assert p2.json()["status"] == "completed"
-        assert "cancelled" in p2.json()["content"].lower()
+        assert chat_view(p2.json())["status"] == "completed"
+        assert "cancelled" in chat_view(p2.json())["content"].lower()
         assert reject_gw.resolved_identifiers == []
 
 
@@ -1359,7 +1360,7 @@ def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinate
             },
         )
         assert res1.status_code == 200
-        b1 = res1.json()
+        b1 = chat_view(res1.json())
         assert b1["status"] == "interrupted"
         intr = b1["interrupts"][0]
         assert intr["tool"] == "create_review_suggestion"
@@ -1377,7 +1378,7 @@ def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinate
             },
         )
         assert res2.status_code == 200
-        b2 = res2.json()
+        b2 = chat_view(res2.json())
         assert b2["status"] == "completed"
         assert len(gw.created_suggestions) == 1
         sug = gw.created_suggestions[0]

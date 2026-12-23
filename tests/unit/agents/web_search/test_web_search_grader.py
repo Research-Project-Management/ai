@@ -110,7 +110,7 @@ async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instea
 
     from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
     from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
-    from ai.agents.web_search.workflow.nodes import WebSearchNodes
+    from ai.agents.web_search.workflow.nodes.suite import WebSearchNodes
 
     captured_sys: list[str] = []
     captured_user: list[str] = []
@@ -149,7 +149,7 @@ async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instea
         agent_config=WebSearchAgentConfig(max_rounds=2, enable_semantic_grading=True),
     )
 
-    eval_partial = await nodes.evaluate_coverage(
+    eval_partial = await nodes.grade(
         {
             "query": "Compare FlashAttention-3 on H100 and H200",
             "round_index": 2,
@@ -158,10 +158,10 @@ async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instea
         {},
     )
     assert eval_partial["abstain"] is False
-    assert eval_partial["next_route"] == "answer"
+    assert eval_partial["next_route"] == "synthesize"
     assert "H200" in eval_partial["missing_info"]
 
-    synth_partial = await nodes.synthesize_answer(
+    synth_partial = await nodes.synthesize(
         {
             "query": "Compare FlashAttention-3 on H100 and H200",
             "repacked_evidence": ev,
@@ -176,7 +176,7 @@ async def test_partial_coverage_after_max_rounds_synthesizes_with_caveats_instea
     assert "Partial Coverage Caveat" in captured_sys[0]
     assert "Exact H200 FP8 throughput metric missing" in captured_user[0]
 
-    eval_empty = await nodes.evaluate_coverage(
+    eval_empty = await nodes.grade(
         {
             "query": "Obscure unindexed topic",
             "round_index": 2,

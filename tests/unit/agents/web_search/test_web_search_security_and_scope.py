@@ -191,9 +191,7 @@ async def test_search_mode_does_not_silently_cross_provider_categories() -> None
                 ),
             )
 
-    registry = SearchProviderRegistry(
-        [_Provider("web", "web"), _Provider("scholar", "scholar")]
-    )
+    registry = SearchProviderRegistry([_Provider("web", "web"), _Provider("scholar", "scholar")])
     web_hits = await registry.search_many([SearchQuery(query="fresh", category="web")])
     scholar_hits = await registry.search_many([SearchQuery(query="paper", category="scholar")])
 
@@ -283,7 +281,7 @@ async def test_triage_uses_edge_priority_reorder_and_plan_search_clears_followup
     from ai.agents.web_search.capabilities.fetch.contracts import FetchResult
     from ai.agents.web_search.capabilities.ranking.triage import curate_evidence_batch
     from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
-    from ai.agents.web_search.workflow.nodes import WebSearchNodes
+    from ai.agents.web_search.workflow.nodes.suite import WebSearchNodes
     from ai.shared.retrieval.ordering import edge_priority_reorder
 
     hits = [
@@ -330,7 +328,7 @@ async def test_triage_uses_edge_priority_reorder_and_plan_search_clears_followup
         fetch_ladder=UrlFetchLadder(),
         agent_config=WebSearchAgentConfig(),
     )
-    out = await nodes.plan_search(
+    out = await nodes.plan(
         {
             "query": "test query",
             "round_index": 0,

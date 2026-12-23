@@ -20,6 +20,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr, ValidationError
+from tests.support.wire import chat_view
 
 from ai.agents.library.adapters.gateway.contracts import (
     ItemDetail,
@@ -539,7 +540,7 @@ def test_library_agent_multi_step_read_and_citation_flow() -> None:
             },
         )
     assert res.status_code == 200
-    body = res.json()
+    body = chat_view(res.json())
     assert body["route"] == "library_agent"
     assert "vaswani2017attention" in body["content"]
     assert body["citations"][0]["source_id"] == "item-1"
@@ -598,7 +599,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
             },
         )
     assert res.status_code == 200
-    body = res.json()
+    body = chat_view(res.json())
     assert body["status"] == "completed"
     assert [op for op, _ in fake_gw.calls] == ["add_paper", "save_note"]
 
@@ -644,7 +645,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             },
         )
         assert first.status_code == 200
-        first_body = first.json()
+        first_body = chat_view(first.json())
         assert first_body["status"] == "interrupted"
         intr = first_body["interrupts"][0]
         assert intr["tool"] == "trash_items"
@@ -662,7 +663,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             },
         )
         assert resumed.status_code == 200
-        resumed_body = resumed.json()
+        resumed_body = chat_view(resumed.json())
         assert resumed_body["status"] == "completed"
         assert "thùng rác" in resumed_body["content"]
         assert fake_gw.trashed == ["item-1"]
@@ -704,7 +705,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
                 "intent_hint": "library_agent",
             },
         )
-        assert p1.json()["status"] == "interrupted"
+        assert chat_view(p1.json())["status"] == "interrupted"
         p2 = client.post(
             "/chat/resume/sync",
             headers=headers,
@@ -715,7 +716,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             },
         )
         assert p2.status_code == 200
-        assert p2.json()["status"] == "completed"
+        assert chat_view(p2.json())["status"] == "completed"
         assert reject_gw.merged == []
         assert reject_gw.calls == []
 
@@ -759,7 +760,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
             },
         )
     assert res.status_code == 200
-    assert res.json()["status"] == "completed"
+    assert chat_view(res.json())["status"] == "completed"
     assert fake_gw.calls == []
 
 

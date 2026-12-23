@@ -252,7 +252,10 @@ async def test_build_run_spec_and_sse_route_corpus_invalidation_to_cache_redis()
             compactor=NullCompactor(),
             background_tasks=None,
             thread_leases=leases,
-            settings=SimpleNamespace(llm=SimpleNamespace(model="test-model")),
+            settings=SimpleNamespace(
+                llm=SimpleNamespace(model="test-model"),
+                chat=SimpleNamespace(timeout_seconds=30.0),
+            ),
         ),
     )
     spec = build_run_spec(
@@ -294,7 +297,10 @@ async def test_sync_chat_targets_cache_redis_for_corpus_invalidation() -> None:
             byok_budget=None,
             compactor=NullCompactor(),
             background_tasks=None,
-            settings=SimpleNamespace(llm=SimpleNamespace(model="test-model")),
+            settings=SimpleNamespace(
+                llm=SimpleNamespace(model="test-model"),
+                chat=SimpleNamespace(timeout_seconds=30.0),
+            ),
         ),
     )
     resp = await _invoke_prepared_sync(

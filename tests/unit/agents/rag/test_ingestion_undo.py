@@ -55,6 +55,8 @@ async def test_new_ingestion_registers_source_delete_compensation() -> None:
     assert records[0].operation == "create"
     assert records[0].undo_method == "DELETE"
     assert "paper-1" in records[0].undo_path
+
+
 @pytest.mark.asyncio
 async def test_rag_compensation_deletes_from_ai_store() -> None:
     store = _Store()

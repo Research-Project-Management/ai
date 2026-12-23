@@ -247,7 +247,9 @@ async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
     saver = MemorySaver()
     graph = build_root_graph(
         llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
-        orchestrator_llm=RunnableLambda(lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')),
+        orchestrator_llm=RunnableLambda(
+            lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')
+        ),
         checkpointer=saver,
     )
     cfg: RunnableConfig = {

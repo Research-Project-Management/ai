@@ -12,6 +12,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import BaseModel, SecretStr
+from tests.support.wire import chat_view
 
 from ai.main import create_app
 from ai.orchestrator.governance.guards import CitationIntegrityGuard
@@ -77,7 +78,7 @@ def test_default_app_wires_citation_guard_and_strips_phantom_markers() -> None:
             },
         )
     assert res.status_code == 200
-    assert "[[cite:99]]" not in res.json()["content"]
+    assert "[[cite:99]]" not in chat_view(res.json())["content"]
 
 
 # --- llm output --------------------------------------------------------------------------
@@ -718,7 +719,9 @@ async def test_turn_mutation_journal_lifo_revert_and_endpoint() -> None:
 
     from dataclasses import replace
 
-    app = create_app(settings=_settings(), default_llm=RunnableLambda(lambda _: AIMessage(content="ok")))
+    app = create_app(
+        settings=_settings(), default_llm=RunnableLambda(lambda _: AIMessage(content="ok"))
+    )
     with TestClient(app) as client:
         async with httpx.AsyncClient(transport=httpx.MockTransport(ok_handler)) as mock_http:
             app.state.container = replace(app.state.container, shared_http_client=mock_http)

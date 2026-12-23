@@ -1,7 +1,5 @@
 """Unit & endpoint tests for LangGraph Time Travel (`list_thread_checkpoints`, `rewind_thread_state`)."""
 
-
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -28,51 +26,32 @@ def _build_test_graph() -> tuple[Any, MemorySaver]:
 
     saver = MemorySaver()
 
-
-
     def _reply(msgs: Any) -> AIMessage:
 
         return AIMessage(content=f"reply:{len(msgs)}")
-
-
 
     def _route(_msgs: Any) -> AIMessage:
 
         return AIMessage(content='{"mode":"direct","targets":[]}')
 
-
-
     graph = build_root_graph(
-
         llm=RunnableLambda(_reply),
-
         orchestrator_llm=RunnableLambda(_route),
-
         checkpointer=saver,
-
     )
 
     return graph, saver
 
 
-
-
-
 @pytest.mark.asyncio
-
 async def test_rewind_thread_state_rolls_back_messages_to_turn_1() -> None:
 
     graph, _saver = _build_test_graph()
 
     cfg: RunnableConfig = {
-
         "configurable": {"thread_id": "th-1"},
-
         "metadata": {"space_id": "sp-1"},
-
     }
-
-
 
     await graph.ainvoke({"messages": [HumanMessage(content="turn one")]}, config=cfg)
 
@@ -80,15 +59,11 @@ async def test_rewind_thread_state_rolls_back_messages_to_turn_1() -> None:
 
     turn1_ckpt = str((turn1_head.config.get("configurable") or {})["checkpoint_id"])
 
-
-
     await graph.ainvoke({"messages": [HumanMessage(content="turn two")]}, config=cfg)
 
     turn2_head = await graph.aget_state({"configurable": {"thread_id": "th-1"}})
 
     assert len(turn2_head.values["messages"]) == 4
-
-
 
     checkpoints = await list_thread_checkpoints(graph, chat_id="th-1", limit=20)
 
@@ -96,25 +71,16 @@ async def test_rewind_thread_state_rolls_back_messages_to_turn_1() -> None:
 
     assert checkpoints[0].message_count == 4
 
-
-
     new_ckpt, msg_count = await rewind_thread_state(
-
         graph,
-
         chat_id="th-1",
-
         checkpoint_id=turn1_ckpt,
-
         space_id="sp-1",
-
     )
 
     assert new_ckpt
 
     assert msg_count == 2
-
-
 
     rewound_head = await graph.aget_state({"configurable": {"thread_id": "th-1"}})
 
@@ -123,24 +89,15 @@ async def test_rewind_thread_state_rolls_back_messages_to_turn_1() -> None:
     assert rewound_head.values["messages"][0].content == "turn one"
 
 
-
-
-
 @pytest.mark.asyncio
-
 async def test_threads_checkpoints_and_rewind_endpoints_with_saga_undo() -> None:
 
     graph, saver = _build_test_graph()
 
     cfg: RunnableConfig = {
-
         "configurable": {"thread_id": "th-ep"},
-
         "metadata": {"space_id": "sp-ep"},
-
     }
-
-
 
     await graph.ainvoke({"messages": [HumanMessage(content="first question")]}, config=cfg)
 
@@ -148,51 +105,30 @@ async def test_threads_checkpoints_and_rewind_endpoints_with_saga_undo() -> None
 
     ckpt1 = str((snap1.config.get("configurable") or {})["checkpoint_id"])
 
-
-
     await graph.ainvoke({"messages": [HumanMessage(content="create bad tasks")]}, config=cfg)
-
-
 
     journal = MemoryJournal()
 
     journal.record(
-
         "sp-ep",
-
         "tr-t2",
-
         MutationRecord(
-
             tool="create_work_item",
-
             entity_type="work_item",
-
             entity_id="wi-bad",
-
             label="Bad Task",
-
             undo_method="DELETE",
-
             undo_path="/api/v1/work-items/wi-bad",
-
         ),
-
     )
 
-
-
     calls: list[tuple[str, str]] = []
-
-
 
     def handler(request: httpx.Request) -> httpx.Response:
 
         calls.append((request.method, request.url.path))
 
         return httpx.Response(200, json={"ok": True})
-
-
 
     app = FastAPI()
 
@@ -205,31 +141,18 @@ async def test_threads_checkpoints_and_rewind_endpoints_with_saga_undo() -> None
     app.dependency_overrides[get_mutation_journal] = lambda: journal
 
     test_settings = SimpleNamespace(
-
         server=SimpleNamespace(
-
             backend_url="http://backend.local",
-
             internal_api_key=SecretStr("test-key"),
-
         ),
-
     )
 
-
-
     with TestClient(app) as client:
-
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as mock_http:
-
             app.state.container = SimpleNamespace(
-
                 root_graph=graph,
-
                 settings=test_settings,
-
                 shared_http_client=mock_http,
-
             )
 
             list_res = client.get("/threads/th-ep/checkpoints?space_id=sp-ep&limit=10")
@@ -240,16 +163,10 @@ async def test_threads_checkpoints_and_rewind_endpoints_with_saga_undo() -> None
 
             assert len(ckpts) >= 2
 
-
-
             rw_res = client.post(
-
                 "/threads/th-ep/rewind?space_id=sp-ep",
-
                 headers={"Authorization": "Bearer user-jwt"},
-
                 json={"checkpoint_id": ckpt1, "revert_trace_ids": ["tr-t2"]},
-
             )
 
             assert rw_res.status_code == 200
@@ -265,8 +182,6 @@ async def test_threads_checkpoints_and_rewind_endpoints_with_saga_undo() -> None
             assert [r["entity_id"] for r in body["revert_results"]] == ["wi-bad"]
 
             assert calls == [("DELETE", "/api/v1/work-items/wi-bad")]
-
-
 
             # Verify metadata["space_id"] is preserved after rewind
 

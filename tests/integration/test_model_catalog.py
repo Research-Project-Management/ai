@@ -149,9 +149,9 @@ def test_catalog_pricing_estimate_requires_explicit_prices(monkeypatch: pytest.M
         }
     ]
     monkeypatch.setenv("LLM_MODEL_CATALOG_JSON", json.dumps(priced))
-    assert estimate_model_cost("priced-model", input_tokens=1000, output_tokens=500) == pytest.approx(
-        0.002
-    )
+    assert estimate_model_cost(
+        "priced-model", input_tokens=1000, output_tokens=500
+    ) == pytest.approx(0.002)
     assert estimate_model_cost(
         "priced-model", input_tokens=1000, cached_input_tokens=500, output_tokens=500
     ) == pytest.approx(0.0016)

@@ -5,6 +5,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.main import create_app
 from ai.orchestrator.graph import build_root_graph
@@ -60,7 +61,9 @@ def test_health_endpoint() -> None:
 
 
 def test_chat_sync_enforces_internal_key_and_runs_graph() -> None:
-    app = create_app(settings=_test_settings(internal_api_key="secret-key"), default_llm=_stub_llm())
+    app = create_app(
+        settings=_test_settings(internal_api_key="secret-key"), default_llm=_stub_llm()
+    )
     payload = {
         "messages": [{"role": "user", "content": "Hello"}],
         "space_id": "s1",
@@ -76,7 +79,7 @@ def test_chat_sync_enforces_internal_key_and_runs_graph() -> None:
             headers={"X-Internal-Key": "secret-key"},
         )
     assert authorized.status_code == 200
-    body = authorized.json()
+    body = chat_view(authorized.json())
     assert body["content"] == "stub-ok"
     assert body["route"] == "direct"
     assert body["status"] == "completed"

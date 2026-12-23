@@ -105,9 +105,7 @@ def test_entity_resolution_by_uuid_code_name_substring_and_ambiguity() -> None:
 
 
 def test_snapshot_formatter_respects_token_ceiling_and_encodes_uris() -> None:
-    scope = resolve_effective_space(
-        space_id="proj-1", user_id="u-1", raw_context={}
-    )
+    scope = resolve_effective_space(space_id="proj-1", user_id="u-1", raw_context={})
     exps = tuple(
         ExperimentSummary(
             id=f"exp-{i}",

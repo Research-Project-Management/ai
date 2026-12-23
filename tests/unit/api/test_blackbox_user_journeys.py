@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.main import create_app
 from ai.shared.config.database import (
@@ -108,7 +109,12 @@ class _RoutingLLM:
 
 def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
+    app = create_app(
+        settings=_test_settings(),
+        default_llm=llm,
+        orchestrator_llm=_RoutingLLM(),
+        registry=AgentRegistry(),
+    )
 
     with TestClient(app) as client:
         r1 = client.post(
@@ -121,7 +127,7 @@ def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
             },
         )
         assert r1.status_code == 200
-        assert "citation_style" in r1.json()["content"]
+        assert "citation_style" in chat_view(r1.json())["content"]
         assert llm.system_prompts == []  # Pre-graph command did not invoke LLM
 
         r2 = client.post(
@@ -143,7 +149,12 @@ def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
 
 def test_slash_review_steers_prompt_and_slash_compact_runs_pre_graph() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
+    app = create_app(
+        settings=_test_settings(),
+        default_llm=llm,
+        orchestrator_llm=_RoutingLLM(),
+        registry=AgentRegistry(),
+    )
 
     with TestClient(app) as client:
         review_res = client.post(
@@ -171,7 +182,7 @@ def test_slash_review_steers_prompt_and_slash_compact_runs_pre_graph() -> None:
             },
         )
         assert compact_res.status_code == 200
-        assert "compact" in compact_res.json()["content"].lower()
+        assert "compact" in chat_view(compact_res.json())["content"].lower()
 
 
 def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
@@ -184,7 +195,12 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
             AIMessage(content="Loaded literature review workflow and ready."),
         ]
     )
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
+    app = create_app(
+        settings=_test_settings(),
+        default_llm=llm,
+        orchestrator_llm=_RoutingLLM(),
+        registry=AgentRegistry(),
+    )
 
     with TestClient(app) as client:
         res = client.post(
@@ -197,12 +213,17 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
             },
         )
         assert res.status_code == 200
-        assert "Loaded literature review workflow" in res.json()["content"]
+        assert "Loaded literature review workflow" in chat_view(res.json())["content"]
 
 
 def test_extensions_endpoints_expose_commands() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
+    app = create_app(
+        settings=_test_settings(),
+        default_llm=llm,
+        orchestrator_llm=_RoutingLLM(),
+        registry=AgentRegistry(),
+    )
 
     with TestClient(app) as client:
         assert client.get("/commands", headers=HEADERS).status_code == 200
@@ -266,7 +287,12 @@ def test_specialist_shared_todo_write_and_load_skill_work_with_read_tier() -> No
 
 def test_detached_runs_endpoint_handles_slash_commands_and_rate_limit_headers() -> None:
     llm = _RecordingToolLLM()
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
+    app = create_app(
+        settings=_test_settings(),
+        default_llm=llm,
+        orchestrator_llm=_RoutingLLM(),
+        registry=AgentRegistry(),
+    )
 
     with TestClient(app) as client:
         res = client.post(
@@ -318,7 +344,12 @@ def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:
             AIMessage(content="Got it — formatting your literature review in IEEE style."),
         ]
     )
-    app = create_app(settings=_test_settings(), default_llm=llm, orchestrator_llm=_RoutingLLM(), registry=AgentRegistry())
+    app = create_app(
+        settings=_test_settings(),
+        default_llm=llm,
+        orchestrator_llm=_RoutingLLM(),
+        registry=AgentRegistry(),
+    )
 
     with TestClient(app) as client:
         paused = client.post(
@@ -331,7 +362,7 @@ def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:
             },
         )
         assert paused.status_code == 200
-        body = paused.json()
+        body = chat_view(paused.json())
         assert body["status"] == "interrupted"
         assert len(llm.system_prompts) == 1
         assert "ask_user_question" in llm.system_prompts[0]
@@ -360,6 +391,6 @@ def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:
             },
         )
         assert resumed.status_code == 200
-        assert "IEEE" in resumed.json()["content"]
+        assert "IEEE" in chat_view(resumed.json())["content"]
         # Zero replay of pre-interrupt LLM call (1 before + 1 after = 2 total)
         assert len(llm.system_prompts) == 2

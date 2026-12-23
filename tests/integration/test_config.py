@@ -186,7 +186,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
                 ),
-            redis=RedisConfig(redis_url=SecretStr("redis://ai-redis:18679")),
+                redis=RedisConfig(redis_url=SecretStr("redis://ai-redis:18679")),
                 qdrant=QdrantConfig(qdrant_url=""),
             ),
         )

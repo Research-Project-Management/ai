@@ -17,7 +17,7 @@ from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.entrypoint import build_rag_agent_definition
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
-from ai.agents.rag.workflow.nodes.answer import build_answer_node
+from ai.agents.rag.workflow.nodes.synthesize import build_synthesize_node
 from ai.agents.rag.workflow.policies.confidence import (
     assess_passage_confidence,
     detect_faithfulness_risks,
@@ -88,7 +88,7 @@ async def test_answer_node_abstains_when_generation_provider_fails() -> None:
         async def ainvoke(self, *_args: Any, **_kwargs: Any) -> AIMessage:
             raise RuntimeError("provider unavailable")
 
-    node = build_answer_node(llm=_FailingLlm(), agent_config=RagAgentConfig())
+    node = build_synthesize_node(llm=_FailingLlm(), agent_config=RagAgentConfig())
     result = await node(
         {
             "query": "What is the exact result?",
@@ -258,9 +258,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
                         }
                     )
                 )
-            raise AssertionError(
-                "Generator LLM must NOT be called when evidence is insufficient!"
-            )
+            raise AssertionError("Generator LLM must NOT be called when evidence is insufficient!")
 
         rag_spec = build_rag_agent_definition(
             RunnableLambda(_rag_llm),

@@ -14,7 +14,7 @@ def test_platform_binding_contains_catalog_metadata_without_secrets() -> None:
     )
     binding = resolve_model_binding(
         config,
-            role="default",
+        role="default",
         override=LLMOverride(
             api_key=SecretStr("platform-secret"),
             model="deepseek-v4-pro",
@@ -34,7 +34,7 @@ def test_byok_binding_exposes_provider_metadata_but_never_the_key() -> None:
     config = LLMConfig(model="gemini-2.5-flash")
     binding = resolve_model_binding(
         config,
-            role="default",
+        role="default",
         override=LLMOverride(
             api_key=SecretStr("user-secret"),
             model="custom-model",

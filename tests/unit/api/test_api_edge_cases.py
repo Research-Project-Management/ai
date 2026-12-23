@@ -9,6 +9,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.wire import chat_view
 
 from ai.api.kernel.admission.errors import translate_upstream_error
 from ai.main import create_app
@@ -122,12 +123,12 @@ def test_chat_sync_translates_upstream_503_and_releases_thread_lease() -> None:
         assert detail["response"]["kind"] == "error"
         assert detail["response"]["status"] == "error"
         assert detail["response"]["error"]["code"] == "upstream_unavailable"
-        assert detail["response"]["meta"]["trace_id"] == "trace-503"
+        assert detail["response"]["provenance"]["trace_id"] == "trace-503"
 
         # Lease must be released so the immediate retry does not get 409 thread_busy.
         r2 = client.post("/chat/sync", json=payload, headers=_HEADERS)
         assert r2.status_code == 200
-        assert r2.json()["content"] == "Recovered after retry."
+        assert chat_view(r2.json())["content"] == "Recovered after retry."
 
 
 def test_chat_sync_translates_rate_limit_and_timeout() -> None:

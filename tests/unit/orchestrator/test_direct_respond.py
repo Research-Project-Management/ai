@@ -196,9 +196,7 @@ async def test_direct_executor_runs_llm_for_non_blocking_clarify_and_blocks_miss
 
     # Without a user-facing question the model answers instead of leaking the internal reason.
     unanswered = blocking.model_copy(
-        update={
-            "execution": blocking.execution.model_copy(update={"clarification_question": None})
-        }
+        update={"execution": blocking.execution.model_copy(update={"clarification_question": None})}
     )
     res_fallback = await nodes.direct_executor(
         {

@@ -12,6 +12,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr, ValidationError
+from tests.support.wire import chat_view
 
 from ai.agents.web_search.capabilities.fetch.client_stage import (
     ClientSuppliedFetchStage,
@@ -523,7 +524,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
             return AIMessage(
                 content=(
                     '{"claims":[{"claim_id":"claim-1","status":"supported",'
-                        '"evidence_ids":["web:arxiv:2503.00001"],'
+                    '"evidence_ids":["web:arxiv:2503.00001"],'
                     '"rationale":"The paper states the measured fidelity."}]}'
                 )
             )
@@ -658,7 +659,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers=headers)
         assert agents_res.status_code == 200
-        names = [item["name"] for item in agents_res.json()["agents"]]
+        names = [item["name"] for item in chat_view(agents_res.json())["agents"]]
         assert "rag_agent" in names
         assert "web_search_agent" in names
 
@@ -683,7 +684,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
             },
         )
         assert chat_res.status_code == 200
-        body = chat_res.json()
+        body = chat_view(chat_res.json())
         assert body["route"] == "web_search_agent"
         assert "1.8x" in body["content"]
         assert len(body["citations"]) == 2

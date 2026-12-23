@@ -34,7 +34,9 @@ def _evidence() -> list:
 
 
 def test_claim_and_evidence_seams_preserve_explicit_citation_mapping() -> None:
-    claims = claims_from_answer("Value is 42 [[cite:1]]. Method is reproducible [[cite:2]].", max_index=2)
+    claims = claims_from_answer(
+        "Value is 42 [[cite:1]]. Method is reproducible [[cite:2]].", max_index=2
+    )
     links = links_from_citations(claims, _evidence())
 
     assert [claim.citation_indices for claim in claims] == [(1,), (2,)]
@@ -46,7 +48,9 @@ def test_claim_and_evidence_seams_preserve_explicit_citation_mapping() -> None:
 
 def test_release_emits_only_supported_claim_citations() -> None:
     evidence = _evidence()
-    claims = claims_from_answer("Value is 42 [[cite:1]]. Method is unknown [[cite:2]].", max_index=2)
+    claims = claims_from_answer(
+        "Value is 42 [[cite:1]]. Method is unknown [[cite:2]].", max_index=2
+    )
     links = [
         SupportLink(
             claim_id="claim-1",

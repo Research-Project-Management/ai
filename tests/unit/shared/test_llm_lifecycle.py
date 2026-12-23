@@ -12,11 +12,11 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
         _env_file=None,
         api_key=SecretStr("response-key"),
         model="response-model",
-            agent_model="specialist-model",
+        agent_model="specialist-model",
     )
     metrics = LLMCallMetrics()
     metrics.record_call(
-            "orchestrator",
+        "orchestrator",
         "response-model",
         latency_ms=10,
         ok=False,

@@ -224,7 +224,9 @@ async def test_policy_gate_uses_attached_items_for_known_titles(
     registry = build_default_tool_registry()
     nodes = LibraryWorkflowRunner(
         llm=cast(ChatRunnable, RunnableLambda(lambda _: None)),
-        application=LibraryApplication(gateway=cast(LibraryGateway, object()), tool_registry=registry),
+        application=LibraryApplication(
+            gateway=cast(LibraryGateway, object()), tool_registry=registry
+        ),
         agent_config=ToolAgentConfig(hitl_policy="destructive"),
     )
     await nodes.policy_gate(
