@@ -311,6 +311,6 @@ async def test_sync_chat_targets_cache_redis_for_corpus_invalidation() -> None:
         mutation_journal=journal,
         started=0.0,
     )
-    assert resp.status == "completed"
+    assert resp.response.status == "completed"
     assert cache.counts == {"ai:rag:corpus_ver:sp-sync": 1}
     assert primary.counts == {}

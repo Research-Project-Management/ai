@@ -6,13 +6,15 @@ from ai.shared.output.response import compile_response
 
 def test_chat_response_exposes_one_response_contract() -> None:
     response = ChatResponse(
-        content="A concise answer.",
-        route="direct",
-        outcome="completed",
-        trace_id="trace-success",
+        response=compile_response(
+            status="completed",
+            content="A concise answer.",
+            route="direct",
+            outcome="completed",
+            trace_id="trace-success",
+        )
     )
 
-    assert response.response is not None
     assert response.response.status == "completed"
     assert response.response.blocks[0].content == "A concise answer."
     assert response.response.provenance.trace_id == "trace-success"
@@ -23,20 +25,21 @@ def test_chat_response_accepts_the_canonical_response_directly() -> None:
         response={"status": "interrupted", "kind": "conversation_answer"},
     )
 
-    assert response.response is not None
     assert response.response.status == "interrupted"
 
 
 def test_chat_response_preserves_runtime_metadata_in_canonical_response() -> None:
     response = ChatResponse(
-        content="A concise answer.",
-        route="direct",
-        outcome="completed",
-        stateless=True,
-        trace_id="trace-stateless",
+        response=compile_response(
+            status="completed",
+            content="A concise answer.",
+            route="direct",
+            outcome="completed",
+            stateless=True,
+            trace_id="trace-stateless",
+        )
     )
 
-    assert response.response is not None
     assert response.response.summary == "A concise answer."
     assert response.response.stateless is True
     assert response.response.route == "direct"
