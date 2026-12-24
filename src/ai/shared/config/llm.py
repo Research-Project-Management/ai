@@ -46,7 +46,7 @@ class LLMConfig(EnvConfigBase):
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     # `timeout_seconds` is the total gateway deadline. Provider attempts must
     # be shorter so a configured fallback still has time to run.
-    attempt_timeout_seconds: float = Field(default=15.0, gt=0.0, le=300.0)
+    attempt_timeout_seconds: float = Field(default=20.0, gt=0.0, le=300.0)
     timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
     max_retries: int = Field(default=2, ge=0, le=10)
     max_concurrent_requests: int = Field(default=0, ge=0, le=512)

@@ -20,12 +20,13 @@ from ai.agents.editor.workflow.events import (
     NullEditorEvents,
 )
 from ai.agents.editor.workflow.state import EditorState
+from ai.agents.editor.workflow.tool_binder import DynamicEditorToolBinder
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
-from ai.shared.workflow.plan import bind_planner_tools, run_plan_step
+from ai.shared.workflow.plan import run_plan_step
 from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
 
@@ -48,10 +49,7 @@ class EditorWorkflowNodes:
         self._events: LangGraphEditorEvents | NullEditorEvents = (
             event_publisher or LangGraphEditorEvents()
         )
-        self._catalog_text = app.tool_registry.format_catalog()
-        self._planner_llm, self._native_tools_bound = bind_planner_tools(
-            llm, app.tool_registry.to_openai_tools()
-        )
+        self._tool_binder = DynamicEditorToolBinder(llm, app.tool_registry)
 
     async def hydrate_context(self, state: EditorState, config: RunnableConfig) -> dict[str, Any]:
         del config
@@ -64,10 +62,11 @@ class EditorWorkflowNodes:
     async def plan_and_act(self, state: EditorState, config: RunnableConfig) -> dict[str, Any]:
         query = str(state.get("query") or "")
         next_step = int(state.get("step", 0)) + 1
+        bound = self._tool_binder.resolve(query)
         return await run_plan_step(
-            self._planner_llm,
+            bound.planner_llm,
             system_prompt=build_planner_prompt(
-                self._catalog_text,
+                bound.catalog_text,
                 step=next_step,
                 max_steps=self._agent_config.max_steps,
             ),
@@ -84,7 +83,7 @@ class EditorWorkflowNodes:
             step=next_step,
             prior_usage=state.get("usage"),
             max_calls=6,
-            native_tools_bound=self._native_tools_bound,
+            native_tools_bound=bound.native_tools_bound,
         )
 
     async def policy_gate(self, state: EditorState, config: RunnableConfig) -> dict[str, Any]:

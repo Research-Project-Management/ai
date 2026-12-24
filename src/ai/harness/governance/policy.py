@@ -43,6 +43,11 @@ _TEX_DIAGNOSTIC_TOKEN_RE: Final[re.Pattern[str]] = re.compile(
     r"|\bmissing\s+\$|\bundefined\s+control\s+sequence\b|\b(?:over|under)full\s+\\[hv]box\b)",
     re.IGNORECASE,
 )
+_ACTIVE_EDITOR_LATEX_FIX_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\\(?:section|subsection|begin|end|usepackage|textbf|textit|cite|ref|label|documentclass)\b"
+    r"|\bbị\s+lỗi\b|\bsửa\s+lỗi\b|\bvá\b|\bfix\b|\bpatch\b|\bcompile\s+error\b)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -163,6 +168,29 @@ def pre_route_turn(
             needs_followup=False,
             reasoning="deterministic web fallback after space retrieval abstention",
         )
+
+    if (
+        not ctx.prior_outputs
+        and AgentName.EDITOR in ctx.registry.names
+        and _has_active_editor_context(ctx.request_context)
+        and not has_external_web_scope(ctx.request_context)
+        and not parse_attached_sources(ctx.request_context)
+    ):
+        query = (ctx.query or "").strip()
+        if (
+            query
+            and _ACTIVE_EDITOR_LATEX_FIX_RE.search(query)
+            and not (
+                _CONCEPTUAL_QUESTION_RE.search(query)
+                and not _EXPLICIT_DOC_EDIT_TARGET_RE.search(query)
+            )
+        ):
+            return RouteDecision(
+                mode="delegate",
+                targets=(AgentTaskAssignment(agent=AgentName.EDITOR, instruction=query),),
+                needs_followup=False,
+                reasoning="deterministic O(1) pre-route to editor_agent for active-editor LaTeX fix",
+            )
     return None
 
 

@@ -53,7 +53,6 @@ from ai.api.kernel.streaming.sse import (
 from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
-from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.grounding.release import release_answer
 from ai.shared.output.response import assemble_error_response, compile_response
 from ai.shared.resilience.deadline import with_deadline
@@ -112,7 +111,6 @@ async def _build_sync_response(
     redis_client: Any | None = None,
 ) -> ChatResponse:
     usage = _extract_response_usage(result, started)
-    telemetry = reduce_harness_telemetry(None, result.get("harness_telemetry"))
     if token_budget is not None:
         await token_budget.record(prepared.budget_scope, usage)
     artifacts = serialize_artifacts(result.get("artifacts"))
@@ -154,7 +152,6 @@ async def _build_sync_response(
         snapshot = await prepared.graph.aget_state(prepared.run_config)
         if snapshot.interrupts:
             return ChatResponse(
-                content="",
                 response=compile_response(
                     content="",
                     status="interrupted",
@@ -167,20 +164,9 @@ async def _build_sync_response(
                     interrupts=[item.value for item in snapshot.interrupts],
                     stateless=prepared.stateless,
                 ),
-                route=route,
-                status="interrupted",
-                outcome="interrupted",
-                citations=citations,
-                artifacts=artifacts,
-                interrupts=[item.value for item in snapshot.interrupts],
-                usage=usage,
-                harness_telemetry=telemetry,
-                stateless=prepared.stateless,
-                trace_id=prepared.space.trace_id,
             )
 
     return ChatResponse(
-        content=final_response,
         response=compile_response(
             content=final_response,
             status="completed",
@@ -192,15 +178,6 @@ async def _build_sync_response(
             usage=usage,
             stateless=prepared.stateless,
         ),
-        route=route,
-        status="completed",
-        outcome=cast(Any, _public_outcome(status="completed", artifacts=artifacts)),
-        citations=citations,
-        artifacts=artifacts,
-        usage=usage,
-        harness_telemetry=telemetry,
-        stateless=prepared.stateless,
-        trace_id=prepared.space.trace_id,
     )
 
 
@@ -298,13 +275,14 @@ async def _invoke_prepared_sync(
     if prepared.command_reply is not None:
         _apply_headers(response, rate_limit_headers(prepared.limit_result))
         return ChatResponse(
-            content=prepared.command_reply,
-            response=compile_response(content=prepared.command_reply, status="completed"),
-            route="command",
-            status="completed",
-            usage=RunUsage(),
-            stateless=prepared.stateless,
-            trace_id=prepared.space.trace_id,
+            response=compile_response(
+                content=prepared.command_reply,
+                status="completed",
+                route="command",
+                usage=RunUsage(),
+                stateless=prepared.stateless,
+                trace_id=prepared.space.trace_id,
+            ),
         )
 
     lease, permit = await acquire_run_slots(container, prepared.space, stateless=prepared.stateless)
@@ -342,7 +320,6 @@ async def _invoke_prepared_sync(
                     container.settings.chat.timeout_seconds,
                 )
                 return ChatResponse(
-                    content="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
                     response=assemble_error_response(
                         code="tool_timeout",
                         message="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
@@ -352,16 +329,6 @@ async def _invoke_prepared_sync(
                         route="orchestrator_timeout",
                         outcome="operational_error",
                     ),
-                    route="orchestrator_timeout",
-                    status="error",
-                    outcome="operational_error",
-                    artifacts={
-                        "abstained": False,
-                        "answer_outcome": "operational_error",
-                        "timeout": True,
-                    },
-                    stateless=prepared.stateless,
-                    trace_id=prepared.space.trace_id,
                 )
         sync_resp = await _build_sync_response(
             prepared=prepared,
@@ -380,7 +347,7 @@ async def _invoke_prepared_sync(
         finally:
             if lease is not None:
                 await lease.release()
-        if sync_resp is not None and sync_resp.status == "completed":
+        if sync_resp is not None and sync_resp.response.status == "completed":
             schedule_post_turn_compaction(
                 tasks=container.background_tasks,
                 compactor=container.compactor,

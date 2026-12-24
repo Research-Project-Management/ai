@@ -11,7 +11,7 @@ class ChatConfig(EnvConfigBase):
 
     model_config = SettingsConfigDict(env_prefix="CHAT_")
 
-    timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
+    timeout_seconds: float = Field(default=90.0, gt=0.0, le=300.0)
 
 
 __all__ = ["ChatConfig"]
