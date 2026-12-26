@@ -40,13 +40,9 @@ orchestrator/
 ├── graph.py                # StateGraph assembly only
 ├── pipeline/               # graph nodes and node-local implementations
 │   ├── classifier/
-│   ├── selector/
 │   ├── planner/
 │   ├── executor/
 │   ├── synthesizer/
-│   ├── worker/
-│   ├── context_node.py
-│   ├── coordinator.py
 │   ├── initializer.py
 │   ├── nodes.py            # dependency-injected node container
 │   ├── specialist.py
@@ -99,9 +95,10 @@ import private workflow nodes. The runtime projects root state into
   multi-agent pipeline.
 - A `module` or `composition` file may wire dependencies, but must not become a
   dumping ground for domain behavior.
-- New code must use canonical names (`planner`, `coordinator`,
-  `direct_executor`, `direct_tool_executor`, `termination`, `synthesizer`,
-  `validator`).
+- The root graph uses explicit control-plane nodes: `initializer`, `classifier`,
+  `supervisor`, `direct`, `direct_tools`, `synthesizer`, and `validator`.
+  Routing, delegation-plan validation, and round termination stay in focused
+  modules under `pipeline/planner/` and `pipeline/`.
 
 ## Design-pattern map
 

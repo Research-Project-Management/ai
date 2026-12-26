@@ -125,7 +125,7 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
         return AIMessage(content=json.dumps({"mode": "synthesize"}))
 
     graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="Đã hoàn tất toàn bộ 3 chặng.")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Đã hoàn tất toàn bộ 3 chặng.")),
         orchestrator_llm=RunnableLambda(_router_fn),
         registry=registry,
         max_rounds=4,
@@ -226,7 +226,7 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
         )
 
     graph = build_root_graph(
-        llm=RunnableLambda(_direct_or_synth_llm),
+        default_llm=RunnableLambda(_direct_or_synth_llm),
         orchestrator_llm=RunnableLambda(_router_fn),
         registry=registry,
     )
@@ -268,7 +268,7 @@ async def test_turn_token_ceiling_and_conflict_aware_synthesis_bundle() -> None:
         return AgentResult(agent="web_search_agent", content="External benchmark", is_final=True)
 
     graph = build_root_graph(
-        llm=RunnableLambda(
+        default_llm=RunnableLambda(
             lambda _: AIMessage(content="Synthesized within token ceiling [[cite:1]].")
         ),
         orchestrator_llm=RunnableLambda(

@@ -89,6 +89,59 @@ def test_catalog_override_rotates_key_pool_keeps_fast_role_and_applies_reasoning
 
 
 @pytest.mark.asyncio
+async def test_unhealthy_model_is_hidden_from_catalog_and_triggers_orchestrator_fallback() -> None:
+    from ai.api.domains.catalog import list_models
+    from ai.shared.llm.pool_router import (
+        clear_unhealthy_models,
+        is_model_unhealthy,
+        mark_model_unhealthy,
+    )
+
+    clear_unhealthy_models()
+    try:
+        cfg = LLMConfig(
+            _env_file=None,
+            base_url="https://api.example.com/v1",
+            api_keys=SecretStr("key-1"),
+            fallback_api_key=SecretStr(""),
+            model="gemini-2.5-flash",
+            orchestrator_model="gemini-2.5-flash",
+        )
+        orchestrator_proxy = ContextAwareChatRunnable(
+            build_chat_model(cfg, role="orchestrator"),
+            config=cfg,
+            role="orchestrator",
+        )
+        override = resolve_catalog_override("gemini-2.5-pro", cfg)
+        assert override is not None
+
+        # Healthy orchestrator stays on its configured model
+        with bind_llm_override(override):
+            target = orchestrator_proxy._active_target()
+            primary = getattr(target, "runnable", target)
+            assert primary.model_name == "gemini-2.5-flash"
+
+        # Once marked unhealthy, /models hides it and orchestrator falls back to override
+        mark_model_unhealthy("gemini-2.5-flash", ttl_seconds=60.0)
+        assert is_model_unhealthy("gemini-2.5-flash") is True
+        ids_while_unhealthy = [m.id for m in (await list_models()).models]
+        assert "auto" in ids_while_unhealthy
+        assert "gemini-2.5-flash" not in ids_while_unhealthy
+
+        with bind_llm_override(override):
+            fallback_target = orchestrator_proxy._active_target()
+            fallback_primary = getattr(fallback_target, "runnable", fallback_target)
+            assert fallback_primary.model_name == "gemini-2.5-pro"
+
+        # Once cleared, it reappears in /models
+        clear_unhealthy_models()
+        ids_after_clear = [m.id for m in (await list_models()).models]
+        assert "gemini-2.5-flash" in ids_after_clear
+    finally:
+        clear_unhealthy_models()
+
+
+@pytest.mark.asyncio
 async def test_worker_dead_letters_after_five_deliveries_and_marks_unexpected_crash_failed(
     tmp_path: Path,
 ) -> None:
@@ -243,7 +296,7 @@ async def test_redis_stream_close_retries_once_and_drains_over_100_tail_events()
 
 
 def test_handoff_bounds_and_sanitize_error_message_and_reserved_node_names() -> None:
-    assert "direct_tool_executor" in RESERVED_NODE_NAMES
+    assert "direct_tools" in RESERVED_NODE_NAMES
     sanitized = sanitize_error_message("Failure {'detail': '<script>'} " + ("x" * 200))
     assert len(sanitized) <= 150
     assert "{" not in sanitized and "<" not in sanitized
@@ -309,7 +362,7 @@ async def test_enter_infra_shares_single_postgres_pool(monkeypatch: pytest.Monke
 
     settings = Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("k")),
-        llm=LLMConfig(api_keys=SecretStr("sk-1")),
+        default_llm=LLMConfig(api_keys=SecretStr("sk-1")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_pool"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("postgresql://u:p@localhost:5432/flux")),

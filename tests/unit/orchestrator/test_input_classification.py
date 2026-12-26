@@ -3,6 +3,7 @@ from __future__ import annotations
 from ai.orchestrator.governance.admission import (
     apply_classification_to_routing,
     apply_input_policy,
+    is_blocking_clarification,
 )
 from ai.orchestrator.pipeline.classifier.calibration import (
     calibrate_rule_confidence,
@@ -229,6 +230,107 @@ def test_input_policy_clarifies_ambiguous_write_before_approval() -> None:
     assert safe.execution.requires_approval is True
     assert safe.execution.execution_mode == "synthesize"
     assert safe.execution.disposition == "clarify"
+
+
+def test_input_policy_clears_false_document_clarification_when_attachment_present() -> None:
+    classification = classify_input(_envelope("tạo cho tôi 5 task từ tài liệu này")).model_copy(
+        update={
+            "task": classify_input(_envelope("tạo cho tôi 5 task từ tài liệu này")).task.model_copy(
+                update={
+                    "intent": "manage_project",
+                    "domains": ("rag", "project"),
+                    "ambiguity": "medium",
+                    "missing_slots": ("document",),
+                    "confidence": 0.85,
+                }
+            ),
+            "execution": classify_input(
+                _envelope("tạo cho tôi 5 task từ tài liệu này")
+            ).execution.model_copy(
+                update={
+                    "execution_mode": "synthesize",
+                    "disposition": "clarify",
+                    "risk_level": "write",
+                    "requires_evidence": True,
+                    "clarification_question": (
+                        "Bạn có thể cung cấp tài liệu mà bạn muốn tạo 5 task từ đó không?"
+                    ),
+                }
+            ),
+        }
+    )
+    context = ClassificationContext(
+        space_id=ContextFact(value="space-1", source="space", scope="space"),
+        document_ids=(ContextFact(value="doc-1810", source="user_explicit", scope="turn"),),
+        attached_sources=(
+            ContextFact(
+                value="1810.04805v2.pdf (id=doc-1810)",
+                source="user_explicit",
+                scope="turn",
+            ),
+        ),
+    )
+
+    reconciled = apply_input_policy(classification, classification_context=context)
+
+    assert reconciled.task.missing_slots == ()
+    assert reconciled.task.ambiguity == "low"
+    assert reconciled.execution.clarification_question is None
+    assert reconciled.execution.execution_mode == "delegate"
+    assert reconciled.execution.disposition == "human_approval"
+    assert reconciled.execution.requires_approval is True
+    assert is_blocking_clarification(reconciled) is False
+
+
+def test_input_policy_keeps_clarification_when_document_not_in_context() -> None:
+    classification = classify_input(_envelope("tạo cho tôi 5 task từ tài liệu này")).model_copy(
+        update={
+            "task": classify_input(_envelope("tạo cho tôi 5 task từ tài liệu này")).task.model_copy(
+                update={
+                    "ambiguity": "medium",
+                    "missing_slots": ("document",),
+                    "confidence": 0.85,
+                }
+            ),
+            "execution": classify_input(
+                _envelope("tạo cho tôi 5 task từ tài liệu này")
+            ).execution.model_copy(
+                update={
+                    "disposition": "clarify",
+                    "risk_level": "write",
+                    "clarification_question": "Bạn có thể cung cấp tài liệu?",
+                }
+            ),
+        }
+    )
+
+    reconciled = apply_input_policy(classification, classification_context=ClassificationContext())
+
+    assert reconciled.task.missing_slots == ("document",)
+    assert reconciled.execution.disposition == "clarify"
+    assert is_blocking_clarification(reconciled) is True
+
+
+def test_input_policy_does_not_match_context_slots_by_substring() -> None:
+    classification = classify_input(_envelope("review request")).model_copy(
+        update={
+            "task": classify_input(_envelope("review request")).task.model_copy(
+                update={"ambiguity": "medium", "missing_slots": ("doctor_id", "resource_id")}
+            ),
+            "execution": classify_input(_envelope("review request")).execution.model_copy(
+                update={"disposition": "clarify", "requires_evidence": True}
+            ),
+        }
+    )
+    context = ClassificationContext(
+        document_ids=(ContextFact(value="doc-1", source="user_explicit", scope="turn"),),
+        space_id=ContextFact(value="space-1", source="space", scope="space"),
+    )
+
+    reconciled = apply_input_policy(classification, classification_context=context)
+
+    assert reconciled.task.missing_slots == ("doctor_id", "resource_id")
+    assert reconciled.execution.disposition == "clarify"
 
 
 def test_policy_carries_approval_into_routing_and_delegation_plan() -> None:

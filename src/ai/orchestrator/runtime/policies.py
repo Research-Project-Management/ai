@@ -8,6 +8,7 @@ from hashlib import sha256
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.resilience.backoff import retry_delay_seconds
 
 
 def task_attempt_key(run_id: str, task_id: str, attempt: int) -> str:
@@ -16,6 +17,14 @@ def task_attempt_key(run_id: str, task_id: str, attempt: int) -> str:
         raise ValueError("run_id, task_id and a positive attempt are required")
     raw = f"{run_id.strip()}:{task_id.strip()}:{attempt}".encode()
     return f"attempt_{sha256(raw).hexdigest()[:24]}"
+
+
+def task_idempotency_key(run_id: str, task_id: str) -> str:
+    """Return one stable idempotency key shared by retries of the same task."""
+    if not run_id.strip() or not task_id.strip():
+        raise ValueError("run_id and task_id are required")
+    raw = f"{run_id.strip()}:{task_id.strip()}".encode()
+    return f"task_{sha256(raw).hexdigest()[:24]}"
 
 
 class RetryPolicy(BaseModel):
@@ -39,7 +48,9 @@ class RetryPolicy(BaseModel):
         """Calculate capped exponential backoff for the next attempt."""
         if attempt < 1:
             raise ValueError("attempt must be positive")
-        return min(self.max_delay_seconds, self.base_delay_seconds * (2 ** (attempt - 1)))
+        return retry_delay_seconds(
+            attempt, base=self.base_delay_seconds, maximum=self.max_delay_seconds
+        )
 
 
 class TimeoutPolicy(BaseModel):
@@ -74,4 +85,4 @@ class TimeoutPolicy(BaseModel):
         return max(0.0, (deadline - active_now).total_seconds())
 
 
-__all__ = ["RetryPolicy", "TimeoutPolicy", "task_attempt_key"]
+__all__ = ["RetryPolicy", "TimeoutPolicy", "task_attempt_key", "task_idempotency_key"]

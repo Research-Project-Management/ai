@@ -19,6 +19,7 @@ from ai.shared.llm.factory import (
     build_chat_model,
     build_primary_platform_fallback,
     resolve_role_model,
+    with_provider_fallbacks,
 )
 from ai.shared.llm.override import LLMOverride, get_llm_override
 from ai.shared.llm.proxy import ChatRunnable, _MeteredProxyRunnable
@@ -28,6 +29,39 @@ _BYOK_CLIENT_CACHE_CAPACITY = 64
 _CATALOG_POOL_CACHE_CAPACITY = 16
 _BOUND_CACHE_CAPACITY = 64
 _CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
+_DEFAULT_UNHEALTHY_TTL_SECONDS = 120.0
+_UNHEALTHY_MODELS: dict[str, float] = {}
+
+
+def mark_model_unhealthy(
+    model_id: str,
+    *,
+    ttl_seconds: float = _DEFAULT_UNHEALTHY_TTL_SECONDS,
+) -> None:
+    """Temporarily mark a model unhealthy so catalogs hide it and orchestrator falls back."""
+    normalized = model_id.strip().lower()
+    if not normalized or normalized == "auto":
+        return
+    _UNHEALTHY_MODELS[normalized] = time.monotonic() + max(1.0, ttl_seconds)
+
+
+def is_model_unhealthy(model_id: str) -> bool:
+    """Return True if ``model_id`` is currently within its unhealthy cooldown window."""
+    normalized = model_id.strip().lower()
+    if not normalized or normalized == "auto":
+        return False
+    deadline = _UNHEALTHY_MODELS.get(normalized)
+    if deadline is None:
+        return False
+    if deadline <= time.monotonic():
+        _UNHEALTHY_MODELS.pop(normalized, None)
+        return False
+    return True
+
+
+def clear_unhealthy_models() -> None:
+    """Reset the unhealthy model cooldown registry."""
+    _UNHEALTHY_MODELS.clear()
 
 
 def _iter_close_targets(root: Any) -> list[Any]:
@@ -160,6 +194,15 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
 
     def _on_upstream_error(self, target: ChatRunnable, *, is_rate_limit: bool) -> None:
         self._on_rate_limit(target, cooldown_seconds=60.0 if is_rate_limit else 30.0)
+        if not is_rate_limit:
+            override = self._active_override()
+            model_name = (
+                override.model.strip()
+                if override is not None and override.model.strip()
+                else resolve_role_model(self._config, self._role, self._model)
+            )
+            if model_name:
+                mark_model_unhealthy(model_name)
 
     def _fallback_on_upstream_error(
         self,
@@ -212,7 +255,9 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
                     *provider_fallbacks,
                 ]
                 pool.append(
-                    rot_primary.with_fallbacks(rot_fallbacks) if rot_fallbacks else rot_primary
+                    with_provider_fallbacks(rot_primary, rot_fallbacks)
+                    if rot_fallbacks
+                    else rot_primary
                 )
             return tuple(pool)
 
@@ -297,9 +342,14 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         return list(getattr(self._platform, "fallbacks", ()))
 
     def _active_override(self) -> LLMOverride | None:
-        if self._role == "orchestrator":
-            return None
         override = get_llm_override()
+        if self._role == "orchestrator":
+            default_role_model = resolve_role_model(self._config, self._role, self._model)
+            if not is_model_unhealthy(default_role_model):
+                return None
+            if override is None or is_model_unhealthy(override.model):
+                return None
+            return override
         if override is None:
             return None
         if not override.is_byok and self._role not in _CATALOG_OVERRIDE_ROLES:
@@ -440,7 +490,10 @@ def _bind_target_tools(
     if primary is not None and fallbacks is not None:
         bound_primary = _bind_target_tools(primary, tools, **kwargs)
         bound_fallbacks = [_bind_target_tools(fb, tools, **kwargs) for fb in fallbacks]
-        return bound_primary.with_fallbacks(bound_fallbacks)
+        return bound_primary.with_fallbacks(
+            bound_fallbacks,
+            exceptions_to_handle=target.exceptions_to_handle,
+        )
     raise TypeError(f"{type(target).__name__} does not support bind_tools()")
 
 
@@ -528,4 +581,10 @@ class _BoundContextAwareRunnable(_MeteredProxyRunnable):
         )
 
 
-__all__ = ["ContextAwareChatRunnable", "_schedule_close_chat_runnable"]
+__all__ = [
+    "ContextAwareChatRunnable",
+    "_schedule_close_chat_runnable",
+    "clear_unhealthy_models",
+    "is_model_unhealthy",
+    "mark_model_unhealthy",
+]

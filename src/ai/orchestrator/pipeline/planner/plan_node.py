@@ -16,6 +16,7 @@ from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.routing.topology import infer_topology
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.runtime import advance_runtime
@@ -130,7 +131,13 @@ def _enforce_classified_stage_plan(
     )
 
 
-async def supervise(owner: Any, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
+async def supervise(
+    owner: Any,
+    state: WorkflowState,
+    config: RunnableConfig,
+    *,
+    skip_pre_route: bool = False,
+) -> dict[str, Any]:
     """Plan round routing via zero-LLM pre-router or Supervisor `RoutePlanner`."""
     profile = owner._active_profile(state, config)
     current_round = state.get("round_count", 0) + 1
@@ -181,7 +188,7 @@ async def supervise(owner: Any, state: WorkflowState, config: RunnableConfig) ->
         has_delegation_token=has_token,
     )
 
-    pre_routed = owner._harness.pre_route(policy_ctx, config=config)
+    pre_routed = None if skip_pre_route else owner._harness.pre_route(policy_ctx, config=config)
     llm_hops = 0
     pre_bypasses = 0
     policy_adjusted = 0
@@ -244,6 +251,15 @@ async def supervise(owner: Any, state: WorkflowState, config: RunnableConfig) ->
         else:
             prev_rounds.append(format_round_signature(decision.targets))
     route = "->".join(prev_rounds) if prev_rounds else "direct"
+    decision = decision.model_copy(
+        update={
+            "topology": infer_topology(
+                mode=decision.mode,
+                targets=decision.targets,
+                planned_stages=decision.planned_stages,
+            )
+        }
+    )
     plan_summary = decision.plan_summary or state.get("plan_summary", "")
     remaining_stages = advance_planned_stages(
         decision=decision,

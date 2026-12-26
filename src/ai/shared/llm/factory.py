@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+import httpx
+import openai
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
@@ -15,6 +17,22 @@ ModelRole = Literal["default", "orchestrator", "agent", "fallback"]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
 _CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
+_RETRYABLE_PROVIDER_ERRORS: tuple[type[BaseException], ...] = (
+    TimeoutError,
+    httpx.TimeoutException,
+    httpx.NetworkError,
+    openai.APIConnectionError,
+    openai.RateLimitError,
+    openai.InternalServerError,
+)
+
+
+def with_provider_fallbacks(
+    primary: ChatRunnable,
+    fallbacks: list[ChatRunnable],
+) -> ChatRunnable:
+    """Fail over only for transient provider failures, never auth or bad requests."""
+    return primary.with_fallbacks(fallbacks, exceptions_to_handle=_RETRYABLE_PROVIDER_ERRORS)
 
 
 def _provider_timeout(config: LLMConfig, total_timeout: float) -> float:
@@ -251,7 +269,7 @@ def build_chat_model(
         )
 
     if fallbacks:
-        return primary.with_fallbacks(fallbacks)
+        return with_provider_fallbacks(primary, fallbacks)
 
     return primary
 
@@ -262,4 +280,5 @@ __all__ = [
     "build_chat_model",
     "build_primary_platform_fallback",
     "resolve_role_model",
+    "with_provider_fallbacks",
 ]

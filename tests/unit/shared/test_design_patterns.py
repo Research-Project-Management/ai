@@ -101,8 +101,8 @@ def test_sse_translator_dispatches_agents_tools_channels_and_patch_preview() -> 
         translator.translate(
             {
                 "event": "on_chain_start",
-                "name": "planner",
-                "metadata": {"langgraph_node": "planner"},
+                "name": "supervisor",
+                "metadata": {"langgraph_node": "supervisor"},
             }
         )
     )
@@ -110,8 +110,8 @@ def test_sse_translator_dispatches_agents_tools_channels_and_patch_preview() -> 
         translator.translate(
             {
                 "event": "on_chain_end",
-                "name": "planner",
-                "metadata": {"langgraph_node": "planner"},
+                "name": "supervisor",
+                "metadata": {"langgraph_node": "supervisor"},
                 "data": {
                     "output": {
                         "route": "editor_agent",
@@ -241,7 +241,7 @@ async def test_root_graph_nodes_initialize_and_route_after_round() -> None:
             return RouteDecision(mode="direct"), RunUsage()
 
     nodes = RootGraphNodes(
-        llm=RunnableLambda(lambda _x: AIMessage(content="ok")),
+        default_llm=RunnableLambda(lambda _x: AIMessage(content="ok")),
         registry=AgentRegistry(),
         planner=cast(RoutePlanner, _StubPlanner()),
         context_policy=SlidingWindowContextPolicy(),
@@ -262,7 +262,7 @@ async def test_root_graph_nodes_initialize_and_route_after_round() -> None:
             "routing_decision": RouteDecision(mode="delegate", needs_followup=True),
         },
     )
-    assert nodes.route_after_round(followup_state) == "planner"
+    assert nodes.route_after_round(followup_state) == "supervisor"
     capped_state = cast(
         WorkflowState,
         {

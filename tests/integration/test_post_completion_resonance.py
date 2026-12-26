@@ -273,7 +273,7 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
         return AIMessage(content=out)
 
     graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="Synthesized turn.")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Synthesized turn.")),
         orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
@@ -375,8 +375,8 @@ async def test_level2_post_turn_corpus_invalidation_and_background_compaction() 
         async def compact(self, messages: Any, **_kwargs: Any) -> SessionSummary | None:
             return SessionSummary(text=f"Compacted {len(messages)} msgs", compacted_count=1)
 
-    graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="Hello!")),
+    graph = build_root_graph(registry=AgentRegistry(),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Hello!")),
         checkpointer=MemorySaver(),
     )
     run_cfg: RunnableConfig = {"configurable": {"thread_id": "th-bg-compact", "space_id": "sp-1"}}

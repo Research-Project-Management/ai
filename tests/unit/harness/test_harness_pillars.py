@@ -135,7 +135,7 @@ async def test_dynamic_sharded_parallel_fanout_for_same_specialist() -> None:
 
     c1, c2 = "[[cite:1]]", "[[cite:2]]"
     graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content=f"Comparison complete {c1} {c2}.")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content=f"Comparison complete {c1} {c2}.")),
         orchestrator_llm=RunnableLambda(lambda _: AIMessage(content=raw_plan)),
         registry=registry,
     )
@@ -189,7 +189,7 @@ async def test_blackboard_preserves_verified_ids_when_enabled_vs_ablated() -> No
             return AIMessage(content=json.dumps(plans[cur]))
 
         graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content="Done.")),
+            default_llm=RunnableLambda(lambda _: AIMessage(content="Done.")),
             orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
@@ -344,7 +344,7 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
             return AIMessage(content=json.dumps(plans[cur]))
 
         graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content="Combined summary.")),
+            default_llm=RunnableLambda(lambda _: AIMessage(content="Combined summary.")),
             orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
@@ -450,7 +450,7 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
             return AIMessage(content=json.dumps(plans[cur]))
 
         graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content="Recovered response.")),
+            default_llm=RunnableLambda(lambda _: AIMessage(content="Recovered response.")),
             orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [
@@ -531,7 +531,7 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
             )
 
         graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content=f"Summary {cite1} and task created.")),
+            default_llm=RunnableLambda(lambda _: AIMessage(content=f"Summary {cite1} and task created.")),
             orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [

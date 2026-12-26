@@ -11,7 +11,7 @@ from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
 
 from ai.orchestrator.context.compaction import is_context_overflow_error
-from ai.orchestrator.pipeline.executor.direct_tool_executor import invoke_direct_model
+from ai.orchestrator.pipeline.executor.direct_tools import invoke_direct_model
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary

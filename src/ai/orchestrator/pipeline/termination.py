@@ -13,16 +13,16 @@ from ai.shared.contracts.control_plane import FanoutMode, ReplanMode
 from ai.shared.contracts.workflow.state import WorkflowState
 
 
-def dispatch_from_coordinator(
+def dispatch_from_supervisor(
     state: WorkflowState,
     *,
     specialist: SpecialistNodeRunner,
     harness: MultiAgentHarness,
     fanout_mode: FanoutMode = "planned",
 ) -> str | list[Send]:
-    """Dispatch coordinator-approved assignments or terminal routes."""
+    """Dispatch supervisor-approved assignments or terminal routes."""
     if state.get("coordination_status") == "blocked":
-        return "synthesizer" if state.get("agent_outputs") else "direct_executor"
+        return "synthesizer" if state.get("agent_outputs") else "direct"
     return specialist.dispatch(
         state,
         resolve_active_profile(harness, state),
@@ -57,14 +57,14 @@ def route_after_round(
 
 
 def route_after_validation(state: WorkflowState, *, registry: AgentRegistry) -> str:
-    """Return to planning only when validation requests self-correction."""
+    """Return to supervisor only when validation requests self-correction."""
     if not registry.is_empty and str(state.get("verification_feedback") or "").strip():
-        return "planner"
+        return "supervisor"
     return "end"
 
 
 __all__ = [
-    "dispatch_from_coordinator",
+    "dispatch_from_supervisor",
     "route_after_round",
     "route_after_validation",
     "terminate",

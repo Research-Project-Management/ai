@@ -7,7 +7,7 @@ import json
 import pytest
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
-from langchain_core.runnables import RunnableLambda
+from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import SecretStr
 
 from ai.orchestrator.governance.context_policy import render_context_policy
@@ -99,8 +99,12 @@ async def test_supervisor_and_tool_planner_recover_from_tool_choice_none_400() -
             content='Routing object:\n{"mode": "delegate", "targets": [{"agent": "rag_agent", "instruction": "Read doc"}]}'
         )
 
+    async def _agent_handler(state: WorkflowState, config: RunnableConfig) -> WorkflowState:
+        del config
+        return state
+
     registry = AgentRegistry(
-        [AgentDefinition(name="rag_agent", description="RAG", handler=lambda s, c: s)]
+        [AgentDefinition(name="rag_agent", description="RAG", handler=_agent_handler)]
     )
     planner = LLMSupervisorPlanner(RunnableLambda(_flaky_router))
     state: WorkflowState = {"messages": [HumanMessage(content="Summarize attached report")]}

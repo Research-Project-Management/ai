@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from collections import defaultdict
 from collections.abc import Iterable
-from pathlib import Path
 
-from .adapters import tau2_cases
 from .contracts import OrchestratorCase
 
 _SPLITS = ("train", "dev", "holdout")
@@ -82,20 +79,3 @@ def build_split_manifest(
             "raw_user_text_stored": False,
         },
     }
-
-
-def main() -> int:
-    cases = tau2_cases(limit_per_domain=10)
-    payload = build_split_manifest(
-        cases,
-        dataset="tau2-bench-text",
-        revision="d92229001ad574251e4696545abcae1e74c3edaf",
-    )
-    output = Path("evals/research/orchestrator_split_manifest_2026-12-15.json")
-    output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -152,7 +152,7 @@ def build_experiment_nodes(
 ) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     """Build pure async LangGraph node callables for `experiment_agent`."""
     runner = ExperimentWorkflowNodes(
-        llm=llm,
+            llm=llm,
         application=application,
         agent_config=agent_config,
         event_publisher=event_publisher,

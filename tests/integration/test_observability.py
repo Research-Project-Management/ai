@@ -47,7 +47,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("obs-test-key"),
         ),
-        llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
+        default_llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),

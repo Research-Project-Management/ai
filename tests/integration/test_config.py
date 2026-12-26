@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
 import pytest
 from pydantic import SecretStr, ValidationError
 
@@ -37,7 +38,7 @@ from ai.shared.llm.embeddings import (
 def test_config_is_immutable() -> None:
     settings = Settings(
         server=ServerConfig(),
-        llm=LLMConfig(),
+        default_llm=LLMConfig(),
         database=DatabaseConfig(),
     )
     with pytest.raises(ValidationError):
@@ -49,7 +50,7 @@ def test_config_is_immutable() -> None:
 def test_secrets_are_masked_in_repr_and_str() -> None:
     settings = Settings(
         server=ServerConfig(internal_api_key=SecretStr("super-secret-internal")),
-        llm=LLMConfig(
+        default_llm=LLMConfig(
             api_key=SecretStr("sk-secret-primary"),
             fallback_api_key=SecretStr("sk-secret-fallback"),
         ),
@@ -100,7 +101,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_keys=SecretStr("")),
+            default_llm=LLMConfig(api_keys=SecretStr("")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -114,7 +115,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+            default_llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(postgres=PostgresConfig(database_url=SecretStr(""))),
         )
 
@@ -126,7 +127,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
             app_env=AppEnvironment.PRODUCTION,
             internal_api_key=SecretStr("prod-key"),
         ),
-        llm=LLMConfig(
+        default_llm=LLMConfig(
             default_api_key=SecretStr("sk-prod"),
             orchestrator_api_key=SecretStr("sk-prod"),
             agent_api_key=SecretStr("sk-prod"),
@@ -149,7 +150,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+            default_llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -165,7 +166,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+            default_llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -181,7 +182,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+            default_llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -341,6 +342,32 @@ async def test_fallback_embedder_failover_and_dimension_guard(
     await remote_primary.embed_query("query-0123456789")
     assert captured_docs == [["0123456789", "short"]]
     assert captured_queries == ["query-0123"]
+
+
+async def test_fallback_embedder_does_not_fail_over_on_authentication_error() -> None:
+    class _UnauthorizedEmbedder:
+        dimensions = 16
+
+        async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+            del texts
+            raise httpx.HTTPStatusError(
+                "unauthorized",
+                request=httpx.Request("POST", "https://embedder.example/v1/embeddings"),
+                response=httpx.Response(401),
+            )
+
+        async def embed_query(self, text: str) -> list[float]:
+            del text
+            raise httpx.HTTPStatusError(
+                "unauthorized",
+                request=httpx.Request("POST", "https://embedder.example/v1/embeddings"),
+                response=httpx.Response(401),
+            )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await FallbackEmbedder(
+            _UnauthorizedEmbedder(), DeterministicHashEmbedder(dimensions=16)
+        ).embed_query("query")
 
     assert EmbeddingConfig.model_fields["timeout_seconds"].default == 60.0
     assert EmbeddingConfig.model_fields["batch_size"].default == 16

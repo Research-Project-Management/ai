@@ -16,6 +16,7 @@ from ai.agents.experiment.application.registry import (
 )
 from ai.agents.experiment.application.service import ExperimentApplication
 from ai.agents.experiment.domain.models import ExperimentSummary, RunSummaryRecord
+from ai.agents.experiment.prompting.prompts import build_planner_prompt
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
 
 
@@ -59,6 +60,15 @@ def test_registry_exposes_exact_16_deep_tools_and_excludes_unsafe_endpoints() ->
         == "destructive"
     )
     assert capsules.effective_risk_tier({"action": "attest"}) == "destructive"
+
+
+def test_planner_uses_experiment_tools_only_for_matching_user_intent() -> None:
+    prompt = build_planner_prompt("compare_runs, analyze_statistical_rigor, export_experiment_assets", step=1, max_steps=5)
+
+    assert "when the user asks to compare runs" in prompt
+    assert "only when the request needs power/TOST" in prompt
+    assert "only when the user asks to create/export" in prompt
+    assert "smallest relevant tool set" in prompt
 
 
 @pytest.mark.asyncio

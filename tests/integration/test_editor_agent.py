@@ -67,7 +67,7 @@ def _test_settings(*, hitl_policy: Literal["all_writes", "readonly"] = "all_writ
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         editor=EditorConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
@@ -894,7 +894,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
         ]
     )
     editor_module = build_editor_module(
-        llm=_scripted_llm(
+        default_llm=_scripted_llm(
             [
                 json.dumps(
                     {
@@ -1629,7 +1629,7 @@ async def test_editor_design_patterns_extensibility() -> None:
     pub = NullEditorEvents()
     gw = InMemoryFakeEditorGateway()
     nodes = build_editor_nodes(
-        llm=_scripted_llm(["ok"]),
+        default_llm=_scripted_llm(["ok"]),
         app=EditorApplication(gateway=gw, tool_registry=registry),
         agent_config=EditorAgentConfig(),
         event_publisher=pub,

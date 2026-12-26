@@ -50,10 +50,9 @@ from ai.shared.resilience.metrics import (
 
 def build_root_graph(
     *,
-    default_llm: ChatRunnable | None = None,
-    llm: ChatRunnable | None = None,
+    default_llm: ChatRunnable,
     orchestrator_llm: ChatRunnable | None = None,
-    registry: AgentRegistry | None = None,
+    registry: AgentRegistry,
     planner: RoutePlanner | None = None,
     context_policy: ContextWindowPolicy | None = None,
     compactor: ContextCompactor | None = None,
@@ -80,9 +79,7 @@ def build_root_graph(
     stage_metrics: StageExecutionMetrics | None = None,
 ) -> CompiledStateGraph:
     """Build and compile the root orchestration StateGraph."""
-    active_default_llm = default_llm or llm
-    if active_default_llm is None:
-        raise ValueError("default_llm or legacy llm is required")
+    active_default_llm = default_llm
     active_orchestrator_llm = orchestrator_llm or active_default_llm
     if max_rounds < 1:
         raise ValueError("max_rounds must be >= 1")
@@ -93,7 +90,7 @@ def build_root_graph(
         space_memory=space_memory if space_memory is not None else base_ext.space_memory,
         skill_registry=skill_registry if skill_registry is not None else base_ext.skill_registry,
     )
-    active_registry = registry or AgentRegistry()
+    active_registry = registry
     active_context_policy: ContextWindowPolicy = context_policy or SlidingWindowContextPolicy()
     active_guards = tuple(output_guards)
     active_planner: RoutePlanner = planner or LLMSupervisorPlanner(
@@ -145,38 +142,20 @@ def build_root_graph(
     builder = StateGraph(WorkflowState)
     builder.add_node("initializer", _timed("initializer", nodes.initialize))
     builder.add_node("classifier", _timed("classifier", nodes.classify))
-    builder.add_node("context_planner", _timed("context_planner", nodes.plan_context))
-    builder.add_node("selector", _timed("selector", nodes.selector))
-    builder.add_node("selection_plan", _timed("selection_plan", nodes.finalize_selection))
-    builder.add_node("planner", _timed("planner", nodes.plan))
-    builder.add_node("coordinator", _timed("coordinator", nodes.coordinator))
-    builder.add_node("direct_executor", _timed("direct_executor", nodes.direct_executor))
-    builder.add_node(
-        "direct_tool_executor", _timed("direct_tool_executor", nodes.direct_tool_executor)
-    )
+    builder.add_node("supervisor", _timed("supervisor", nodes.supervise))
+    builder.add_node("direct", _timed("direct", nodes.direct))
+    builder.add_node("direct_tools", _timed("direct_tools", nodes.direct_tools))
     builder.add_node("synthesizer", _timed("synthesizer", nodes.synthesizer))
     builder.add_node("validator", _timed("validator", nodes.validate))
 
     builder.add_edge(START, "initializer")
     builder.add_edge("initializer", "classifier")
-    builder.add_edge("classifier", "context_planner")
-    builder.add_edge("context_planner", "selector")
-    builder.add_edge("selector", "selection_plan")
+    builder.add_edge("classifier", "supervisor")
     builder.add_conditional_edges(
-        "selection_plan",
-        nodes.dispatch_from_selector,
+        "supervisor",
+        nodes.dispatch_from_supervisor,
         {
-            "planner": "planner",
-            "direct_executor": "direct_executor",
-            "synthesizer": "synthesizer",
-        },
-    )
-    builder.add_edge("planner", "coordinator")
-    builder.add_conditional_edges(
-        "coordinator",
-        nodes.dispatch_from_coordinator,
-        {
-            "direct_executor": "direct_executor",
+            "direct": "direct",
             "synthesizer": "synthesizer",
         },
     )
@@ -198,20 +177,20 @@ def build_root_graph(
         builder.add_conditional_edges(
             "termination",
             nodes.route_after_round,
-            {"planner": "planner", "synthesizer": "synthesizer"},
+            {"supervisor": "supervisor", "synthesizer": "synthesizer"},
         )
 
     builder.add_conditional_edges(
-        "direct_executor",
+        "direct",
         nodes.route_after_direct,
-        {"direct_tool_executor": "direct_tool_executor", "validator": "validator"},
+        {"direct_tools": "direct_tools", "validator": "validator"},
     )
-    builder.add_edge("direct_tool_executor", "direct_executor")
+    builder.add_edge("direct_tools", "direct")
     builder.add_edge("synthesizer", "validator")
     builder.add_conditional_edges(
         "validator",
         nodes.route_after_validation,
-        {"planner": "planner", "end": END},
+        {"supervisor": "supervisor", "end": END},
     )
     return builder.compile(checkpointer=checkpointer, store=active_extensions.store)
 

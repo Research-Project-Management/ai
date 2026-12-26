@@ -6,10 +6,11 @@ import re
 from typing import Final
 
 _CITE_RE: Final[re.Pattern[str]] = re.compile(
-    r"\[{1,2}cite:\s*(\d+(?:\s*,\s*\d+)*)\s*\]{1,2}", re.IGNORECASE
+    r"(?:\[{1,2}|【)cite:\s*(\d+(?:\s*,\s*\d+)*)\s*(?:\]{1,2}|】)", re.IGNORECASE
 )
 _MALFORMED_RE: Final[re.Pattern[str]] = re.compile(
-    r"[ \t]*\[{1,2}cite:\s*(?!\d+\s*\]{1,2})[^\]]*\]{1,2}", re.IGNORECASE
+    r"[ \t]*(?:\[{1,2}|【)cite:\s*(?!\d+\s*(?:\]{1,2}|】))[^\]】]*(?:\]{1,2}|】)",
+    re.IGNORECASE,
 )
 _SENTINEL = "\ufffe"
 

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+import inspect
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ai.agents.experiment.domain.models import (
     ActiveExperimentsUIContext,
@@ -307,9 +308,18 @@ class ExperimentToolSpec(BaseModel):
     args_schema: type[BaseModel]
     risk_tier: ExperimentRiskTier
     idempotent: bool
-    handler: Any
+    handler: Callable[..., Awaitable[ExperimentToolResult]]
     describe_confirmation: Callable[[dict[str, Any]], str] | None = None
     resolve_risk_tier: Callable[[Mapping[str, Any]], ExperimentRiskTier] | None = None
+
+    @field_validator("handler")
+    @classmethod
+    def _require_async_handler(
+        cls, handler: Callable[..., Awaitable[ExperimentToolResult]]
+    ) -> Callable[..., Awaitable[ExperimentToolResult]]:
+        if not inspect.iscoroutinefunction(handler):
+            raise ValueError("Experiment tool handler must be async")
+        return handler
 
     def effective_risk_tier(self, validated_args: Mapping[str, Any]) -> ExperimentRiskTier:
         """Resolve per-action risk tier for consolidated multi-action tools."""

@@ -244,14 +244,37 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
         out_tok = 0
         last_chunk: Any = None
         ok = False
+        attempted_targets: set[int] = set()
+        target: ChatRunnable | None = None
+        stream_started = False
         try:
-            for chunk in self._resolve_target().stream(input, config=config, **kwargs):
-                last_chunk = chunk
-                c_in, c_out = _extract_token_counts(chunk)
-                in_tok += c_in
-                out_tok += c_out
-                yield chunk
-            ok = True
+            while True:
+                target = self._resolve_target() if not attempted_targets else target
+                if target is None or id(target) in attempted_targets:
+                    raise RuntimeError("no unused LLM target remains")
+                attempted_targets.add(id(target))
+                try:
+                    for chunk in target.stream(input, config=config, **kwargs):
+                        last_chunk = chunk
+                        stream_started = True
+                        c_in, c_out = _extract_token_counts(chunk)
+                        in_tok += c_in
+                        out_tok += c_out
+                        yield chunk
+                    ok = True
+                    break
+                except Exception as exc:
+                    is_429, can_failover = _classify_upstream_error(exc)
+                    if can_failover:
+                        self._on_upstream_error(target, is_rate_limit=is_429)
+                    alt = (
+                        self._fallback_on_upstream_error(target, exc)
+                        if can_failover and not stream_started
+                        else None
+                    )
+                    if alt is None or id(alt) in attempted_targets:
+                        raise
+                    target = alt
         finally:
             self._record_metric(
                 start=start,

@@ -15,6 +15,7 @@ from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.schemas import HealthResponse
 from ai.shared.config.server import ServerConfig
 from ai.shared.contracts.health import HealthProbe
+from ai.shared.contracts.knowledge_ports import RetrievalCacheDiagnostics
 from ai.shared.resilience.health_runner import evaluate_health
 from ai.shared.resilience.resource_profile import resolve_adaptive_resource_profile
 from ai.shared.resilience.token_budget import TokenBudget
@@ -67,8 +68,11 @@ async def resilience_health(
     profile = resolve_adaptive_resource_profile(
         uvicorn_workers_override=container.settings.server.uvicorn_workers,
     )
-    cache_snapshot_fn = getattr(container.retrieval_engine, "cache_snapshot", None)
-    cache_stats = cache_snapshot_fn() if callable(cache_snapshot_fn) else {}
+    cache_stats = (
+        container.retrieval_engine.cache_snapshot()
+        if isinstance(container.retrieval_engine, RetrievalCacheDiagnostics)
+        else {}
+    )
     return {
         "circuit_breakers": breakers,
         "tool_metrics": tool_metrics,

@@ -21,7 +21,7 @@ CITATION_INSTRUCTIONS: Final[str] = (
 )
 
 _CANONICAL_CITE_RE: Final[re.Pattern[str]] = re.compile(
-    r"\[{1,2}cite:\s*(\d+(?:\s*,\s*\d+)*)\s*\]{1,2}", re.IGNORECASE
+    r"(?:\[{1,2}|【)cite:\s*(\d+(?:\s*,\s*\d+)*)\s*(?:\]{1,2}|】)", re.IGNORECASE
 )
 _DEFAULT_SENTINEL: Final[str] = "\ufffe"
 _SENTINEL_COLLAPSE_RE: Final[re.Pattern[str]] = re.compile(

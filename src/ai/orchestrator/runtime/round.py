@@ -14,6 +14,7 @@ from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.delegation import DelegationPlan, DelegationTask
+from ai.shared.contracts.routing.topology import infer_topology
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.runtime import advance_runtime, coerce_runtime_snapshot
 
@@ -55,7 +56,11 @@ def build_delegation_plan(
         )
         for index, target in enumerate(decision.targets, start=1)
     )
-    topology = "sequential" if len(decision.planned_stages) > 1 else "parallel"
+    topology = infer_topology(
+        mode=decision.mode,
+        targets=decision.targets,
+        planned_stages=decision.planned_stages,
+    )
     return DelegationPlan(
         objective=objective,
         tasks=tasks,

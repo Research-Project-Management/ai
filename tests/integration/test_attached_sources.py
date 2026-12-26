@@ -357,7 +357,7 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
         )
 
         rag_mod = build_rag_module(
-            llm=llm,
+            default_llm=llm,
             knowledge_store=store,
             allow_remote_rerank=False,
             file_fetcher=_StubFetcher(),
@@ -578,7 +578,7 @@ async def test_library_agent_uses_attached_item_ids_directly() -> None:
         return AIMessage(content=next(responses))
 
     lib_mod = build_library_module(
-        llm=RunnableLambda(_recording_llm),
+        default_llm=RunnableLambda(_recording_llm),
         gateway=gateway,
     )
     out = await lib_mod.agent_definition.handler(

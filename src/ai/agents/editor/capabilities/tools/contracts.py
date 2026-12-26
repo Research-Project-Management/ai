@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import inspect
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ai.agents.editor.adapters.gateway.contracts import EditorGateway, EditorScope
 from ai.agents.editor.domain.context.contracts import CompileErrorItem
@@ -114,8 +115,17 @@ class EditorToolSpec(BaseModel):
     args_schema: type[BaseModel]
     risk_tier: EditorRiskTier
     idempotent: bool
-    handler: Any
+    handler: Callable[..., Awaitable[EditorToolResult]]
     describe_confirmation: Callable[[dict[str, Any]], str] | None = None
+
+    @field_validator("handler")
+    @classmethod
+    def _require_async_handler(
+        cls, handler: Callable[..., Awaitable[EditorToolResult]]
+    ) -> Callable[..., Awaitable[EditorToolResult]]:
+        if not inspect.iscoroutinefunction(handler):
+            raise ValueError("Editor tool handler must be async")
+        return handler
 
     def format_confirmation(self, validated_args: dict[str, Any]) -> str:
         """Render a human-readable HITL confirmation prompt owned by this tool."""

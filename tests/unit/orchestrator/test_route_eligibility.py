@@ -10,8 +10,12 @@ from ai.shared.contracts.routing.decision import RouteDecision
 def _registry(*names: AgentName) -> AgentRegistry:
     from ai.shared.contracts.agents.definition import AgentDefinition
 
+    async def _handler(state: object, config: object) -> dict[str, object]:
+        del state, config
+        return {}
+
     return AgentRegistry(
-        AgentDefinition(name=name.value, description=name.value, handler=lambda _: None)
+        AgentDefinition(name=name.value, description=name.value, handler=_handler)
         for name in names
     )
 

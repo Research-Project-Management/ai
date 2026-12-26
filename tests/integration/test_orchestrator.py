@@ -108,7 +108,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),
@@ -142,11 +142,10 @@ def test_agent_registry_validates_names_and_duplicates() -> None:
         "initializer",
         "planner",
         "termination",
-        "direct_executor",
+        "direct",
         "synthesizer",
         "validator",
-        "direct_tool_executor",
-        "direct",
+        "direct_tools",
         "BadName",
     ):
         with pytest.raises(ValueError):
@@ -161,7 +160,7 @@ async def test_empty_registry_skips_orchestrator_llm() -> None:
     router_calls: list[int] = []
     main_calls: list[int] = []
     graph = build_root_graph(
-        llm=_make_stub("direct answer", main_calls),
+        default_llm=_make_stub("direct answer", main_calls),
         orchestrator_llm=_make_stub("should not run", router_calls),
         registry=AgentRegistry(),
     )
@@ -188,7 +187,7 @@ async def test_intent_hint_fast_path_bypasses_router_and_synthesizer() -> None:
         [AgentDefinition(name="research", description="Reads papers", handler=research_handler)]
     )
     graph = build_root_graph(
-        llm=_make_stub("should not synthesize", synth_calls),
+        default_llm=_make_stub("should not synthesize", synth_calls),
         orchestrator_llm=_make_stub("should not route", router_calls),
         registry=registry,
     )
@@ -261,7 +260,7 @@ async def test_parallel_fan_out_and_multi_turn_state_reset() -> None:
         )
 
     graph = build_root_graph(
-        llm=_make_stub("Synthesized output [[cite:1]][[cite:2]]"),
+        default_llm=_make_stub("Synthesized output [[cite:1]][[cite:2]]"),
         orchestrator_llm=RunnableLambda(_router_fn),
         registry=registry,
         checkpointer=MemorySaver(),
@@ -296,7 +295,7 @@ async def test_router_malformed_output_falls_back_to_direct() -> None:
         [AgentDefinition(name="worker", description="Does work", handler=worker)]
     )
     graph = build_root_graph(
-        llm=_make_stub("Fallback direct answer"),
+        default_llm=_make_stub("Fallback direct answer"),
         orchestrator_llm=_make_stub("not valid json at all"),
         registry=registry,
     )
@@ -471,7 +470,7 @@ async def test_multi_round_sequential_chaining_and_max_rounds_cap() -> None:
         return AIMessage(content="Final multi-round synthesis")
 
     graph = build_root_graph(
-        llm=RunnableLambda(_synth_fn),
+        default_llm=RunnableLambda(_synth_fn),
         orchestrator_llm=RunnableLambda(_router_fn),
         registry=registry,
         max_rounds=2,
@@ -522,7 +521,7 @@ async def test_bulkhead_isolates_failing_parallel_agent_while_preserving_healthy
         }
     )
     graph = build_root_graph(
-        llm=RunnableLambda(_synth_fn),
+        default_llm=RunnableLambda(_synth_fn),
         orchestrator_llm=_make_stub(router_json),
         registry=registry,
     )
@@ -547,7 +546,7 @@ async def test_sliding_window_context_policy_bounds_long_history() -> None:
 
     policy = SlidingWindowContextPolicy(max_messages=4, max_chars=500)
     graph = build_root_graph(
-        llm=RunnableLambda(_counting_llm),
+        default_llm=RunnableLambda(_counting_llm),
         registry=AgentRegistry(),
         context_policy=policy,
     )
@@ -584,7 +583,7 @@ async def test_output_guard_pipeline_transforms_and_filters_citations() -> None:
         [AgentDefinition(name="rag", description="Document QA", handler=rag_handler)]
     )
     graph = build_root_graph(
-        llm=_make_stub("unused"),
+        default_llm=_make_stub("unused"),
         registry=registry,
         output_guards=[_CitationStripGuard()],
     )

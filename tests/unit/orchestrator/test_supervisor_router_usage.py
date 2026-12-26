@@ -46,7 +46,7 @@ async def test_root_graph_includes_router_usage_in_delegated_turn() -> None:
         [AgentDefinition(name="specialist", description="Test specialist", handler=_specialist)]
     )
     graph = build_root_graph(
-        llm=RunnableLambda(_main),
+        default_llm=RunnableLambda(_main),
         orchestrator_llm=RunnableLambda(_router),
         registry=registry,
     )
@@ -76,7 +76,7 @@ async def test_root_graph_includes_router_usage_in_direct_turn() -> None:
 
     registry = AgentRegistry([AgentDefinition(name="helper", description="Helper", handler=_noop)])
     graph = build_root_graph(
-        llm=RunnableLambda(_main),
+        default_llm=RunnableLambda(_main),
         orchestrator_llm=RunnableLambda(_router),
         registry=registry,
     )
@@ -110,7 +110,7 @@ async def test_custom_route_planner_returns_decision_and_usage() -> None:
 
     registry = AgentRegistry([AgentDefinition(name="helper", description="Helper", handler=_noop)])
     graph = build_root_graph(
-        llm=RunnableLambda(_main),
+        default_llm=RunnableLambda(_main),
         planner=_PlainPlanner(),
         registry=registry,
     )

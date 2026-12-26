@@ -5,10 +5,8 @@ from typing import Any
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.context.curator import persist_curated_memories
 from ai.orchestrator.governance.guards import CitationIntegrityGuard
 from ai.orchestrator.governance.lifecycle import output_event
-from ai.orchestrator.pipeline.executor.direct_tool_executor import resolve_space_id
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.output import DraftOutput
 from ai.shared.contracts.workflow.state import WorkflowState
@@ -73,14 +71,6 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         draft.artifacts,
         blackboard_enabled=profile.handoff_blackboard,
     )
-    space_id = resolve_space_id(state, config)
-    if owner._space_memory is not None and space_id and profile.handoff_blackboard:
-        await persist_curated_memories(
-            owner._space_memory,
-            space_id=space_id,
-            blackboard=state.get("blackboard") or (),
-            entity_ledger=consolidated_ledger,
-        )
     out_updates: dict[str, Any] = {
         "messages": [AIMessage(content=draft.content)],
         "final_response": draft.content,

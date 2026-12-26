@@ -74,7 +74,7 @@ async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streami
         ]
     )
     graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="Combined final answer")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Combined final answer")),
         orchestrator_llm=RunnableLambda(_router),
         registry=registry,
         max_rounds=3,
@@ -139,6 +139,36 @@ def test_synthesizer_aggregates_grounding_status_conservatively() -> None:
     )
 
     assert merged["grounding_status"] == "not_assessed"
+
+
+def test_synthesizer_deduplicates_unhashable_artifacts_without_reordering() -> None:
+    merged = merge_specialist_artifacts(
+        [
+            AgentResult(
+                agent="editor_agent",
+                artifacts={
+                    "editor_patches": [{"path": "a.tex", "content": "one"}],
+                    "verified_entities": {"paper": ["p1", "p2"]},
+                },
+            ),
+            AgentResult(
+                agent="project_agent",
+                artifacts={
+                    "editor_patches": [
+                        {"content": "one", "path": "a.tex"},
+                        {"path": "b.tex", "content": "two"},
+                    ],
+                    "verified_entities": {"paper": ["p2", "p3"]},
+                },
+            ),
+        ]
+    )
+
+    assert merged["editor_patches"] == [
+        {"path": "a.tex", "content": "one"},
+        {"path": "b.tex", "content": "two"},
+    ]
+    assert merged["verified_entities"] == {"paper": ["p1", "p2", "p3"]}
 
 
 def test_sanitize_citation_markers_preserves_code_indentation_and_tables() -> None:
@@ -245,8 +275,8 @@ async def test_default_input_guard_50k_limit_and_latest_user_non_blank() -> None
 @pytest.mark.asyncio
 async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
     saver = MemorySaver()
-    graph = build_root_graph(
-        llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
+    graph = build_root_graph(registry=AgentRegistry(),
+        default_llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
         orchestrator_llm=RunnableLambda(
             lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')
         ),

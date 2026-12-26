@@ -9,7 +9,7 @@ from fastapi import HTTPException, status
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.api.kernel.container import RuntimeContainerPort, resolve_cache_redis
+from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
 from ai.api.kernel.streaming.sse import RunSpec
 from ai.shared.contracts.context import SpaceContext
@@ -78,11 +78,10 @@ async def acquire_thread_lease(
 
     if stateless or not resolved_chat.strip():
         return None
-    thread_leases: Any = getattr(container, "thread_leases", None)
-    if thread_leases is None:
-        return None
     try:
-        lease: ThreadLease | None = await thread_leases.acquire(resolved_space, resolved_chat)
+        lease: ThreadLease | None = await container.thread_leases.acquire(
+            resolved_space, resolved_chat
+        )
     except ThreadBusyError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -181,8 +180,8 @@ def build_run_spec(
         tool_metrics=container.tool_metrics,
         mutation_journal=mutation_journal,
         audit_store=container.audit_store,
-        redis_client=getattr(container, "redis_client", None),
-        cache_redis_client=resolve_cache_redis(container),
+        redis_client=container.redis_client,
+        cache_redis_client=container.cache_redis_client,
         compactor=container.compactor,
         background_tasks=container.background_tasks,
         thread_leases=container.thread_leases,

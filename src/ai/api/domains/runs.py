@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from typing import Annotated
 from uuid import uuid4
 
@@ -42,6 +43,7 @@ from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.contracts.stream import StreamUnavailableError
+from ai.shared.resilience.deadline import with_deadline
 from ai.shared.resilience.mutations import JournalStore
 from ai.shared.resilience.token_budget import TokenBudget
 
@@ -107,6 +109,10 @@ async def _dedup_or_launch(
         cancel_registry,
         x_trace_id,
         input_guards=input_guards,
+    )
+    prepared = replace(
+        prepared,
+        run_config=with_deadline(prepared.run_config, container.settings.chat.timeout_seconds),
     )
     for k, v in rate_limit_headers(prepared.limit_result).items():
         response.headers[k] = v

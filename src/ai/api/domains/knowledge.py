@@ -34,7 +34,7 @@ from ai.api.kernel.admission.limits import (
 from ai.api.kernel.admission.security import (
     verify_internal_key,
 )
-from ai.api.kernel.container import RuntimeContainerPort, resolve_cache_redis
+from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.schemas import (
     KnowledgeDeleteResponse,
     KnowledgeIngestResponse,
@@ -291,7 +291,7 @@ async def delete_knowledge_source(
             source_id=source_id,
         )
     if deleted:
-        await bump_corpus_version(resolve_cache_redis(container), space_id)
+        await bump_corpus_version(container.cache_redis_client, space_id)
         if isinstance(retrieval_engine, RetrievalCacheControl):
             await retrieval_engine.invalidate_source(space_id, source_id)
     return KnowledgeDeleteResponse(
@@ -344,7 +344,7 @@ async def delete_space_knowledge(
     with _guard_knowledge_storage("delete_space"):
         deleted = await store.delete_space(space_id=space_id)
     if deleted:
-        await bump_corpus_version(resolve_cache_redis(container), space_id)
+        await bump_corpus_version(container.cache_redis_client, space_id)
         if isinstance(retrieval_engine, RetrievalCacheControl):
             await retrieval_engine.invalidate_space(space_id)
     return KnowledgeDeleteResponse(space_id=space_id, deleted=deleted)

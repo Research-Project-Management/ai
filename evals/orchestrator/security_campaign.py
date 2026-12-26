@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from ai.shared.extensions.mcp import McpServerConfig, McpSpaceRegistry
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
@@ -23,7 +24,6 @@ from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.input import InputGuardViolation
 from ai.shared.contracts.output import DraftOutput
-from ai.shared.extensions.mcp import McpServerConfig, McpSpaceRegistry
 from ai.shared.workflow.tools import CallSpaceMcpToolArgs, space_mcp_tools
 
 REPORT_PATH = Path(__file__).parents[1] / "research" / "orchestrator_security_campaign_2026-12-15.json"

@@ -52,7 +52,7 @@ def _test_settings(*, max_concurrency: int = 2, max_queue_size: int = 10) -> Set
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         ingestion=IngestionConfig(
             max_concurrency=max_concurrency,
             max_queue_size=max_queue_size,

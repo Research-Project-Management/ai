@@ -35,7 +35,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(
+        default_llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform"),
             model="gemini-2.5-flash",

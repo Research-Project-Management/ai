@@ -383,7 +383,7 @@ async def test_pre_routing_skips_supervisor_llm_on_unauthorized_and_web_fallback
 
     # 1. Missing delegation token when only auth-gated specialist exists -> 0 Supervisor LLM calls!
     auth_only_graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="Please sign in first.")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Please sign in first.")),
         orchestrator_llm=RunnableLambda(_counting_router),
         registry=AgentRegistry(
             [AgentDefinition(name="project_agent", description="Project", handler=_project_only)]
@@ -422,7 +422,7 @@ async def test_pre_routing_skips_supervisor_llm_on_unauthorized_and_web_fallback
         )
 
     fallback_graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="Combined fallback [[cite:1]] [[cite:9]].")),
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Combined fallback [[cite:1]] [[cite:9]].")),
         orchestrator_llm=RunnableLambda(_counting_router),
         registry=AgentRegistry(
             [

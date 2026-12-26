@@ -334,7 +334,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
             )
 
         root_graph = build_root_graph(
-            llm=RunnableLambda(
+            default_llm=RunnableLambda(
                 lambda _: AIMessage(
                     content="Phở bò truyền thống ninh xương ống với quế, hồi, thảo quả [[cite:1]]."
                 )

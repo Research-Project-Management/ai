@@ -19,6 +19,7 @@ from ai.orchestrator.context.policy import (
     resolve_turn_budget,
 )
 from ai.orchestrator.graph import build_root_graph
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.session import (
     CompactionConfig,
     ContextBudget,
@@ -146,8 +147,8 @@ async def test_multi_turn_graph_compacts_and_rewinds_cleanly() -> None:
         summary_llm,
         config=CompactionConfig(trigger_messages=5, keep_recent_messages=2),
     )
-    graph = build_root_graph(
-        llm=chat_llm,
+    graph = build_root_graph(registry=AgentRegistry(),
+        default_llm=chat_llm,
         compactor=compactor,
         checkpointer=MemorySaver(),
     )
@@ -253,8 +254,8 @@ async def test_token_trigger_compaction_and_overflow_recovery_retry() -> None:
         _FakeLLM("- Forced recovery summary."),
         config=CompactionConfig(trigger_messages=50, trigger_chars=100_000, keep_recent_messages=4),
     )
-    graph = build_root_graph(
-        llm=overflow_llm,
+    graph = build_root_graph(registry=AgentRegistry(),
+        default_llm=overflow_llm,
         compactor=high_threshold_compactor,
         checkpointer=MemorySaver(),
     )

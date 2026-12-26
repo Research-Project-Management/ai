@@ -7,26 +7,26 @@ import re
 from collections import OrderedDict
 from collections.abc import Sequence
 
-import httpx
-import openai
 from langchain_openai import OpenAIEmbeddings
 from pydantic import SecretStr
 
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.knowledge import Embedder
+from ai.shared.llm.errors import classify_upstream_failure
 
 logger = logging.getLogger(__name__)
 _TOKEN_RE = re.compile(r"\w+")
 _QUERY_CACHE_CAPACITY = 256
-_EMBEDDER_FAILOVER_ERRORS = (
-    openai.APIError,
-    httpx.HTTPError,
-    OSError,
-    RuntimeError,
-    TimeoutError,
-    ValueError,
-)
+
+def _can_failover_embedder(exc: Exception) -> bool:
+    """Allow transient provider errors and local-provider runtime outages only."""
+    if classify_upstream_failure(exc).retryable:
+        return True
+    # Local TEI/Ollama adapters commonly surface overload as RuntimeError without status.
+    return isinstance(exc, RuntimeError) and not isinstance(
+        getattr(exc, "status_code", None), int
+    )
 
 
 class DeterministicHashEmbedder:
@@ -141,14 +141,18 @@ class FallbackEmbedder:
             return []
         try:
             return await self._primary.embed_documents(texts)
-        except _EMBEDDER_FAILOVER_ERRORS as exc:
+        except Exception as exc:
+            if not _can_failover_embedder(exc):
+                raise
             logger.warning("Primary embedder batch failed (%s); switching to fallback", exc)
             return await self._fallback.embed_documents(texts)
 
     async def embed_query(self, text: str) -> list[float]:
         try:
             return await self._primary.embed_query(text)
-        except _EMBEDDER_FAILOVER_ERRORS as exc:
+        except Exception as exc:
+            if not _can_failover_embedder(exc):
+                raise
             logger.warning("Primary embedder query failed (%s); switching to fallback", exc)
             return await self._fallback.embed_query(text)
 

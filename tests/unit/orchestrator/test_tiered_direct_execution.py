@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, cast
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import StructuredTool
 from pydantic import SecretStr
 
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.pipeline.executor.direct_tools import execute_direct_tool_calls
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
 from ai.shared.config.llm import LLMConfig
@@ -37,6 +40,37 @@ class _StubChatModel:
         return AIMessage(content=self.reply)
 
 
+@pytest.mark.asyncio
+async def test_direct_tool_executor_keeps_todo_updates_sequential() -> None:
+    active = 0
+    max_active = 0
+    execution_order: list[str] = []
+
+    async def _write(value: str) -> str:
+        nonlocal active, max_active
+        active += 1
+        max_active = max(max_active, active)
+        await asyncio.sleep(0)
+        execution_order.append(value)
+        active -= 1
+        return value
+
+    tool = StructuredTool.from_function(
+        coroutine=_write,
+        name="todo_write",
+        description="Write one complete current-turn checklist.",
+    )
+    calls = [
+        {"id": "todo-1", "name": "todo_write", "args": {"value": "first"}},
+        {"id": "todo-2", "name": "todo_write", "args": {"value": "second"}},
+    ]
+
+    await execute_direct_tool_calls(tool_calls=calls, tools=[tool], config={})
+
+    assert max_active == 1
+    assert execution_order == ["first", "second"]
+
+
 def test_llm_config_fast_role_inherits_router_and_scopes_reasoning_effort() -> None:
     cfg = LLMConfig(
         base_url="https://primary.example/v1",
@@ -62,8 +96,12 @@ def test_llm_config_fast_role_inherits_router_and_scopes_reasoning_effort() -> N
 
 
 def test_parse_routing_decision_parses_fast_tier_only_for_direct() -> None:
+    async def _agent_handler(state: WorkflowState, config: RunnableConfig) -> dict[str, object]:
+        del state, config
+        return {}
+
     registry = AgentRegistry(
-        [AgentDefinition(name="rag_agent", description="RAG", handler=lambda s, c: {})]
+        [AgentDefinition(name="rag_agent", description="RAG", handler=_agent_handler)]
     )
     fast_direct = parse_routing_decision(
         '{"mode": "direct", "tier": "fast", "targets": [], "reasoning": "greeting"}',
@@ -96,7 +134,7 @@ class _NullPlanner:
 
 
 @pytest.mark.asyncio
-async def test_direct_executor_uses_default_llm_without_tools_for_fast_tier() -> None:
+async def test_direct_uses_default_llm_without_tools_for_fast_tier() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
@@ -116,7 +154,7 @@ async def test_direct_executor_uses_default_llm_without_tools_for_fast_tier() ->
             "context": {},
         },
     )
-    out = await nodes.direct_executor(state, {})
+    out = await nodes.direct(state, {})
     assert out["final_response"] == "fast-reply"
     assert len(fast.calls) == 1
     assert fast.bound_tools == []
@@ -124,7 +162,7 @@ async def test_direct_executor_uses_default_llm_without_tools_for_fast_tier() ->
 
 
 @pytest.mark.asyncio
-async def test_direct_executor_falls_back_to_primary_when_images_present() -> None:
+async def test_direct_falls_back_to_primary_when_images_present() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
@@ -144,7 +182,7 @@ async def test_direct_executor_falls_back_to_primary_when_images_present() -> No
             "context": {"images": [{"data_url": "data:image/png;base64,AAAA"}]},
         },
     )
-    out = await nodes.direct_executor(image_turn, {})
+    out = await nodes.direct(image_turn, {})
     assert out["final_response"] == "primary-reply"
     assert fast.calls == []
     assert len(primary.calls) == 1

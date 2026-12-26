@@ -48,7 +48,7 @@ def _build_nodes(
         ]
     )
     return RootGraphNodes(
-        llm=stub_llm,
+        default_llm=stub_llm,
         registry=registry,
         planner=planner,
         context_policy=SlidingWindowContextPolicy(),
@@ -76,7 +76,7 @@ async def test_delegation_guard_drops_auth_specialists_when_unauthenticated() ->
         "messages": [HumanMessage(content="Ai đang phụ trách Citation Viewer UI?")],
         "round_count": 0,
     }
-    res = await nodes.plan(state, {"configurable": {"space_id": "sp-1"}})
+    res = await nodes.supervise(state, {"configurable": {"space_id": "sp-1"}})
     assert res["route"] == "rag_agent"
     assert [t.agent for t in res["routing_decision"].targets] == ["rag_agent"]
 
@@ -97,7 +97,7 @@ async def test_delegation_guard_routes_to_direct_never_rag_when_only_auth_agents
         "messages": [HumanMessage(content="Tài liệu Helios-AI đạt accuracy mấy?")],
         "round_count": 0,
     }
-    res = await nodes_with_rag.plan(state, {"configurable": {"space_id": "sp-1"}})
+    res = await nodes_with_rag.supervise(state, {"configurable": {"space_id": "sp-1"}})
     assert res["route"] == "direct"
     assert res["routing_decision"].mode == "direct"
     assert res["routing_decision"].targets == ()
@@ -122,7 +122,7 @@ async def test_delegation_guard_gates_editor_without_inlined_file_content_and_al
         "round_count": 0,
         "context": {"page_id": "p-1"},
     }
-    res_blocked = await nodes.plan(state_no_inline, {"configurable": {"space_id": "sp-1"}})
+    res_blocked = await nodes.supervise(state_no_inline, {"configurable": {"space_id": "sp-1"}})
     assert res_blocked["route"] == "direct"
     assert res_blocked["routing_decision"].mode == "direct"
 
@@ -131,7 +131,7 @@ async def test_delegation_guard_gates_editor_without_inlined_file_content_and_al
         "round_count": 0,
         "context": {"page_id": "p-1", "file_content": "\\section{Intro}\nHello."},
     }
-    res_inlined = await nodes.plan(state_inlined, {"configurable": {"space_id": "sp-1"}})
+    res_inlined = await nodes.supervise(state_inlined, {"configurable": {"space_id": "sp-1"}})
     assert res_inlined["route"] == "editor_agent"
     assert [t.agent for t in res_inlined["routing_decision"].targets] == ["editor_agent"]
 
@@ -152,8 +152,8 @@ async def test_delegation_policy_preserves_targets_with_token_and_guards_intent_
         "round_count": 0,
     }
     with bind_delegation_token("Bearer user-jwt"):
-        res_auth = await nodes.plan(state, {"configurable": {"space_id": "sp-1"}})
-        res_hint_auth = await nodes.plan(
+        res_auth = await nodes.supervise(state, {"configurable": {"space_id": "sp-1"}})
+        res_hint_auth = await nodes.supervise(
             {**state, "intent_hint": "library_agent"},
             {"configurable": {"space_id": "sp-1"}},
         )
@@ -161,7 +161,7 @@ async def test_delegation_policy_preserves_targets_with_token_and_guards_intent_
     assert res_hint_auth["route"] == "library_agent"
 
     # Without a delegation token, intent_hint must route to direct (never silently to rag_agent).
-    res_hint_unauth = await nodes.plan(
+    res_hint_unauth = await nodes.supervise(
         {**state, "intent_hint": "library_agent"},
         {"configurable": {"space_id": "sp-1"}},
     )
@@ -195,7 +195,7 @@ async def test_attached_source_policy_respects_intent_hint_and_compile_fixes() -
     }
 
     # 1. Planner-routed editor turn referencing PDF -> enforces rag_agent read prerequisite
-    res_pdf = await nodes.plan(
+    res_pdf = await nodes.supervise(
         {
             "messages": [HumanMessage(content="Update section 2 using this PDF")],
             "round_count": 0,
@@ -208,7 +208,7 @@ async def test_attached_source_policy_respects_intent_hint_and_compile_fixes() -
     assert res_pdf["routing_decision"].needs_followup is True
 
     # 2. Explicit intent_hint="editor_agent" is respected without hijacking
-    res_hint = await nodes.plan(
+    res_hint = await nodes.supervise(
         {
             "messages": [HumanMessage(content="Fix section 2")],
             "round_count": 0,
@@ -221,7 +221,7 @@ async def test_attached_source_policy_respects_intent_hint_and_compile_fixes() -
     assert [t.agent for t in res_hint["routing_decision"].targets] == ["editor_agent"]
 
     # 3. Pure LaTeX syntax/compile fix turn is not hijacked by attached paper
-    res_compile = await nodes.plan(
+    res_compile = await nodes.supervise(
         {
             "messages": [HumanMessage(content="Fix the missing $ compile error on line 42")],
             "round_count": 0,

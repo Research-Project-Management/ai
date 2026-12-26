@@ -30,10 +30,13 @@ _EXPERIMENT_PLANNER_RULES: tuple[str, ...] = (
     (
         "Zero Mental Arithmetic Rule: NEVER manually average multi-seed metrics, invent standard "
         "deviations, guess statistical significance, or hand-craft LaTeX results tables from raw "
-        "run numbers when deterministic Backend tools exist. Always call `compare_runs` (Welford "
-        "mean/std/CI, ablation delta, Pareto frontier), `analyze_statistical_rigor` (`power_tost`, "
-        "`rliable` IQM/optimality gap/PoI, `compare_samples`), and `export_experiment_assets` "
-        "(`booktabs`/`ieee` LaTeX tables, `pgfplots`/`svg` figures, `\\newcommand` macros)."
+        "run numbers when deterministic Backend tools exist. Call `compare_runs` when the user "
+        "asks to compare runs, seeds, metrics, ablations, or Pareto tradeoffs. Call "
+        "`analyze_statistical_rigor` only when the request needs power/TOST, `rliable` metrics, "
+        "sample comparison, or a statistical-rigor assessment. Call `export_experiment_assets` "
+        "only when the user asks to create/export a table, figure, or macro. Do not call these "
+        "tools for unrelated lookups, experiment CRUD, or run status questions; use only the "
+        "smallest relevant tool set."
     ),
     (
         "UI Context Awareness: When `selected_group_id`, `active_run_id`, or `selected_run_ids` "

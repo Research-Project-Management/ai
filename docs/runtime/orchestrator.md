@@ -61,14 +61,28 @@ retried only when their structured `AgentError` is retryable and the bounded
 `RetryPolicy` permits another attempt. Stream-level cancellation and failures
 also update the checkpoint to `cancelled` or `failed`.
 
+Provider fallback is limited to transient timeout, network, rate-limit, and
+server failures. Authentication and other rejected requests surface directly
+without spending another provider/key attempt. Streaming may switch providers
+only before its first chunk, so a partial answer is never silently replayed.
+Specialist retries reuse one task-level idempotency key; a separate
+`runtime_attempt_key` identifies each retry for tracing and diagnostics.
+The chat deadline is attached to synchronous, SSE, detached `/runs`, and
+resume entrypoints. Specialist attempts, provider failover, and each tool's
+retry loop consume the remaining request budget; a tool retry cannot restart
+its full timeout window. Tool retries are limited to idempotent calls and
+transient network, timeout, 408, 429, or 5xx failures; auth and validation
+responses fail immediately.
+
 ## Placement rules
 
-- Every graph node belongs directly under `pipeline/`.
-- A simple node is one file, for example `initializer.py` or `termination.py`.
-- A node with multiple cohesive implementation files gets a folder named after
-  the node: `classifier/`, `selector/`, `planner/`, `executor/`, or
-  `synthesizer/`. A one-file node stays a single module, such as
-  `coordinator.py` or `validator.py`.
+- The graph exposes `initializer`, `classifier`, `supervisor`, `direct`,
+  `direct_tools`, `synthesizer`, `validator`, and conditional `termination`
+  nodes. Implementations live in focused modules or subpackages.
+- `classifier/` owns classification and bounded context planning.
+- `planner/` owns deterministic fast routing, supervisor planning, and
+  delegation-plan validation.
+- `executor/` owns direct response and direct tool invocation.
 - `nodes.py` owns the dependency-injected node container; `graph.py` remains the
   composition root that wires the StateGraph.
 - Policy implementation belongs in `governance/`: `admission.py` normalizes

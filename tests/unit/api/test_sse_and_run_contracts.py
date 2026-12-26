@@ -55,7 +55,7 @@ def _test_settings(*, token_budget_enabled: bool = True, max_tokens: int = 500_0
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_keys=SecretStr("sk-platform"), model="gemini-2.5-flash"),
+        default_llm=LLMConfig(api_keys=SecretStr("sk-platform"), model="gemini-2.5-flash"),
         token_budget=TokenBudgetConfig(
             enabled=token_budget_enabled,
             max_tokens_per_window=max_tokens,

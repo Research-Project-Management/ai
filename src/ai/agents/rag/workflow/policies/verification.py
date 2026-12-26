@@ -277,7 +277,7 @@ def build_verifier(llm: ChatRunnable, cfg: RagAgentConfig) -> AnswerVerifier:
         )
     if cfg.enable_faithfulness_check:
         return LlmFaithfulnessVerifier(
-            llm=llm,
+                llm=llm,
             max_passages=cfg.max_grade_passages,
             fallback=citation,
         )

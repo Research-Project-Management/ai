@@ -360,6 +360,42 @@ def test_support_assessor_retries_invalid_structured_output() -> None:
     assert state["support_links"][0].status == "supported"
 
 
+def test_support_assessor_does_not_retry_unknown_runtime_error() -> None:
+    class BrokenLlm:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, _messages, *, config):
+            del config
+            self.calls += 1
+            raise RuntimeError("unexpected adapter bug")
+
+    llm = BrokenLlm()
+    node = build_assess_support_node(llm=llm)
+    state = asyncio.run(
+        node(
+            {
+                "verified": True,
+                "claims": [Claim(claim_id="claim-1", text="Accuracy is 92%.")],
+                "evidence": [
+                    Evidence(
+                        evidence_id="ev-1",
+                        locator=SourceLocator(source_id="paper-1"),
+                        content="Accuracy is 92%.",
+                    )
+                ],
+                "support_links": [
+                    SupportLink(claim_id="claim-1", evidence_ids=("ev-1",), status="pending")
+                ],
+            },
+            {},
+        )
+    )
+
+    assert llm.calls == 1
+    assert state["support_links"][0].status == "pending"
+
+
 def test_citation_builder_reports_grounding_status() -> None:
     node = build_citations_node()
     result = asyncio.run(

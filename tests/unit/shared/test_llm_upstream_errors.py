@@ -6,12 +6,13 @@ from typing import Any
 import httpx
 import pytest
 from langchain_core.messages import AIMessage
-from langchain_core.runnables import RunnableLambda, RunnableWithFallbacks
+from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
 from ai.shared.config.base import EnvConfigBase
 from ai.shared.config.llm import LLMConfig
 from ai.shared.llm.errors import classify_upstream_failure
+from ai.shared.llm.factory import with_provider_fallbacks
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
 
 
@@ -74,9 +75,9 @@ async def test_connection_error_reaches_configured_fallback() -> None:
         calls.append("fallback")
         return AIMessage(content="recovered")
 
-    chain = RunnableWithFallbacks(
-        runnable=RunnableLambda(primary),
-        fallbacks=[RunnableLambda(fallback)],
+    chain = with_provider_fallbacks(
+        RunnableLambda(primary),
+        [RunnableLambda(fallback)],
     )
     proxy = ContextAwareChatRunnable(
         chain,
@@ -95,3 +96,56 @@ async def test_connection_error_reaches_configured_fallback() -> None:
         fallback_api_key=SecretStr("key"),
         fallback_model="fallback-model",
     ).has_fallback
+
+
+async def test_authentication_error_does_not_reach_configured_fallback() -> None:
+    calls: list[str] = []
+    auth_error = httpx.HTTPStatusError(
+        "unauthorized",
+        request=httpx.Request("POST", "https://provider.example/v1/chat/completions"),
+        response=httpx.Response(401),
+    )
+
+    async def primary(_: Any) -> AIMessage:
+        calls.append("primary")
+        raise auth_error
+
+    async def fallback(_: Any) -> AIMessage:
+        calls.append("fallback")
+        return AIMessage(content="must not be used")
+
+    chain = with_provider_fallbacks(
+        RunnableLambda(primary),
+        [RunnableLambda(fallback)],
+    )
+
+    with pytest.raises(httpx.HTTPStatusError) as raised:
+        await chain.ainvoke([])
+
+    assert raised.value is auth_error
+    assert calls == ["primary"]
+
+
+def test_sync_stream_uses_fallback_before_emitting_chunks() -> None:
+    calls: list[str] = []
+
+    def primary(_: Any) -> AIMessage:
+        calls.append("primary")
+        raise httpx.ConnectError("provider unavailable")
+
+    def fallback(_: Any) -> AIMessage:
+        calls.append("fallback")
+        return AIMessage(content="recovered")
+
+    proxy = ContextAwareChatRunnable(
+        RunnableLambda(primary),
+        config=LLMConfig(_env_file=None, api_keys=SecretStr("key")),
+        role="agent",
+        platform_pool=(RunnableLambda(primary),),
+    )
+    proxy._cross_role_fallback = RunnableLambda(fallback)
+
+    output = list(proxy.stream("question"))
+
+    assert [chunk.content for chunk in output] == ["recovered"]
+    assert calls == ["primary", "fallback"]

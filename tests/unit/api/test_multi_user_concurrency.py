@@ -51,7 +51,7 @@ def _concurrency_settings(
             user_requests_per_window=user_rpm,
             window_seconds=60,
         ),
-        llm=LLMConfig(
+        default_llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform"),
             model="gemini-2.5-flash",

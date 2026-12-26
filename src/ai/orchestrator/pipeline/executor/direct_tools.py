@@ -34,7 +34,10 @@ from ai.shared.workflow.tools import create_remember_preference_tool
 logger = logging.getLogger(__name__)
 
 MAX_DIRECT_TOOL_ROUNDS = 3
-_SEQUENTIAL_DIRECT_TOOLS = frozenset({"ask_user_question"})
+# Keep interrupt and write tools ordered; read-only tools may still fan out concurrently.
+_SEQUENTIAL_DIRECT_TOOLS = frozenset(
+    {"ask_user_question", "todo_write", "remember_preference"}
+)
 
 
 @dataclass(frozen=True)

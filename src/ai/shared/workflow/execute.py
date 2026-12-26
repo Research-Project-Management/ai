@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext, ToolHook
+from ai.shared.resilience.deadline import remaining_seconds
 from ai.shared.resilience.mutations import ensure_turn_mutation_recorded
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.workflow.batch import (
@@ -106,6 +107,12 @@ async def _invoke_spec[R: ToolResult](
     config: RunnableConfig,
 ) -> R:
     max_retries = 1 if spec.idempotent else 0
+    remaining = remaining_seconds(config)
+    total_timeout_seconds = (
+        runtime.timeout_seconds
+        if remaining is None
+        else min(runtime.timeout_seconds, remaining)
+    )
     if isinstance(spec, SharedToolSpec):
         return cast(
             R,
@@ -114,6 +121,7 @@ async def _invoke_spec[R: ToolResult](
                 args,
                 config,
                 timeout_seconds=runtime.timeout_seconds,
+                total_timeout_seconds=total_timeout_seconds,
                 max_retries=max_retries,
                 tool_name=spec.name,
             ),
@@ -123,6 +131,7 @@ async def _invoke_spec[R: ToolResult](
         spec,
         args,
         timeout_seconds=runtime.timeout_seconds,
+        total_timeout_seconds=total_timeout_seconds,
         max_retries=max_retries,
         tool_name=spec.name,
     )

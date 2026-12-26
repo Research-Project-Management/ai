@@ -40,6 +40,7 @@ from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rag import IngestionConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.knowledge_ports import (
     IngestDocumentRequest,
@@ -89,7 +90,7 @@ def _make_threads_app(
 @pytest.mark.asyncio
 async def test_delete_and_rewind_thread_return_409_when_thread_busy_and_use_get_container() -> None:
     saver = MemorySaver()
-    graph = build_root_graph(
+    graph = build_root_graph(registry=AgentRegistry(),
         default_llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
         orchestrator_llm=RunnableLambda(
             lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')
@@ -437,7 +438,7 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
 
     cfg = Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("k")),
-        llm=LLMConfig(api_keys=SecretStr("sk-test")),
+        default_llm=LLMConfig(api_keys=SecretStr("sk-test")),
         ingestion=IngestionConfig(max_concurrency=2, max_queue_size=10),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),

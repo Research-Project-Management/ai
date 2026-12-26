@@ -29,7 +29,7 @@ from ai.api.kernel.admission.limits import (
 from ai.api.kernel.admission.security import (
     verify_internal_key,
 )
-from ai.api.kernel.container import RuntimeContainerPort, resolve_cache_redis
+from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.lifecycle.commands import build_command_events
 from ai.api.kernel.lifecycle.execution import (
     PreparedRun,
@@ -338,7 +338,7 @@ async def _invoke_prepared_sync(
                 token_budget, prepared.llm_override, container.byok_budget
             ),
             mutation_journal=mutation_journal,
-            redis_client=resolve_cache_redis(container),
+            redis_client=container.cache_redis_client,
         )
         return sync_resp
     finally:

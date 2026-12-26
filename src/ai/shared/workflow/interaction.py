@@ -21,8 +21,8 @@ class _AskUserInput(BaseModel):
     questions: list[ClarificationQuestion] = Field(
         ...,
         min_length=1,
-        max_length=4,
-        description="1 to 4 concise clarification questions with recommended options.",
+        max_length=3,
+        description="1 to 3 concise clarification questions with recommended options.",
     )
 
 

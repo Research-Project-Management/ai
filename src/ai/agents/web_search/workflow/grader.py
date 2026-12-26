@@ -159,7 +159,7 @@ def build_coverage_grader(llm: ChatRunnable, cfg: WebSearchAgentConfig) -> Cover
     if not cfg.enable_semantic_grading:
         return heuristic
     return LlmCoverageGrader(
-        llm=llm,
+            llm=llm,
         max_items=cfg.max_grade_evidence,
         max_queries=cfg.max_sub_queries,
         fallback=heuristic,

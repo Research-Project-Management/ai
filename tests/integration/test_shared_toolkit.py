@@ -48,7 +48,7 @@ from ai.shared.workflow.registry import ToolRegistry
 def _settings() -> Settings:
     return Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("test-key")),
-        llm=LLMConfig(api_keys=SecretStr("k")),
+        default_llm=LLMConfig(api_keys=SecretStr("k")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="toolkit_test"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
@@ -423,6 +423,39 @@ async def test_run_tool_batch_isolates_failures_and_reports_metrics() -> None:
     snap = metrics.snapshot()
     assert snap["ok"]["calls"] == 1 and snap["ok"]["errors"] == 0
     assert snap["crash"]["errors"] == 1
+
+
+async def test_run_tool_batch_retry_respects_request_deadline() -> None:
+    import asyncio
+
+    from ai.shared.resilience.deadline import with_deadline
+    from ai.shared.workflow.execute import run_tool_batch
+
+    calls = 0
+
+    async def invoke(_spec: Any, _args: BaseModel) -> _Result:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError("temporary failure")
+        await asyncio.sleep(0.2)
+        return _Result(tool="idempotent", status="ok")
+
+    outcome = await run_tool_batch(
+        approved=[{"tool": "idempotent", "args": {"item_id": "a"}}],
+        get_spec=lambda name: _Runner(name=name, idempotent=True) if name == "idempotent" else None,
+        invoke=invoke,
+        failure=lambda tool, msg: _Result(tool=tool, status="error", error=msg),
+        gateway_error=_GatewayBoom,
+        events=_Events(),
+        config=with_deadline({}, 0.05),
+        timeout_seconds=1.0,
+        observations=[],
+        citations=[],
+    )
+
+    assert calls == 2
+    assert outcome.observations[0]["status"] == "error"
 
 
 async def test_run_tool_batch_terminal_after_clean_mutations_and_hitl_propagates() -> None:

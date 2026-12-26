@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -32,6 +33,20 @@ _LIST_CONCAT_KEYS = frozenset(
 _GROUNDING_STATUSES = frozenset({"grounded", "partial", "unsupported", "not_assessed"})
 
 
+def _artifact_key(value: Any) -> tuple[str, str, Any] | None:
+    """Build an average-O(1) dedupe key for hashable or JSON-shaped artifacts."""
+    try:
+        hash(value)
+    except TypeError:
+        try:
+            serialized = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        except (TypeError, ValueError):
+            # Preserve equality-based deduplication for artifacts outside the JSON contract.
+            return None
+        return ("json", type(value).__qualname__, serialized)
+    return ("hash", type(value).__qualname__, value)
+
+
 def merge_specialist_artifacts(outputs: Sequence[AgentResult]) -> dict[str, Any]:
     """Merge agent result artifacts without list overwrites or stale evidence flags."""
     if not outputs:
@@ -39,7 +54,9 @@ def merge_specialist_artifacts(outputs: Sequence[AgentResult]) -> dict[str, Any]
     merged: dict[str, Any] = {}
     counters: dict[str, int] = {}
     concat_lists: dict[str, list[Any]] = {}
+    concat_seen: dict[str, set[tuple[str, str, Any]]] = {}
     verified_entities: dict[str, list[str]] = {}
+    verified_entity_seen: dict[str, set[str]] = {}
     grounding_statuses: list[str] = []
 
     for out in outputs:
@@ -52,16 +69,25 @@ def merge_specialist_artifacts(outputs: Sequence[AgentResult]) -> dict[str, Any]
                 counters[key] = counters.get(key, 0) + value
             elif key in _LIST_CONCAT_KEYS and isinstance(value, list | tuple):
                 bucket = concat_lists.setdefault(key, [])
+                seen = concat_seen.setdefault(key, set())
                 for item in value:
-                    if item not in bucket:
+                    item_key = _artifact_key(item)
+                    if item_key is None:
+                        if item not in bucket:
+                            bucket.append(item)
+                    elif item_key not in seen:
+                        seen.add(item_key)
                         bucket.append(item)
             elif key == "verified_entities" and isinstance(value, Mapping):
                 for id_key, raw_ids in value.items():
                     if isinstance(raw_ids, list | tuple):
-                        target = verified_entities.setdefault(str(id_key), [])
+                        normalized_key = str(id_key)
+                        target = verified_entities.setdefault(normalized_key, [])
+                        seen_ids = verified_entity_seen.setdefault(normalized_key, set())
                         for rid in raw_ids:
                             s_rid = str(rid).strip()
-                            if s_rid and s_rid not in target:
+                            if s_rid and s_rid not in seen_ids:
+                                seen_ids.add(s_rid)
                                 target.append(s_rid)
             else:
                 merged[key] = value

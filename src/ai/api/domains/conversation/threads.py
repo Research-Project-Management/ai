@@ -84,8 +84,7 @@ async def get_thread_state(
     """Inspect current checkpointed state and pending HITL interrupts for a thread."""
     run_config: RunnableConfig = {"configurable": {"thread_id": chat_id}}
     snapshot = await container.root_graph.aget_state(run_config)
-    stream_hub = getattr(container, "stream_hub", None)
-    stream_state = await stream_hub.status(space_id, chat_id) if stream_hub is not None else None
+    stream_state = await container.stream_hub.status(space_id, chat_id)
     if snapshot.metadata is None and snapshot.created_at is None:
         return ThreadStateResponse(
             chat_id=chat_id,

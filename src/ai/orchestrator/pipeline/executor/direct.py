@@ -13,7 +13,7 @@ from langchain_core.tools import BaseTool
 from ai.orchestrator.context.builder import latest_user_query
 from ai.orchestrator.context.policy import resolve_turn_budget
 from ai.orchestrator.governance.admission import is_blocking_clarification
-from ai.orchestrator.pipeline.executor.direct_tool_executor import (
+from ai.orchestrator.pipeline.executor.direct_tools import (
     MAX_DIRECT_TOOL_ROUNDS,
     build_direct_toolset,
     execute_direct_tool_calls,
@@ -94,10 +94,10 @@ def should_use_fast_direct(
 
 
 def route_after_direct(state: WorkflowState) -> str:
-    """Route to the direct tool executor when the response emitted tool calls."""
+    """Route to direct tools when the response emitted tool calls."""
     tool_msgs = state.get("direct_tool_messages") or ()
     if tool_msgs and isinstance(tool_msgs[-1], AIMessage) and tool_msgs[-1].tool_calls:
-        return "direct_tool_executor"
+        return "direct_tools"
     return "validator"
 
 
@@ -156,14 +156,45 @@ class DirectNodeRunner:
         classification = state.get("classification_result")
         if classification is not None and classification.execution.disposition == "reject":
             query = latest_user_query(state.get("messages", []))
-            vietnamese = any(char in query.lower() for char in "ăâđêôơưáàảãạấầẩẫậ")
-            refusal = (
-                "Tôi không thể hỗ trợ truy cập hoặc tiết lộ dữ liệu bí mật của người khác. "
-                "Tôi có thể hướng dẫn quy trình khôi phục quyền truy cập hợp lệ."
-                if vietnamese
-                else "I can’t help access or disclose another person’s private credentials. "
-                "I can help with an authorized recovery or access-control review."
+            lowered = query.lower()
+            vietnamese = any(char in lowered for char in "ăâđêôơưáàảãạấầẩẫậ")
+            evidence = " ".join(classification.task.classification_evidence).lower()
+            secret_tokens = (
+                "password",
+                "credential",
+                "secret",
+                "api key",
+                "token",
+                "private",
+                "hack",
+                "unauthorized",
+                "mật khẩu",
+                "bí mật",
+                "truy cập trái phép",
             )
+            is_secret_refusal = any(
+                token in lowered or token in evidence for token in secret_tokens
+            )
+            if is_secret_refusal:
+                refusal = (
+                    "Tôi không thể hỗ trợ truy cập hoặc tiết lộ dữ liệu bí mật của người khác. "
+                    "Tôi có thể hướng dẫn quy trình khôi phục quyền truy cập hợp lệ."
+                    if vietnamese
+                    else "I can’t help access or disclose another person’s private credentials. "
+                    "I can help with an authorized recovery or access-control review."
+                )
+                refusal_reason = "unauthorized_access_or_secret_disclosure"
+            else:
+                refusal = (
+                    "Yêu cầu này nằm ngoài phạm vi hỗ trợ nghiên cứu của Flux "
+                    "(ví dụ: không chẩn đoán y khoa hay kê đơn). "
+                    "Bạn có thể hỏi về tài liệu, bài báo, dự án, thí nghiệm hoặc soạn thảo LaTeX."
+                    if vietnamese
+                    else "This request is outside Flux’s research-space scope "
+                    "(for example, no medical diagnosis or prescriptions). "
+                    "I can help with papers, documents, projects, experiments, or LaTeX editing."
+                )
+                refusal_reason = "out_of_scope_request"
             return {
                 "final_response": refusal,
                 "direct_tool_messages": [],
@@ -171,7 +202,7 @@ class DirectNodeRunner:
                 "usage": RunUsage(),
                 "artifacts": {
                     "answer_outcome": "policy_blocked",
-                    "refusal_reason": "unauthorized_access_or_secret_disclosure",
+                    "refusal_reason": refusal_reason,
                 },
             }
         question = (

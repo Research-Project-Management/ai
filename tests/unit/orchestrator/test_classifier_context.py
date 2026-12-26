@@ -191,3 +191,28 @@ async def test_llm_classifier_normalizes_confidence_and_domain_aliases() -> None
 
     assert result.task.confidence == 0.9
     assert result.task.domains == ("library", "web_search")
+
+
+def test_classification_context_projects_attached_sources_documents_and_space() -> None:
+    state = {
+        "messages": [HumanMessage(content="tạo cho tôi 5 task từ tài liệu này")],
+        "context": {
+            "space_id": "space-abc",
+            "project_name": "Thesis RAG",
+            "document_ids": ["doc-1810"],
+            "attached_sources": [
+                {"id": "doc-1810", "filename": "1810.04805v2.pdf"},
+            ],
+        },
+    }
+
+    projected = build_classification_context(state)
+    payload = projected.prompt_payload()
+
+    assert projected.space_id is not None and projected.space_id.value == "space-abc"
+    assert projected.project_name is not None and projected.project_name.value == "Thesis RAG"
+    assert tuple(f.value for f in projected.document_ids) == ("doc-1810",)
+    assert tuple(f.value for f in projected.attached_sources) == ("1810.04805v2.pdf (id=doc-1810)",)
+    assert "attached_sources" in payload
+    assert "document_ids" in payload
+    assert "space_id" in payload

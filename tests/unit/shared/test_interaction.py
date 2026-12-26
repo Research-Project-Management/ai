@@ -52,6 +52,15 @@ def test_validate_todo_list_enforces_uniqueness_and_sequential_in_progress() -> 
         TodoItem.model_validate({"content": "x", "status": "pending", "priority": "high"})
 
 
+def test_ask_user_tool_limits_clarification_to_three_questions() -> None:
+    schema = create_ask_user_tool().args_schema
+    question = {"id": "q", "question": "Which format?", "options": ["IEEE", "APA"]}
+
+    schema.model_validate({"questions": [question] * 3})
+    with pytest.raises(ValidationError):
+        schema.model_validate({"questions": [question] * 4})
+
+
 @pytest.mark.asyncio
 async def test_todo_tool_subagent_clarification_guard_and_sse_translation() -> None:
     todo_tool = create_todo_write_tool(allow_parallel_in_progress=False)

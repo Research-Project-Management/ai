@@ -51,7 +51,7 @@ def _test_settings(*, internal_api_key: str = "test-key") -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr(internal_api_key),
         ),
-        llm=LLMConfig(
+        default_llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform"),
             model="gemini-2.5-flash",
@@ -230,7 +230,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
         ) -> AsyncIterator[dict[str, Any]]:
             yield {
                 "event": "on_chat_model_end",
-                "metadata": {"langgraph_node": "direct_executor"},
+                "metadata": {"langgraph_node": "direct"},
                 "data": {
                     "output": AIMessageChunk(
                         content="partial",
@@ -280,7 +280,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
         ) -> AsyncIterator[dict[str, Any]]:
             yield {
                 "event": "on_chat_model_end",
-                "metadata": {"langgraph_node": "direct_executor"},
+                "metadata": {"langgraph_node": "direct"},
                 "data": {
                     "output": AIMessageChunk(
                         content="chunk",
@@ -317,6 +317,65 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
         await task
 
     assert (await cancel_budget.check("sp-cancel")).used_tokens == 30
+
+
+@pytest.mark.asyncio
+async def test_detached_run_entrypoint_attaches_chat_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+
+    from fastapi import Response
+
+    from ai.api.domains import runs
+    from ai.api.kernel.lifecycle.execution import PreparedRun
+    from ai.shared.config.chat import ChatConfig
+    from ai.shared.contracts.context import SpaceContext
+    from ai.shared.contracts.rate_limit import RateLimitResult
+    from ai.shared.resilience.deadline import deadline_from_config
+
+    prepared = PreparedRun(
+        space=SpaceContext(space_id="sp-deadline", chat_id="chat-deadline"),
+        limit_result=RateLimitResult(allowed=True, limit=10, remaining=9, reset_after_seconds=1),
+        run_config={"configurable": {}},
+        llm_override=None,
+        model_binding=cast(Any, None),
+        budget_scope="sp-deadline",
+        graph=cast(Any, None),
+        graph_input={},
+        stateless=False,
+    )
+    captured: dict[str, Any] = {}
+
+    async def prepare(*_args: Any, **_kwargs: Any) -> PreparedRun:
+        return prepared
+
+    async def launch(**kwargs: Any) -> tuple[str, Any]:
+        captured["prepared"] = kwargs["prepared"]
+        return "run-deadline", cast(Any, None)
+
+    monkeypatch.setattr(runs, "prepare_run_input", prepare)
+    monkeypatch.setattr(runs, "start_background_run", launch)
+    container = SimpleNamespace(settings=SimpleNamespace(chat=ChatConfig(timeout_seconds=0.2)))
+
+    result = await runs._dedup_or_launch(
+        chat_id="chat-deadline",
+        payload=SimpleNamespace(space_id="sp-deadline"),
+        raw_request=cast(Any, None),
+        response=Response(),
+        container=cast(Any, container),
+        limiter=cast(Any, None),
+        token_budget=cast(Any, None),
+        cancel_registry=cast(Any, None),
+        mutation_journal=cast(Any, None),
+        x_trace_id=None,
+        idempotency_key=None,
+    )
+
+    assert result.run_id == "run-deadline"
+    deadline = deadline_from_config(captured["prepared"].run_config)
+    assert deadline is not None
+    assert 0.0 < deadline - time.monotonic() < 1.0
 
 
 def test_threads_revert_routes_cross_agent_mutations_lifo_to_backend_url() -> None:

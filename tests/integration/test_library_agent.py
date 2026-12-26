@@ -61,7 +61,7 @@ def _test_settings(
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         library=LibraryConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
@@ -578,7 +578,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
     from ai.shared.contracts.agents.registry import AgentRegistry
 
     mod = build_library_module(
-        llm=llm,
+        default_llm=llm,
         gateway=fake_gw,
         config=LibraryConfig(hitl_policy="destructive"),
     )
@@ -739,7 +739,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
     from ai.shared.contracts.agents.registry import AgentRegistry
 
     mod = build_library_module(
-        llm=llm,
+        default_llm=llm,
         gateway=fake_gw,
         config=LibraryConfig(hitl_policy="readonly"),
     )

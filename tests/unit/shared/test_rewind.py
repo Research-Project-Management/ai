@@ -18,6 +18,9 @@ from ai.api.domains.conversation import threads
 from ai.api.kernel.admission.dependencies import get_checkpointer, get_mutation_journal
 from ai.api.kernel.admission.security import verify_internal_key
 from ai.orchestrator.graph import build_root_graph
+from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.persistence.lease import MemoryLeaseStore
+from ai.shared.persistence.stream_memory import MemoryStreamHub
 from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
 from ai.shared.workflow.rewind import list_thread_checkpoints, rewind_thread_state
 
@@ -34,8 +37,8 @@ def _build_test_graph() -> tuple[Any, MemorySaver]:
 
         return AIMessage(content='{"mode":"direct","targets":[]}')
 
-    graph = build_root_graph(
-        llm=RunnableLambda(_reply),
+    graph = build_root_graph(registry=AgentRegistry(),
+        default_llm=RunnableLambda(_reply),
         orchestrator_llm=RunnableLambda(_route),
         checkpointer=saver,
     )
@@ -153,6 +156,8 @@ async def test_threads_checkpoints_and_rewind_endpoints_with_saga_undo() -> None
                 root_graph=graph,
                 settings=test_settings,
                 shared_http_client=mock_http,
+                thread_leases=MemoryLeaseStore(ttl_seconds=30.0),
+                stream_hub=MemoryStreamHub(),
             )
 
             list_res = client.get("/threads/th-ep/checkpoints?space_id=sp-ep&limit=10")

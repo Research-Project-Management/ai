@@ -144,7 +144,7 @@ def build_project_nodes(
 ) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     """Build pure async LangGraph node callables for `project_agent`."""
     runner = ProjectWorkflowRunner(
-        llm=llm,
+            llm=llm,
         app=app,
         agent_config=agent_config,
         event_publisher=event_publisher,

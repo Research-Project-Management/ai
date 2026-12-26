@@ -54,13 +54,10 @@ CANCEL_CHECK_INTERVAL_SECONDS: Final[float] = 0.3
 _CONTROL_NODE_OPERATIONS: Final[dict[str, str]] = {
     "initializer": "initialize",
     "classifier": "classify",
-    "context_planner": "plan_context",
-    "selector": "select",
-    "selection_plan": "materialize_selection",
-    "planner": "plan",
-    "coordinator": "coordinate",
-    "direct_executor": "execute_direct",
-    "direct_tool_executor": "execute_tools",
+    "supervisor": "supervise",
+    "direct": "execute_direct",
+    "direct_tools": "execute_tools",
+    "termination": "terminate",
     "synthesizer": "synthesize",
     "validator": "validate",
 }

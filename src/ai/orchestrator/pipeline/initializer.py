@@ -7,7 +7,7 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.context.builder import build_workflow_context
 from ai.orchestrator.context.policy import resolve_turn_budget
-from ai.orchestrator.pipeline.executor.direct_tool_executor import resolve_space_id
+from ai.orchestrator.pipeline.executor.direct_tools import resolve_space_id
 from ai.shared.contracts.memory import memory_to_prompt_dict
 from ai.shared.contracts.workflow.migrations import workflow_state_defaults
 from ai.shared.contracts.workflow.state import (

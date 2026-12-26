@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import httpx
+import openai
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
@@ -10,6 +12,7 @@ from ai.agents.rag.workflow.state import RagState
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.grounding.policy import normalize_support_link
 from ai.shared.grounding.support import SupportLink
+from ai.shared.llm.errors import classify_upstream_failure
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 from ai.shared.prompting.composer import build_prompt_message
@@ -67,10 +70,14 @@ def build_assess_support_node(*, llm: ChatRunnable):
                 response = candidate
                 payload = candidate_payload
                 break
-            except (RuntimeError, ValueError, TypeError, TimeoutError, OSError):
+            except (ValueError, TypeError):
                 # Retry once for transient provider/structured-output failures; final failure
                 # remains conservative and leaves links pending rather than inventing support.
                 continue
+            except (httpx.HTTPError, openai.APIError, OSError, RuntimeError, TimeoutError) as exc:
+                if classify_upstream_failure(exc).retryable:
+                    continue
+                break
         if response is None or payload is None:
             # Assessment is best-effort; preserve the verified pipeline with conservative links.
             return {"support_links": fallback_links(state)}

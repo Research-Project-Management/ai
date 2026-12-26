@@ -156,11 +156,3 @@ class RuntimeContainerPort(Protocol):
 
     @property
     def concurrency_gate(self) -> ConcurrencyGate: ...
-
-
-def resolve_cache_redis(container: RuntimeContainerPort | object) -> Redis | None:
-    """Return the dedicated cache Redis client when set, falling back to `redis_client`."""
-    cache_client = getattr(container, "cache_redis_client", None)
-    if cache_client is not None:
-        return cache_client
-    return getattr(container, "redis_client", None)

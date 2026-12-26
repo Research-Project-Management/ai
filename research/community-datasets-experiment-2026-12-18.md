@@ -1,4 +1,5 @@
 # Community dataset experiment — 2026-12-18
+Historical result only. The external snapshots used below have been removed from the repository, so these scores are not reproducible from the current checkout and are not an official baseline.
 
 ## Scope
 
@@ -45,13 +46,9 @@ explicitly requires abstaining on unsupported evidence.
 
 ## Reproduction
 
-```powershell
-.\.venv\Scripts\python.exe -m evals.rag.official_benchmarks `
-  --dataset qasper `
-  --qasper evals/external/community/qasper/qasper-dev-v0.3.json `
-  --limit 100 `
-  --output .cache/community_qasper_bm25_100.json
+Only the checked-in synthetic live fixture remains runnable. QASPER, SciFact, NFCorpus, and API-Bank depended on snapshots that are no longer retained.
 
+```powershell
 .\.venv\Scripts\python.exe scripts/run_ai_service_dataset.py `
   --dataset evals/datasets/fixtures/ai_service_live_v1.jsonl `
   --url http://127.0.0.1:18420 `

@@ -18,6 +18,7 @@ from ai.shared.config.database import (
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.llm.factory import ChatRunnable
 
 
@@ -34,7 +35,7 @@ def _test_settings(*, internal_api_key: str = "test-internal-key") -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr(internal_api_key),
         ),
-        llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
+        default_llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr(""), redis_cache_url=SecretStr("")),
@@ -86,6 +87,6 @@ def test_chat_sync_enforces_internal_key_and_runs_graph() -> None:
 
 
 async def test_root_graph_compiles_and_invokes() -> None:
-    graph = build_root_graph(default_llm=_stub_llm(), orchestrator_llm=_stub_llm())
+    graph = build_root_graph(registry=AgentRegistry(), default_llm=_stub_llm(), orchestrator_llm=_stub_llm())
     result = await graph.ainvoke({"messages": [HumanMessage(content="ping")]})
     assert result["final_response"] == "stub-ok"

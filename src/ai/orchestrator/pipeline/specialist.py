@@ -78,8 +78,8 @@ class SpecialistNodeRunner:
                 and decision.mode == "direct"
                 and any(bool(o.artifacts.get("unresolved_questions")) for o in prior_outputs)
             ):
-                return "direct_executor"
-            return "synthesizer" if prior_outputs else "direct_executor"
+                return "direct"
+            return "synthesizer" if prior_outputs else "direct"
 
         entries = state.get("blackboard") or ()
         ledger = state.get("entity_ledger") or ()
@@ -206,14 +206,14 @@ class SpecialistNodeRunner:
             if isinstance(usage, RunUsage) and usage.total_tokens >= self._max_turn_tokens:
                 return "synthesizer"
         if current_round == 1 and self._latest_round_has_unresolved(state):
-            return "planner"
+            return "supervisor"
         plan_status = state_plan_completion_status(state)
         if profile.execution_governor and plan_status in {"pending", "failed"}:
-            return "planner"
+            return "supervisor"
         if state.get("remaining_stages"):
-            return "planner"
+            return "supervisor"
         if decision is not None and decision.needs_followup:
-            return "planner"
+            return "supervisor"
         if replan_mode == "enabled" and self._harness.should_replan_after_round(
             prior_outputs=state.get("agent_outputs") or (),
             executed_rounds=state.get("executed_rounds") or (),
@@ -222,7 +222,7 @@ class SpecialistNodeRunner:
             airgap_enabled=profile.scope_airgap,
             governor_enabled=profile.execution_governor,
         ):
-            return "planner"
+            return "supervisor"
         return "synthesizer"
 
 

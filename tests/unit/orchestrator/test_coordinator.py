@@ -1,4 +1,4 @@
-from ai.orchestrator.pipeline.coordinator import coordinate
+from ai.orchestrator.pipeline.planner.validate_plan import coordinate
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.delegation import DelegationPlan, DelegationTask
 

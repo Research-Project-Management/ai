@@ -182,7 +182,7 @@ async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exc
 
     planner = _CountingPlanner()
     nodes = RootGraphNodes(
-        llm=RunnableLambda(_fake_chat),
+        default_llm=RunnableLambda(_fake_chat),
         registry=AgentRegistry(
             [AgentDefinition(name=AgentName.RAG, description="Workspace RAG", handler=_noop_rag)]
         ),
@@ -199,7 +199,7 @@ async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exc
         "round_count": 0,
         "usage": RunUsage(input_tokens=300, output_tokens=200, total_tokens=500),
     }
-    direct_out = await nodes.plan(direct_state, {"configurable": {"harness_profile": "full"}})
+    direct_out = await nodes.supervise(direct_state, {"configurable": {"harness_profile": "full"}})
     assert planner.calls == 0
     assert direct_out["routing_decision"].mode == "direct"
     assert "run budget exceeded" in direct_out["routing_decision"].reasoning
@@ -213,7 +213,7 @@ async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exc
         "executed_rounds": ["rag_agent"],
         "usage": RunUsage(input_tokens=400, output_tokens=200, total_tokens=600),
     }
-    synth_out = await nodes.plan(synth_state, {"configurable": {"harness_profile": "full"}})
+    synth_out = await nodes.supervise(synth_state, {"configurable": {"harness_profile": "full"}})
     assert planner.calls == 0
     assert synth_out["routing_decision"].mode == "synthesize"
     assert "run budget exceeded" in synth_out["routing_decision"].reasoning

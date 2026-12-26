@@ -91,7 +91,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),
@@ -545,7 +545,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
         return AIMessage(content="Resonator đạt độ tin cậy 98.4% ở 4 Kelvin [[cite:1]].")
 
     subgraph = build_web_search_subgraph(
-        llm=RunnableLambda(_llm_fn),
+        default_llm=RunnableLambda(_llm_fn),
         search_registry=SearchProviderRegistry([_TwoRoundProvider()]),
         fetch_ladder=UrlFetchLadder(),
         config=WebSearchAgentConfig(max_rounds=2, min_evidence_count=1, min_relevance_score=0.05),
@@ -569,7 +569,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
             return await SafeHttpFetchStage().try_fetch(request)
 
     blocked_subgraph = build_web_search_subgraph(
-        llm=RunnableLambda(_llm_fn),
+        default_llm=RunnableLambda(_llm_fn),
         search_registry=SearchProviderRegistry(),
         fetch_ladder=UrlFetchLadder([_SsrfStage()]),
         config=WebSearchAgentConfig(max_rounds=2),
@@ -640,7 +640,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
 
     stub: ChatRunnable = RunnableLambda(_chat_and_web_stub)
     module = build_web_search_module(
-        llm=stub,
+        default_llm=stub,
         search_registry=SearchProviderRegistry([_FakeWebProvider()]),
         fetch_ladder=UrlFetchLadder([ClientSuppliedFetchStage()]),
         allow_remote=False,

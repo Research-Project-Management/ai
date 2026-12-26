@@ -228,6 +228,13 @@ class RetrievalCacheControl(Protocol):
     async def invalidate_source(self, space_id: str, source_id: str) -> None: ...
 
 
+@runtime_checkable
+class RetrievalCacheDiagnostics(Protocol):
+    """Optional read-only cache telemetry exposed by retrieval implementations."""
+
+    def cache_snapshot(self) -> dict[str, int]: ...
+
+
 __all__ = [
     "IngestDocumentRequest",
     "IngestResult",
@@ -241,6 +248,7 @@ __all__ = [
     "RankedPassage",
     "RetrievalBatch",
     "RetrievalCacheControl",
+    "RetrievalCacheDiagnostics",
     "RetrievalQuery",
     "TimelineDigestResult",
     "TimelineEventInput",

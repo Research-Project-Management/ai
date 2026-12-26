@@ -16,7 +16,6 @@ from pydantic import SecretStr
 from ai.agents.rag.cache import redis as rag_redis_cache
 from ai.api.domains.conversation.chat import _invoke_prepared_sync
 from ai.api.domains.knowledge import delete_knowledge_source, delete_space_knowledge
-from ai.api.kernel.container import resolve_cache_redis
 from ai.api.kernel.lifecycle.execution import PreparedRun, build_run_spec
 from ai.api.kernel.streaming.sse import iter_graph_events
 from ai.orchestrator.context.compaction import NullCompactor
@@ -274,10 +273,6 @@ async def test_build_run_spec_and_sse_route_corpus_invalidation_to_cache_redis()
     assert any(kind == "run.finished" for kind, _ in events)
     assert cache.counts == {"ai:rag:corpus_ver:sp-sse": 1}
     assert primary.counts == {}
-
-    fallback_container = SimpleNamespace(redis_client=primary, cache_redis_client=None)
-    assert resolve_cache_redis(fallback_container) is primary
-
 
 @pytest.mark.asyncio
 async def test_sync_chat_targets_cache_redis_for_corpus_invalidation() -> None:

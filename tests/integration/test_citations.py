@@ -40,6 +40,29 @@ def test_extract_cited_indices_is_strict_by_default() -> None:
     assert extract_cited_indices("The result is reported [1].", max_index=1) == []
 
 
+def test_lenticular_cite_markers_are_normalized_and_preserved() -> None:
+    text = "The latest stable Python 3 release is Python 3.15.3【cite:1】."
+    cleaned, valid_count, phantom_count = sanitize_citation_markers(
+        text, valid_indices=frozenset({1})
+    )
+    assert cleaned == "The latest stable Python 3 release is Python 3.15.3[[cite:1]]."
+    assert valid_count == 1
+    assert phantom_count == 0
+
+    candidates = [
+        CitationItem(
+            source_id="web:1",
+            title="Python Releases",
+            url="https://www.python.org/downloads/",
+            snippet="Python 3.15.3",
+        )
+    ]
+    selected = select_indexed_citations(text, candidates)
+    assert len(selected) == 1
+    assert selected[0].index == 1
+    assert selected[0].source_id == "web:1"
+
+
 def test_select_indexed_citations_preserves_canonical_sparse_index() -> None:
     candidates = [
         CitationItem(source_id="doc-1", title="ResNet", page=i, snippet=f"Snippet {i}")

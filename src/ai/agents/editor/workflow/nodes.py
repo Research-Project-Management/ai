@@ -207,7 +207,7 @@ def build_editor_nodes(
 ) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     """Build pure async LangGraph node callables for `editor_agent`."""
     runner = EditorWorkflowNodes(
-        llm=llm,
+            llm=llm,
         app=app,
         agent_config=agent_config,
         event_publisher=event_publisher,

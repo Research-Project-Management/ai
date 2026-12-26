@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
 
 from ai.shared.contracts.agents.definition import RESERVED_NODE_NAMES, AgentDefinition
 
@@ -19,8 +21,12 @@ class AgentName(StrEnum):
     WEB_SEARCH = "web_search_agent"
 
 
+@dataclass(frozen=True, slots=True, init=False)
 class AgentRegistry:
     """Immutable, validated catalog of specialists available to the root graph."""
+
+    _by_name: Mapping[str, AgentDefinition]
+    _definitions: tuple[AgentDefinition, ...]
 
     def __init__(self, definitions: Iterable[AgentDefinition] = ()) -> None:
         by_name: dict[str, AgentDefinition] = {}
@@ -34,8 +40,8 @@ class AgentRegistry:
                 raise ValueError(f"Duplicate agent name: {agent_definition.name}")
             by_name[agent_definition.name] = agent_definition
             ordered.append(agent_definition)
-        self._by_name = by_name
-        self._definitions = tuple(ordered)
+        object.__setattr__(self, "_by_name", MappingProxyType(by_name))
+        object.__setattr__(self, "_definitions", tuple(ordered))
 
     @property
     def definitions(self) -> tuple[AgentDefinition, ...]:
@@ -54,7 +60,7 @@ class AgentRegistry:
 
     def without(self, excluded_names: frozenset[str]) -> AgentRegistry:
         """Return a filtered registry omitting ``excluded_names``."""
-        if not excluded_names or not (excluded_names & self.names):
+        if not excluded_names or self._by_name.keys().isdisjoint(excluded_names):
             return self
         return AgentRegistry(
             agent_definition

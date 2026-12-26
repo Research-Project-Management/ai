@@ -41,7 +41,10 @@ async def classify(
         semantic_classifier=semantic_classifier,
         classification_context=classification_context,
     )
-    classification = apply_input_policy(classification)
+    classification = apply_input_policy(
+        classification,
+        classification_context=classification_context,
+    )
     observation = build_classification_observation(envelope, classification, classification_context)
     if metrics is not None:
         metrics.record(

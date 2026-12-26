@@ -78,6 +78,48 @@ def _fact_items(
     )
 
 
+def _format_attached_source(value: Any) -> str | None:
+    if isinstance(value, Mapping):
+        for key in (
+            "title",
+            "name",
+            "filename",
+            "file_name",
+            "label",
+            "url",
+            "source_id",
+            "file_id",
+            "id",
+            "document_id",
+        ):
+            candidate = _bounded_text(value.get(key))
+            if candidate:
+                source_id = _bounded_text(
+                    value.get("source_id")
+                    or value.get("file_id")
+                    or value.get("id")
+                    or value.get("document_id")
+                )
+                if source_id and source_id != candidate:
+                    return f"{candidate} (id={source_id})"[:_MAX_ITEM_CHARS]
+                return candidate
+        return None
+    return _bounded_text(value)
+
+
+def _attached_source_items(values: Any, *, limit: int) -> tuple[str, ...]:
+    if not isinstance(values, (list, tuple, set)):
+        return ()
+    items: list[str] = []
+    for value in values:
+        text = _format_attached_source(value)
+        if text and text not in items:
+            items.append(text)
+        if len(items) >= limit:
+            break
+    return tuple(items)
+
+
 def build_classification_context(state: WorkflowState) -> ClassificationContext:
     """Project bounded, relevant state into classifier context without raw history."""
     raw_context = state.get("context")
@@ -85,6 +127,15 @@ def build_classification_context(state: WorkflowState) -> ClassificationContext:
     summary = state.get("session_summary")
     envelope = state.get("input_envelope")
     updated_at = envelope.received_at.isoformat() if envelope is not None else None
+    raw_space_id = request_context.get("space_id") or (
+        envelope.space.space_id if envelope is not None else None
+    )
+    raw_document_ids = request_context.get("document_ids") or (
+        envelope.space.document_ids if envelope is not None else ()
+    )
+    attached_source_values = _attached_source_items(
+        request_context.get("attached_sources"), limit=10
+    )
     recent_messages = state.get("messages", [])[-6:]
     recent_turn_values = tuple(
         item
@@ -118,6 +169,32 @@ def build_classification_context(state: WorkflowState) -> ClassificationContext:
             request_context.get("active_topic"),
             source="user_explicit",
             scope="thread",
+            updated_at=updated_at,
+        ),
+        space_id=_fact(
+            raw_space_id,
+            source="space",
+            scope="space",
+            updated_at=updated_at,
+        ),
+        project_name=_fact(
+            request_context.get("project_name"),
+            source="space",
+            scope="space",
+            updated_at=updated_at,
+        ),
+        document_ids=_fact_items(
+            raw_document_ids,
+            source="user_explicit",
+            scope="turn",
+            limit=10,
+            updated_at=updated_at,
+        ),
+        attached_sources=_fact_items(
+            attached_source_values,
+            source="user_explicit",
+            scope="turn",
+            limit=10,
             updated_at=updated_at,
         ),
         conversation_summary=_fact(

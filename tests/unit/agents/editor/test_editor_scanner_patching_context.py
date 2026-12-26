@@ -366,7 +366,7 @@ async def test_synthesize_response_fast_path_when_patches_present_without_draft(
     mock_llm.ainvoke = AsyncMock()
 
     runner = EditorWorkflowNodes(
-        llm=mock_llm,
+            llm=mock_llm,
         app=EditorApplication(gateway=MagicMock(), tool_registry=MagicMock()),
         agent_config=EditorAgentConfig(),
     )
@@ -441,7 +441,7 @@ async def test_plan_and_act_sees_prior_ok_observations_when_patches_exist(
     mock_llm.bind_tools = MagicMock(return_value=mock_llm)
 
     runner = EditorWorkflowNodes(
-        llm=mock_llm,
+            llm=mock_llm,
         app=EditorApplication(
             gateway=MagicMock(),
             tool_registry=build_default_editor_tool_registry(),

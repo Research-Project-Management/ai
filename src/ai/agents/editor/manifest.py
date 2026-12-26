@@ -1,6 +1,8 @@
 """Static identity metadata for the editor agent."""
 
-AGENT_NAME = "editor_agent"
+from ai.shared.contracts.agents.registry import AgentName
+
+AGENT_NAME = AgentName.EDITOR.value
 AGENT_DESCRIPTION = (
     "Creates new LaTeX pages/articles (`create_page`) and reads multi-file LaTeX/.bib pages, "
     "understands cursor/selection/compile diagnostics, explains mathematical or LaTeX sections, "

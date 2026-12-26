@@ -25,7 +25,7 @@ from ai.shared.workflow.events import (
 
 LIVE_STREAM_NODES = frozenset(
     {
-        "direct_executor",
+        "direct",
         "synthesizer",
         "compose_answer",
         "synthesize",
@@ -153,7 +153,7 @@ class SseTranslator:
     def _on_chain_start(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         name = str(event.get("name") or "")
         node_name = str((event.get("metadata") or {}).get("langgraph_node") or "")
-        if (name in self._specialists or name == "planner") and node_name == name:
+        if (name in self._specialists or name == "supervisor") and node_name == name:
             return [*self.close_open_block(), ("agent.started", {"agent": name})]
         return []
 
@@ -167,7 +167,7 @@ class SseTranslator:
                 output["harness_telemetry"],
             )
 
-        if name == "planner" and isinstance(output, dict):
+        if name == "supervisor" and isinstance(output, dict):
             route = output.get("route")
             if isinstance(route, str) and route:
                 self.observed_route = route

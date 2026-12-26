@@ -92,6 +92,7 @@ def test_routing_decision_becomes_runtime_delegation_plan() -> None:
     assert plan is not None
     assert plan.tasks[0].task_id == "compare-runs"
     assert plan.tasks[0].read_scopes == ("run:r1", "run:r2")
+    assert plan.topology == "single"
 
 
 def test_runtime_dispatch_reads_assignments_from_delegation_plan() -> None:

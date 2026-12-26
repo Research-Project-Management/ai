@@ -1,8 +1,12 @@
 # AI Evaluation Suite v1
 
+Archived plan only. This is not an official baseline, and no external benchmark
+snapshot is retained. Checked-in fixtures and subsystem tests remain the
+maintained verification sources until a reviewed official suite is selected.
+
 Mục tiêu của suite là kiểm tra toàn bộ `ai/` như một lần khám tổng quát. Mỗi dataset có một trách nhiệm đo riêng; không dùng một điểm tổng để che khuất lỗi từng tầng.
 
-## Bộ chính thức: 7 dataset
+## Candidate datasets in the archived plan
 
 | # | Dataset | Phạm vi khám | Tiêu chí chính | Trạng thái |
 |---:|---|---|---|---|

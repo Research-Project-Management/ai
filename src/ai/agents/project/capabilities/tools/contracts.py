@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+import inspect
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ai.agents.project.adapters.gateway.contracts import (
     ProjectGateway,
@@ -248,8 +249,17 @@ class ProjectToolSpec(BaseModel):
     risk_tier: ProjectRiskTier
     undo_policy: UndoPolicy | None = None
     idempotent: bool
-    handler: Any
+    handler: Callable[..., Awaitable[ProjectToolResult]]
     describe_confirmation: Callable[[dict[str, Any]], str] | None = None
+
+    @field_validator("handler")
+    @classmethod
+    def _require_async_handler(
+        cls, handler: Callable[..., Awaitable[ProjectToolResult]]
+    ) -> Callable[..., Awaitable[ProjectToolResult]]:
+        if not inspect.iscoroutinefunction(handler):
+            raise ValueError("Project tool handler must be async")
+        return handler
 
     @model_validator(mode="after")
     def _require_undo_policy_for_writes(self) -> Self:

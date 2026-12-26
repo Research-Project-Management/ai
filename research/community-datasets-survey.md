@@ -1,13 +1,11 @@
 # Community benchmark survey for `ai/`
 
-Date: 2026-12-18
+Date: 2026-12-18 (historical; not an adopted evaluation plan)
 
 Scope: official dataset repositories and papers only. These benchmarks are
 external reference suites; they do not replace the repository's own contract
-and end-to-end tests. The first two practical snapshots were fetched into
-`evals/external/community/`; exact local paths and source URLs are recorded in
-[`evals/external/community/MANIFEST.json`](../evals/external/community/MANIFEST.json).
-No runtime configuration or production data was changed.
+and end-to-end tests. No benchmark snapshot is retained locally or designated
+as an official baseline. This file is a historical source survey only.
 
 ## Recommended evaluation set
 
@@ -30,9 +28,8 @@ No runtime configuration or production data was changed.
 
 ## What to run first
 
-For this repository's first full health pass, use the following order. The first
-three are now locally available; the remaining suites stay remote until their
-adapters are enabled:
+This list is historical and is not a current execution order. No external suite
+is enabled or retained; select and review a source before adding an adapter:
 
 1. **SciFact from BEIR** — retrieval/reranking and claim evidence.
 2. **QASPER dev** — scientific paper QA, evidence selection and abstention.

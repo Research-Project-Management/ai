@@ -97,7 +97,7 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
     )
     cite_tag = format_evidence_tag(1)
     graph = build_root_graph(
-        llm=RunnableLambda(
+        default_llm=RunnableLambda(
             lambda _: AIMessage(content=f"Final research report with tasks and draft {cite_tag}.")
         ),
         orchestrator_llm=RunnableLambda(_router),

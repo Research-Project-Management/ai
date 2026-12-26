@@ -1,6 +1,8 @@
 """Static identity metadata for the web-search agent."""
 
-AGENT_NAME = "web_search_agent"
+from ai.shared.contracts.agents.registry import AgentName
+
+AGENT_NAME = AgentName.WEB_SEARCH.value
 AGENT_DESCRIPTION = (
     "Searches the public internet, academic repositories (OpenAlex, arXiv, Crossref), "
     "and caller-provided URLs or scoped domains with SSRF-safe fetching and verified URL/DOI citations."

@@ -170,7 +170,7 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-ablation-key"),
         ),
-        llm=LLMConfig(
+        default_llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-test"),
             model="gemini-2.5-flash",

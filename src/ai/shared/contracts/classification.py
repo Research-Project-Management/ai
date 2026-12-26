@@ -74,6 +74,10 @@ class ClassificationContext(BaseModel):
     schema_version: ContractSchemaVersion = CURRENT_CONTRACT_SCHEMA_VERSION
 
     active_topic: ContextFact | None = None
+    space_id: ContextFact | None = None
+    project_name: ContextFact | None = None
+    document_ids: tuple[ContextFact, ...] = Field(default=(), max_length=10)
+    attached_sources: tuple[ContextFact, ...] = Field(default=(), max_length=10)
     conversation_summary: ContextFact | None = None
     current_artifact: ContextFact | None = None
     recent_turns: tuple[ContextFact, ...] = Field(default=(), max_length=6)
@@ -86,6 +90,10 @@ class ClassificationContext(BaseModel):
         """Return prioritized context data bounded for one classifier prompt."""
         fields = (
             "active_topic",
+            "space_id",
+            "project_name",
+            "attached_sources",
+            "document_ids",
             "current_artifact",
             "dialogue_slots",
             "unresolved_questions",

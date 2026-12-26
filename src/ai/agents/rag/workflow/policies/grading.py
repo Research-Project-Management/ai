@@ -490,7 +490,7 @@ def build_grader(
     )
     if cfg.enable_adaptive_routing:
         semantic: EvidenceGrader = complex_grader or LlmEvidenceGrader(
-            llm=llm,
+                llm=llm,
             max_passages=cfg.max_grade_passages,
             max_queries=cfg.max_queries,
             fallback=heuristic,
@@ -501,7 +501,7 @@ def build_grader(
     if not cfg.enable_semantic_grading:
         return heuristic
     return LlmEvidenceGrader(
-        llm=llm,
+                llm=llm,
         max_passages=cfg.max_grade_passages,
         max_queries=cfg.max_queries,
         fallback=heuristic,

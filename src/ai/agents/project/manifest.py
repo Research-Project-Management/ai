@@ -1,6 +1,8 @@
 """Static identity metadata for the project agent."""
 
-AGENT_NAME = "project_agent"
+from ai.shared.contracts.agents.registry import AgentName
+
+AGENT_NAME = AgentName.PROJECT.value
 AGENT_DESCRIPTION = (
     "Manages Flux research projects, Kanban work items, assignments, labels, comments, "
     "team members, workload KPIs, overdue tracking, project health audits, milestones, "

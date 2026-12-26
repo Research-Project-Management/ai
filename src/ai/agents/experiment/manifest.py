@@ -1,6 +1,8 @@
 """Static identity metadata for the experiment agent."""
 
-AGENT_NAME = "experiment_agent"
+from ai.shared.contracts.agents.registry import AgentName
+
+AGENT_NAME = AgentName.EXPERIMENT.value
 AGENT_DESCRIPTION = (
     "Manages Flux scientific experiments, hypotheses, runs, time-series metrics, logs, "
     "evaluations, deterministic multi-seed statistics (Welford, Ablation, Pareto, Power/TOST, "

@@ -21,24 +21,23 @@ from ai.orchestrator.governance.lifecycle import execution_event
 from ai.orchestrator.pipeline.classifier.classify_node import (
     classify as classify_pipeline,
 )
+from ai.orchestrator.pipeline.classifier.context_plan import plan_context as plan_context_node
 from ai.orchestrator.pipeline.classifier.semantic import SemanticClassifier
-from ai.orchestrator.pipeline.context_node import plan_context as plan_context_node
-from ai.orchestrator.pipeline.coordinator import coordinate
 from ai.orchestrator.pipeline.executor.direct import (
     DirectNodeRunner,
     route_after_direct,
 )
 from ai.orchestrator.pipeline.executor.invoker import OverflowResilientInvoker
 from ai.orchestrator.pipeline.initializer import initialize
-from ai.orchestrator.pipeline.planner.plan_node import supervise
-from ai.orchestrator.pipeline.selector.select_node import materialize_plan
-from ai.orchestrator.pipeline.selector.select_node import select as select_pipeline
+from ai.orchestrator.pipeline.planner.fast_route import fast_route, materialize_plan
+from ai.orchestrator.pipeline.planner.plan_node import supervise as plan_supervisor
+from ai.orchestrator.pipeline.planner.validate_plan import coordinate
 from ai.orchestrator.pipeline.specialist import SpecialistNodeRunner
 from ai.orchestrator.pipeline.synthesizer.synthesize_node import (
     synthesize as synthesize_output,
 )
 from ai.orchestrator.pipeline.termination import (
-    dispatch_from_coordinator,
+    dispatch_from_supervisor,
     route_after_validation,
 )
 from ai.orchestrator.pipeline.termination import (
@@ -180,20 +179,21 @@ class RootGraphNodes:
         return await initialize(self, state, config)
 
     async def classify(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
-        return await classify_pipeline(
+        """Classify input, apply admission policy, and plan bounded context."""
+        classify_updates = await classify_pipeline(
             state,
             config,
             self._classification_metrics,
             self._semantic_classifier,
         )
-
-    async def plan_context(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
-        return await plan_context_node(
-            state,
+        classified_state = cast(WorkflowState, {**state, **classify_updates})
+        context_updates = await plan_context_node(
+            classified_state,
             config,
             planner=self._context_planner,
             mode=self._context_planning_mode,
         )
+        return {**classify_updates, **context_updates}
 
     def _active_profile(
         self,
@@ -202,42 +202,67 @@ class RootGraphNodes:
     ) -> HarnessProfile:
         return resolve_active_profile(self._harness, state, config)
 
-    async def selector(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
-        profile = self._active_profile(state, config)
-        return select_pipeline(
-            state=state,
-            config=config,
-            harness=self._harness,
-            registry=self._registry,
-            profile=profile,
+    async def supervise(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
+        """Resolve fast-path routing or invoke LLM planning, then validate delegation."""
+        is_initial = (
+            state.get("routing_decision") is None
+            and not str(state.get("verification_feedback") or "").strip()
         )
+        prior_gov_events: list[Any] = []
+        plan_input_state = state
+        select_updates: dict[str, Any] = {}
+        if is_initial:
+            profile = self._active_profile(state, config)
+            select_updates = fast_route(
+                state=state,
+                config=config,
+                harness=self._harness,
+                registry=self._registry,
+                profile=profile,
+            )
+            prior_gov_events = list(select_updates.get("governance_events") or ())
+            selected_state = cast(WorkflowState, {**state, **select_updates})
+            if selected_state.get("routing_decision") is not None:
+                materialized = materialize_plan(selected_state)
+                planned_state = cast(WorkflowState, {**selected_state, **materialized})
+                coord_updates = coordinate(planned_state, mode=self._coordinator_mode)
+                final_state = cast(WorkflowState, {**planned_state, **coord_updates})
+                return {
+                    **select_updates,
+                    **materialized,
+                    **coord_updates,
+                    "governance_events": [*prior_gov_events, execution_event(final_state)],
+                }
+            plan_input_state = selected_state
 
-    def finalize_selection(self, state: WorkflowState) -> dict[str, Any]:
-        """Materialize the selected route for execution without adding policy."""
-        return materialize_plan(state)
-
-    def dispatch_from_selector(self, state: WorkflowState) -> str | list[Send]:
-        """Dispatch a deterministic selection or fall through to the LLM planner."""
-        if state.get("routing_decision") is None:
-            return "planner"
-        return self._specialist.dispatch(
-            state,
-            self._active_profile(state),
-            fanout_mode=self._fanout_mode,
+        classification = state.get("classification_result")
+        pre_route_already_ran = is_initial and not (
+            classification is not None and classification.execution.execution_mode == "delegate"
         )
+        plan_updates = await plan_supervisor(
+            self,
+            plan_input_state,
+            config,
+            skip_pre_route=pre_route_already_ran,
+        )
+        planned_state = cast(WorkflowState, {**plan_input_state, **plan_updates})
+        coord_updates = coordinate(planned_state, mode=self._coordinator_mode)
+        final_state = cast(WorkflowState, {**planned_state, **coord_updates})
+        combined: dict[str, Any] = {
+            **select_updates,
+            **plan_updates,
+            **coord_updates,
+            "governance_events": [
+                *prior_gov_events,
+                *(plan_updates.get("governance_events") or ()),
+                execution_event(final_state),
+            ],
+        }
+        return combined
 
-    async def plan(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
-        return await supervise(self, state, config)
-
-    def coordinator(self, state: WorkflowState) -> dict[str, Any]:
-        """Validate the planner output before the dispatch branch executes."""
-        updates = coordinate(state, mode=self._coordinator_mode)
-        next_state = cast(WorkflowState, {**state, **updates})
-        return {**updates, "governance_events": [execution_event(next_state)]}
-
-    def dispatch_from_coordinator(self, state: WorkflowState) -> str | list[Send]:
+    def dispatch_from_supervisor(self, state: WorkflowState) -> str | list[Send]:
         """Dispatch validated specialist slices or route to direct/synthesizer."""
-        return dispatch_from_coordinator(
+        return dispatch_from_supervisor(
             state,
             specialist=self._specialist,
             harness=self._harness,
@@ -259,17 +284,15 @@ class RootGraphNodes:
             replan_mode=self._replan_mode,
         )
 
-    async def direct_executor(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
+    async def direct(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Generate a direct chat answer or emit pending direct tool calls."""
         return await self._direct.respond(state, config)
 
     def route_after_direct(self, state: WorkflowState) -> str:
-        """Route to the direct tool executor when calls are pending."""
+        """Route to direct tools when calls are pending."""
         return route_after_direct(state)
 
-    async def direct_tool_executor(
-        self, state: WorkflowState, config: RunnableConfig
-    ) -> dict[str, Any]:
+    async def direct_tools(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Execute direct tool calls in an isolated node so `interrupt()` never replays the LLM."""
         return await self._direct.execute_tools(state, config)
 
@@ -280,7 +303,7 @@ class RootGraphNodes:
         return await validate_output(self, state, config)
 
     def route_after_validation(self, state: WorkflowState) -> str:
-        """Route back to the planner when validation requests self-correction."""
+        """Route back to the supervisor when validation requests self-correction."""
         return route_after_validation(state, registry=self._registry)
 
 

@@ -52,10 +52,13 @@ class LLMSemanticClassifier:
                 "single_agent": "direct",
             },
             "topology": {
+                "direct_response": "direct",
                 "single_agent": "single",
-                "multi_agent": "parallel",
-                "tree": "hierarchical",
-                "review_loop": "iterative",
+                "multi_agent": "hybrid",
+                "hierarchical": "hybrid",
+                "iterative": "hybrid",
+                "tree": "hybrid",
+                "review_loop": "hybrid",
             },
             "complexity": {"low": "simple", "medium": "moderate", "high": "complex"},
             "risk_level": {

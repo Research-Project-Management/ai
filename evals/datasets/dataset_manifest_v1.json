@@ -3,7 +3,7 @@
   "purpose": "Registry of datasets used to evaluate the local ai-service with real LLM calls.",
   "execution_target": "http://127.0.0.1:18420",
   "policy": {
-    "official_baseline": "black_box_local_service",
+    "official_baseline": null,
     "offline_suites_are_control_only": true,
     "no_production_user_data": true,
     "record_trace_latency_tokens_cost_and_state": true
@@ -15,7 +15,7 @@
       "kind": "controlled_grounded_rag",
       "cases": 32,
       "status": "ready_for_ingest_and_runner",
-      "official": true,
+      "official": false,
       "requires": ["rag_grounded_corpus_v1", "local_ai_service", "qdrant"],
       "measures": ["recall_at_k", "mrr", "citation_support", "abstention", "latency", "tokens"]
     },
@@ -58,33 +58,6 @@
       "covers": ["multi_stage", "parallel_handoff", "clarification", "collateral_damage", "policy"],
       "requires_real_llm": true,
       "requires_backend_tools": false
-    },
-    {
-      "id": "bfcl_v4",
-      "path": "evals/external/gorilla/berkeley-function-call-leaderboard/bfcl_eval/data",
-      "kind": "vendored_community",
-      "status": "available_needs_service_adapter",
-      "covers": ["tool_selection", "arguments", "multi_turn", "parallel_calls"],
-      "source": "Berkeley Function Calling Leaderboard",
-      "requires_real_llm": true
-    },
-    {
-      "id": "tau2_bench",
-      "path": "evals/external/tau2-bench",
-      "kind": "vendored_community",
-      "status": "available_needs_flux_domain_adapter",
-      "covers": ["tool_agent_user", "policy_adherence", "state_transition"],
-      "source": "Sierra tau2-bench",
-      "requires_real_llm": true
-    },
-    {
-      "id": "marble",
-      "path": "evals/external/MARBLE",
-      "kind": "vendored_community",
-      "status": "available_needs_runner_review",
-      "covers": ["multi_agent_collaboration", "role_coordination"],
-      "source": "MARBLE multi-agent benchmark",
-      "requires_real_llm": true
     },
     {
       "id": "faith_eval_and_frames",

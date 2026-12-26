@@ -353,6 +353,11 @@ async def test_github_artifact_client_cache_and_circuit_breaker() -> None:
 
 
 def test_llm_config_key_pool_and_fallback_chain() -> None:
+    from ai.shared.llm.pool_router import clear_unhealthy_models
+
+    # This test asserts the healthy-model baseline; prior tests may have exercised
+    # the process-wide unhealthy-model cooldown registry.
+    clear_unhealthy_models()
     cfg = LLMConfig(
         _env_file=None,
         api_keys=SecretStr("key-primary, key-backup-1, key-backup-2, key-primary"),

@@ -46,7 +46,7 @@ def _test_settings(
             internal_api_key=SecretStr("test-key"),
             backend_url=backend_url,
         ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         experiment=ExperimentConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
