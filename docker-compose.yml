@@ -12,6 +12,7 @@ x-security: &default-security
 
 services:
   ai-api:
+    container_name: ai-api
     <<: *default-security
     image: ${AI_IMAGE:-ghcr.io/research-project-management/ai}:${AI_IMAGE_TAG:-latest}
     build: {context: ., dockerfile: Dockerfile}
@@ -44,6 +45,7 @@ services:
     networks: [ai_network]
 
   ai-worker:
+    container_name: ai-worker
     <<: *default-security
     image: ${AI_IMAGE:-ghcr.io/research-project-management/ai}:${AI_IMAGE_TAG:-latest}
     build: {context: ., dockerfile: Dockerfile}
@@ -79,6 +81,7 @@ services:
     networks: [ai_network]
 
   ai-pgbouncer:
+    container_name: ai-pgbouncer
     <<: *default-security
     image: edoburu/pgbouncer:latest
     restart: unless-stopped
@@ -107,6 +110,7 @@ services:
     networks: [ai_network]
 
   ai-postgres:
+    container_name: ai-postgres
     <<: *default-security
     image: postgres:16-alpine
     restart: unless-stopped
@@ -127,6 +131,7 @@ services:
     networks: [ai_network]
 
   ai-qdrant:
+    container_name: ai-qdrant
     <<: *default-security
     image: qdrant/qdrant:latest
     restart: unless-stopped
@@ -144,6 +149,7 @@ services:
     networks: [ai_network]
 
   ai-redis:
+    container_name: ai-redis
     <<: *default-security
     image: redis:7-alpine
     restart: unless-stopped
