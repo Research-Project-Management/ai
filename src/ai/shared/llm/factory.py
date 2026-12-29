@@ -146,37 +146,6 @@ def _build_fallback_model(
     )
 
 
-def build_primary_platform_fallback(
-    config: LLMConfig,
-    *,
-    role: ModelRole,
-    temperature: float | None = None,
-    timeout: float | None = None,
-) -> ChatRunnable | None:
-    """Build cross-provider fallback to the default model when a role endpoint is distinct."""
-    if role == "default":
-        return None
-    if not config.api_key_pool:
-        return None
-    role_model = resolve_role_model(config, role, None)
-    role_base = config.effective_base_url(role)
-    response_base = config.base_url.strip()
-    if (role_model, role_base) == (config.model, response_base):
-        return None
-    active_temp = _resolve_temperature(config, role, temperature)
-    active_timeout = config.timeout_seconds if timeout is None else timeout
-    return _make_chat_openai(
-        model=config.model,
-        api_key=config.api_key_pool[0],
-        base_url=response_base or None,
-        temperature=active_temp,
-        timeout=_provider_timeout(config, active_timeout),
-        max_retries=_provider_retries(config, has_fallback=True, fallback=True),
-        max_completion_tokens=_resolve_max_tokens(config, role, config.model),
-        reasoning_effort=config.effective_reasoning_effort(role, config.model),
-    )
-
-
 def build_chat_model(
     config: LLMConfig,
     *,
@@ -278,7 +247,6 @@ __all__ = [
     "ChatRunnable",
     "ModelRole",
     "build_chat_model",
-    "build_primary_platform_fallback",
     "resolve_role_model",
     "with_provider_fallbacks",
 ]

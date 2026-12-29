@@ -152,3 +152,23 @@ The stable listener was checked before the rerun and `/health/ready` reported Po
 The remaining retry produced a second, separate environment failure: the local listener disappeared and the runner received `ConnectError`. The server log identifies the underlying host issue as Windows `ProactorEventLoop` incompatibility with the async PostgreSQL pool, followed by pool timeout during application startup. A selector-loop startup can complete, but another dev-process manager may concurrently own or restart port 18420. Therefore the failed rerun is excluded from functional benchmark claims.
 
 The evaluator now compacts nested current error envelopes to stable identifiers such as `upstream_unavailable: ...` instead of storing the entire response dictionary as a failure reason. The code gate remains green (`ruff` and strict AST gates pass).
+
+## Owned-port execution
+
+With the AI service held by a single no-reload process on port `18420` using an explicit Windows selector event loop, the controlled suites were rerun:
+
+| Suite | Result | Average latency | Interpretation |
+|---|---:|---:|---|
+| Experiment | **2/2** | 5.30 s | Valid functional baseline; all contract, functional, grounding, and operational dimensions passed. |
+| RAG | **2/2** | 1.58 s | Valid fail-closed baseline; both empty-corpus cases abstained as intended. |
+| Library | **0/2** | 4.09 s | Excluded from workflow conclusions because both requests hit provider `upstream_unavailable`. |
+
+The post-run role probe made the provider condition explicit: the configured orchestrator and execution models were temporarily isolated for self-healing, while the fallback model had exhausted its daily request quota. A direct request to the default model still succeeded. This confirms that the owned local service, database, Redis, Qdrant, response contract, RAG guard, and experiment workflow are operational; the remaining library blocker is model-role capacity/configuration, not a demonstrated library-agent defect.
+
+## Fallback design correction
+
+The runtime previously had an additional cross-role fallback path that could move an orchestrator or execution request to the default model. That path depended on the shared `LLM_API_KEYS` pool, while this deployment correctly uses separate role keys; consequently it was both inconsistent and inactive in the real configuration.
+
+The design is now explicit: every role keeps its own primary model and uses only the single configured provider fallback (`fallback_base_url`, `fallback_model`, `fallback_api_key`). Cross-role fallback to `default` has been removed. This avoids silently changing tool-calling or structured-output capabilities during failure and prevents fallback branches from being spread across roles.
+
+Regression coverage confirms that role failures do not cross-fallback to `default`, and the quick verification gate passes after the change.

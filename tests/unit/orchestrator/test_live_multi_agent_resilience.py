@@ -53,8 +53,8 @@ def test_reasoning_agent_role_caps_otpm_tokens_and_reasoning_effort() -> None:
 
 
 @pytest.mark.asyncio
-async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
-    """When a distinct role endpoint hits 429, `ContextAwareChatRunnable` fails over to primary `default` and cools down."""
+async def test_role_provider_failure_does_not_cross_fallback_to_default() -> None:
+    """A role failure must not silently switch to the default role."""
     cfg = LLMConfig(
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-primary"),
@@ -66,24 +66,15 @@ async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
         hits.append("groq_primary")
         raise _RateLimit429Error("429 Rate limit reached on tokens per day (TPD)")
 
-    def _default_fallback(_inp: LanguageModelInput) -> AIMessage:
-        hits.append("default_platform")
-        return AIMessage(content='{"mode": "answer"}')
-
     proxy = ContextAwareChatRunnable(
         RunnableLambda(_groq_429),
         config=cfg,
         role="orchestrator",
     )
-    proxy._cross_role_fallback = RunnableLambda(_default_fallback)
 
-    # First call hits 429 on Groq and transparently recovers via primary default provider
-    r1 = await proxy.ainvoke("route-1")
-    assert r1.content == '{"mode": "answer"}'
-    # Second call during 60s cooldown routes directly to default provider without hammering Groq
-    r2 = await proxy.ainvoke("route-2")
-    assert r2.content == '{"mode": "answer"}'
-    assert hits == ["groq_primary", "default_platform", "default_platform"]
+    with pytest.raises(_RateLimit429Error):
+        await proxy.ainvoke("route-1")
+    assert hits == ["groq_primary"]
 
 
 @pytest.mark.asyncio

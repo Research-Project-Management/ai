@@ -126,16 +126,12 @@ async def test_authentication_error_does_not_reach_configured_fallback() -> None
     assert calls == ["primary"]
 
 
-def test_sync_stream_uses_fallback_before_emitting_chunks() -> None:
+def test_sync_stream_does_not_add_cross_role_fallback() -> None:
     calls: list[str] = []
 
     def primary(_: Any) -> AIMessage:
         calls.append("primary")
         raise httpx.ConnectError("provider unavailable")
-
-    def fallback(_: Any) -> AIMessage:
-        calls.append("fallback")
-        return AIMessage(content="recovered")
 
     proxy = ContextAwareChatRunnable(
         RunnableLambda(primary),
@@ -143,9 +139,8 @@ def test_sync_stream_uses_fallback_before_emitting_chunks() -> None:
         role="execution",
         platform_pool=(RunnableLambda(primary),),
     )
-    proxy._cross_role_fallback = RunnableLambda(fallback)
 
-    output = list(proxy.stream("question"))
+    with pytest.raises(httpx.ConnectError):
+        list(proxy.stream("question"))
 
-    assert [chunk.content for chunk in output] == ["recovered"]
-    assert calls == ["primary", "fallback"]
+    assert calls == ["primary"]

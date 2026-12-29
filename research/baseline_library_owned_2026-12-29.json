@@ -1,0 +1,158 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "library",
+    "target": "http://127.0.0.1:18420",
+    "cases": 2,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 4092.62,
+    "p95_latency_ms": 2000.29,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "upstream_unavailable: AI provider is temporarily unavailable. Please try again.": 4
+    },
+    "dimension_pass_rates": {
+      "contract": 1.0,
+      "functional": 0.0,
+      "grounding": 1.0,
+      "operational": 0.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "library_001",
+      "suite": "library",
+      "agent": "library_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "upstream_unavailable: AI provider is temporarily unavailable. Please try again.",
+        "upstream_unavailable: AI provider is temporarily unavailable. Please try again."
+      ],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "upstream_unavailable: AI provider is temporarily unavailable. Please try again."
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "upstream_unavailable: AI provider is temporarily unavailable. Please try again."
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm paper trong library theo tiêu đề hoặc DOI gần đúng và trả về item phù hợp nhất; nếu có nhiều kết quả thì nêu lựa chọn và lý do."
+          }
+        ],
+        "space_id": "eval-space-library-8c4e87ae24f6"
+      },
+      "observed": {
+        "status": "error",
+        "outcome": "operational_error",
+        "route": "error",
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 503,
+      "route": "error",
+      "status": "error",
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 6184.95,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "upstream_unavailable: AI provider is temporarily unavailable. Please try again.",
+      "attempts": 2
+    },
+    {
+      "index": 2,
+      "task_id": "library_002",
+      "suite": "library",
+      "agent": "library_agent",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "upstream_unavailable: AI provider is temporarily unavailable. Please try again.",
+        "upstream_unavailable: AI provider is temporarily unavailable. Please try again."
+      ],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "upstream_unavailable: AI provider is temporarily unavailable. Please try again."
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "upstream_unavailable: AI provider is temporarily unavailable. Please try again."
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Chuẩn hóa metadata của một paper đã có trong library nhưng không thay đổi nội dung file gốc."
+          }
+        ],
+        "space_id": "eval-space-library-6d8b21e10161"
+      },
+      "observed": {
+        "status": "error",
+        "outcome": "operational_error",
+        "route": "error",
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 503,
+      "route": "error",
+      "status": "error",
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 2000.29,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "upstream_unavailable: AI provider is temporarily unavailable. Please try again.",
+      "attempts": 1
+    }
+  ]
+}
