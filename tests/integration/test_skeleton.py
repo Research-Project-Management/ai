@@ -35,7 +35,7 @@ def _test_settings(*, internal_api_key: str = "test-internal-key") -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr(internal_api_key),
         ),
-        default_llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
+        llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr(""), redis_cache_url=SecretStr("")),
@@ -82,7 +82,7 @@ def test_chat_sync_enforces_internal_key_and_runs_graph() -> None:
     assert authorized.status_code == 200
     body = chat_view(authorized.json())
     assert body["content"] == "stub-ok"
-    assert body["route"] == "direct"
+    assert body["route"] == "answer"
     assert body["status"] == "completed"
 
 

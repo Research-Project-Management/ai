@@ -29,7 +29,7 @@ class ModelCatalogEntry(BaseModel):
     context_window: int = 128_000
     is_default: bool = False
     user_selectable: bool = True
-    allowed_roles: tuple[str, ...] = ("default", "agent")
+    allowed_roles: tuple[str, ...] = ("default", "execution")
     capabilities: tuple[str, ...] = ()
     supports_tools: bool = True
     supports_reasoning: bool = False

@@ -12,9 +12,9 @@ from langchain_core.tools import StructuredTool
 from pydantic import SecretStr
 
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.pipeline.executor.direct_tools import execute_direct_tool_calls
+from ai.orchestrator.pipeline.execution.runners.tools import execute_tool_calls
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
-from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
+from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -65,7 +65,7 @@ async def test_direct_tool_executor_keeps_todo_updates_sequential() -> None:
         {"id": "todo-2", "name": "todo_write", "args": {"value": "second"}},
     ]
 
-    await execute_direct_tool_calls(tool_calls=calls, tools=[tool], config={})
+    await execute_tool_calls(tool_calls=calls, tools=[tool], config={})
 
     assert max_active == 1
     assert execution_order == ["first", "second"]
@@ -104,24 +104,24 @@ def test_parse_routing_decision_parses_fast_tier_only_for_direct() -> None:
         [AgentDefinition(name="rag_agent", description="RAG", handler=_agent_handler)]
     )
     fast_direct = parse_routing_decision(
-        '{"mode": "direct", "tier": "fast", "targets": [], "reasoning": "greeting"}',
+        '{"mode": "answer", "tier": "fast", "targets": [], "reasoning": "greeting"}',
         registry,
     )
-    assert fast_direct.mode == "direct"
+    assert fast_direct.mode == "answer"
     assert fast_direct.response_tier == "fast"
 
     std_direct = parse_routing_decision(
-        '{"mode": "direct", "tier": "standard", "targets": [], "reasoning": "drafting"}',
+        '{"mode": "answer", "tier": "standard", "targets": [], "reasoning": "drafting"}',
         registry,
     )
-    assert std_direct.mode == "direct"
+    assert std_direct.mode == "answer"
     assert std_direct.response_tier == "standard"
 
     delegated = parse_routing_decision(
-        '{"mode": "delegate", "tier": "fast", "targets": [{"agent": "rag_agent", "instruction": "q"}]}',
+        '{"mode": "agent", "tier": "fast", "targets": [{"agent": "rag_agent", "instruction": "q"}]}',
         registry,
     )
-    assert delegated.mode == "delegate"
+    assert delegated.mode == "agent"
     assert delegated.response_tier == "standard"
 
 
@@ -130,7 +130,7 @@ class _NullPlanner:
         self, state: Any, registry: AgentRegistry, config: RunnableConfig
     ) -> tuple[RouteDecision, RunUsage]:
         del state, registry, config
-        return RouteDecision(mode="direct"), RunUsage()
+        return RouteDecision(mode="answer"), RunUsage()
 
 
 @pytest.mark.asyncio
@@ -138,8 +138,7 @@ async def test_direct_uses_default_llm_without_tools_for_fast_tier() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
-        llm=cast(Any, primary),
-        default_llm=cast(Any, fast),
+        execution_llm=cast(Any, fast),
         registry=AgentRegistry(),
         planner=_NullPlanner(),
         context_policy=SlidingWindowContextPolicy(),
@@ -150,11 +149,11 @@ async def test_direct_uses_default_llm_without_tools_for_fast_tier() -> None:
         WorkflowState,
         {
             "messages": [HumanMessage(content="hi bro")],
-            "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
+            "routing_decision": RouteDecision(mode="answer", response_tier="fast"),
             "context": {},
         },
     )
-    out = await nodes.direct(state, {})
+    out = await nodes.answer(state, {})
     assert out["final_response"] == "fast-reply"
     assert len(fast.calls) == 1
     assert fast.bound_tools == []
@@ -166,8 +165,7 @@ async def test_direct_falls_back_to_primary_when_images_present() -> None:
     primary = _StubChatModel("primary-reply")
     fast = _StubChatModel("fast-reply")
     nodes = RootGraphNodes(
-        llm=cast(Any, primary),
-        default_llm=cast(Any, fast),
+        execution_llm=cast(Any, primary),
         registry=AgentRegistry(),
         planner=_NullPlanner(),
         context_policy=SlidingWindowContextPolicy(),
@@ -178,11 +176,11 @@ async def test_direct_falls_back_to_primary_when_images_present() -> None:
         WorkflowState,
         {
             "messages": [HumanMessage(content="Describe this figure")],
-            "routing_decision": RouteDecision(mode="direct", response_tier="fast"),
+            "routing_decision": RouteDecision(mode="answer", response_tier="fast"),
             "context": {"images": [{"data_url": "data:image/png;base64,AAAA"}]},
         },
     )
-    out = await nodes.direct(image_turn, {})
+    out = await nodes.answer(image_turn, {})
     assert out["final_response"] == "primary-reply"
     assert fast.calls == []
     assert len(primary.calls) == 1

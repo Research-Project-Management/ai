@@ -101,7 +101,7 @@ def test_bound_context_aware_runnable_caps_bound_cache_size() -> None:
             return self
 
     cfg = LLMConfig(api_keys=SecretStr("sk-plat"))
-    wrapper = ContextAwareChatRunnable(_StubToolModel(), config=cfg, role="agent")
+    wrapper = ContextAwareChatRunnable(_StubToolModel(), config=cfg, role="execution")
     bound: Any = wrapper.bind_tools([{"type": "function", "function": {"name": "t"}}])
 
     for i in range(90):
@@ -128,7 +128,7 @@ def test_staging_and_production_config_hardening() -> None:
     base_llm = LLMConfig(
         default_api_key=SecretStr("sk-prod"),
         orchestrator_api_key=SecretStr("sk-prod"),
-        agent_api_key=SecretStr("sk-prod"),
+        execution_api_key=SecretStr("sk-prod"),
     )
     pg_ok = PostgresConfig(database_url=SecretStr("postgresql://u:p@ai-postgres:5432/db"))
     redis_ok = RedisConfig(redis_url=SecretStr("redis://ai-redis:18679"))

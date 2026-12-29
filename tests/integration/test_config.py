@@ -38,7 +38,7 @@ from ai.shared.llm.embeddings import (
 def test_config_is_immutable() -> None:
     settings = Settings(
         server=ServerConfig(),
-        default_llm=LLMConfig(),
+        llm=LLMConfig(),
         database=DatabaseConfig(),
     )
     with pytest.raises(ValidationError):
@@ -50,7 +50,7 @@ def test_config_is_immutable() -> None:
 def test_secrets_are_masked_in_repr_and_str() -> None:
     settings = Settings(
         server=ServerConfig(internal_api_key=SecretStr("super-secret-internal")),
-        default_llm=LLMConfig(
+        llm=LLMConfig(
             api_key=SecretStr("sk-secret-primary"),
             fallback_api_key=SecretStr("sk-secret-fallback"),
         ),
@@ -101,7 +101,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            default_llm=LLMConfig(api_keys=SecretStr("")),
+            llm=LLMConfig(api_keys=SecretStr("")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -115,7 +115,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            default_llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(postgres=PostgresConfig(database_url=SecretStr(""))),
         )
 
@@ -127,10 +127,10 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
             app_env=AppEnvironment.PRODUCTION,
             internal_api_key=SecretStr("prod-key"),
         ),
-        default_llm=LLMConfig(
+        llm=LLMConfig(
             default_api_key=SecretStr("sk-prod"),
             orchestrator_api_key=SecretStr("sk-prod"),
-            agent_api_key=SecretStr("sk-prod"),
+            execution_api_key=SecretStr("sk-prod"),
         ),
         database=DatabaseConfig(
             postgres=PostgresConfig(
@@ -150,7 +150,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            default_llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -166,7 +166,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            default_llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -182,7 +182,7 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
                 app_env=AppEnvironment.PRODUCTION,
                 internal_api_key=SecretStr("prod-key"),
             ),
-            default_llm=LLMConfig(api_keys=SecretStr("sk-prod")),
+            llm=LLMConfig(api_keys=SecretStr("sk-prod")),
             database=DatabaseConfig(
                 postgres=PostgresConfig(
                     database_url=SecretStr("postgresql://u:p@ai-postgres:5432/ai_db")
@@ -196,32 +196,32 @@ def test_production_mode_fails_fast_when_critical_settings_missing() -> None:
 def test_llm_role_model_resolution() -> None:
     default_cfg = LLMConfig(
         model="tozpie-1.0-flash",
-        agent_model="",
+        execution_model="",
     )
     assert default_cfg.effective_default_model == "tozpie-1.0-flash"
-    assert default_cfg.effective_agent_model == "tozpie-1.0-flash"
+    assert default_cfg.effective_execution_model == "tozpie-1.0-flash"
 
     tiered_cfg = LLMConfig(
         model="tozpie-1.0-flash",
-        agent_model="tozpie-1.0-pro",
+        execution_model="tozpie-1.0-pro",
     )
     assert tiered_cfg.effective_default_model == "tozpie-1.0-flash"
-    assert tiered_cfg.effective_agent_model == "tozpie-1.0-pro"
+    assert tiered_cfg.effective_execution_model == "tozpie-1.0-pro"
 
     # Explicit role credentials must not cross-contaminate each other.
     fallback_role_cfg = LLMConfig(
         base_url="https://primary.example/v1",
         default_api_key=SecretStr("sk-default"),
         orchestrator_api_key=SecretStr("sk-orchestrator"),
-        agent_api_key=SecretStr("sk-agent"),
+        execution_api_key=SecretStr("sk-agent"),
     )
     assert fallback_role_cfg.effective_base_url("default") == "https://primary.example/v1"
     assert fallback_role_cfg.effective_base_url("orchestrator") == "https://primary.example/v1"
-    assert fallback_role_cfg.effective_base_url("agent") == "https://primary.example/v1"
+    assert fallback_role_cfg.effective_base_url("execution") == "https://primary.example/v1"
     assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("orchestrator")] == [
         "sk-orchestrator",
     ]
-    assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("agent")] == [
+    assert [k.get_secret_value() for k in fallback_role_cfg.role_api_key_pool("execution")] == [
         "sk-agent",
     ]
 
@@ -229,17 +229,17 @@ def test_llm_role_model_resolution() -> None:
         base_url="https://primary.example/v1",
         default_api_key=SecretStr(""),
         orchestrator_api_key=SecretStr(""),
-        agent_api_key=SecretStr(""),
+        execution_api_key=SecretStr(""),
         api_keys=SecretStr("sk-primary,sk-extra"),
     )
     assert shared_cfg.effective_base_url("default") == "https://primary.example/v1"
     assert shared_cfg.effective_base_url("orchestrator") == "https://primary.example/v1"
-    assert shared_cfg.effective_base_url("agent") == "https://primary.example/v1"
+    assert shared_cfg.effective_base_url("execution") == "https://primary.example/v1"
     assert [k.get_secret_value() for k in shared_cfg.role_api_key_pool("orchestrator")] == [
         "sk-primary",
         "sk-extra",
     ]
-    assert [k.get_secret_value() for k in shared_cfg.role_api_key_pool("agent")] == [
+    assert [k.get_secret_value() for k in shared_cfg.role_api_key_pool("execution")] == [
         "sk-primary",
         "sk-extra",
     ]

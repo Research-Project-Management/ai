@@ -22,7 +22,7 @@ def chat_view(body: Any) -> Any:
     ) or envelope.get("summary", "")
     view: dict[str, Any] = {
         "content": content,
-        "route": envelope.get("route", "direct"),
+        "route": envelope.get("route", "answer"),
         "status": envelope.get("status"),
         "outcome": envelope.get("outcome", "completed"),
         "citations": envelope.get("citations", []),

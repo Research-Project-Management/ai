@@ -77,7 +77,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             orchestrator_llm=_router_from_plans(
                 [
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "rag_agent", "instruction": "Check workspace"}],
                         "needs_followup": False,
                     }
@@ -190,14 +190,14 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             if f_gov:
                 plans.append(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "library_agent", "instruction": "Initial attempt"}],
                         "needs_followup": False,
                     }
                 )
             plans.append(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "plan_summary": f"Pipeline: rag_agent then {target_stage2}"
                     if need_verifier
                     else "",
@@ -207,7 +207,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             )
             plans.append(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [{"agent": target_stage2, "instruction": "Execute stage 2"}],
                     "needs_followup": False,
                 }
@@ -320,12 +320,12 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             orchestrator_llm=_router_from_plans(
                 [
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "rag_agent", "instruction": "Inspect draft"}],
                         "needs_followup": True,
                     },
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "editor_agent", "instruction": "Apply patch"},
                             {"agent": "web_search_agent", "instruction": "Check external"},
@@ -462,7 +462,7 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
 
             plan: dict[str, Any] = (
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [
                         {"agent": "rag_agent", "instruction": "Read doc"},
                         {"agent": "library_agent", "instruction": "Check catalog"},
@@ -471,10 +471,10 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
                 }
                 if parallel
                 else (
-                    {"mode": "direct"}
+                    {"mode": "answer"}
                     if intent_hint in (None, "direct")
                     else {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": intent_hint, "instruction": "Execute target"}],
                         "needs_followup": False,
                     }

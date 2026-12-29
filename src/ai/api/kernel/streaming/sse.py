@@ -35,8 +35,8 @@ from ai.shared.contracts.run_control import (
     ThreadLease,
     ThreadLeaseStore,
 )
-from ai.shared.contracts.runtime import RuntimePhase
 from ai.shared.contracts.session import ContextCompactor
+from ai.shared.contracts.workflow.runtime import RuntimePhase
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
 from ai.shared.llm.override import LLMOverride
 from ai.shared.output.response import assemble_error_response, compile_response
@@ -46,7 +46,7 @@ from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.resilience.token_budget import TokenBudget
-from ai.shared.workflow.runtime import advance_runtime
+from ai.shared.workflow.lifecycle import advance_runtime
 
 logger = logging.getLogger(__name__)
 CANCEL_CHECK_INTERVAL_SECONDS: Final[float] = 0.3
@@ -55,9 +55,8 @@ _CONTROL_NODE_OPERATIONS: Final[dict[str, str]] = {
     "initializer": "initialize",
     "classifier": "classify",
     "supervisor": "supervise",
-    "direct": "execute_direct",
-    "direct_tools": "execute_tools",
-    "termination": "terminate",
+    "answer": "answer",
+    "tool_runner": "tool_runner",
     "synthesizer": "synthesize",
     "validator": "validate",
 }
@@ -291,7 +290,7 @@ async def _emit_completion_or_interrupt(
             )
         values = snapshot.values or {}
         if isinstance(values, dict):
-            route = str(values.get("route") or route or "direct")
+            route = str(values.get("route") or route or "answer")
             citations = serialize_citations(values.get("citations")) or citations
             artifacts = serialize_artifacts(values.get("artifacts")) or artifacts
             if "harness_telemetry" in values:

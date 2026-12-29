@@ -101,6 +101,18 @@ def _extract_response_usage(result: dict[str, Any], started: float) -> RunUsage:
     return base.with_latency(elapsed_ms)
 
 
+def _interrupt_content(interrupts: list[Any]) -> str:
+    """Project a usable prompt for sync clients while preserving raw interrupt data."""
+    for item in interrupts:
+        value = getattr(item, "value", item)
+        if isinstance(value, dict):
+            for key in ("description", "message", "question"):
+                text = str(value.get(key) or "").strip()
+                if text:
+                    return text
+    return "Cần xác nhận để tiếp tục thao tác này."
+
+
 async def _build_sync_response(
     *,
     prepared: PreparedRun,
@@ -151,9 +163,10 @@ async def _build_sync_response(
     if prepared.graph.checkpointer is not None:
         snapshot = await prepared.graph.aget_state(prepared.run_config)
         if snapshot.interrupts:
+            interrupt_values = [item.value for item in snapshot.interrupts]
             return ChatResponse(
                 response=compile_response(
-                    content="",
+                    content=_interrupt_content(interrupt_values),
                     status="interrupted",
                     route=route,
                     outcome="interrupted",
@@ -161,7 +174,7 @@ async def _build_sync_response(
                     artifacts=artifacts,
                     trace_id=prepared.space.trace_id,
                     usage=usage,
-                    interrupts=[item.value for item in snapshot.interrupts],
+                    interrupts=interrupt_values,
                     stateless=prepared.stateless,
                 ),
             )

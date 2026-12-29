@@ -92,6 +92,20 @@ class ToolRegistry[S: ToolSpec]:
     def get(self, name: str) -> S | None:
         return self._by_name.get(name)
 
+    def visible_for(self, *, owner: str | None, include_shared: bool = True) -> tuple[S, ...]:
+        """Return tools visible to one execution owner in O(N)."""
+        visible: list[S] = []
+        for spec in self._specs:
+            scope = getattr(spec, "scope", "agent")
+            tool_owner = getattr(spec, "owner", None)
+            if scope == "system":
+                continue
+            if scope == "shared" and include_shared:
+                visible.append(spec)
+            elif scope == "agent" and tool_owner == owner:
+                visible.append(spec)
+        return tuple(visible)
+
     def with_tools(self, tools: Iterable[ToolSpec]) -> Self:
         """Return a new registry adding non-colliding shared tools (local tools take precedence)."""
         extras = [t for t in tools if t.name not in self._by_name]

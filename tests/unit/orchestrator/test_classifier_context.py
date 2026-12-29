@@ -92,10 +92,9 @@ async def test_llm_classifier_receives_context_for_ambiguous_follow_up() -> None
                         "classification_evidence": [],
                         "confidence": 0.9,
                     },
-                    "execution": {
-                        "execution_mode": "delegate",
+                    "constraints": {
                         "disposition": "workflow",
-                        "topology": "sequential",
+                        "topology": "sequence",
                         "complexity": "moderate",
                         "risk_level": "propose",
                         "requires_evidence": False,
@@ -140,8 +139,7 @@ async def test_llm_classifier_normalizes_provider_aliases_at_contract_boundary()
                         "classification_evidence": "The request is conversational.",
                         "confidence": 0.8,
                     },
-                    "execution": {
-                        "execution_mode": "direct_response",
+                    "constraints": {
                         "disposition": "execute",
                         "topology": "single_agent",
                         "complexity": "low",
@@ -153,11 +151,10 @@ async def test_llm_classifier_normalizes_provider_aliases_at_contract_boundary()
 
     result = await LLMSemanticClassifier(RunnableLambda(respond)).classify(_envelope(), {})
 
-    assert result.execution.execution_mode == "direct"
-    assert result.execution.disposition == "direct"
-    assert result.execution.topology == "single"
-    assert result.execution.complexity == "simple"
-    assert result.execution.risk_level == "read"
+    assert result.constraints.disposition == "answer"
+    assert result.constraints.topology == "single"
+    assert result.constraints.complexity == "simple"
+    assert result.constraints.risk_level == "read"
     assert result.task.classification_evidence == (
         "The request is conversational.",
         "semantic_llm",
@@ -176,10 +173,9 @@ async def test_llm_classifier_normalizes_confidence_and_domain_aliases() -> None
                         "domains": ["academic literature", "web", "academic literature"],
                         "confidence": "high",
                     },
-                    "execution": {
-                        "execution_mode": "delegate",
+                    "constraints": {
                         "disposition": "workflow",
-                        "topology": "sequential",
+                        "topology": "sequence",
                         "complexity": "moderate",
                         "risk_level": "read",
                     },

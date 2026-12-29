@@ -91,7 +91,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),
@@ -640,7 +640,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
 
     stub: ChatRunnable = RunnableLambda(_chat_and_web_stub)
     module = build_web_search_module(
-        default_llm=stub,
+        llm=stub,
         search_registry=SearchProviderRegistry([_FakeWebProvider()]),
         fetch_ladder=UrlFetchLadder([ClientSuppliedFetchStage()]),
         allow_remote=False,

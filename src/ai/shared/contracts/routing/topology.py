@@ -6,11 +6,9 @@ from typing import Final, Literal
 AdmissionDecision = Literal["allow", "clarify", "reject", "human_approval"]
 
 ExecutionTopology = Literal[
-    "direct",
     "single",
-    "sequential",
     "parallel",
-    "hybrid",
+    "sequence",
 ]
 
 _ADMISSION_MAP: Final[dict[str, AdmissionDecision]] = {
@@ -32,10 +30,10 @@ def infer_topology(
     planned_stages: Sequence[Sequence[str]] = (),
 ) -> ExecutionTopology:
     """Derive the runtime execution topology from the concrete route plan in O(S)."""
-    if mode == "direct" or not targets:
-        return "direct"
+    if mode == "answer" or not targets:
+        return "single"
     if len(planned_stages) > 1:
-        return "hybrid" if any(len(stage) > 1 for stage in planned_stages) else "sequential"
+        return "sequence"
     if len(targets) > 1:
         return "parallel"
     return "single"

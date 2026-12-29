@@ -73,6 +73,9 @@ class ProjectToolRuntime:
             projects = await self.get_projects()
             res = resolve_project(raw, projects)
             if res.ok and res.match is not None:
+                matched = next((p for p in projects if p.id == res.match.id), None)
+                if matched is not None and matched.space_id:
+                    return matched.space_id, None
                 return res.match.id, None
             if res.ambiguous:
                 return None, res.error
@@ -80,7 +83,7 @@ class ProjectToolRuntime:
                 fetched = await self.gateway.projects.get_project(raw)
                 if fetched.id and all(p.id != fetched.id for p in self.projects):
                     self.projects.append(fetched)
-                return fetched.id, None
+                return fetched.space_id, None
             except ProjectGatewayError:
                 # Direct backend lookup failed; surface the entity-resolver diagnostic.
                 return None, res.error or f"Project '{raw}' was not found."
@@ -88,15 +91,16 @@ class ProjectToolRuntime:
         if self.scope.space_id and self.scope.space_id.strip():
             return self.scope.space_id.strip(), None
 
-        projects = await self.get_projects()
-        if len(projects) == 1:
-            return projects[0].id, None
-        if not projects:
-            return None, "No accessible projects found for the current user."
-        choices = ", ".join(f"'{p.name}'" for p in projects[:8])
-        return None, (
-            f"Multiple projects available ({choices}). Specify `space_id` or project name."
-        )
+        return None, "No active project Space is selected. Specify `space_id` or project name."
+
+    async def resolve_project_id(self, space_id: str) -> tuple[str | None, str | None]:
+        """Resolve a canonical Space scope to the Project CRUD identifier."""
+        if self.scope.is_personal_space and space_id == self.scope.space_id:
+            return None, f"Space '{space_id}' is a personal space and has no associated project."
+        project = next((p for p in await self.get_projects() if p.space_id == space_id), None)
+        if project is None:
+            return None, f"No project is associated with Space '{space_id}'."
+        return project.id, None
 
     async def get_states(self, space_id: str) -> list[WorkflowState]:
         if space_id not in self.states_by_space:
@@ -120,9 +124,16 @@ class ProjectToolRuntime:
     @classmethod
     def from_state(cls, state: Mapping[str, Any], gateway: ProjectGateway) -> ProjectToolRuntime:
         """Hydrate a turn-scoped runtime from LangGraph state caches."""
+        raw_context = state.get("raw_context")
+        raw_ctx: Mapping[str, Any] = raw_context if isinstance(raw_context, Mapping) else {}
+        raw_space_type = str(state.get("space_type") or raw_ctx.get("space_type") or "").strip().lower()
+        space_type: Literal["personal", "project", ""] = (
+            raw_space_type if raw_space_type in ("personal", "project") else ""
+        )
         scope = ProjectScope(
-            space_id=str(state.get("space_id") or ""),
-            user_id=str(state.get("user_id") or ""),
+            space_id=str(state.get("space_id") or raw_ctx.get("space_id") or ""),
+            space_type=space_type,
+            user_id=str(state.get("user_id") or raw_ctx.get("user_id") or ""),
         )
         return cls(
             gateway=gateway,

@@ -14,9 +14,8 @@ def test_governance_lifecycle_records_admission_routing_and_output() -> None:
     classification = ClassificationResult.model_validate(
         {
             "task": {"intent": "research", "confidence": 0.9, "ambiguity": "low"},
-            "execution": {
-                "disposition": "direct",
-                "execution_mode": "direct",
+            "constraints": {
+                "disposition": "answer",
                 "risk_level": "read",
             },
         }
@@ -24,12 +23,12 @@ def test_governance_lifecycle_records_admission_routing_and_output() -> None:
 
     events = [
         admission_event(state, classification),
-        routing_event(state, RouteDecision(mode="direct")),
+        routing_event(state, RouteDecision(mode="answer")),
         execution_event(
             {
                 **state,
                 "coordination_status": "bypass",
-                "routing_decision": RouteDecision(mode="direct"),
+                "routing_decision": RouteDecision(mode="answer"),
             }
         ),
         output_event(state, status="allow", reason="validated"),

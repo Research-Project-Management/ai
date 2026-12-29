@@ -23,7 +23,7 @@ async def test_root_graph_includes_router_usage_in_delegated_turn() -> None:
         return AIMessage(
             content=json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [{"agent": "specialist", "instruction": "Inspect findings"}],
                     "reasoning": "needs specialist",
                 }
@@ -61,7 +61,7 @@ async def test_root_graph_includes_router_usage_in_delegated_turn() -> None:
 async def test_root_graph_includes_router_usage_in_direct_turn() -> None:
     def _router(_inp: LanguageModelInput) -> AIMessage:
         return AIMessage(
-            content=json.dumps({"mode": "direct", "reasoning": "general greeting"}),
+            content=json.dumps({"mode": "answer", "reasoning": "general greeting"}),
             usage_metadata={"input_tokens": 30, "output_tokens": 10, "total_tokens": 40},
         )
 
@@ -97,7 +97,7 @@ async def test_custom_route_planner_returns_decision_and_usage() -> None:
             config: RunnableConfig,
         ) -> tuple[RouteDecision, RunUsage]:
             del state, registry, config
-            return RouteDecision(mode="direct", reasoning="plain planner"), RunUsage()
+            return RouteDecision(mode="answer", reasoning="plain planner"), RunUsage()
 
     def _main(_inp: LanguageModelInput) -> AIMessage:
         return AIMessage(

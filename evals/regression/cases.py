@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.context.compaction import RollingSummaryCompactor
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
-from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
+from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.shared.citations.markers import select_indexed_citations
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -58,7 +58,7 @@ def _sample_registry() -> AgentRegistry:
 
 async def _eval_routing_create_page_goes_to_editor() -> bool:
     reg = _sample_registry()
-    raw = '{"mode":"delegate","targets":[{"agent":"editor_agent","instruction":"Tạo bài viết mới"}],"needs_followup":false,"reasoning":"page creation"}'
+    raw = '{"mode":"agent","targets":[{"agent":"editor_agent","instruction":"Tạo bài viết mới"}],"needs_followup":false,"reasoning":"page creation"}'
     decision = parse_routing_decision(raw, reg)
     final = DEFAULT_POLICIES.apply(
         decision,
@@ -70,26 +70,26 @@ async def _eval_routing_create_page_goes_to_editor() -> bool:
             has_delegation_token=True,
         ),
     )
-    return final.mode == "delegate" and [t.agent for t in final.targets] == ["editor_agent"]
+    return final.mode == "agent" and [t.agent for t in final.targets] == ["editor_agent"]
 
 
 async def _eval_routing_unknown_agent_falls_back_to_direct() -> bool:
     reg = _sample_registry()
-    raw = '{"mode":"delegate","targets":[{"agent":"ghost_agent","instruction":"do x"}]}'
+    raw = '{"mode":"agent","targets":[{"agent":"ghost_agent","instruction":"do x"}]}'
     decision = parse_routing_decision(raw, reg)
-    return decision.mode == "direct" and decision.targets == ()
+    return decision.mode == "answer" and decision.targets == ()
 
 
 async def _eval_routing_parallel_rag_and_web() -> bool:
     reg = _sample_registry()
     raw = (
-        '{"mode":"delegate","targets":['
+        '{"mode":"agent","targets":['
         '{"agent":"rag_agent","instruction":"read pdf"},'
         '{"agent":"web_search_agent","instruction":"search arxiv"}'
         '],"needs_followup":false}'
     )
     decision = parse_routing_decision(raw, reg)
-    return decision.mode == "delegate" and {t.agent for t in decision.targets} == {
+    return decision.mode == "agent" and {t.agent for t in decision.targets} == {
         "rag_agent",
         "web_search_agent",
     }

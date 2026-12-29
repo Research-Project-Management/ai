@@ -17,7 +17,7 @@ def _run_id(state: WorkflowState) -> str:
 
 
 def _status_for_classification(classification: ClassificationResult) -> GovernanceStatus:
-    execution = classification.execution
+    execution = classification.constraints
     if execution.disposition == "human_approval":
         return "require_approval"
     if execution.disposition == "clarify":
@@ -31,7 +31,7 @@ def admission_event(
     state: WorkflowState, classification: ClassificationResult
 ) -> GovernanceAuditEvent:
     """Create the authoritative admission decision after classification policy."""
-    execution = classification.execution
+    execution = classification.constraints
     return GovernanceAuditEvent(
         run_id=_run_id(state),
         phase="admission",
@@ -42,7 +42,6 @@ def admission_event(
             "intent": classification.task.intent,
             "confidence": classification.task.confidence,
             "risk_level": execution.risk_level,
-            "execution_mode": execution.execution_mode,
             "requires_approval": execution.requires_approval,
         },
     )
@@ -116,7 +115,7 @@ def execution_event(state: WorkflowState) -> GovernanceAuditEvent:
         reason=f"coordination status: {coordination_status}",
         metadata={
             "coordination_status": coordination_status,
-            "mode": decision.mode if decision is not None else "direct",
+            "mode": decision.mode if decision is not None else "answer",
             "targets": [target.agent for target in decision.targets]
             if decision is not None
             else [],

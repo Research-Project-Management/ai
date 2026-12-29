@@ -36,9 +36,8 @@ class _PrimaryClassifier:
         return ClassificationResult.from_flat(
             intent="research",
             domains=("library",),
-            execution_mode="delegate",
             disposition="workflow",
-            topology="sequential",
+            topology="sequence",
             confidence=0.91,
         )
 
@@ -68,9 +67,8 @@ class _WrongDelegatingClassifier:
         return ClassificationResult.from_flat(
             intent="research",
             domains=("library",),
-            execution_mode="delegate",
             disposition="workflow",
-            topology="sequential",
+            topology="sequence",
             confidence=0.99,
         )
 
@@ -110,6 +108,5 @@ async def test_high_precision_explanation_rule_precedes_semantic_classifier() ->
 
     result = await classify_input(envelope, {}, semantic_classifier=classifier)
 
-    assert result.execution.execution_mode == "direct"
-    assert result.execution.disposition == "direct"
+    assert result.constraints.disposition == "answer"
     assert classifier.calls == 0

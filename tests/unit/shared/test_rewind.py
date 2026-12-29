@@ -35,7 +35,7 @@ def _build_test_graph() -> tuple[Any, MemorySaver]:
 
     def _route(_msgs: Any) -> AIMessage:
 
-        return AIMessage(content='{"mode":"direct","targets":[]}')
+        return AIMessage(content='{"mode":"answer","targets":[]}')
 
     graph = build_root_graph(registry=AgentRegistry(),
         default_llm=RunnableLambda(_reply),

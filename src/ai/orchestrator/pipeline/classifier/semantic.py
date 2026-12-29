@@ -7,7 +7,7 @@ from typing import Any, Protocol
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.prompting.classifier_prompt import build_classification_messages
+from ai.orchestrator.prompting.classifier import build_classification_messages
 from ai.shared.contracts.classification import (
     ClassificationContext,
     ClassificationResult,
@@ -38,27 +38,21 @@ class LLMSemanticClassifier:
     def _normalize_enum_aliases(payload: Mapping[str, Any]) -> dict[str, Any]:
         """Normalize common provider synonyms before validating the strict contract."""
         normalized = dict(payload)
-        execution = dict(normalized.get("execution") or {})
+        execution = dict(normalized.get("constraints") or {})
         aliases = {
-            "execution_mode": {
-                "direct_response": "direct",
-                "single_step": "direct",
-                "multi_agent": "delegate",
-                "workflow": "delegate",
-            },
             "disposition": {
-                "execute": "direct",
-                "direct_response": "direct",
-                "single_agent": "direct",
+                "execute": "answer",
+                "direct_response": "answer",
+                "single_agent": "answer",
             },
             "topology": {
-                "direct_response": "direct",
+                "direct_response": "answer",
                 "single_agent": "single",
-                "multi_agent": "hybrid",
-                "hierarchical": "hybrid",
-                "iterative": "hybrid",
-                "tree": "hybrid",
-                "review_loop": "hybrid",
+                "multi_agent": "sequence",
+                "hierarchical": "sequence",
+                "iterative": "sequence",
+                "tree": "sequence",
+                "review_loop": "sequence",
             },
             "complexity": {"low": "simple", "medium": "moderate", "high": "complex"},
             "risk_level": {

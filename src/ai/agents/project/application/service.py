@@ -60,6 +60,7 @@ class ProjectApplication:
         """Hydrate active project metadata, workflow states, members, and labels into state updates."""
         raw_ctx = dict(state.get("raw_context") or {})
         space_id = str(state.get("space_id") or raw_ctx.get("space_id") or "").strip()
+        space_type = str(state.get("space_type") or raw_ctx.get("space_type") or "").strip().lower()
         user_id = str(state.get("user_id") or raw_ctx.get("user_id") or "").strip()
         space_id = space_id or None
 
@@ -73,28 +74,29 @@ class ProjectApplication:
                 projects = []
             runtime.projects = projects
 
-        if not space_id and len(projects) == 1:
-            space_id = projects[0].id
-
         active_project: ProjectSummary | None = None
         states: list[WorkflowState] = []
         members: list[ProjectMember] = []
         labels: list[ProjectLabel] = []
 
-        if space_id:
+        if space_id and space_type != "personal":
             active_project = next(
-                (p for p in projects if p.id == space_id or p.identifier == space_id),
+                (p for p in projects if p.space_id == space_id),
                 None,
             )
             try:
                 if active_project is None:
-                    active_project = await self.gateway.projects.get_project(space_id)
-                space_id = active_project.id or space_id
-                states, members, labels = await asyncio.gather(
-                    self.gateway.projects.list_workflow_states(space_id),
-                    self.gateway.projects.list_members(space_id, limit=100),
-                    self.gateway.projects.list_labels(space_id),
-                )
+                    logger.warning(
+                        "project_agent hydration: no project is associated with Space '%s'",
+                        space_id,
+                    )
+                else:
+                    space_id = active_project.space_id or space_id
+                    states, members, labels = await asyncio.gather(
+                        self.gateway.projects.list_workflow_states(space_id),
+                        self.gateway.projects.list_members(active_project.id, limit=100),
+                        self.gateway.projects.list_labels(space_id),
+                    )
             except (ProjectGatewayError, TimeoutError, OSError) as exc:
                 logger.warning("project_agent hydration failed for project %s: %s", space_id, exc)
 

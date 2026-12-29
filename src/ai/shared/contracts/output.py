@@ -137,7 +137,7 @@ class AIResponse(BaseModel):
     status: Literal["completed", "interrupted", "error"]
     stance: AnswerStance | None = None
     summary: str = ""
-    route: str = "direct"
+    route: str = "answer"
     outcome: str = "completed"
     blocks: list[AnswerBlock] = Field(default_factory=list)
     claims: list[AnswerClaim] = Field(default_factory=list)

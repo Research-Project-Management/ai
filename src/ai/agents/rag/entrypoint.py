@@ -137,6 +137,32 @@ def build_rag_agent_definition(
         if active_source_ids:
             source_ids = active_source_ids
             attached_empty = False
+        if (
+            context.get("corpus_ready") is False
+            and not source_ids
+            and not hydration.viewport_passages
+        ):
+            missing = "Space corpus is empty or has not been indexed"
+            return AgentResult(
+                agent=AGENT_NAME,
+                content=ABSTENTION_RESPONSE,
+                status="ok",
+                artifacts={
+                    "abstained": True,
+                    "answer_outcome": "insufficient",
+                    "evidence_verdict": "insufficient",
+                    "release_decision": "abstain",
+                    "corpus_ready": False,
+                    "missing_info": missing,
+                },
+                evidence_set=EvidenceSet(
+                    task_id=str(state.get("active_task_id") or "rag:turn"),
+                    status="insufficient",
+                    items=(),
+                    missing=(missing,),
+                ),
+                is_final=True,
+            )
         if attached_empty and not hydration.viewport_passages:
             return AgentResult(
                 agent=AGENT_NAME,

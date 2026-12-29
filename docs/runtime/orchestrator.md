@@ -11,15 +11,16 @@ node happens to call it.
 | `context/` | Context windows, compaction, memory curation, query extraction, and context rendering |
 | `governance/` | Admission/routing policy, output policies, integrity guards, and execution quality controls |
 | `pipeline/` | All LangGraph nodes and their node-local implementations, arranged by execution flow |
-| `prompting/` | Prompt builders (`*_prompt.py`, `prompts.py`) for direct and planner workflows |
-| `runtime/` | Task execution policies (`policies.py`) and round/plan lifecycle (`round.py`) |
+| `prompting/` | Prompt builders for classifier, supervisor, answer, context, and synthesis |
+| `pipeline/execution/` | Dispatch, answer/tool execution, specialist workers, and round joins |
 
 ## Root files
 
 - `graph.py` assembles and compiles the LangGraph graph.
 - `composition.py` owns the orchestrator extension bundle used to inject optional
   runtime integrations into the node container.
-- Prompt builders live in `prompting/prompts.py`; governance policies live in
+- Prompt builders live as one file per node under `prompting/`; shared render helpers live in
+  `prompting/sections.py`. Governance policies live in
   `governance/`. Import these canonical modules directly.
 
 ## Dependency direction
@@ -27,7 +28,7 @@ node happens to call it.
 ```text
 graph ───> pipeline
    │
-   ├── context / prompting / runtime
+   ├── context / prompting / execution
    ├── governance policies and guards
    └── shared contracts
 
@@ -39,9 +40,11 @@ contracts (including `shared/contracts/routing/delegation.py` for
 `DelegationPlan` and `ExecutionTopology`); do not add a second state or routing
 contract under `orchestrator/`.
 
-`runtime/` is the execution kernel, not a second graph engine. The LangGraph
-graph owns workflow routing; runtime contracts record the durable run phase and
-the execution seams around dispatch, rounds, completion, and recovery policies.
+`pipeline/execution/` is the private execution kernel, not a second root graph.
+The LangGraph root owns control-plane routing; execution modules own dispatch,
+answer/tool loops, specialist workers, round joins, and recovery policies.
+Durable runtime contracts live in `shared/contracts/workflow/runtime/`, while
+runtime lifecycle transitions live in `shared/workflow/lifecycle.py`.
 
 ## Runtime lifecycle
 
@@ -76,13 +79,12 @@ responses fail immediately.
 
 ## Placement rules
 
-- The graph exposes `initializer`, `classifier`, `supervisor`, `direct`,
-  `direct_tools`, `synthesizer`, `validator`, and conditional `termination`
-  nodes. Implementations live in focused modules or subpackages.
+- The graph exposes `initializer`, `classifier`, `supervisor`, `execution`,
+  `synthesizer`, and `validator`. Answer, tool, specialist, and round-join
+  nodes are private to `pipeline/execution/`.
 - `classifier/` owns classification and bounded context planning.
-- `planner/` owns deterministic fast routing, supervisor planning, and
-  delegation-plan validation.
-- `executor/` owns direct response and direct tool invocation.
+- `supervisor/` owns deterministic routing, planning, and route validation.
+- `execution/` owns dispatch, answer/tool loops, specialist workers, and round joins.
 - `nodes.py` owns the dependency-injected node container; `graph.py` remains the
   composition root that wires the StateGraph.
 - Policy implementation belongs in `governance/`: `admission.py` normalizes
@@ -90,7 +92,7 @@ responses fail immediately.
   protect execution/output. The classifier node invokes admission policy
   directly; there is no separate `policy_gate` graph node.
 - Classification is intentionally split into three standard control-plane
-  concepts: `TaskUnderstanding` describes the request, `ExecutionDecision`
+  concepts: `TaskUnderstanding` describes the request, `ExecutionConstraints`
   applies policy, and `RouteDecision` selects the executable route. The first
   two are grouped in `shared/contracts/classification.py`; the route remains
   in `shared/contracts/routing/decision.py`.
@@ -102,6 +104,5 @@ responses fail immediately.
 - Deterministic classification is the default primary path. Optional LLM semantic
   classification is enabled explicitly and falls back to deterministic rules when
   unavailable or invalid; hard preflight/policy checks remain deterministic.
-- `coordinator.py` is an execution boundary invoked from the planner dispatch
-  edge. It validates a delegation plan without adding a redundant graph
-  superstep; specialist invocation remains in `specialist.py`.
+- `dispatcher.py` is the execution boundary invoked from the supervisor route.
+  It dispatches the canonical route without adding a redundant root graph node.

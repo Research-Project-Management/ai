@@ -3,12 +3,12 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from ai.orchestrator.pipeline.synthesizer.synthesis import find_output_conflicts
-from ai.orchestrator.runtime.round import (
-    build_delegation_plan,
+from ai.orchestrator.pipeline.execution.round import (
     plan_completion_status,
     planned_targets,
 )
+from ai.orchestrator.pipeline.supervisor.delegation import build_delegation_plan
+from ai.orchestrator.pipeline.synthesizer.synthesis import find_output_conflicts
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.handoff import AgentHandoff, EvidenceItem
 from ai.shared.contracts.agents.result import AgentResult
@@ -75,7 +75,7 @@ def test_completed_handoff_rejects_missing_evidence() -> None:
 def test_routing_decision_becomes_runtime_delegation_plan() -> None:
     plan = build_delegation_plan(
         RouteDecision(
-            mode="delegate",
+            mode="agent",
             plan_summary="Return a cited comparison",
             targets=(
                 AgentTaskAssignment(

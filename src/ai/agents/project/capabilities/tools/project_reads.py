@@ -93,12 +93,12 @@ async def handle_list_projects(
 async def handle_get_project_overview(
     runtime: ProjectToolRuntime, args: ProjectRefArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_space_id(args.space_id)
-    if err or not pid:
+    space_id, err = await runtime.resolve_space_id(args.space_id)
+    if err or not space_id:
         return ProjectToolResult(tool="get_project_overview", status="error", error=err)
     overview, milestones = await asyncio.gather(
-        runtime.gateway.projects.get_project_overview(pid),
-        runtime.fetch_milestones_safe(pid),
+        runtime.gateway.projects.get_project_overview(space_id),
+        runtime.fetch_milestones_safe(space_id),
     )
     data = overview.model_dump(mode="json")
     data["milestones"] = milestones
@@ -112,22 +112,25 @@ async def handle_get_project_overview(
 async def handle_list_members(
     runtime: ProjectToolRuntime, args: ListMembersArgs
 ) -> ProjectToolResult:
-    pid, err = await runtime.resolve_space_id(args.space_id)
-    if err or not pid:
+    space_id, err = await runtime.resolve_space_id(args.space_id)
+    if err or not space_id:
         return ProjectToolResult(tool="list_members", status="error", error=err)
+    project_id, project_err = await runtime.resolve_project_id(space_id)
+    if project_err or not project_id:
+        return ProjectToolResult(tool="list_members", status="error", error=project_err)
     members = await runtime.gateway.projects.list_members(
-        pid,
+        project_id,
         role=args.role,
         search=args.search,
         limit=100,
     )
     if not args.role and not args.search:
-        runtime.members_by_space[pid] = list(members)
+        runtime.members_by_space[space_id] = list(members)
     return ProjectToolResult(
         tool="list_members",
         status="ok",
         data={
-            "space_id": pid,
+            "space_id": space_id,
             "total": len(members),
             "members": [m.model_dump(mode="json") for m in members],
         },

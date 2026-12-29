@@ -62,22 +62,22 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
     step = {"n": 0}
     plan_steps: list[dict[str, Any]] = [
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "rag", "instruction": "Read and synthesize 5 documents"}],
             "needs_followup": True,
         },
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "project", "instruction": "Break findings into project tasks"}],
             "needs_followup": True,
         },
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "editor", "instruction": "Draft research article section"}],
             "needs_followup": True,
         },
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "editor", "instruction": "Verify citations and finalize draft"}],
             "needs_followup": False,
         },

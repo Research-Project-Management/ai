@@ -47,7 +47,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("obs-test-key"),
         ),
-        default_llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
+        llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
@@ -613,7 +613,7 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     cfg = LLMConfig(
         api_key=SecretStr("sk-test"),
         model="gemini-2.5-flash",
-        agent_model="deepseek-v3.2",
+        execution_model="deepseek-v3.2",
     )
     metrics = LLMCallMetrics()
 
@@ -629,7 +629,7 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     agent_proxy = ContextAwareChatRunnable(
         cast(ChatRunnable, _StubTarget()),
         config=cfg,
-        role="agent",
+        role="execution",
         metrics=metrics,
     )
     chunks = [chunk.content async for chunk in agent_proxy.astream("ping")]

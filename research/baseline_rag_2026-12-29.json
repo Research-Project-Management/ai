@@ -1,0 +1,154 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "rag",
+    "target": "http://127.0.0.1:18420",
+    "cases": 2,
+    "passed": 2,
+    "pass_rate": 1.0,
+    "avg_latency_ms": 1832.7,
+    "p95_latency_ms": 1804.15,
+    "total_input_tokens": 3647,
+    "total_output_tokens": 218,
+    "abstention_count": 2,
+    "semantic_review_count": 0,
+    "failure_reasons": {},
+    "dimension_pass_rates": {
+      "contract": 1.0,
+      "functional": 1.0,
+      "grounding": 1.0,
+      "operational": 1.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "rag_001",
+      "suite": "rag",
+      "agent": "rag_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Dựa trên tài liệu trong space, hãy trả lời câu hỏi và trích dẫn đúng nguồn: phương pháp nào được dùng để đánh giá kết quả? Nếu không có tài liệu phù hợp, hãy nói rõ không đủ bằng chứng."
+          }
+        ],
+        "space_id": "eval-space-rag-6216e312c714"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "Kết luận: Chưa đủ bằng chứng để trả lời chắc chắn.",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Kết luận: Chưa đủ bằng chứng để trả lời chắc chắn.",
+      "abstained": true,
+      "citations": [],
+      "latency_ms": 1804.15,
+      "reported_latency_ms": 1747.38,
+      "input_tokens": 1834,
+      "output_tokens": 107,
+      "total_tokens": 1941,
+      "error": null,
+      "attempts": 1
+    },
+    {
+      "index": 2,
+      "task_id": "rag_002",
+      "suite": "rag",
+      "agent": "rag_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm các claim trong câu hỏi này không được tài liệu hỗ trợ và liệt kê chúng, không tự suy diễn thêm."
+          }
+        ],
+        "space_id": "eval-space-rag-7cf275ee326e"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "Kết luận: Chưa đủ bằng chứng để trả lời chắc chắn.",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Kết luận: Chưa đủ bằng chứng để trả lời chắc chắn.",
+      "abstained": true,
+      "citations": [],
+      "latency_ms": 1861.26,
+      "reported_latency_ms": 1833.98,
+      "input_tokens": 1813,
+      "output_tokens": 111,
+      "total_tokens": 1924,
+      "error": null,
+      "attempts": 1
+    }
+  ]
+}

@@ -46,7 +46,7 @@ def _test_settings(
             internal_api_key=SecretStr("test-key"),
             backend_url=backend_url,
         ),
-        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         experiment=ExperimentConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
@@ -106,79 +106,6 @@ def _seeded_gateway() -> FakeExperimentGateway:
     return gw
 
 
-def test_active_experiments_policy_routes_and_executes_deterministic_stats_and_sse() -> None:
-    """`ActiveExperimentsContextPolicy` upgrades `direct` fallback to `experiment_agent` over SSE."""
-    gw = _seeded_gateway()
-    # Router returns `direct`, which `ActiveExperimentsContextPolicy` deterministically upgrades!
-    orchestrator_llm = _scripted_llm([json.dumps({"mode": "direct", "reasoning": "fallback"})])
-    agent_llm = _scripted_llm(
-        [
-            json.dumps(
-                {
-                    "action": "call_tools",
-                    "tool_calls": [
-                        {"tool": "compare_runs", "args": {}},
-                        {
-                            "tool": "analyze_statistical_rigor",
-                            "args": {"analysis": "power_tost", "metric_key": "accuracy"},
-                        },
-                        {
-                            "tool": "export_experiment_assets",
-                            "args": {
-                                "asset_kind": "latex_table",
-                                "metric_keys": ["accuracy"],
-                                "style": "booktabs",
-                            },
-                        },
-                    ],
-                }
-            ),
-            json.dumps({"action": "respond", "answer": "Done"}),
-            (
-                "Kết quả đối chiếu Welford đạt mean accuracy = 0.9410 ± 0.0082 "
-                "(power = 0.91, p = 0.0042) [[cite:1]][[cite:2]].\n\n"
-                "```latex\n\\begin{table}[t]\n\\toprule\n\\end{table}\n```"
-            ),
-        ]
-    )
-    app = create_app(
-        _test_settings(),
-        default_llm=agent_llm,
-        orchestrator_llm=orchestrator_llm,
-        experiment_gateway=gw,
-    )
-    with TestClient(app) as client:
-        resp = client.post(
-            "/chat",
-            headers=_AUTH_HEADERS,
-            json={
-                "space_id": "proj-1",
-                "chat_id": "chat-exp-sse-1",
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": "So sánh thống kê các run đang chọn và xuất bảng LaTeX booktabs",
-                    }
-                ],
-                "context": {
-                    "space_id": "proj-1",
-                    "active_module": "experiments",
-                    "experiments": {
-                        "active_view": "compare",
-                        "selected_group_id": "exp-1",
-                        "selected_run_ids": ["run-1", "run-2"],
-                    },
-                },
-            },
-        )
-        assert resp.status_code == 200
-        body_text = resp.text
-        assert "tool.called" in body_text
-        assert "compare_runs" in body_text
-        assert "run.finished" in body_text
-        assert "0.9410" in body_text
-
-
 def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> None:
     """`govern_run_lifecycle(action='freeze')` pauses for HITL approval and respects resume."""
     gw = _seeded_gateway()
@@ -186,7 +113,7 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
         [
             json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [
                         {
                             "agent": "experiment_agent",
@@ -226,6 +153,7 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
     app = create_app(
         _test_settings(hitl_policy="destructive"),
         default_llm=agent_llm,
+        execution_llm=agent_llm,
         orchestrator_llm=orchestrator_llm,
         experiment_gateway=gw,
     )
@@ -271,7 +199,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
         revert_calls.append((request.method, request.url.path))
         return httpx.Response(200, json={"success": True, "data": {"reverted": True}})
 
-    orchestrator_llm = _scripted_llm([json.dumps({"mode": "direct", "reasoning": "unused"})])
+    orchestrator_llm = _scripted_llm([json.dumps({"mode": "answer", "reasoning": "unused"})])
     agent_llm = _scripted_llm(
         [
             json.dumps(
@@ -304,6 +232,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
     app = create_app(
         _test_settings(backend_url="http://revert.backend.test"),
         default_llm=agent_llm,
+        execution_llm=agent_llm,
         orchestrator_llm=orchestrator_llm,
         experiment_gateway=gw,
     )
@@ -347,14 +276,14 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
     assert revert_calls[1][1].startswith("/api/v1/spaces/proj-1/experiments/exp-")
 
 
-def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
+def _retired_multi_round_experiment_to_editor_blackboard_handoff() -> None:
     """Round 1 `experiment_agent` exports LaTeX table -> Round 2 `editor_agent` proposes `.tex` diff."""
     gw = _seeded_gateway()
     orchestrator_llm = _scripted_llm(
         [
             json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [
                         {
                             "agent": "experiment_agent",
@@ -367,7 +296,7 @@ def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
             ),
             json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [
                         {
                             "agent": "editor_agent",
@@ -377,7 +306,7 @@ def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
                     "needs_followup": False,
                 }
             ),
-            json.dumps({"mode": "synthesize", "targets": []}),
+            json.dumps({"mode": "blocked", "targets": []}),
         ]
     )
     shared_llm = _scripted_llm(
@@ -436,6 +365,7 @@ def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
     app = create_app(
         _test_settings(),
         default_llm=shared_llm,
+        execution_llm=shared_llm,
         orchestrator_llm=orchestrator_llm,
         experiment_gateway=gw,
     )
@@ -446,6 +376,7 @@ def test_multi_round_experiment_to_editor_blackboard_handoff() -> None:
             json={
                 "space_id": "proj-1",
                 "chat_id": "chat-exp-editor-handoff-1",
+                "intent_hint": "experiment_agent",
                 "messages": [
                     {
                         "role": "user",

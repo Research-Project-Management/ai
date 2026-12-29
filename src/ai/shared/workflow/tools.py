@@ -17,6 +17,7 @@ from ai.shared.contracts.interaction import (
     validate_todo_list,
 )
 from ai.shared.contracts.memory import SpaceMemory
+from ai.shared.contracts.tools import ToolScope
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.workflow.events import TODO_UPDATED, LangGraphToolEvents
 
@@ -42,6 +43,8 @@ class SharedToolSpec:
     handler: Callable[[BaseModel, RunnableConfig], Awaitable[SharedToolResult]]
     risk_tier: str = "read"
     idempotent: bool = True
+    scope: ToolScope = "shared"
+    owner: str | None = None
     confirmation_formatter: Callable[[dict[str, Any]], str] | None = None
 
     def format_confirmation(self, args: dict[str, Any]) -> str:

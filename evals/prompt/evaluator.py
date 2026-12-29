@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ai.orchestrator.prompting.prompts import build_direct_system_prompt
+from ai.orchestrator.prompting.answer import build_answer_system_prompt
 
 _DEFAULT_CASES = Path(__file__).with_name("cases.jsonl")
 
@@ -76,7 +76,7 @@ def load_cases(path: Path = _DEFAULT_CASES) -> tuple[PromptContractCase, ...]:
 
 def evaluate_case(case: PromptContractCase) -> PromptContractResult:
     """Render one direct prompt and check deterministic contract fragments."""
-    rendered = build_direct_system_prompt(
+    rendered = build_answer_system_prompt(
         case.context,
         visible_tools=case.visible_tools,
     )

@@ -14,6 +14,9 @@ from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.knowledge import Embedder
 from ai.shared.llm.errors import classify_upstream_failure
+from ai.shared.resilience.circuit_breaker import CircuitBreaker
+from ai.shared.resilience.contracts import CircuitBreakerConfig, CircuitOpenError
+from ai.shared.resilience.tool_runner import execute_tool_safely
 
 logger = logging.getLogger(__name__)
 _TOKEN_RE = re.compile(r"\w+")
@@ -21,6 +24,8 @@ _QUERY_CACHE_CAPACITY = 256
 
 def _can_failover_embedder(exc: Exception) -> bool:
     """Allow transient provider errors and local-provider runtime outages only."""
+    if isinstance(exc, CircuitOpenError):
+        return True
     if classify_upstream_failure(exc).retryable:
         return True
     # Local TEI/Ollama adapters commonly surface overload as RuntimeError without status.
@@ -77,10 +82,13 @@ class OpenAICompatibleEmbedder:
         batch_size: int = 16,
         max_input_chars: int = 0,
         send_dimensions: bool = False,
+        circuit_breaker: CircuitBreaker | None = None,
     ) -> None:
         self._dimensions = dimensions
         self._max_input_chars = max_input_chars
+        self._timeout = timeout
         self._query_cache: OrderedDict[str, list[float]] = OrderedDict()
+        self._circuit_breaker = circuit_breaker
         self._client = OpenAIEmbeddings(
             model=model,
             dimensions=dimensions if send_dimensions else None,
@@ -105,7 +113,15 @@ class OpenAICompatibleEmbedder:
         if not texts:
             return []
         prepared = [self._prepare_text(t) for t in texts]
-        return await self._client.aembed_documents(prepared)
+        return await execute_tool_safely(
+            self._client.aembed_documents,
+            prepared,
+            timeout_seconds=self._timeout,
+            total_timeout_seconds=self._timeout,
+            max_retries=0,
+            circuit_breaker=self._circuit_breaker,
+            tool_name="embedding_documents",
+        )
 
     async def embed_query(self, text: str) -> list[float]:
         prepared = self._prepare_text(text)
@@ -113,7 +129,15 @@ class OpenAICompatibleEmbedder:
         if cached is not None:
             self._query_cache.move_to_end(prepared)
             return list(cached)
-        vec = await self._client.aembed_query(prepared)
+        vec = await execute_tool_safely(
+            self._client.aembed_query,
+            prepared,
+            timeout_seconds=self._timeout,
+            total_timeout_seconds=self._timeout,
+            max_retries=0,
+            circuit_breaker=self._circuit_breaker,
+            tool_name="embedding_query",
+        )
         self._query_cache[prepared] = vec
         if len(self._query_cache) > _QUERY_CACHE_CAPACITY:
             self._query_cache.popitem(last=False)
@@ -187,6 +211,14 @@ def build_embedder(
         batch_size=embedding_cfg.batch_size,
         max_input_chars=embedding_cfg.max_input_chars,
         send_dimensions=embedding_cfg.should_send_dimensions(),
+        circuit_breaker=CircuitBreaker(
+            "embedding.primary",
+            CircuitBreakerConfig(
+                failure_threshold=embedding_cfg.circuit_failure_threshold,
+                recovery_timeout_seconds=embedding_cfg.circuit_recovery_seconds,
+                half_open_max_calls=embedding_cfg.circuit_half_open_max_calls,
+            ),
+        ),
     )
 
     if embedding_cfg.has_fallback:
@@ -205,6 +237,14 @@ def build_embedder(
             batch_size=embedding_cfg.batch_size,
             max_input_chars=embedding_cfg.max_input_chars,
             send_dimensions=embedding_cfg.should_send_dimensions(fb_model),
+            circuit_breaker=CircuitBreaker(
+                "embedding.fallback",
+                CircuitBreakerConfig(
+                    failure_threshold=embedding_cfg.circuit_failure_threshold,
+                    recovery_timeout_seconds=embedding_cfg.circuit_recovery_seconds,
+                    half_open_max_calls=embedding_cfg.circuit_half_open_max_calls,
+                ),
+            ),
         )
         return FallbackEmbedder(primary=primary, fallback=secondary)
 

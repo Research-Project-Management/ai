@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
+from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -93,7 +93,7 @@ async def test_dynamic_sharded_parallel_fanout_for_same_specialist() -> None:
     """Orchestrator supports sharding one specialist into multiple concurrent slices."""
     raw_plan = json.dumps(
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [
                 {
                     "agent": "rag_agent",
@@ -169,12 +169,12 @@ async def test_blackboard_preserves_verified_ids_when_enabled_vs_ablated() -> No
 
     plans = [
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "rag_agent", "instruction": "Find theorem"}],
             "needs_followup": True,
         },
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "editor_agent", "instruction": "Write theorem into page"}],
             "needs_followup": False,
         },
@@ -324,12 +324,12 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
 
     plans = [
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "rag_agent", "instruction": "Read private roadmap"}],
             "needs_followup": True,
         },
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "web_search_agent", "instruction": "Search public baseline"}],
             "needs_followup": False,
         },
@@ -433,12 +433,12 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
 
         plans = [
             {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [{"agent": "rag_agent", "instruction": "Query timed-out index"}],
                 "needs_followup": False,
             },
             {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [{"agent": "library_agent", "instruction": "Fallback metadata list"}],
                 "needs_followup": False,
             },
@@ -510,7 +510,7 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
                 return AIMessage(
                     content=json.dumps(
                         {
-                            "mode": "delegate",
+                            "mode": "agent",
                             "targets": [{"agent": "rag_agent", "instruction": "Summarize paper"}],
                             "plan_summary": "1) rag_agent -> 2) project_agent",
                             "needs_followup": False,
@@ -520,7 +520,7 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "project_agent", "instruction": "Create follow-up task"}
                         ],

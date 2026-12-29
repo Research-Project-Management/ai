@@ -35,7 +35,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        default_llm=LLMConfig(
+        llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform"),
             model="gemini-2.5-flash",
@@ -100,7 +100,6 @@ class _RoutingLLM:
                 '{"task":{"intent":"answer","domains":[],"capabilities":[],'
                 '"ambiguity":"low","oos_status":"in_scope","missing_slots":[],'
                 '"classification_evidence":["test_router"],"confidence":1.0},'
-                '"execution":{"execution_mode":"direct","disposition":"direct",'
                 '"topology":"single","complexity":"simple","risk_level":"read",'
                 '"requires_evidence":false,"requires_approval":false}}'
             )

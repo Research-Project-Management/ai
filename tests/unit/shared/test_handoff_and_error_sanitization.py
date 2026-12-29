@@ -296,7 +296,7 @@ async def test_redis_stream_close_retries_once_and_drains_over_100_tail_events()
 
 
 def test_handoff_bounds_and_sanitize_error_message_and_reserved_node_names() -> None:
-    assert "direct_tools" in RESERVED_NODE_NAMES
+    assert "tool_runner" in RESERVED_NODE_NAMES
     sanitized = sanitize_error_message("Failure {'detail': '<script>'} " + ("x" * 200))
     assert len(sanitized) <= 150
     assert "{" not in sanitized and "<" not in sanitized
@@ -362,7 +362,7 @@ async def test_enter_infra_shares_single_postgres_pool(monkeypatch: pytest.Monke
 
     settings = Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("k")),
-        default_llm=LLMConfig(api_keys=SecretStr("sk-1")),
+        llm=LLMConfig(api_keys=SecretStr("sk-1")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_pool"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("postgresql://u:p@localhost:5432/flux")),

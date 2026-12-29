@@ -1,0 +1,160 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "experiment",
+    "target": "http://127.0.0.1:18420",
+    "cases": 2,
+    "passed": 1,
+    "pass_rate": 0.5,
+    "avg_latency_ms": 18624.81,
+    "p95_latency_ms": 7055.17,
+    "total_input_tokens": 3673,
+    "total_output_tokens": 1003,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "ReadError: ": 3
+    },
+    "dimension_pass_rates": {
+      "contract": 0.5,
+      "functional": 0.5,
+      "grounding": 1.0,
+      "operational": 0.5
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "experiment_001",
+      "suite": "experiment",
+      "agent": "experiment_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Kiểm tra trạng thái run gần nhất của experiment hiện tại và báo metric chính, không thay đổi dữ liệu."
+          }
+        ],
+        "space_id": "eval-space-experiment-c403ed6a4927"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "Hiện tại, tôi không có công cụ để kiểm tra trạng thái run của experiment hay truy xuất các metric trong không gian làm việc này.",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Hiện tại, tôi không có công cụ để kiểm tra trạng thái run của experiment hay truy xuất các metric trong không gian làm việc này.",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 30194.46,
+      "reported_latency_ms": 30115.41,
+      "input_tokens": 3673,
+      "output_tokens": 1003,
+      "total_tokens": 4676,
+      "error": null,
+      "attempts": 1
+    },
+    {
+      "index": 2,
+      "task_id": "experiment_002",
+      "suite": "experiment",
+      "agent": "experiment_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "ReadError: ",
+        "ReadError: ",
+        "ReadError: "
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "ReadError: "
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "ReadError: "
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "ReadError: "
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "So sánh hai run được chỉ định, nêu run tốt hơn theo metric đã chọn và giải thích nếu metric bị thiếu."
+          }
+        ],
+        "space_id": "eval-space-experiment-bf3756da314c"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": null,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 7055.17,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "ReadError: ",
+      "attempts": 1
+    }
+  ]
+}

@@ -93,7 +93,7 @@ async def test_delete_and_rewind_thread_return_409_when_thread_busy_and_use_get_
     graph = build_root_graph(registry=AgentRegistry(),
         default_llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
         orchestrator_llm=RunnableLambda(
-            lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')
+            lambda _m: AIMessage(content='{"mode":"answer","targets":[]}')
         ),
         checkpointer=saver,
     )
@@ -438,7 +438,7 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
 
     cfg = Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("k")),
-        default_llm=LLMConfig(api_keys=SecretStr("sk-test")),
+        llm=LLMConfig(api_keys=SecretStr("sk-test")),
         ingestion=IngestionConfig(max_concurrency=2, max_queue_size=10),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),

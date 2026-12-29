@@ -7,7 +7,7 @@ import re
 from ai.shared.contracts.classification import (
     ClassificationContext,
     ClassificationResult,
-    ExecutionDecision,
+    ExecutionConstraints,
 )
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.topology import resolve_admission
@@ -66,7 +66,7 @@ def apply_input_policy(
     """Normalize approval and ambiguity signals before planning begins."""
     execution_updates: dict[str, object] = {}
     task_updates: dict[str, object] = {}
-    decision = result.execution
+    decision = result.constraints
     task = result.task
     remaining_slots = task.missing_slots
     slots_cleared_by_context = False
@@ -93,18 +93,15 @@ def apply_input_policy(
         execution_updates["clarification_reason"] = (
             decision.clarification_reason or "Additional task details are required before execution"
         )
-        execution_updates["execution_mode"] = "synthesize"
         execution_updates["disposition"] = "clarify"
     elif slots_cleared_by_context and decision.disposition == "clarify":
         execution_updates["clarification_reason"] = None
         execution_updates["clarification_question"] = None
         if decision.risk_level in {"write", "destructive"}:
-            execution_updates["execution_mode"] = "delegate"
             execution_updates["disposition"] = "human_approval"
-        elif decision.execution_mode == "direct":
-            execution_updates["disposition"] = "direct"
+        elif decision.disposition == "answer":
+            execution_updates["disposition"] = "answer"
         else:
-            execution_updates["execution_mode"] = "delegate"
             execution_updates["disposition"] = "workflow"
     if decision.risk_level in {"write", "destructive"}:
         execution_updates["requires_approval"] = True
@@ -113,16 +110,15 @@ def apply_input_policy(
     effective_approval = bool(
         execution_updates.get("requires_approval", decision.requires_approval)
     )
-    effective_mode = str(execution_updates.get("execution_mode", decision.execution_mode))
-    if effective_approval and effective_mode == "direct":
-        execution_updates["execution_mode"] = "delegate"
+    if effective_approval and decision.disposition == "answer":
+        execution_updates["disposition"] = "human_approval"
     if not execution_updates and not task_updates:
         return result
     updated_task = task.model_copy(update=task_updates) if task_updates else task
     updated_execution = (
         decision.model_copy(update=execution_updates) if execution_updates else decision
     )
-    return result.model_copy(update={"task": updated_task, "execution": updated_execution})
+    return result.model_copy(update={"task": updated_task, "constraints": updated_execution})
 
 
 def is_blocking_clarification(classification: ClassificationResult | None) -> bool:
@@ -132,9 +128,9 @@ def is_blocking_clarification(classification: ClassificationResult | None) -> bo
     with sensible defaults. Blocking is reserved for: sub-threshold confidence, write or
     destructive risk without a resolved target, and evidence retrieval without a subject.
     """
-    if classification is None or resolve_admission(classification.execution.disposition) != "clarify":
+    if classification is None or resolve_admission(classification.constraints.disposition) != "clarify":
         return False
-    execution = classification.execution
+    execution = classification.constraints
     task = classification.task
     return bool(
         task.confidence < 0.5
@@ -145,7 +141,7 @@ def is_blocking_clarification(classification: ClassificationResult | None) -> bo
 
 def apply_classification_to_routing(
     route: RouteDecision,
-    execution: ExecutionDecision | None,
+    execution: ExecutionConstraints | None,
 ) -> RouteDecision:
     """Carry input risk and approval requirements into the executable route."""
     if execution is None:

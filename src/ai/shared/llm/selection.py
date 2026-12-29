@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.model_binding import ModelBindingRole, ResolvedModelBinding
 from ai.shared.llm.catalog import resolve_catalog_entry, resolve_context_window
-from ai.shared.llm.factory import resolve_role_model
+from ai.shared.llm.factory import ModelRole, resolve_role_model
 from ai.shared.llm.override import LLMOverride
 
 
@@ -19,8 +19,9 @@ def resolve_model_binding(
     user_selected: bool,
 ) -> ResolvedModelBinding:
     """Resolve model/provider metadata without copying secrets into request state."""
+    resolved_role: ModelRole = "execution" if role == "agent" else role
     model = (override.model.strip() if override is not None else "") or resolve_role_model(
-        config, role, None
+        config, resolved_role, None
     )
     if override is not None and override.is_byok:
         base_url = override.base_url.strip() or config.base_url.strip()

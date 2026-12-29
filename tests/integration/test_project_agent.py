@@ -75,7 +75,7 @@ def _test_settings(
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         project=ProjectConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
@@ -1055,7 +1055,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
     fake_gw = InMemoryFakeProjectGateway()
     router_json = json.dumps(
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [
                 {"agent": "project_agent", "instruction": "List work items and audit health"}
             ],

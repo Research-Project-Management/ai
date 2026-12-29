@@ -81,7 +81,7 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "rag_agent", "instruction": "Đọc tài liệu đính kèm"},
                             {"agent": "library_agent", "instruction": "Tra danh mục trích dẫn"},
@@ -100,7 +100,7 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {
                                 "agent": "experiment_agent",
@@ -115,14 +115,14 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "editor_agent", "instruction": "Chèn bảng kết quả vào bài"}
                         ],
                     }
                 )
             )
-        return AIMessage(content=json.dumps({"mode": "synthesize"}))
+        return AIMessage(content=json.dumps({"mode": "blocked"}))
 
     graph = build_root_graph(
         default_llm=RunnableLambda(lambda _: AIMessage(content="Đã hoàn tất toàn bộ 3 chặng.")),
@@ -199,7 +199,7 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "library_agent", "instruction": "Xuất trích dẫn"},
                             {"agent": "project_agent", "instruction": "Tạo milestone"},
@@ -211,7 +211,7 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
         assert "Unresolved Questions:" in txt
         assert "IEEE hay APA" in txt
         assert "Alpha hay dự án Beta" in txt
-        return AIMessage(content=json.dumps({"mode": "direct", "tier": "standard"}))
+        return AIMessage(content=json.dumps({"mode": "answer", "tier": "standard"}))
 
     direct_prompts: list[str] = []
 
@@ -275,7 +275,7 @@ async def test_turn_token_ceiling_and_conflict_aware_synthesis_bundle() -> None:
             lambda _: AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "rag_agent", "instruction": "Check internal report"}],
                         "planned_stages": [["rag_agent"], ["web_search_agent"]],
                         "needs_followup": True,

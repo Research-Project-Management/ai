@@ -1,7 +1,7 @@
 """Compatibility tests for persisted root workflow state."""
 
 from ai.shared.contracts.versioning import CURRENT_CONTRACT_SCHEMA_VERSION
-from ai.shared.contracts.workflow.migrations import workflow_state_defaults
+from ai.shared.contracts.workflow.state_defaults import workflow_state_defaults
 
 
 def test_missing_workflow_schema_version_uses_current_contract() -> None:

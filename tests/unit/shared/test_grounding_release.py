@@ -5,7 +5,7 @@ def test_required_grounding_abstains_when_route_or_evidence_is_missing() -> None
     content, citations, grounded = release_answer(
         required=True,
         scope="space",
-        route="direct",
+        route="answer",
         content="unsupported answer",
         citations=[],
     )

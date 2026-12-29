@@ -20,7 +20,12 @@ class ProjectScope(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     space_id: str = ""
+    space_type: Literal["personal", "project", ""] = ""
     user_id: str = ""
+
+    @property
+    def is_personal_space(self) -> bool:
+        return self.space_type == "personal"
 
 
 class ProjectSummary(BaseModel):
@@ -30,6 +35,8 @@ class ProjectSummary(BaseModel):
 
     id: str
     name: str
+    # Canonical Space scope. This is distinct from the Project CRUD identifier above.
+    space_id: str = ""
     identifier: str = ""
     description: str = ""
     priority: str = "none"
@@ -200,11 +207,11 @@ class ProjectsPort(Protocol):
         priority: str | None = None,
         is_archived: bool | None = None,
     ) -> list[ProjectSummary]: ...
-    async def get_project(self, space_id: str) -> ProjectSummary: ...
+    async def get_project(self, project_id: str) -> ProjectSummary: ...
     async def get_project_overview(self, space_id: str) -> ProjectOverview: ...
     async def update_project(
         self,
-        space_id: str,
+        project_id: str,
         *,
         name: str | None = None,
         description: str | None = None,
@@ -214,15 +221,15 @@ class ProjectsPort(Protocol):
         is_archived: bool | None = None,
     ) -> ProjectSummary: ...
     async def list_members(
-        self, space_id: str, *, role: str | None = None, search: str = "", limit: int = 50
+        self, project_id: str, *, role: str | None = None, search: str = "", limit: int = 50
     ) -> list[ProjectMember]: ...
     async def add_member(
-        self, space_id: str, *, user_id: str, role: str = "contributor"
+        self, project_id: str, *, user_id: str, role: str = "contributor"
     ) -> ProjectMember: ...
     async def update_member_role(
-        self, space_id: str, user_id: str, *, role: str
+        self, project_id: str, user_id: str, *, role: str
     ) -> ProjectMember: ...
-    async def remove_member(self, space_id: str, user_id: str) -> dict[str, Any]: ...
+    async def remove_member(self, project_id: str, user_id: str) -> dict[str, Any]: ...
     async def list_workflow_states(self, space_id: str) -> list[WorkflowState]: ...
     async def list_labels(self, space_id: str) -> list[ProjectLabel]: ...
     async def create_label(

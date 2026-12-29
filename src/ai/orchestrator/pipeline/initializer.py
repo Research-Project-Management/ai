@@ -6,10 +6,10 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.context.builder import build_workflow_context
+from ai.orchestrator.context.planning import plan_request_context
 from ai.orchestrator.context.policy import resolve_turn_budget
-from ai.orchestrator.pipeline.executor.direct_tools import resolve_space_id
+from ai.orchestrator.pipeline.execution.runners.tools import resolve_space_id
 from ai.shared.contracts.memory import memory_to_prompt_dict
-from ai.shared.contracts.workflow.migrations import workflow_state_defaults
 from ai.shared.contracts.workflow.state import (
     RESET_AGENT_OUTPUTS,
     RESET_BLACKBOARD,
@@ -18,7 +18,8 @@ from ai.shared.contracts.workflow.state import (
     RESET_RUN_USAGE,
     WorkflowState,
 )
-from ai.shared.workflow.runtime import advance_runtime
+from ai.shared.contracts.workflow.state_defaults import workflow_state_defaults
+from ai.shared.workflow.lifecycle import advance_runtime
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
     """Reset transient turn accumulators and optionally enrich space preferences."""
     thread_id = str((config.get("configurable") or {}).get("thread_id") or "")
     run_id = str(config.get("run_id") or thread_id or "workflow")
-    owner._direct.invalidate_thread(thread_id)
+    owner._answer_runner.invalidate_thread(thread_id)
 
     profile = owner._harness.resolve_profile(config)
     updates: dict[str, Any] = {
@@ -53,10 +54,11 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
         "routing_decision": None,
         "coordination_status": "bypass",
         "route": "",
+        "execution_next": "",
         "executed_rounds": [],
         "todos": [],
-        "direct_tool_round": 0,
-        "direct_tool_messages": [],
+        "tool_round": 0,
+        "tool_messages": [],
         "selector_delegated": False,
         "classification_observation": {},
         "context_plan": None,
@@ -86,6 +88,16 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
                     updates["context"] = raw_ctx
             except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
                 logger.debug("Long-term store preference lookup skipped: %s", exc)
+
+    # Context planning is request preflight. It must be available to every route,
+    # but it must not be coupled to input classification or rerun during replans.
+    updates["context_plan"] = await plan_request_context(
+        envelope=state.get("input_envelope"),
+        context=updates.get("context"),
+        config=config,
+        planner=owner._context_planner,
+        mode=owner._context_planning_mode,
+    )
 
     messages = state.get("messages") or ()
     if messages:

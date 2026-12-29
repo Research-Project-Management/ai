@@ -371,7 +371,7 @@ async def test_pre_routing_skips_supervisor_llm_on_unauthorized_and_web_fallback
         return AIMessage(
             content=json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [{"agent": "rag_agent", "instruction": "Check workspace"}],
                     "needs_followup": False,
                 }

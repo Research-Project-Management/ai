@@ -92,7 +92,7 @@ async def test_redis_audit_store_round_trips_and_fails_soft() -> None:
             raw_input=[HumanMessage(content="hi")],
             model="gpt-5-mini",
             role="orchestrator",
-            output_text='{"mode":"direct"}',
+            output_text='{"mode":"answer"}',
             input_tokens=10,
             output_tokens=5,
             latency_ms=42.0,
@@ -102,7 +102,7 @@ async def test_redis_audit_store_round_trips_and_fails_soft() -> None:
     rows = await store.list_by_trace("s1", "t1")
     assert len(rows) == 1
     assert rows[0].role == "orchestrator"
-    assert rows[0].output_preview == '{"mode":"direct"}'
+    assert rows[0].output_preview == '{"mode":"answer"}'
 
     broken_redis: Any = _FakeRedisList(fail=True)
     broken = RedisAuditStore(broken_redis, ttl_seconds=600)

@@ -24,13 +24,13 @@ def _extract_primary_key(target: Any) -> str:
 
 def test_context_aware_runnable_rotates_prebuilt_key_pool_per_request() -> None:
     cfg = LLMConfig(
-        agent_api_key=SecretStr(""),
+        execution_api_key=SecretStr(""),
         api_keys=SecretStr("key-1, key-2, key-3"),
         model="gpt-4o-mini",
-        agent_model="gpt-4o-mini",
+        execution_model="gpt-4o-mini",
     )
-    r0 = build_chat_model(cfg, role="agent", key_index=0)
-    proxy = ContextAwareChatRunnable(r0, config=cfg, role="agent")
+    r0 = build_chat_model(cfg, role="execution", key_index=0)
+    proxy = ContextAwareChatRunnable(r0, config=cfg, role="execution")
 
     # 6 consecutive requests cycle cleanly across key-1 -> key-2 -> key-3 -> key-1 -> key-2 -> key-3
     keys_seen = [_extract_primary_key(proxy._active_target()) for _ in range(6)]
@@ -41,7 +41,7 @@ async def test_context_aware_runnable_rotates_platform_pool_on_ainvoke_and_respe
     cfg = LLMConfig(
         api_keys=SecretStr("key-1, key-2, key-3"),
         model="gpt-4o-mini",
-        agent_model="gpt-4o-mini",
+        execution_model="gpt-4o-mini",
     )
     hits: list[str] = []
 
@@ -56,7 +56,7 @@ async def test_context_aware_runnable_rotates_platform_pool_on_ainvoke_and_respe
     proxy = ContextAwareChatRunnable(
         pool[0],
         config=cfg,
-        role="agent",
+        role="execution",
         platform_pool=pool,
     )
 

@@ -48,7 +48,7 @@ from ai.shared.workflow.registry import ToolRegistry
 def _settings() -> Settings:
     return Settings(
         server=ServerConfig(app_env=AppEnvironment.TEST, internal_api_key=SecretStr("test-key")),
-        default_llm=LLMConfig(api_keys=SecretStr("k")),
+        llm=LLMConfig(api_keys=SecretStr("k")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="toolkit_test"),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
@@ -74,7 +74,7 @@ def test_default_app_wires_citation_guard_and_strips_phantom_markers() -> None:
             json={
                 "messages": [{"role": "user", "content": "hi"}],
                 "space_id": "s1",
-                "intent_hint": "direct",
+                "intent_hint": "answer",
             },
         )
     assert res.status_code == 200

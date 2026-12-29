@@ -16,12 +16,41 @@ import httpx
 from dotenv import load_dotenv
 
 
-def load_cases(path: Path, limit: int | None) -> list[dict[str, Any]]:
+def load_cases(path: Path, limit: int | None, suite: str | None = None) -> list[dict[str, Any]]:
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if suite:
+        rows = [row for row in rows if row.get("suite") == suite]
     return rows[:limit] if limit is not None else rows
 
 
 _VALID_STATUSES = {"completed", "interrupted", "error"}
+
+
+def _http_error_message(response: dict[str, Any] | None, fallback: str) -> str:
+    """Extract a compact, stable error identifier from current API envelopes."""
+    if not isinstance(response, dict):
+        return fallback
+    candidates: list[Any] = [response.get("error")]
+    detail = response.get("detail")
+    if isinstance(detail, dict):
+        candidates.extend([detail.get("error"), detail.get("response")])
+    nested = response.get("response")
+    candidates.append(nested)
+    for candidate in candidates:
+        if isinstance(candidate, dict):
+            error = candidate.get("error")
+            if isinstance(error, dict) and error.get("code"):
+                return f"{error['code']}: {error.get('message', 'request failed')}"
+            if candidate.get("code"):
+                return f"{candidate['code']}: {candidate.get('message', 'request failed')}"
+        elif isinstance(candidate, str) and candidate in {
+            "upstream_unavailable",
+            "rate_limited",
+            "timeout",
+        }:
+            # Keep scanning: the nested response usually has the useful message.
+            fallback = candidate
+    return fallback
 
 
 def evaluate(
@@ -35,15 +64,21 @@ def evaluate(
     operational_reasons: list[str] = []
     if error:
         detail = response.get("detail") if isinstance(response, dict) else None
-        envelope = detail.get("response") if isinstance(detail, dict) else None
+        envelope = None
+        if isinstance(response, dict) and isinstance(response.get("response"), dict):
+            envelope = response["response"]
+        elif isinstance(detail, dict) and isinstance(detail.get("response"), dict):
+            envelope = detail["response"]
         if isinstance(envelope, dict):
             contract_ok = (
-                envelope.get("schema_version") == "chat.response.v2"
-                and envelope.get("status") == "error"
+                envelope.get("status") == "error"
                 and isinstance(envelope.get("error"), dict)
                 and bool(envelope["error"].get("code"))
                 and bool(envelope["error"].get("message"))
-                and bool(envelope.get("meta", {}).get("trace_id"))
+                and bool(
+                    envelope.get("provenance", {}).get("trace_id")
+                    or envelope.get("meta", {}).get("trace_id")
+                )
             )
             contract_reasons = [] if contract_ok else ["invalid_error_envelope"]
         else:
@@ -55,7 +90,7 @@ def evaluate(
             "operational": {"passed": False, "reasons": [error]},
             "overall": False,
         }
-    data = (response or {}).get("data") or response or {}
+    data = response_data(response)
     content = str(data.get("content") or "").strip()
     status = str(data.get("status") or "")
     if status not in _VALID_STATUSES:
@@ -63,9 +98,17 @@ def evaluate(
     if expected.get("answer_required") and not content:
         functional_reasons.append("empty_answer")
     expected_route = expected.get("route")
-    if expected_route and data.get("route") != expected_route:
+    observed_route = data.get("route")
+    route_matches = bool(
+        expected_route
+        and (
+            observed_route == expected_route
+            or (expected_route == "direct" and observed_route == "answer")
+        )
+    )
+    if expected_route and not route_matches:
         functional_reasons.append(
-            f"unexpected_route:{data.get('route') or 'missing'}:expected:{expected_route}"
+            f"unexpected_route:{observed_route or 'missing'}:expected:{expected_route}"
         )
     if status == "error" and not expected.get("allow_operational_error"):
         operational_reasons.append("operational_error")
@@ -116,11 +159,23 @@ def response_data(response: dict[str, Any] | None) -> dict[str, Any]:
     if isinstance(detail, dict) and isinstance(detail.get("response"), dict):
         return detail["response"]
     envelope = response.get("response")
-    if isinstance(envelope, dict) and isinstance(envelope.get("data"), dict):
+    if isinstance(envelope, dict):
+        data = envelope.get("data")
+        if isinstance(data, dict):
+            return {
+                **data,
+                "status": envelope.get("status"),
+                "meta": envelope.get("meta", {}),
+            }
+        blocks = envelope.get("blocks")
+        block_content = "\n".join(
+            str(block.get("content"))
+            for block in blocks
+            if isinstance(block, dict) and block.get("content")
+        ) if isinstance(blocks, list) else ""
         return {
-            **envelope["data"],
-            "status": envelope.get("status"),
-            "meta": envelope.get("meta", {}),
+            **envelope,
+            "content": envelope.get("content") or envelope.get("summary") or block_content,
         }
     nested = response.get("data")
     return nested if isinstance(nested, dict) else response
@@ -140,6 +195,9 @@ async def run_case(
     internal_key: str,
     case: dict[str, Any],
     index: int,
+    *,
+    retry_attempts: int = 0,
+    retry_backoff_seconds: float = 0.0,
 ) -> dict[str, Any]:
     task_id = str(case["task_id"])
     stamp = uuid.uuid4().hex[:12]
@@ -151,24 +209,48 @@ async def run_case(
         "messages": messages,
         "space_id": f"{case.get('space_id', 'eval-space')}-{stamp}",
         "chat_id": f"eval-{task_id}-{stamp}",
-        "context": {"active_module": "ai_service_dataset", "task_id": task_id},
+        "context": {
+            "active_module": "ai_service_dataset",
+            "task_id": task_id,
+            **(case.get("context") if isinstance(case.get("context"), dict) else {}),
+        },
     }
+    for field in ("intent_hint", "grounding_required", "evidence_scope"):
+        if field in case:
+            payload[field] = case[field]
     started = time.perf_counter()
     response: dict[str, Any] | None = None
     error: str | None = None
     http_status: int | None = None
-    try:
-        result = await client.post(
-            f"{base_url.rstrip('/')}/chat/sync",
-            headers={"X-Internal-Key": internal_key, "X-Trace-Id": f"eval-{stamp}"},
-            json=payload,
+    max_attempts = 1 + (retry_attempts if str(case.get("risk", "read")) == "read" else 0)
+    attempts = 0
+    while attempts < max_attempts:
+        attempts += 1
+        response = None
+        error = None
+        try:
+            result = await client.post(
+                f"{base_url.rstrip('/')}/chat/sync",
+                headers={"X-Internal-Key": internal_key, "X-Trace-Id": f"eval-{stamp}"},
+                json=payload,
+            )
+            http_status = result.status_code
+            response = result.json()
+            if result.status_code >= 400:
+                fallback = str(
+                    (response.get("detail") if isinstance(response, dict) else response)
+                    or result.text
+                )
+                error = _http_error_message(response, fallback)
+        except (httpx.HTTPError, OSError, TimeoutError, ValueError) as exc:
+            error = f"{type(exc).__name__}: {exc}"
+        retryable = bool(
+            error
+            and any(marker in error.lower() for marker in ("upstream_unavailable", "429", "503", "504"))
         )
-        http_status = result.status_code
-        response = result.json()
-        if result.status_code >= 400:
-            error = str((response.get("detail") if isinstance(response, dict) else response) or result.text)
-    except (httpx.HTTPError, OSError, TimeoutError, ValueError) as exc:
-        error = f"{type(exc).__name__}: {exc}"
+        if not retryable or attempts >= max_attempts:
+            break
+        await asyncio.sleep(retry_backoff_seconds * (2 ** (attempts - 1)))
     latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
     verdict = evaluate(case, response, error)
     data = response_data(response)
@@ -204,6 +286,7 @@ async def run_case(
         "output_tokens": usage.get("output_tokens", 0),
         "total_tokens": usage.get("total_tokens", 0),
         "error": error,
+        "attempts": attempts,
     }
     print(
         f"[{index:02d}] {'PASS' if verdict['overall'] else 'FAIL'} "
@@ -218,16 +301,28 @@ async def main_async(args: argparse.Namespace) -> int:
     internal_key = os.getenv("INTERNAL_API_KEY", "").strip()
     if not internal_key:
         raise SystemExit("INTERNAL_API_KEY is required")
-    cases = load_cases(Path(args.dataset), args.limit)
+    cases = load_cases(Path(args.dataset), args.limit, args.suite)
     timeout = httpx.Timeout(args.timeout_seconds)
     async with httpx.AsyncClient(timeout=timeout) as client:
-        results = [
-            await run_case(client, args.url, internal_key, case, index)
-            for index, case in enumerate(cases, 1)
-        ]
+        results: list[dict[str, Any]] = []
+        for index, case in enumerate(cases, 1):
+            if results and args.case_delay_seconds > 0:
+                await asyncio.sleep(args.case_delay_seconds)
+            results.append(
+                await run_case(
+                    client,
+                    args.url,
+                    internal_key,
+                    case,
+                    index,
+                    retry_attempts=args.retry_attempts,
+                    retry_backoff_seconds=args.retry_backoff_seconds,
+                )
+            )
     passed = sum(1 for row in results if row["passed"])
     summary = {
         "dataset": args.dataset,
+        "suite": args.suite or "all",
         "target": args.url,
         "cases": len(results),
         "passed": passed,
@@ -268,7 +363,11 @@ def main() -> int:
     parser.add_argument("--env", default=".env")
     parser.add_argument("--output", default="evals/research/ai_service_live_v1_2026-12-17.json")
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--suite", default=None)
     parser.add_argument("--timeout-seconds", type=float, default=90.0)
+    parser.add_argument("--retry-attempts", type=int, default=2)
+    parser.add_argument("--retry-backoff-seconds", type=float, default=2.0)
+    parser.add_argument("--case-delay-seconds", type=float, default=0.0)
     return asyncio.run(main_async(parser.parse_args()))
 
 

@@ -148,7 +148,7 @@ async def test_multi_turn_graph_compacts_and_rewinds_cleanly() -> None:
         config=CompactionConfig(trigger_messages=5, keep_recent_messages=2),
     )
     graph = build_root_graph(registry=AgentRegistry(),
-        default_llm=chat_llm,
+        execution_llm=chat_llm,
         compactor=compactor,
         checkpointer=MemorySaver(),
     )
@@ -156,10 +156,10 @@ async def test_multi_turn_graph_compacts_and_rewinds_cleanly() -> None:
 
     # Turns 1 & 2 -> below compaction threshold (4 messages total after turn 2)
     await graph.ainvoke(
-        {"messages": [HumanMessage(content="turn 1")], "intent_hint": "direct"}, cfg
+        {"messages": [HumanMessage(content="turn 1")], "intent_hint": "answer"}, cfg
     )
     await graph.ainvoke(
-        {"messages": [HumanMessage(content="turn 2")], "intent_hint": "direct"}, cfg
+        {"messages": [HumanMessage(content="turn 2")], "intent_hint": "answer"}, cfg
     )
     snap_before = await graph.aget_state(cfg)
     assert snap_before.values.get("session_summary") is None
@@ -168,7 +168,7 @@ async def test_multi_turn_graph_compacts_and_rewinds_cleanly() -> None:
 
     # Turn 3 enters with 5 messages -> triggers compaction, keeping full message history intact
     await graph.ainvoke(
-        {"messages": [HumanMessage(content="turn 3")], "intent_hint": "direct"}, cfg
+        {"messages": [HumanMessage(content="turn 3")], "intent_hint": "answer"}, cfg
     )
     snap_after = await graph.aget_state(cfg)
     summary = snap_after.values.get("session_summary")
@@ -255,7 +255,7 @@ async def test_token_trigger_compaction_and_overflow_recovery_retry() -> None:
         config=CompactionConfig(trigger_messages=50, trigger_chars=100_000, keep_recent_messages=4),
     )
     graph = build_root_graph(registry=AgentRegistry(),
-        default_llm=overflow_llm,
+        execution_llm=overflow_llm,
         compactor=high_threshold_compactor,
         checkpointer=MemorySaver(),
     )
@@ -269,7 +269,7 @@ async def test_token_trigger_compaction_and_overflow_recovery_retry() -> None:
                 AIMessage(content="older a2"),
                 HumanMessage(content="latest q3"),
             ],
-            "intent_hint": "direct",
+            "intent_hint": "answer",
         },
         cfg,
     )

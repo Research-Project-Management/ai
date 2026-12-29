@@ -30,6 +30,13 @@ class EmbeddingConfig(EnvConfigBase):
     fallback_model: str = ""
     fallback_max_retries: int = Field(default=1, ge=0, le=10)
 
+    # Provider protection.  These are deliberately separate from HTTP retries:
+    # retries handle one transient call, while the breaker prevents a rate-limited
+    # provider from holding every RAG request until its outer deadline.
+    circuit_failure_threshold: int = Field(default=2, ge=1, le=20)
+    circuit_recovery_seconds: float = Field(default=30.0, gt=0.0, le=900.0)
+    circuit_half_open_max_calls: int = Field(default=1, ge=1, le=10)
+
     collection_name: str = Field(default="kb_bge_m3", min_length=1)
     collection_alias: str = ""
 

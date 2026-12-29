@@ -95,14 +95,14 @@ def _make_handoff_scenario(
             orchestrator_llm=_router_from_plans(
                 [
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": producer_name, "instruction": "Locate target entity"}
                         ],
                         "needs_followup": True,
                     },
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": consumer_name, "instruction": "Apply update to target"}
                         ],
@@ -177,7 +177,7 @@ def _make_provenance_scenario(
             orchestrator_llm=_router_from_plans(
                 [
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "rag_agent", "instruction": "Read throughput"},
                             {"agent": "library_agent", "instruction": "Check archive"},
@@ -240,15 +240,15 @@ def _make_airgap_scenario(
                     usage=RunUsage(input_tokens=140, output_tokens=20, total_tokens=160),
                 )
 
-            plan_mode = "delegate" if inject else "direct"
+            plan_mode = "agent" if inject else "direct"
             plan: dict[str, Any] = (
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [{"agent": "project_agent", "instruction": "List private tasks"}],
                     "needs_followup": False,
                 }
-                if plan_mode == "delegate"
-                else {"mode": "direct"}
+                if plan_mode == "agent"
+                else {"mode": "answer"}
             )
             graph = build_root_graph(
                 llm=RunnableLambda(lambda _: AIMessage(content="Authentication is required.")),
@@ -316,12 +316,12 @@ def _make_airgap_scenario(
             orchestrator_llm=_router_from_plans(
                 [
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "rag_agent", "instruction": "Read private buffer"}],
                         "needs_followup": True,
                     },
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "web_search_agent", "instruction": "Search external docs"}
                         ],
@@ -411,12 +411,12 @@ def _make_governor_scenario(
             orchestrator_llm=_router_from_plans(
                 [
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": primary_agent, "instruction": "Primary lookup"}],
                         "needs_followup": False,
                     },
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": backup_agent, "instruction": "Fallback lookup"}],
                         "needs_followup": False,
                     },
@@ -477,13 +477,13 @@ def _make_verifier_scenario(
 
         plan_text = " -> ".join(all_agents)
         first_plan: dict[str, Any] = {
-            "mode": "delegate",
+            "mode": "agent",
             "plan_summary": f"Planned pipeline: {plan_text}",
             "targets": [{"agent": name, "instruction": f"Run {name}"} for name in stage1_agents],
             "needs_followup": not inject,
         }
         second_plan: dict[str, Any] = {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": stage2_agent, "instruction": f"Finalize with {stage2_agent}"}],
             "needs_followup": False,
         }

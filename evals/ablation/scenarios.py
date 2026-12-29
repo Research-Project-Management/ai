@@ -91,12 +91,12 @@ async def _run_cross_round_entity_handoff(
 
     plans = [
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "rag_agent", "instruction": "Extract SciFact F1 and page ref"}],
             "needs_followup": True,
         },
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "editor_agent", "instruction": "Insert F1 into target page"}],
             "needs_followup": False,
         },
@@ -167,7 +167,7 @@ async def _run_citation_and_entity_provenance(
 
     plan = json.dumps(
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [
                 {"agent": "rag_agent", "instruction": "Check latency drop"},
                 {"agent": "library_agent", "instruction": "Verify catalog metadata"},
@@ -255,12 +255,12 @@ async def _run_airgap_and_attached_source_scope(
 
     plans = [
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "rag_agent", "instruction": "Read private attached paper"}],
             "needs_followup": True,
         },
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "web_search_agent", "instruction": "Fetch public baselines"}],
             "needs_followup": False,
         },
@@ -339,12 +339,12 @@ async def _run_reactive_error_recovery_governor(
 
     plans = [
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "rag_agent", "instruction": "Search vector index"}],
             "needs_followup": False,
         },
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "library_agent", "instruction": "List catalog metadata"}],
             "needs_followup": False,
         },
@@ -419,7 +419,7 @@ async def _run_closed_loop_plan_completion(
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "rag_agent", "instruction": "Summarize risks"}],
                         "plan_summary": "1) rag_agent -> 2) project_agent",
                         "needs_followup": False,
@@ -429,7 +429,7 @@ async def _run_closed_loop_plan_completion(
         return AIMessage(
             content=json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [
                         {"agent": "project_agent", "instruction": "Create follow-up work item"}
                     ],

@@ -12,7 +12,7 @@ from ai.shared.contracts.run_control import RunUsage
 
 
 class RoutePlanner(Protocol):
-    """Plan direct or specialist execution for one validated turn."""
+    """Plan answer or agent execution for one validated turn."""
 
     async def plan(
         self,

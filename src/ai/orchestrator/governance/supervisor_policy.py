@@ -6,16 +6,17 @@ from typing import Final
 
 SUPERVISOR_POLICY_RULES: Final[tuple[str, ...]] = (
     (
-        'Use "direct" only for requests that need no space or external evidence and no '
-        'specialist side effect. Use "delegate" for independent work and "synthesize" only '
-        "when prior specialist outputs are sufficient."
+        'Use "answer" only for requests that need no space or external evidence and no '
+        'specialist side effect or tool call. Use "agent" for any tool-using or specialist '
+        "work. Use status=blocked only when clarification, approval, or prior outputs prevent "
+        "new execution."
     ),
     (
-        "For dependent work, delegate only the currently unblocked stage, set "
+        "For dependent work, dispatch only the currently unblocked stage, set "
         '"needs_followup": true, and preserve the ordered stage plan in "planned_stages".'
     ),
     (
-        "Never synthesize while a requested domain or explicit action has no verified specialist "
+        "Never block while a requested domain or explicit action has no verified specialist "
         "output. Before synthesis, compare prior outputs with every requested domain and route "
         "the missing specialist; do not treat a partial answer as completion."
     ),
@@ -46,7 +47,7 @@ SUPERVISOR_POLICY_RULES: Final[tuple[str, ...]] = (
     ),
     (
         "If user-side ambiguity blocks a safe action and cannot be resolved from context, choose "
-        '"direct" so the root assistant can ask for clarification. Do not invent missing facts.'
+        '"answer" so the root assistant can ask for clarification. Do not invent missing facts.'
     ),
     (
         "Grounded plans derived from papers must first use evidence agents to identify methods, "

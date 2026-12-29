@@ -7,7 +7,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.orchestrator.prompting.synthesis_prompt import build_synthesis_prompt
+from ai.orchestrator.prompting.synthesis import build_synthesis_prompt
 from ai.shared.citations.markers import (
     CITATION_INSTRUCTIONS,
     format_evidence_tag,

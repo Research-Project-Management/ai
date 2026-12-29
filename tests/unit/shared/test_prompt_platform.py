@@ -93,14 +93,14 @@ def test_agent_prompt_families_are_registered_and_versioned() -> None:
 
 
 def test_versioned_prompt_preserves_builder_output() -> None:
-    @versioned_prompt("orchestrator.direct")
+    @versioned_prompt("orchestrator.answer")
     def build_prompt(*, subject: str) -> str:
         return f"Answer about {subject}."
 
     prompt = build_prompt(subject="context")
     assert prompt == "Answer about context."
     message = build_prompt_message(prompt)
-    assert message.additional_kwargs["prompt_id"] == "orchestrator.direct"
+    assert message.additional_kwargs["prompt_id"] == "orchestrator.answer"
     assert message.additional_kwargs["version"] == "1"
     assert len(message.additional_kwargs["prompt_hash"]) == 64
 

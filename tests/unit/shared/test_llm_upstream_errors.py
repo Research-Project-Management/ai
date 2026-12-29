@@ -140,7 +140,7 @@ def test_sync_stream_uses_fallback_before_emitting_chunks() -> None:
     proxy = ContextAwareChatRunnable(
         RunnableLambda(primary),
         config=LLMConfig(_env_file=None, api_keys=SecretStr("key")),
-        role="agent",
+        role="execution",
         platform_pool=(RunnableLambda(primary),),
     )
     proxy._cross_role_fallback = RunnableLambda(fallback)

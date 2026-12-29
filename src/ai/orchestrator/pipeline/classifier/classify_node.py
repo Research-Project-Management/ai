@@ -50,12 +50,12 @@ async def classify(
         metrics.record(
             confidence=classification.task.confidence,
             ambiguity=classification.task.ambiguity,
-            risk_level=classification.execution.risk_level,
-            requires_approval=classification.execution.requires_approval,
+            risk_level=classification.constraints.risk_level,
+            requires_approval=classification.constraints.requires_approval,
             intent=classification.task.intent,
             domains=classification.task.domains,
-            disposition=classification.execution.disposition,
-            topology=classification.execution.topology,
+            disposition=classification.constraints.disposition,
+            topology=classification.constraints.topology,
             context_fact_count=int(observation["context_fact_count"]),
         )
     return {

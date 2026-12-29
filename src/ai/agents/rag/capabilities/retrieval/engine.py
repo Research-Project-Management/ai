@@ -59,13 +59,20 @@ from ai.shared.contracts.knowledge import (
     SourceDocumentReader,
 )
 from ai.shared.contracts.session import estimate_tokens
+from ai.shared.resilience.contracts import CircuitOpenError
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.retrieval.ordering import (
     edge_priority_reorder,
 )
 
 _LOGGER = logging.getLogger(__name__)
-_RETRIEVAL_DEGRADED_ERRORS = (TimeoutError, OSError, httpx.HTTPError, openai.APIError)
+_RETRIEVAL_DEGRADED_ERRORS = (
+    TimeoutError,
+    OSError,
+    httpx.HTTPError,
+    openai.APIError,
+    CircuitOpenError,
+)
 
 
 def filter_and_repack(

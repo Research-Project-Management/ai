@@ -5,18 +5,18 @@ from typing import Any
 import httpx
 import pytest
 
-from ai.orchestrator.pipeline.worker.invocation import make_specialist_node
-from ai.orchestrator.runtime.policies import (
+from ai.orchestrator.pipeline.execution.policy import (
     RetryPolicy,
     TimeoutPolicy,
     task_attempt_key,
     task_idempotency_key,
 )
+from ai.orchestrator.pipeline.execution.workers.invoke import make_specialist_node
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.errors import BackendGatewayError
-from ai.shared.contracts.runtime import RuntimeSnapshot, RuntimeTransitionError
-from ai.shared.workflow.runtime import advance_runtime
+from ai.shared.contracts.workflow.runtime import RuntimeSnapshot, RuntimeTransitionError
+from ai.shared.workflow.lifecycle import advance_runtime
 
 
 def test_runtime_lifecycle_rejects_skipping_execution_phase() -> None:

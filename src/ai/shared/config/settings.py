@@ -66,14 +66,15 @@ class Settings(BaseModel):
                 for role, key in (
                     ("default", self.llm.default_api_key),
                     ("orchestrator", self.llm.orchestrator_api_key),
-                    ("agent", self.llm.agent_api_key),
+                    ("execution", self.llm.execution_api_key),
                 )
                 if not key.get_secret_value().strip()
             )
             if missing_roles:
                 raise ValueError(
                     "LLM_DEFAULT_API_KEY, LLM_ORCHESTRATOR_API_KEY and "
-                    f"LLM_AGENT_API_KEY are required; missing: {', '.join(missing_roles)}"
+                    "LLM_EXECUTION_API_KEY are required; missing: "
+                    f"{', '.join(missing_roles)}"
                 )
             if not self.database.postgres.is_configured:
                 raise ValueError("DATABASE_URL must be set when APP_ENV=production")

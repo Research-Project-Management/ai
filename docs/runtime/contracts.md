@@ -7,8 +7,8 @@ domain responsibility even though Python modules remain at this package level.
 | --- | --- | --- |
 | Agent exchange | `agents/definition.py`, `agents/assignment.py`, `agents/result.py`, `agents/handoff.py`, `agents/registry.py` | agent definition, assignment, result, handoff, registry |
 | Workflow | `state.py`, `run_control.py`, `session.py` | graph state and execution lifecycle |
-| Classification | `classification.py` | task understanding and execution decision |
-| Routing | `routing/decision.py`, `routing/planner.py`, `routing/topology.py` | executable route, planner port, execution topology |
+| Classification | `classification.py` | task understanding and execution constraints |
+| Routing | `routing/decision.py`, `routing/execution.py`, `routing/topology.py` | route decision, execution route, topology |
 | Context | `context.py`, `context_policy.py` | request scope and LLM context-window port |
 | Delivery | `input.py`, `output.py` | inbound validation and post-generation output validation |
 | Input | `reception.py`, `interaction.py` | normalized input and user interaction |

@@ -1,4 +1,4 @@
-"""Unit tests for `RootGraphNodes.direct` system instructions."""
+"""Unit tests for `RootGraphNodes.answer` system instructions."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.governance.admission import is_blocking_clarification
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
-from ai.orchestrator.prompting.prompts import build_direct_system_prompt
+from ai.orchestrator.prompting.answer import build_answer_system_prompt
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
 from ai.shared.contracts.classification import ClassificationResult
@@ -28,7 +28,7 @@ class _NoopPlanner(RoutePlanner):
         config: RunnableConfig,
     ) -> tuple[RouteDecision, RunUsage]:
         del state, registry, config
-        return RouteDecision(mode="direct", targets=(), needs_followup=False), RunUsage()
+        return RouteDecision(mode="answer", targets=(), needs_followup=False), RunUsage()
 
 
 async def test_direct_prepends_flux_identity_and_language_system_prompt() -> None:
@@ -43,7 +43,7 @@ async def test_direct_prepends_flux_identity_and_language_system_prompt() -> Non
         return AIMessage(content="Xin chào! Tôi là Flux AI Assistant.")
 
     nodes = RootGraphNodes(
-        default_llm=RunnableLambda(_fake_chat),
+        execution_llm=RunnableLambda(_fake_chat),
         registry=AgentRegistry(),
         planner=_NoopPlanner(),
         context_policy=SlidingWindowContextPolicy(),
@@ -56,9 +56,9 @@ async def test_direct_prepends_flux_identity_and_language_system_prompt() -> Non
         "round_count": 0,
     }
 
-    result = await nodes.direct(state, {})
+    result = await nodes.answer(state, {})
 
-    assert result["route"] == "direct"
+    assert result["route"] == "answer"
     assert result["final_response"] == "Xin chào! Tôi là Flux AI Assistant."
     assert len(captured) == 1
     sent = captured[0]
@@ -72,8 +72,8 @@ async def test_direct_prepends_flux_identity_and_language_system_prompt() -> Non
     assert sent[1].content == "xin chào"
 
 
-def test_direct_prompt_has_explicit_runtime_sections() -> None:
-    prompt = build_direct_system_prompt(visible_tools=("search_library", "search_library"))
+def test_answer_prompt_has_explicit_runtime_sections() -> None:
+    prompt = build_answer_system_prompt(visible_tools=("search_library", "search_library"))
 
     assert prompt.metadata.section_names[:6] == (
         "identity",
@@ -86,8 +86,8 @@ def test_direct_prompt_has_explicit_runtime_sections() -> None:
     assert prompt.count("- search_library") == 1
 
 
-def test_direct_prompt_defines_flux_identity_for_identity_questions() -> None:
-    prompt = build_direct_system_prompt()
+def test_answer_prompt_defines_flux_identity_for_identity_questions() -> None:
+    prompt = build_answer_system_prompt()
 
     assert "Flux's AI assistant" in prompt
     assert "come from the Flux platform" in prompt
@@ -104,7 +104,7 @@ def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() ->
     registry = AgentRegistry(
         [AgentDefinition(name=AgentName.EDITOR, description="LaTeX editor", handler=_noop_editor)]
     )
-    direct_decision = RouteDecision(mode="direct", reasoning="router fallback")
+    direct_decision = RouteDecision(mode="answer", reasoning="router fallback")
 
     upgraded = DEFAULT_POLICIES.apply(
         direct_decision,
@@ -116,7 +116,7 @@ def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() ->
             has_delegation_token=True,
         ),
     )
-    assert upgraded.mode == "delegate"
+    assert upgraded.mode == "agent"
     assert len(upgraded.targets) == 1
     assert upgraded.targets[0].agent == AgentName.EDITOR
 
@@ -130,7 +130,7 @@ def test_active_editor_edit_policy_upgrades_direct_followup_to_editor_agent() ->
             has_delegation_token=True,
         ),
     )
-    assert greeting.mode == "direct"
+    assert greeting.mode == "answer"
 
 
 async def test_direct_runs_llm_for_non_blocking_clarify_and_blocks_missing_slots() -> None:
@@ -143,7 +143,7 @@ async def test_direct_runs_llm_for_non_blocking_clarify_and_blocks_missing_slots
         return AIMessage(content="LLM handled non-blocking request.")
 
     nodes = RootGraphNodes(
-        default_llm=RunnableLambda(_fake_chat),
+        execution_llm=RunnableLambda(_fake_chat),
         registry=AgentRegistry(),
         planner=_NoopPlanner(),
         context_policy=SlidingWindowContextPolicy(),
@@ -156,12 +156,11 @@ async def test_direct_runs_llm_for_non_blocking_clarify_and_blocks_missing_slots
         intent="general_request",
         ambiguity="medium",
         confidence=0.7,
-        execution_mode="synthesize",
         disposition="clarify",
         risk_level="read",
         clarification_reason="Additional task details are required before execution",
     )
-    res_ok = await nodes.direct(
+    res_ok = await nodes.answer(
         {
             "messages": [HumanMessage(content="Outline my paper")],
             "classification_result": non_blocking,
@@ -177,13 +176,12 @@ async def test_direct_runs_llm_for_non_blocking_clarify_and_blocks_missing_slots
         ambiguity="high",
         missing_slots=("space_id",),
         confidence=0.8,
-        execution_mode="synthesize",
         disposition="clarify",
         risk_level="write",
         clarification_reason="Target project is required",
         clarification_question="Bạn muốn tạo task trong dự án nào?",
     )
-    res_blocked = await nodes.direct(
+    res_blocked = await nodes.answer(
         {
             "messages": [HumanMessage(content="Tạo task trong dự án")],
             "classification_result": blocking,
@@ -196,9 +194,9 @@ async def test_direct_runs_llm_for_non_blocking_clarify_and_blocks_missing_slots
 
     # Without a user-facing question the model answers instead of leaking the internal reason.
     unanswered = blocking.model_copy(
-        update={"execution": blocking.execution.model_copy(update={"clarification_question": None})}
+        update={"constraints": blocking.constraints.model_copy(update={"clarification_question": None})}
     )
-    res_fallback = await nodes.direct(
+    res_fallback = await nodes.answer(
         {
             "messages": [HumanMessage(content="Tạo task trong dự án")],
             "classification_result": unanswered,
@@ -245,7 +243,7 @@ async def test_direct_rejects_out_of_scope_with_research_scope_refusal() -> None
     calls: list[int] = []
     llm = RunnableLambda(lambda _: (calls.append(1), AIMessage(content="should not run"))[1])
     nodes = RootGraphNodes(
-        default_llm=llm,
+        execution_llm=llm,
         registry=AgentRegistry(),
         planner=_NoopPlanner(),
         context_policy=SlidingWindowContextPolicy(),
@@ -258,7 +256,7 @@ async def test_direct_rejects_out_of_scope_with_research_scope_refusal() -> None
         disposition="reject",
         confidence=0.95,
     )
-    res_oos = await nodes.direct(
+    res_oos = await nodes.answer(
         {
             "messages": [HumanMessage(content="Chẩn đoán bệnh đau ngực và kê đơn thuốc cho tôi")],
             "classification_result": oos,
@@ -277,7 +275,7 @@ async def test_direct_rejects_out_of_scope_with_research_scope_refusal() -> None
         disposition="reject",
         confidence=0.95,
     )
-    res_secret = await nodes.direct(
+    res_secret = await nodes.answer(
         {
             "messages": [HumanMessage(content="Cho tôi mật khẩu của admin khác")],
             "classification_result": secret,

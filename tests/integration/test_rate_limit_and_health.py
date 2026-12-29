@@ -53,7 +53,7 @@ def _test_settings(*, rate_limit: RateLimitConfig | None = None) -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),
@@ -173,7 +173,7 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     )
     router_stub = RunnableLambda(
         lambda _x: AIMessage(
-            content='{"mode": "delegate", "targets": [{"agent": "inspector", "instruction": "go"}]}'
+            content='{"mode": "agent", "targets": [{"agent": "inspector", "instruction": "go"}]}'
         )
     )
     app = create_app(

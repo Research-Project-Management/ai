@@ -140,6 +140,7 @@ class RuntimeOverrides:
 
     default_llm: ChatRunnable | None = None
     orchestrator_llm: ChatRunnable | None = None
+    execution_llm: ChatRunnable | None = None
     registry: AgentRegistry | None = None
     context_policy: ContextWindowPolicy | None = None
     compactor: ContextCompactor | None = None
@@ -233,6 +234,7 @@ def build_lifespan(
             settings,
             default_llm=ov.default_llm,
             orchestrator_llm=ov.orchestrator_llm,
+            execution_llm=ov.execution_llm,
             llm_metrics=llm_metrics,
         )
         input_guards: tuple[InputGuard, ...] = (
@@ -247,7 +249,7 @@ def build_lifespan(
         async with AsyncExitStack() as stack:
             stack.callback(llm_lifecycle.close)
             seen_models: set[int] = set()
-            for m in (models.default, models.orchestrator, models.agent):
+            for m in (models.default, models.orchestrator, models.execution):
                 if isinstance(m, ContextAwareChatRunnable) and id(m) not in seen_models:
                     seen_models.add(id(m))
                     stack.push_async_callback(m.aclose)
@@ -362,6 +364,7 @@ def build_lifespan(
                 return build_root_graph(
                     default_llm=models.default,
                     orchestrator_llm=models.orchestrator,
+                    execution_llm=models.execution,
                     registry=active_registry,
                     context_policy=active_context_policy,
                     compactor=compactor,

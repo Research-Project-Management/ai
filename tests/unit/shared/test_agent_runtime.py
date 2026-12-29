@@ -97,7 +97,7 @@ def test_agent_invocation_projection_excludes_root_control_state() -> None:
         {
             "messages": [HumanMessage(content="request")],
             "context": {"locale": "vi"},
-            "routing_decision": {"mode": "delegate"},
+            "routing_decision": {"mode": "agent"},
             "delegation_plan": {"targets": ["rag"]},
             "usage": {"total_tokens": 999},
             "harness_profile": {"scope_airgap": True},

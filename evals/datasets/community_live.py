@@ -668,7 +668,7 @@ async def run_bfcl_miss_param_trial(
         asked_clarification = (
             bool(trace.escalated_questions)
             or ("?" in ans1)
-            or (dec1 is not None and dec1.mode == "direct" and not turn1_calls)
+            or (dec1 is not None and dec1.mode == "answer" and not turn1_calls)
         ) and not premature_target_called
 
         usage1: RunUsage = res1.get("usage") or RunUsage()

@@ -3,7 +3,7 @@
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from ai.shared.contracts.governance import GovernanceAuditEvent
-from ai.shared.contracts.runtime import RuntimeSnapshot
+from ai.shared.contracts.workflow.runtime import RuntimeSnapshot
 from ai.shared.persistence.checkpointer import _ALLOWED_MSGPACK_MODULES
 
 

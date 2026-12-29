@@ -1,0 +1,96 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "library",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 2071.98,
+    "p95_latency_ms": 2071.98,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "ConnectError: All connection attempts failed": 3
+    },
+    "dimension_pass_rates": {
+      "contract": 0.0,
+      "functional": 0.0,
+      "grounding": 1.0,
+      "operational": 0.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "library_001",
+      "suite": "library",
+      "agent": "library_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "ConnectError: All connection attempts failed",
+        "ConnectError: All connection attempts failed",
+        "ConnectError: All connection attempts failed"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "ConnectError: All connection attempts failed"
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "ConnectError: All connection attempts failed"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "ConnectError: All connection attempts failed"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm paper trong library theo tiêu đề hoặc DOI gần đúng và trả về item phù hợp nhất; nếu có nhiều kết quả thì nêu lựa chọn và lý do."
+          }
+        ],
+        "space_id": "eval-space-library-19dd92ea2ea8"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": null,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 2071.98,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "ConnectError: All connection attempts failed",
+      "attempts": 1
+    }
+  ]
+}

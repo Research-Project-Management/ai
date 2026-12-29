@@ -28,7 +28,7 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
+from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -145,7 +145,7 @@ class _SequentialSciPlanner(RoutePlanner):
         config: RunnableConfig,
     ) -> tuple[RouteDecision, RunUsage]:
         decision, usage = await self._inner.plan(state, registry, config)
-        if decision.mode == "delegate" and len(decision.targets) > 1:
+        if decision.mode == "agent" and len(decision.targets) > 1:
             head = decision.targets[0]
             tail = tuple((t.agent,) for t in decision.targets[1:])
             decision = decision.model_copy(
@@ -351,7 +351,7 @@ def _build_offline_sci_models(
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "flat_research_agent", "instruction": task["question"]}
                         ],
@@ -365,7 +365,7 @@ def _build_offline_sci_models(
                 return AIMessage(
                     content=json.dumps(
                         {
-                            "mode": "delegate",
+                            "mode": "agent",
                             "targets": [
                                 {"agent": "rag_agent", "instruction": task["question"]},
                                 {"agent": "web_search_agent", "instruction": task["question"]},
@@ -378,7 +378,7 @@ def _build_offline_sci_models(
                 return AIMessage(
                     content=json.dumps(
                         {
-                            "mode": "delegate",
+                            "mode": "agent",
                             "targets": [{"agent": "rag_agent", "instruction": task["question"]}],
                             "planned_stages": [["rag_agent"], ["web_search_agent"]],
                         }
@@ -388,7 +388,7 @@ def _build_offline_sci_models(
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "rag_agent", "instruction": task["question"]}],
                     }
                 ),
@@ -398,7 +398,7 @@ def _build_offline_sci_models(
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {
                                 "agent": "web_search_agent",
@@ -410,7 +410,7 @@ def _build_offline_sci_models(
                 usage_metadata={"input_tokens": 220, "output_tokens": 36, "total_tokens": 256},
             )
         return AIMessage(
-            content=json.dumps({"mode": "synthesize"}),
+            content=json.dumps({"mode": "agent", "status": "blocked"}),
             usage_metadata={"input_tokens": 210, "output_tokens": 18, "total_tokens": 228},
         )
 

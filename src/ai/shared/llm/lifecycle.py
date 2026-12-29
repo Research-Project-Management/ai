@@ -79,7 +79,7 @@ class LLMLifecycle:
         """Return a JSON-ready lifecycle snapshot for health and evaluation tooling."""
         roles = {
             role: self._role_snapshot(role)
-            for role in ("default", "orchestrator", "agent", "fallback")
+            for role in ("default", "orchestrator", "execution", "fallback")
         }
         return {
             "phase": self._phase,

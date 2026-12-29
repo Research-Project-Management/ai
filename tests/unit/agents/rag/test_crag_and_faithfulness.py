@@ -307,7 +307,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {
                                 "agent": "rag_agent",

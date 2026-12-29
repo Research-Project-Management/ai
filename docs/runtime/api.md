@@ -21,6 +21,6 @@ route → admission → reception → preparation → execution → runner → r
 - `kernel/container.py`: dependency-injection interface for runtime services.
 - `kernel/post_turn.py`: post-completion compaction and corpus invalidation.
 
-The orchestrator lifecycle starts only after `runtime/preparation.py` has produced
+The orchestrator lifecycle starts only after `kernel/lifecycle/preparation.py` has produced
 a validated graph input. Agent selection, planning, execution, validation, and
 synthesis belong to `ai.orchestrator`, not this package.

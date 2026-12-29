@@ -2,7 +2,7 @@
 
 import pytest
 
-from ai.shared.contracts.runtime import RuntimeSnapshot, RuntimeTransitionError
+from ai.shared.contracts.workflow.runtime import RuntimeSnapshot, RuntimeTransitionError
 
 
 def test_runtime_snapshot_accepts_the_happy_path() -> None:

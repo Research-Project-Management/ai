@@ -1,6 +1,6 @@
 """LLM provider and fallback configuration."""
 
-from typing import Literal, cast
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import SettingsConfigDict
@@ -10,11 +10,8 @@ from ai.shared.config.base import EnvConfigBase, validate_http_url
 ModelRoleName = Literal[
     "default",
     "orchestrator",
-    "agent",
+    "execution",
     "fallback",
-    "specialist",
-    "control",
-    "response",
 ]
 _REASONING_MODEL_TOKENS = ("gpt-oss", "o1", "o3", "o4", "deepseek-r1", "qwq", "qwen3")
 
@@ -33,16 +30,16 @@ class LLMConfig(EnvConfigBase):
     base_url: str = ""
     default_api_key: SecretStr = Field(default=SecretStr(""))
     orchestrator_api_key: SecretStr = Field(default=SecretStr(""))
-    agent_api_key: SecretStr = Field(default=SecretStr(""))
+    execution_api_key: SecretStr = Field(default=SecretStr(""))
     # Internal test/in-memory fallback. Production uses the three role fields.
     api_keys: SecretStr = Field(default=SecretStr(""))
     # Final response model. The orchestrator has a separate override so
     # routing/planning can be tuned independently from answer quality.
     model: str = Field(default="tozpie-1.0-flash", min_length=1)
     orchestrator_model: str = ""
-    agent_model: str = ""
+    execution_model: str = ""
     reasoning_effort: str = "low"
-    agent_reasoning_effort: str = "low"
+    execution_reasoning_effort: str = "low"
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     # `timeout_seconds` is the total gateway deadline. Provider attempts must
     # be shorter so a configured fallback still has time to run.
@@ -60,8 +57,8 @@ class LLMConfig(EnvConfigBase):
     fallback_max_retries: int = Field(default=1, ge=0, le=10)
 
     @property
-    def effective_agent_model(self) -> str:
-        return self.agent_model.strip() or self.model
+    def effective_execution_model(self) -> str:
+        return self.execution_model.strip() or self.model
 
     @property
     def effective_orchestrator_model(self) -> str:
@@ -92,10 +89,7 @@ class LLMConfig(EnvConfigBase):
         role_key = {
             "default": self.default_api_key,
             "orchestrator": self.orchestrator_api_key,
-            "agent": self.agent_api_key,
-            "specialist": self.agent_api_key,
-            "control": self.orchestrator_api_key,
-            "response": self.default_api_key,
+            "execution": self.execution_api_key,
         }.get(role)
         if role_key is not None and role_key.get_secret_value().strip():
             return (role_key,)
@@ -103,19 +97,9 @@ class LLMConfig(EnvConfigBase):
 
     def effective_reasoning_effort(self, role: ModelRoleName, model_name: str) -> str | None:
         """Return OpenAI-compatible `reasoning_effort` for `role` when applicable to `model_name`."""
-        # Accept the pre-role-split names used by older callers while the
-        # canonical runtime uses default/orchestrator/agent/fallback.
-        role = cast(
-            ModelRoleName,
-            {
-                "specialist": "agent",
-                "control": "orchestrator",
-                "response": "default",
-            }.get(role, role),
-        )
         is_reasoning = supports_reasoning_effort(model_name)
-        if role == "agent":
-            effort = self.agent_reasoning_effort.strip().lower() if is_reasoning else ""
+        if role == "execution":
+            effort = self.execution_reasoning_effort.strip().lower() if is_reasoning else ""
         else:
             effort = self.reasoning_effort.strip().lower() if is_reasoning else ""
         if not effort:

@@ -1,5 +1,6 @@
 """Tests for the single user-facing AI response contract."""
 
+from ai.api.domains.conversation.chat import _interrupt_content
 from ai.api.kernel.schemas import ChatResponse
 from ai.shared.output.response import compile_response
 
@@ -9,7 +10,7 @@ def test_chat_response_exposes_one_response_contract() -> None:
         response=compile_response(
             status="completed",
             content="A concise answer.",
-            route="direct",
+            route="answer",
             outcome="completed",
             trace_id="trace-success",
         )
@@ -33,7 +34,7 @@ def test_chat_response_preserves_runtime_metadata_in_canonical_response() -> Non
         response=compile_response(
             status="completed",
             content="A concise answer.",
-            route="direct",
+            route="answer",
             outcome="completed",
             stateless=True,
             trace_id="trace-stateless",
@@ -42,7 +43,7 @@ def test_chat_response_preserves_runtime_metadata_in_canonical_response() -> Non
 
     assert response.response.summary == "A concise answer."
     assert response.response.stateless is True
-    assert response.response.route == "direct"
+    assert response.response.route == "answer"
     assert response.response.provenance.trace_id == "trace-stateless"
 
 
@@ -52,16 +53,23 @@ def test_response_kind_is_derived_from_semantic_outcome() -> None:
             content="Cần thêm thông tin.",
             status="completed",
             outcome="needs_clarification",
-            route="direct",
+            route="answer",
         ).kind
         == "clarification"
     )
+
+
+def test_interrupt_content_is_projected_for_sync_clients() -> None:
+    assert _interrupt_content([{"description": "Cần xác nhận thao tác."}]) == (
+        "Cần xác nhận thao tác."
+    )
+    assert _interrupt_content([]) == "Cần xác nhận để tiếp tục thao tác này."
     assert (
         compile_response(
             content="Không thể thực hiện.",
             status="completed",
             outcome="policy_blocked",
-            route="direct",
+            route="answer",
         ).kind
         == "refusal"
     )

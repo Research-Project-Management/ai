@@ -25,7 +25,7 @@ from ai.harness.governance.policy import (
 )
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
-from ai.orchestrator.prompting.context_sections import (
+from ai.orchestrator.prompting.sections import (
     DEFAULT_CONTEXT_SECTIONS,
     render_request_context,
 )
@@ -64,7 +64,7 @@ def test_policy_chain_composes_custom_and_attached_source_policies() -> None:
 
     chain = PolicyChain((AttachedSourcePolicy(), _UppercaseReasoningPolicy()))
     initial = RouteDecision(
-        mode="delegate",
+        mode="agent",
         targets=(AgentTaskAssignment(agent="project_agent", instruction="create tasks"),),
         reasoning="init",
     )
@@ -87,7 +87,7 @@ def test_policy_chain_composes_custom_and_attached_source_policies() -> None:
             registry=registry,
         ),
     )
-    assert out.mode == "delegate"
+    assert out.mode == "agent"
     assert [t.agent for t in out.targets] == ["rag_agent"]
     assert out.needs_followup is True
     assert out.reasoning == "ENFORCED ATTACHED-SOURCE PREREQUISITE (RAG_AGENT)"
@@ -116,7 +116,7 @@ def test_sse_translator_dispatches_agents_tools_channels_and_patch_preview() -> 
                     "output": {
                         "route": "editor_agent",
                         "routing_decision": RouteDecision(
-                            mode="delegate",
+                            mode="agent",
                             targets=(
                                 AgentTaskAssignment(agent="editor_agent", instruction="edit"),
                             ),
@@ -238,10 +238,10 @@ async def test_root_graph_nodes_initialize_and_route_after_round() -> None:
         async def plan(
             self, _state: WorkflowState, _registry: AgentRegistry, _config: RunnableConfig
         ) -> tuple[RouteDecision, RunUsage]:
-            return RouteDecision(mode="direct"), RunUsage()
+            return RouteDecision(mode="answer"), RunUsage()
 
     nodes = RootGraphNodes(
-        default_llm=RunnableLambda(lambda _x: AIMessage(content="ok")),
+        execution_llm=RunnableLambda(lambda _x: AIMessage(content="ok")),
         registry=AgentRegistry(),
         planner=cast(RoutePlanner, _StubPlanner()),
         context_policy=SlidingWindowContextPolicy(),
@@ -259,7 +259,7 @@ async def test_root_graph_nodes_initialize_and_route_after_round() -> None:
         WorkflowState,
         {
             "round_count": 1,
-            "routing_decision": RouteDecision(mode="delegate", needs_followup=True),
+            "routing_decision": RouteDecision(mode="agent", needs_followup=True),
         },
     )
     assert nodes.route_after_round(followup_state) == "supervisor"
@@ -267,7 +267,7 @@ async def test_root_graph_nodes_initialize_and_route_after_round() -> None:
         WorkflowState,
         {
             "round_count": 3,
-            "routing_decision": RouteDecision(mode="delegate", needs_followup=True),
+            "routing_decision": RouteDecision(mode="agent", needs_followup=True),
         },
     )
     assert nodes.route_after_round(capped_state) == "synthesizer"

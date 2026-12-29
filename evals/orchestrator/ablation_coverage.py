@@ -52,7 +52,7 @@ def build_ablation_coverage() -> dict[str, object]:
             "status": "partial",
             "current_controls": ["provenance_gate", "scope_airgap", "execution_governor"],
             "missing_controls": ["side-effect audit completeness", "tenant/project policy matrix"],
-            "evidence": ["evals/research/orchestrator_security_campaign_2026-12-15.json"],
+            "evidence": ["evals/reports/resilience_contract_smoke.json"],
         },
         {
             "component": "handoff",

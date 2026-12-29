@@ -9,7 +9,7 @@ import httpx
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.prompting.compaction_prompt import build_compaction_messages
+from ai.orchestrator.prompting.compaction import build_compaction_messages
 from ai.shared.contracts.errors import CONTEXT_OVERFLOW_MARKERS
 from ai.shared.contracts.session import (
     CompactionConfig,

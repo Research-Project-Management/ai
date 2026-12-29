@@ -40,18 +40,16 @@ orchestrator/
 ├── graph.py                # StateGraph assembly only
 ├── pipeline/               # graph nodes and node-local implementations
 │   ├── classifier/
-│   ├── planner/
-│   ├── executor/
+│   ├── supervisor/
+│   ├── execution/
 │   ├── synthesizer/
-│   ├── initializer.py
+│   ├── validation/
 │   ├── nodes.py            # dependency-injected node container
-│   ├── specialist.py
-│   ├── termination.py
-│   └── validator.py
+│   └── ...
 ├── governance/             # admission, routing and integrity policy
 ├── context/                # context window, compaction and curation
 ├── prompting/              # prompt construction
-└── runtime/                # round and runtime execution policies (`policies.py`, `round.py`)
+└── pipeline/execution/     # private dispatch, workers, tools, and round joins
 ```
 
 `pipeline/` contains graph execution responsibilities only. Runtime extension
@@ -96,9 +94,10 @@ import private workflow nodes. The runtime projects root state into
 - A `module` or `composition` file may wire dependencies, but must not become a
   dumping ground for domain behavior.
 - The root graph uses explicit control-plane nodes: `initializer`, `classifier`,
-  `supervisor`, `direct`, `direct_tools`, `synthesizer`, and `validator`.
-  Routing, delegation-plan validation, and round termination stay in focused
-  modules under `pipeline/planner/` and `pipeline/`.
+  `supervisor`, `execution`, `synthesizer`, and `validator`. Answer, tool,
+  agent, and round-join workers stay inside the private execution subgraph.
+  Routing, route validation, and round joining stay in focused modules under
+  `pipeline/supervisor/` and `pipeline/execution/`.
 
 ## Design-pattern map
 

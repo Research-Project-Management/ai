@@ -78,15 +78,15 @@ DEFAULT_PROMPT_REGISTRY = PromptRegistry(
             risk_level="critical",
         ),
         PromptDefinition(
-            prompt_id="orchestrator.direct",
+            prompt_id="orchestrator.answer",
             version="1",
             owner="orchestrator",
             purpose="answer the current user turn within the runtime scope",
             use_case="default",
             model_profile="default",
-            input_contract="DirectRuntimeSnapshot",
+            input_contract="AnswerRuntimeSnapshot",
             output_schema="text",
-            eval_suite="direct_identity_scope_and_grounding",
+            eval_suite="answer_identity_scope_and_grounding",
             risk_level="high",
         ),
         PromptDefinition(

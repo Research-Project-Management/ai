@@ -31,7 +31,7 @@ def render_context_policy(request_context: Mapping[str, Any] | None) -> str:
     else:
         rules.append(
             "Personal scope ownership: route work-item and project operations to `project_agent`; "
-            "do not create project work in direct mode."
+            "do not create project work in answer mode."
         )
     if request_context.get("page_id") or request_context.get("active_file_path"):
         rules.append(

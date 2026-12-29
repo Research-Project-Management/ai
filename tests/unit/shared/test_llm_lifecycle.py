@@ -12,7 +12,7 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
         _env_file=None,
         api_key=SecretStr("response-key"),
         model="response-model",
-        agent_model="specialist-model",
+        execution_model="specialist-model",
     )
     metrics = LLMCallMetrics()
     metrics.record_call(
@@ -24,7 +24,7 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
     lifecycle = LLMLifecycle(config, metrics)
     lifecycle.record_feedback(
         LLMQualityFeedback(
-            role="agent",
+            role="execution",
             model="specialist-model",
             score=0.6,
             source="reviewer",

@@ -27,8 +27,8 @@ from ai.agents.library.prompting.prompts import (
 from ai.agents.project.prompting.prompts import (
     build_planner_prompt as build_project_planner_prompt,
 )
-from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
-from ai.orchestrator.prompting.prompts import build_supervisor_prompt
+from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
+from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -414,7 +414,7 @@ def test_llm_config_key_pool_and_fallback_chain() -> None:
     assert parsed is not None
     assert parsed.api_key.get_secret_value() == "sk-ctx-user"
 
-    proxy_agent = ContextAwareChatRunnable(r0, config=cfg, role="agent")
+    proxy_agent = ContextAwareChatRunnable(r0, config=cfg, role="execution")
     proxy_router = ContextAwareChatRunnable(r0, config=cfg, role="orchestrator")
     assert proxy_agent._active_target() is r0
 
@@ -452,7 +452,7 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
         base_url="https://primary.example/v1",
         api_keys=SecretStr("sk-default-key"),
         model="model-default",
-        agent_model="model-agent",
+        execution_model="model-agent",
         fallback_base_url="https://fallback.example/v1",
         fallback_api_key=SecretStr("sk-fallback-key"),
         fallback_model="model-fallback",
@@ -460,7 +460,7 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
 
     default_client = build_chat_model(cfg, role="default")
     router_client = build_chat_model(cfg, role="orchestrator")
-    agent_client = build_chat_model(cfg, role="agent")
+    agent_client = build_chat_model(cfg, role="execution")
 
     for client, expected_key, expected_base, expected_model in (
         (default_client, "sk-default-key", "https://primary.example/v1", "model-default"),
@@ -528,7 +528,7 @@ async def test_supervisor_planner_deterministic_router_cache() -> None:
     def _router_fn(_prompt: LanguageModelInput) -> AIMessage:
         llm_calls["count"] += 1
         return AIMessage(
-            content='{"mode": "delegate", "targets": [{"agent": "library_agent", "instruction": "find paper"}], "needs_followup": false, "reasoning": "library lookup"}'
+            content='{"mode": "agent", "targets": [{"agent": "library_agent", "instruction": "find paper"}], "needs_followup": false, "reasoning": "library lookup"}'
         )
 
     planner = LLMSupervisorPlanner(RunnableLambda(_router_fn))
@@ -553,7 +553,7 @@ async def test_supervisor_planner_deterministic_router_cache() -> None:
     # 1. First plan invokes router LLM
     with bind_delegation_token("test-delegation-token"):
         d1, _ = await planner.plan(state, registry, cfg)
-        assert d1.mode == "delegate"
+        assert d1.mode == "agent"
         assert d1.targets[0].agent == "library_agent"
         assert llm_calls["count"] == 1
 

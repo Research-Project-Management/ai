@@ -36,11 +36,12 @@ RESERVED_NODE_NAMES: Final[frozenset[str]] = frozenset(
         "initializer",
         "classifier",
         "supervisor",
+        "execution",
         "selector",
         "planner",
-        "termination",
-        "direct",
-        "direct_tools",
+        "round_joiner",
+        "answer",
+        "tool_runner",
         "synthesizer",
         "validator",
     }
@@ -65,7 +66,7 @@ class AgentDefinition(BaseModel):
     @classmethod
     def _validate_name(cls, value: str) -> str:
         stripped = value.strip()
-        if stripped == "direct" or stripped in RESERVED_NODE_NAMES:
+        if stripped in RESERVED_NODE_NAMES:
             raise ValueError(f"Agent name '{stripped}' is reserved")
         if not _AGENT_NAME_RE.match(stripped):
             raise ValueError(f"Agent name '{stripped}' must match ^[a-z][a-z0-9_]{{1,48}}$")

@@ -13,10 +13,10 @@ from ai.shared.config.llm import LLMConfig, supports_reasoning_effort
 from ai.shared.llm.override import LLMOverride
 from ai.shared.llm.proxy import ChatRunnable
 
-ModelRole = Literal["default", "orchestrator", "agent", "fallback"]
+ModelRole = Literal["default", "orchestrator", "execution", "fallback"]
 
 _DEFAULT_HEADERS = {"User-Agent": "AI-Service/0.1"}
-_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
+_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "execution"})
 _RETRYABLE_PROVIDER_ERRORS: tuple[type[BaseException], ...] = (
     TimeoutError,
     httpx.TimeoutException,
@@ -56,8 +56,8 @@ def resolve_role_model(config: LLMConfig, role: ModelRole, model: str | None) ->
     """Resolve effective model identifier for `role` when `model` is not explicitly set."""
     if model is not None and model.strip():
         return model.strip()
-    if role == "agent":
-        return config.effective_agent_model
+    if role == "execution":
+        return config.effective_execution_model
     if role == "orchestrator":
         return config.effective_orchestrator_model
     if role == "fallback":
@@ -78,7 +78,7 @@ def _resolve_max_tokens(config: LLMConfig, role: ModelRole, model_name: str) -> 
     if config.max_tokens > 0:
         return min(config.max_tokens, 600) if role == "orchestrator" else config.max_tokens
     if (
-        role in {"orchestrator", "agent"}
+        role in {"orchestrator", "execution"}
         and config.reasoning_max_tokens > 0
         and supports_reasoning_effort(model_name)
     ):
@@ -221,7 +221,7 @@ def build_chat_model(
 
     effective_model_arg = (
         (override.model.strip() or model)
-        if (override is not None and not override.is_byok and role in {"default", "agent"})
+        if (override is not None and not override.is_byok and role in {"default", "execution"})
         else model
     )
     active_model = resolve_role_model(config, role, effective_model_arg)

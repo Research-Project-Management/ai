@@ -16,9 +16,7 @@ COPY pyproject.toml ./
 COPY uv.lock ./
 COPY src ./src
 
-RUN uv sync --frozen --no-dev --no-editable \
-    && mkdir -p /tmp/ai-ingest-spool \
-    && chown -R appuser:appgroup /app /tmp/ai-ingest-spool
+RUN uv sync --frozen --no-dev --no-editable
 
 USER appuser
 

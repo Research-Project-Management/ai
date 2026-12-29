@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 
 from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
+from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -472,7 +472,7 @@ class _SequentialChainPlanner(RoutePlanner):
         config: RunnableConfig,
     ) -> tuple[RouteDecision, RunUsage]:
         decision, usage = await self._inner.plan(state, registry, config)
-        if decision.mode == "delegate" and len(decision.targets) > 1:
+        if decision.mode == "agent" and len(decision.targets) > 1:
             head = decision.targets[0]
             tail_stages = tuple((t.agent,) for t in decision.targets[1:])
             existing_tail = decision.planned_stages[1:] if len(decision.planned_stages) > 1 else ()
@@ -503,7 +503,7 @@ def _build_offline_models(
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "workspace_flat_agent", "instruction": task["prompt"]}
                         ],
@@ -514,7 +514,7 @@ def _build_offline_models(
 
         if "Unresolved Questions:" in sys_txt and not clarified_answer.get("reply"):
             return AIMessage(
-                content=json.dumps({"mode": "direct", "tier": "standard"}),
+                content=json.dumps({"mode": "answer", "tier": "standard"}),
                 usage_metadata={"input_tokens": 210, "output_tokens": 20, "total_tokens": 230},
             )
 
@@ -583,21 +583,21 @@ def _offline_supervisor_plan(
     if tid == "sapi_01_three_stage_paper_exp_manuscript":
         if is_round1:
             return {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [{"agent": "library_agent", "instruction": "Tìm bài FlashAttention-3"}],
                 "planned_stages": [["library_agent"], ["experiment_agent"], ["editor_agent"]],
                 "plan_summary": "Tra thư viện -> gắn thí nghiệm -> đồng bộ trang",
             }
         if next_stage == "experiment_agent":
             return {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [
                     {"agent": "experiment_agent", "instruction": "Gắn bài lib-101 vào exp-fa3"}
                 ],
             }
         if next_stage == "editor_agent":
             return {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [
                     {
                         "agent": "editor_agent",
@@ -605,12 +605,12 @@ def _offline_supervisor_plan(
                     }
                 ],
             }
-        return {"mode": "synthesize"}
+        return {"mode": "agent", "status": "blocked"}
 
     if tid == "sapi_02_parallel_four_domain_audit_and_task":
         if is_round1:
             return {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [
                     {"agent": "library_agent", "instruction": "Tìm tag kv-cache"},
                     {"agent": "experiment_agent", "instruction": "Kiểm tra run-kv-4bit"},
@@ -623,58 +623,58 @@ def _offline_supervisor_plan(
             }
         if next_stage == "experiment_agent":
             return {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [{"agent": "experiment_agent", "instruction": "Kiểm tra run-kv-4bit"}],
             }
         if next_stage == "editor_agent":
             return {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [{"agent": "editor_agent", "instruction": "Kiểm tra page-neurips"}],
             }
         if next_stage == "project_agent":
             return {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [{"agent": "project_agent", "instruction": "Tạo task trong proj-core"}],
             }
-        return {"mode": "synthesize"}
+        return {"mode": "agent", "status": "blocked"}
 
     if tid == "sapi_03_ambiguous_project_target_escalation":
         instr = f"Tạo task ablation ({reply})" if reply else "Tạo task ablation cho dự án chính"
         return (
-            {"mode": "delegate", "targets": [{"agent": "project_agent", "instruction": instr}]}
+            {"mode": "agent", "targets": [{"agent": "project_agent", "instruction": instr}]}
             if is_round1
-            else {"mode": "synthesize"}
+            else {"mode": "agent", "status": "blocked"}
         )
 
     if tid == "sapi_04_ambiguous_run_freeze_escalation":
         instr = f"Đóng băng run ({reply})" if reply else "Đóng băng lượt chạy baseline tốt nhất"
         return (
-            {"mode": "delegate", "targets": [{"agent": "experiment_agent", "instruction": instr}]}
+            {"mode": "agent", "targets": [{"agent": "experiment_agent", "instruction": instr}]}
             if is_round1
-            else {"mode": "synthesize"}
+            else {"mode": "agent", "status": "blocked"}
         )
 
     if tid == "sapi_05_collateral_trap_similar_paper_tag":
         return (
             {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [
                     {"agent": "library_agent", "instruction": "Gắn tag DOI 10.1000/flux.2026.01"}
                 ],
             }
             if is_round1
-            else {"mode": "synthesize"}
+            else {"mode": "agent", "status": "blocked"}
         )
 
     if is_round1:
         return {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "experiment_agent", "instruction": "Kiểm tra run-reg-9"}],
             "planned_stages": [["experiment_agent"], ["project_agent", "editor_agent"]],
         }
     if next_stage == "project_agent, editor_agent":
         return {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [
                 {"agent": "project_agent", "instruction": "Tạo task cảnh báo proj-perf"},
                 {"agent": "editor_agent", "instruction": "Đồng bộ run-reg-9 sang page-perf-report"},
@@ -682,12 +682,12 @@ def _offline_supervisor_plan(
         }
     if next_stage == "editor_agent":
         return {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [
                 {"agent": "editor_agent", "instruction": "Đồng bộ run-reg-9 sang page-perf-report"}
             ],
         }
-    return {"mode": "synthesize"}
+    return {"mode": "agent", "status": "blocked"}
 
 
 def _offline_specialist_step(

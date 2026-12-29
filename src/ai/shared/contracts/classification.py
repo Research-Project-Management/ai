@@ -128,14 +128,13 @@ class ClassificationContext(BaseModel):
         return sha256(self.model_dump_json().encode("utf-8")).hexdigest()[:16]
 
 
-class ExecutionDecision(BaseModel):
+class ExecutionConstraints(BaseModel):
     """Policy decision describing how the understood task may be executed."""
 
     model_config = ConfigDict(frozen=True)
 
-    execution_mode: Literal["direct", "delegate", "synthesize"] = "direct"
     disposition: Literal[
-        "direct",
+        "answer",
         "tool_use",
         "workflow",
         "parallel_workflow",
@@ -143,7 +142,7 @@ class ExecutionDecision(BaseModel):
         "clarify",
         "reject",
         "human_approval",
-    ] = "direct"
+    ] = "answer"
     topology: ExecutionTopology = "single"
     complexity: Literal["simple", "moderate", "complex"] = "simple"
     risk_level: Literal["read", "propose", "write", "destructive"] = "read"
@@ -160,7 +159,18 @@ class ClassificationResult(BaseModel):
     schema_version: ContractSchemaVersion = CURRENT_CONTRACT_SCHEMA_VERSION
 
     task: TaskUnderstanding
-    execution: ExecutionDecision
+    constraints: ExecutionConstraints
+
+    @property
+    def requires_agent(self) -> bool:
+        """Return whether classified constraints require specialist execution."""
+        decision = self.constraints
+        return bool(
+            decision.requires_evidence
+            or decision.disposition
+            in {"tool_use", "workflow", "parallel_workflow", "multi_agent"}
+            or decision.topology != "single"
+        )
 
     @classmethod
     def from_flat(cls, **values: object) -> ClassificationResult:
@@ -183,7 +193,7 @@ class ClassificationResult(BaseModel):
         }
         return cls(
             task=TaskUnderstanding(**task_values),
-            execution=ExecutionDecision(**execution_values),
+            constraints=ExecutionConstraints(**execution_values),
         )
 
 
@@ -193,6 +203,6 @@ __all__ = [
     "ContextFact",
     "ContextScope",
     "ContextSource",
-    "ExecutionDecision",
+    "ExecutionConstraints",
     "TaskUnderstanding",
 ]

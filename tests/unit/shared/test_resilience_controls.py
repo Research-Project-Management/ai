@@ -159,7 +159,7 @@ async def test_schedule_close_unwraps_fallbacks_and_context_aware_aclose_drains_
     proxy = ContextAwareChatRunnable(
         pool_0,
         config=LLMConfig(api_keys=SecretStr("sk-plat")),
-        role="agent",
+        role="execution",
         platform_pool=(pool_0, pool_1),
     )
     byok_stub = _make_stub("byok0")

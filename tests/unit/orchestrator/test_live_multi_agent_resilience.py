@@ -11,9 +11,9 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import SecretStr
 
 from ai.orchestrator.governance.context_policy import render_context_policy
-from ai.orchestrator.pipeline.planner.supervisor import LLMSupervisorPlanner
-from ai.orchestrator.pipeline.worker.normalization import normalize_agent_output
-from ai.orchestrator.prompting.context_sections import render_request_context
+from ai.orchestrator.pipeline.execution.workers.normalize import normalize_agent_output
+from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
+from ai.orchestrator.prompting.sections import render_request_context
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -37,13 +37,13 @@ def test_reasoning_agent_role_caps_otpm_tokens_and_reasoning_effort() -> None:
         base_url="https://primary.example/v1",
         api_key=SecretStr("sk-primary"),
         model="gemini-2.5-flash",
-        agent_model="qwen/qwen3.8-27b",
+        execution_model="qwen/qwen3.8-27b",
     )
     assert cfg.effective_reasoning_effort("specialist", "qwen/qwen3.8-27b") == "none"
     assert cfg.effective_reasoning_effort("control", "openai/gpt-oss-20b") == "low"
     assert cfg.effective_reasoning_effort("response", "gemini-2.5-flash") is None
 
-    agent_client = build_chat_model(cfg, role="agent")
+    agent_client = build_chat_model(cfg, role="execution")
     assert getattr(agent_client, "max_tokens", None) == 800
     assert getattr(agent_client, "reasoning_effort", None) == "none"
 
@@ -68,7 +68,7 @@ async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
 
     def _default_fallback(_inp: LanguageModelInput) -> AIMessage:
         hits.append("default_platform")
-        return AIMessage(content='{"mode": "direct"}')
+        return AIMessage(content='{"mode": "answer"}')
 
     proxy = ContextAwareChatRunnable(
         RunnableLambda(_groq_429),
@@ -79,10 +79,10 @@ async def test_cross_role_provider_failover_and_cooldown_on_429() -> None:
 
     # First call hits 429 on Groq and transparently recovers via primary default provider
     r1 = await proxy.ainvoke("route-1")
-    assert r1.content == '{"mode": "direct"}'
+    assert r1.content == '{"mode": "answer"}'
     # Second call during 60s cooldown routes directly to default provider without hammering Groq
     r2 = await proxy.ainvoke("route-2")
-    assert r2.content == '{"mode": "direct"}'
+    assert r2.content == '{"mode": "answer"}'
     assert hits == ["groq_primary", "default_platform", "default_platform"]
 
 
@@ -96,7 +96,7 @@ async def test_supervisor_and_tool_planner_recover_from_tool_choice_none_400() -
         if calls["router"] == 1:
             raise ValueError("Error code: 400 - Tool choice is none, but model called a tool")
         return AIMessage(
-            content='Routing object:\n{"mode": "delegate", "targets": [{"agent": "rag_agent", "instruction": "Read doc"}]}'
+            content='Routing object:\n{"mode": "agent", "targets": [{"agent": "rag_agent", "instruction": "Read doc"}]}'
         )
 
     async def _agent_handler(state: WorkflowState, config: RunnableConfig) -> WorkflowState:
@@ -110,7 +110,7 @@ async def test_supervisor_and_tool_planner_recover_from_tool_choice_none_400() -
     state: WorkflowState = {"messages": [HumanMessage(content="Summarize attached report")]}
     decision, _ = await planner.plan(state, registry, config={})
     assert calls["router"] == 2
-    assert decision.mode == "delegate"
+    assert decision.mode == "agent"
     assert decision.targets[0].agent == "rag_agent"
 
     def _flaky_agent(_inp: LanguageModelInput) -> AIMessage:
@@ -140,9 +140,9 @@ async def test_supervisor_and_tool_planner_recover_from_tool_choice_none_400() -
 async def test_json_prose_extraction_think_stripping_and_ask_user_coercion() -> None:
     """Unfenced JSON parses, `<think>` strips from `AgentResult`, and `ask_user_question` coerces extra LLM keys."""
     parsed = parse_json_object(
-        '<think>Analyzing...</think>\nDecision: {"mode": "synthesize", "reasoning": "done"} Trailing note.'
+        '<think>Analyzing...</think>\nDecision: {"mode": "blocked", "reasoning": "done"} Trailing note.'
     )
-    assert parsed == {"mode": "synthesize", "reasoning": "done"}
+    assert parsed == {"mode": "blocked", "reasoning": "done"}
 
     norm = normalize_agent_output(
         "rag_agent",

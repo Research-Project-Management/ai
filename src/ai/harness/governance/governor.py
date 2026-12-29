@@ -38,10 +38,10 @@ def is_duplicate_delegation_round(
 ) -> bool:
     """Return True when `decision` repeats the exact prior delegation with no pending stages or feedback."""
     if (
-        decision.mode != "delegate"
+        decision.mode != "agent"
         or not decision.targets
         or previous_decision is None
-        or previous_decision.mode != "delegate"
+        or previous_decision.mode != "agent"
         or not previous_decision.targets
         or bool(remaining_stages)
         or bool(verification_feedback.strip())

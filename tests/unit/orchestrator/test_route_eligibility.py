@@ -22,7 +22,7 @@ def _registry(*names: AgentName) -> AgentRegistry:
 
 def _decision() -> RouteDecision:
     return RouteDecision(
-        mode="delegate",
+        mode="agent",
         disposition="workflow",
         targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction="answer"),),
     )
@@ -35,7 +35,7 @@ def test_rag_requires_ready_corpus() -> None:
         classification=None,
         registry=_registry(AgentName.RAG),
     )
-    assert result.mode == "direct"
+    assert result.mode == "answer"
     assert not result.targets
     assert "corpus unavailable" in result.reasoning
 
@@ -43,7 +43,6 @@ def test_rag_requires_ready_corpus() -> None:
 def test_evidence_request_without_space_corpus_uses_web_search() -> None:
     classification = ClassificationResult.from_flat(
         intent="research",
-        execution_mode="delegate",
         disposition="workflow",
         requires_evidence=True,
     )
@@ -63,7 +62,7 @@ def test_space_grounding_without_corpus_requires_attachment() -> None:
         classification=None,
         registry=_registry(AgentName.RAG, AgentName.WEB_SEARCH),
     )
-    assert result.mode == "direct"
+    assert result.mode == "answer"
     assert result.disposition == "clarify"
 
 
@@ -74,5 +73,5 @@ def test_unknown_readiness_blocks_existing_rag_route() -> None:
         classification=None,
         registry=_registry(AgentName.RAG),
     )
-    assert result.mode == "direct"
+    assert result.mode == "answer"
     assert not result.targets

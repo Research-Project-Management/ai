@@ -249,14 +249,14 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
     router_steps = [
         json.dumps(
             {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [{"agent": "experiment_agent", "instruction": "Export table"}],
                 "needs_followup": False,
             }
         ),
         json.dumps(
             {
-                "mode": "delegate",
+                "mode": "agent",
                 "targets": [
                     {"agent": "editor_agent", "instruction": "Insert that table"},
                     {"agent": "web_search_agent", "instruction": "Check public SOTA"},

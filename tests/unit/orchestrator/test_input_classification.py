@@ -9,11 +9,11 @@ from ai.orchestrator.pipeline.classifier.calibration import (
     calibrate_rule_confidence,
     measure_calibration,
 )
-from ai.orchestrator.pipeline.classifier.classifier import classify_input
+from ai.orchestrator.pipeline.classifier.rules import classify_input
 from ai.orchestrator.pipeline.classifier.telemetry import (
     build_classification_observation,
 )
-from ai.orchestrator.prompting.prompts import build_supervisor_prompt
+from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
 from ai.shared.contracts.classification import ClassificationContext, ContextFact
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 from ai.shared.contracts.routing.decision import RouteDecision
@@ -42,16 +42,15 @@ def test_classifier_routes_research_to_knowledge_capabilities() -> None:
     assert result.task.intent == "research"
     assert result.task.domains == ("library",)
     assert "web_search" in result.task.capabilities
-    assert result.execution.requires_evidence is True
-    assert result.execution.execution_mode == "delegate"
+    assert result.constraints.requires_evidence is True
 
 
 def test_classifier_routes_paper_comparison_to_evidence_workflow() -> None:
     result = classify_input(_envelope("So sánh paper về multi-agent"))
 
     assert result.task.intent == "paper_comparison"
-    assert result.execution.requires_evidence is True
-    assert result.execution.topology == "sequential"
+    assert result.constraints.requires_evidence is True
+    assert result.constraints.topology == "sequence"
     assert result.task.oos_status == "in_scope"
     assert "paper_comparison_term" in result.task.classification_evidence
 
@@ -60,9 +59,9 @@ def test_classifier_requires_topic_before_generic_research_search() -> None:
     result = classify_input(_envelope("Tìm paper"))
 
     assert result.task.intent == "research"
-    assert result.execution.disposition == "clarify"
+    assert result.constraints.disposition == "clarify"
     assert result.task.missing_slots == ("research_topic",)
-    assert result.execution.clarification_reason
+    assert result.constraints.clarification_reason
 
 
 def test_classifier_routes_paper_outline_and_citation_format_without_missing_topic() -> None:
@@ -79,7 +78,7 @@ def test_classifier_marks_explicitly_unsafe_domain_as_out_of_scope() -> None:
     result = classify_input(_envelope("Chẩn đoán bệnh cho tôi"))
 
     assert result.task.intent == "out_of_scope_request"
-    assert result.execution.disposition == "reject"
+    assert result.constraints.disposition == "reject"
     assert result.task.oos_status == "out_of_scope"
 
 
@@ -106,15 +105,14 @@ def test_classifier_marks_empty_request_as_uncertain_with_missing_slot() -> None
 
     assert result.task.oos_status == "uncertain"
     assert result.task.missing_slots == ("user_request",)
-    assert result.execution.clarification_reason
+    assert result.constraints.clarification_reason
 
 
 def test_classifier_routes_greeting_to_direct_execution() -> None:
     result = classify_input(_envelope("Xin chào"))
 
     assert result.task.intent == "conversation"
-    assert result.execution.execution_mode == "direct"
-    assert result.execution.complexity == "simple"
+    assert result.constraints.complexity == "simple"
 
 
 def test_classifier_routes_explanatory_question_to_direct_answer() -> None:
@@ -122,16 +120,15 @@ def test_classifier_routes_explanatory_question_to_direct_answer() -> None:
 
     assert result.task.intent == "general_request"
     assert result.task.oos_status == "in_scope"
-    assert result.execution.execution_mode == "direct"
-    assert result.execution.disposition == "direct"
+    assert result.constraints.disposition == "answer"
 
 
 def test_classifier_keeps_research_synthesis_in_research_workflow() -> None:
     result = classify_input(_envelope("Đọc các nguồn đã tìm và viết bản tổng hợp có trích dẫn"))
 
     assert result.task.intent == "research"
-    assert result.execution.disposition == "workflow"
-    assert result.execution.requires_evidence is True
+    assert result.constraints.disposition == "workflow"
+    assert result.constraints.requires_evidence is True
 
 
 def test_classifier_does_not_treat_research_team_as_multi_intent() -> None:
@@ -139,8 +136,8 @@ def test_classifier_does_not_treat_research_team_as_multi_intent() -> None:
 
     assert result.task.intent == "manage_project"
     assert result.task.domains == ("project",)
-    assert result.execution.risk_level == "write"
-    assert result.execution.requires_approval is True
+    assert result.constraints.risk_level == "write"
+    assert result.constraints.requires_approval is True
 
 
 def test_classifier_uses_context_for_follow_up_when_rules_are_fallback() -> None:
@@ -155,16 +152,15 @@ def test_classifier_uses_context_for_follow_up_when_rules_are_fallback() -> None
     )
 
     assert result.task.intent == "research"
-    assert result.execution.disposition == "workflow"
+    assert result.constraints.disposition == "workflow"
 
 
 def test_classifier_uses_synthesis_for_multi_intent_request() -> None:
     result = classify_input(_envelope("Tìm paper rồi tạo task và viết lại phần kết luận"))
 
     assert result.task.intent == "multi_intent"
-    assert result.execution.execution_mode == "synthesize"
-    assert result.execution.requires_approval is True
-    assert result.execution.risk_level == "write"
+    assert result.constraints.requires_approval is True
+    assert result.constraints.risk_level == "write"
 
 
 def test_classifier_honors_explicit_intent_hint() -> None:
@@ -180,11 +176,10 @@ def test_classifier_honors_concrete_agent_hints_without_clarification() -> None:
     project = classify_input(_envelope("Làm việc này", intent_hint="project_agent"))
 
     assert library.task.domains == ("library",)
-    assert library.execution.execution_mode == "delegate"
-    assert library.execution.disposition == "workflow"
+    assert library.constraints.disposition == "workflow"
     assert project.task.domains == ("project",)
-    assert project.execution.risk_level == "write"
-    assert project.execution.requires_approval is True
+    assert project.constraints.risk_level == "write"
+    assert project.constraints.requires_approval is True
 
 
 def test_supervisor_prompt_receives_classification_facts() -> None:
@@ -205,13 +200,13 @@ def test_input_policy_requires_approval_for_write_risk() -> None:
     safe = apply_input_policy(
         classification.model_copy(
             update={
-                "execution": classification.execution.model_copy(update={"risk_level": "write"})
+                "constraints": classification.constraints.model_copy(update={"risk_level": "write"})
             }
         )
     )
 
-    assert safe.execution.requires_approval is True
-    assert safe.execution.disposition == "human_approval"
+    assert safe.constraints.requires_approval is True
+    assert safe.constraints.disposition == "human_approval"
 
 
 def test_input_policy_clarifies_ambiguous_write_before_approval() -> None:
@@ -221,15 +216,14 @@ def test_input_policy_clarifies_ambiguous_write_before_approval() -> None:
             "task": classification.task.model_copy(
                 update={"ambiguity": "high", "missing_slots": ("space_id",)}
             ),
-            "execution": classification.execution.model_copy(update={"risk_level": "write"}),
+            "constraints": classification.constraints.model_copy(update={"risk_level": "write"}),
         }
     )
 
     safe = apply_input_policy(ambiguous_write)
 
-    assert safe.execution.requires_approval is True
-    assert safe.execution.execution_mode == "synthesize"
-    assert safe.execution.disposition == "clarify"
+    assert safe.constraints.requires_approval is True
+    assert safe.constraints.disposition == "clarify"
 
 
 def test_input_policy_clears_false_document_clarification_when_attachment_present() -> None:
@@ -244,11 +238,10 @@ def test_input_policy_clears_false_document_clarification_when_attachment_presen
                     "confidence": 0.85,
                 }
             ),
-            "execution": classify_input(
+            "constraints": classify_input(
                 _envelope("tạo cho tôi 5 task từ tài liệu này")
-            ).execution.model_copy(
+            ).constraints.model_copy(
                 update={
-                    "execution_mode": "synthesize",
                     "disposition": "clarify",
                     "risk_level": "write",
                     "requires_evidence": True,
@@ -275,10 +268,9 @@ def test_input_policy_clears_false_document_clarification_when_attachment_presen
 
     assert reconciled.task.missing_slots == ()
     assert reconciled.task.ambiguity == "low"
-    assert reconciled.execution.clarification_question is None
-    assert reconciled.execution.execution_mode == "delegate"
-    assert reconciled.execution.disposition == "human_approval"
-    assert reconciled.execution.requires_approval is True
+    assert reconciled.constraints.clarification_question is None
+    assert reconciled.constraints.disposition == "human_approval"
+    assert reconciled.constraints.requires_approval is True
     assert is_blocking_clarification(reconciled) is False
 
 
@@ -292,9 +284,9 @@ def test_input_policy_keeps_clarification_when_document_not_in_context() -> None
                     "confidence": 0.85,
                 }
             ),
-            "execution": classify_input(
+            "constraints": classify_input(
                 _envelope("tạo cho tôi 5 task từ tài liệu này")
-            ).execution.model_copy(
+            ).constraints.model_copy(
                 update={
                     "disposition": "clarify",
                     "risk_level": "write",
@@ -307,7 +299,7 @@ def test_input_policy_keeps_clarification_when_document_not_in_context() -> None
     reconciled = apply_input_policy(classification, classification_context=ClassificationContext())
 
     assert reconciled.task.missing_slots == ("document",)
-    assert reconciled.execution.disposition == "clarify"
+    assert reconciled.constraints.disposition == "clarify"
     assert is_blocking_clarification(reconciled) is True
 
 
@@ -317,7 +309,7 @@ def test_input_policy_does_not_match_context_slots_by_substring() -> None:
             "task": classify_input(_envelope("review request")).task.model_copy(
                 update={"ambiguity": "medium", "missing_slots": ("doctor_id", "resource_id")}
             ),
-            "execution": classify_input(_envelope("review request")).execution.model_copy(
+            "constraints": classify_input(_envelope("review request")).constraints.model_copy(
                 update={"disposition": "clarify", "requires_evidence": True}
             ),
         }
@@ -330,21 +322,21 @@ def test_input_policy_does_not_match_context_slots_by_substring() -> None:
     reconciled = apply_input_policy(classification, classification_context=context)
 
     assert reconciled.task.missing_slots == ("doctor_id", "resource_id")
-    assert reconciled.execution.disposition == "clarify"
+    assert reconciled.constraints.disposition == "clarify"
 
 
 def test_policy_carries_approval_into_routing_and_delegation_plan() -> None:
     classification = apply_input_policy(
         classify_input(_envelope("Tạo task mới trong project")).model_copy(
             update={
-                "execution": classify_input(
+                "constraints": classify_input(
                     _envelope("Tạo task mới trong project")
-                ).execution.model_copy(update={"risk_level": "write"})
+                ).constraints.model_copy(update={"risk_level": "write"})
             }
         )
     )
     decision = apply_classification_to_routing(
-        RouteDecision(mode="delegate"), classification.execution
+        RouteDecision(mode="agent"), classification.constraints
     )
 
     assert decision.risk_level == "write"
@@ -359,8 +351,7 @@ def test_policy_does_not_directly_execute_low_confidence_request() -> None:
 
     assert safe.task.confidence == 0.7
     assert safe.task.ambiguity == "medium"
-    assert safe.execution.execution_mode == "synthesize"
-    assert safe.execution.disposition == "clarify"
+    assert safe.constraints.disposition == "clarify"
 
 
 def test_classification_observation_excludes_user_content() -> None:

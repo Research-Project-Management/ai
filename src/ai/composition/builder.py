@@ -60,11 +60,11 @@ from ai.shared.workflow.tools import (
 
 @dataclass(frozen=True)
 class ModelBundle:
-    """Chat runnables resolved by canonical platform role."""
+    """Chat runnables for the four canonical model roles."""
 
     default: ChatRunnable
     orchestrator: ChatRunnable
-    agent: ChatRunnable
+    execution: ChatRunnable
 
 
 @dataclass(frozen=True)
@@ -97,27 +97,24 @@ def build_models(
     *,
     default_llm: ChatRunnable | None = None,
     orchestrator_llm: ChatRunnable | None = None,
+    execution_llm: ChatRunnable | None = None,
     llm_metrics: LLMCallMetrics | None = None,
     temperature: float | None = None,
 ) -> ModelBundle:
-    """Construct the default, orchestrator, and agent chat runnables."""
+    """Construct default, orchestrator, and execution runnables with one fallback chain."""
     default: ChatRunnable = default_llm or build_llm_gateway(
         settings.llm, role="default", temperature=temperature, metrics=llm_metrics
     )
-    orchestrator: ChatRunnable = (
-        orchestrator_llm
-        or default_llm
-        or build_llm_gateway(
-            settings.llm, role="orchestrator", temperature=temperature, metrics=llm_metrics
-        )
+    orchestrator: ChatRunnable = orchestrator_llm or build_llm_gateway(
+        settings.llm, role="orchestrator", temperature=temperature, metrics=llm_metrics
     )
-    agent: ChatRunnable = default_llm or build_llm_gateway(
-        settings.llm, role="agent", temperature=temperature, metrics=llm_metrics
+    execution: ChatRunnable = execution_llm or build_llm_gateway(
+        settings.llm, role="execution", temperature=temperature, metrics=llm_metrics
     )
     return ModelBundle(
         default=default,
         orchestrator=orchestrator,
-        agent=agent,
+        execution=execution,
     )
 
 
@@ -219,7 +216,7 @@ def build_agents(
 
     cache_redis = infra.redis_cache or infra.redis
     rag = build_rag_module(
-        llm=models.agent,
+        llm=models.execution,
         knowledge_store=infra.knowledge_store,
         ingestion_config=settings.ingestion,
         rerank_config=settings.rerank,
@@ -237,7 +234,7 @@ def build_agents(
         task_tracker=task_tracker,
     )
     web_search = build_web_search_module(
-        llm=models.agent,
+        llm=models.execution,
         config=settings.web_search,
         redis_client=cache_redis,
         search_registry=search_registry,
@@ -269,7 +266,7 @@ def build_agents(
     definitions: list[AgentDefinition] = [rag.agent_definition, web_search.agent_definition]
     if settings.library.enabled:
         library = build_library_module(
-            llm=models.agent,
+            llm=models.execution,
             config=settings.library,
             gateway=library_gateway,
             http_client=infra.http,
@@ -282,7 +279,7 @@ def build_agents(
         definitions.append(library.agent_definition)
     if settings.editor.enabled:
         editor = build_editor_module(
-            llm=models.agent,
+            llm=models.execution,
             config=settings.editor,
             gateway=editor_gateway,
             http_client=infra.http,
@@ -296,7 +293,7 @@ def build_agents(
         definitions.append(editor.agent_definition)
     if settings.project.enabled:
         project = build_project_module(
-            llm=models.agent,
+            llm=models.execution,
             config=settings.project,
             gateway=project_gateway,
             http_client=infra.http,
@@ -309,7 +306,7 @@ def build_agents(
         definitions.append(project.agent_definition)
     if settings.experiment.enabled:
         experiment = build_experiment_module(
-            llm=models.agent,
+            llm=models.execution,
             config=settings.experiment,
             gateway=experiment_gateway,
             http_client=infra.http,

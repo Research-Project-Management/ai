@@ -8,12 +8,12 @@ The control plane that turns one user turn into a direct answer or a bounded set
 Semantic facts inferred from an input envelope: intent, domains, capabilities, ambiguity, scope, missing information, evidence, and confidence. It never chooses an agent or authorizes an operation.
 _Avoid_: Intent result, parse result
 
-**Execution Decision**:
-The policy result applied to a Task Understanding: execution mode, disposition, topology, complexity, risk, evidence, approval, and clarification requirements.
+**Execution Constraints**:
+The classifier's bounded constraints applied to a Task Understanding: disposition, complexity, risk, evidence, approval, and clarification requirements. It is not the executable route.
 _Avoid_: Policy verdict, gate result
 
 **Classification Result**:
-The immutable pair of Task Understanding and Execution Decision, produced before route selection. It is the boundary object between classification and governance.
+The immutable pair of Task Understanding and Execution Constraints, produced before route selection. It is the boundary object between classification and the Supervisor.
 _Avoid_: Classifier output
 
 **Classification Context**:
@@ -21,7 +21,7 @@ A bounded projection of relevant conversation and workspace state given to the c
 _Avoid_: History, chat context
 
 **Route Decision**:
-The executable routing plan chosen by the selector or planner: direct response, specialist delegation, or synthesis, with targets and planned stages.
+The executable routing plan chosen by the Supervisor: answer or agent execution, with status, targets, and planned stages.
 _Avoid_: Plan (reserved for Delegation Plan)
 
 **Delegation Plan**:
@@ -37,7 +37,7 @@ A registered domain agent (editor, library, project, experiment, rag, web search
 _Avoid_: Worker, department, sub-agent
 
 **Execution Topology**:
-The shape in which Specialists run for a turn: single, sequential, parallel, hierarchical, or iterative. One vocabulary shared by classification, routing, and Delegation Plans.
+The shape in which execution tasks run for a turn: single, parallel, or sequence. Hybrid behavior is derived from sequential stages containing parallel tasks.
 _Avoid_: tree, review_loop
 
 **Round**:

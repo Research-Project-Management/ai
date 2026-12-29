@@ -56,7 +56,7 @@ def enforce_route_eligibility(
         return decision
 
     scope = str(request_context.get("evidence_scope") or "").strip().lower()
-    requires_evidence = bool(classification and classification.execution.requires_evidence)
+    requires_evidence = bool(classification and classification.constraints.requires_evidence)
     if (
         scope != "space"
         and AgentName.WEB_SEARCH in registry.names
@@ -66,15 +66,15 @@ def enforce_route_eligibility(
 
     return decision.model_copy(
         update={
-            "mode": "direct",
-            "disposition": "clarify" if scope == "space" or requires_evidence else "direct",
+            "mode": "answer",
+            "disposition": "clarify" if scope == "space" or requires_evidence else "answer",
             "targets": (),
             "reasoning": (
                 f"{decision.reasoning}; rag_agent blocked: corpus unavailable"
                 + (
                     "; attach or index a Space document"
                     if scope == "space"
-                    else "; use direct response"
+                    else "; use answer response"
                 )
             ),
         }

@@ -41,11 +41,11 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("catalog-test-key"),
         ),
-        default_llm=LLMConfig(
+        llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_keys=SecretStr("sk-platform-secret"),
             model="gemini-2.5-flash",
-            agent_model="deepseek-v4-pro",
+            execution_model="deepseek-v4-pro",
         ),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),

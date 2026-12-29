@@ -67,7 +67,7 @@ def _test_settings(*, hitl_policy: Literal["all_writes", "readonly"] = "all_writ
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         editor=EditorConfig(hitl_policy=hitl_policy),
         database=DatabaseConfig(
@@ -763,7 +763,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
     fake_gw = InMemoryFakeEditorGateway()
     router_json = json.dumps(
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [
                 {"agent": "editor_agent", "instruction": "Cite Vaswani in sections/method.tex"}
             ],
@@ -827,6 +827,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
     app = create_app(
         settings=_test_settings(),
         default_llm=agent_stub,
+        execution_llm=agent_stub,
         orchestrator_llm=router_stub,
         editor_gateway=fake_gw,
     )
@@ -877,14 +878,14 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
         [
             json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [{"agent": "library_agent", "instruction": "Find Attention paper"}],
                     "needs_followup": True,
                 }
             ),
             json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [
                         {"agent": "editor_agent", "instruction": "Draft citation sentence"}
                     ],
@@ -894,7 +895,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
         ]
     )
     editor_module = build_editor_module(
-        default_llm=_scripted_llm(
+        llm=_scripted_llm(
             [
                 json.dumps(
                     {
@@ -929,6 +930,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
     app = create_app(
         settings=_test_settings(),
         default_llm=synth_llm,
+        execution_llm=synth_llm,
         registry=registry,
         editor_gateway=fake_gw,
         orchestrator_llm=router_stub,
@@ -1475,7 +1477,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
     fake_gw = InMemoryFakeEditorGateway()
     router_json = json.dumps(
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [
                 {
                     "agent": "editor_agent",
@@ -1520,6 +1522,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
     app = create_app(
         settings=_test_settings(),
         default_llm=agent_stub,
+        execution_llm=agent_stub,
         orchestrator_llm=router_stub,
         editor_gateway=fake_gw,
     )
@@ -1629,7 +1632,7 @@ async def test_editor_design_patterns_extensibility() -> None:
     pub = NullEditorEvents()
     gw = InMemoryFakeEditorGateway()
     nodes = build_editor_nodes(
-        default_llm=_scripted_llm(["ok"]),
+        llm=_scripted_llm(["ok"]),
         app=EditorApplication(gateway=gw, tool_registry=registry),
         agent_config=EditorAgentConfig(),
         event_publisher=pub,

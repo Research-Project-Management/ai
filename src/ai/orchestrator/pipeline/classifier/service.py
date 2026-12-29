@@ -6,7 +6,7 @@ import logging
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.pipeline.classifier.classifier import (
+from ai.orchestrator.pipeline.classifier.rules import (
     classify_input as classify_rules,
 )
 from ai.shared.contracts.classification import (
@@ -19,21 +19,6 @@ from .semantic import SemanticClassifier
 
 logger = logging.getLogger(__name__)
 
-_DOMAIN_MARKERS = (
-    ("library", "paper", "bài báo", "thư viện"),
-    ("experiment", "thí nghiệm", "run", "benchmark"),
-    ("project", "dự án", "project", "task"),
-    ("editor", "trang", "bản thảo", "bài viết", "page", "latex"),
-)
-_MULTI_STEP_MARKERS = (
-    "sau đó",
-    "đồng thời",
-    "then",
-    "after",
-    "followed by",
-    "nếu",
-    "and then",
-)
 _HARD_DIRECT_EVIDENCE = frozenset({"greeting_term", "explanation_term"})
 
 
@@ -48,37 +33,6 @@ def _latest_user_text(envelope: InputEnvelope) -> str:
     )
 
 
-def _apply_routing_guards(
-    envelope: InputEnvelope,
-    classification: ClassificationResult,
-) -> ClassificationResult:
-    """Prevent a direct route when the request visibly spans domains and steps."""
-    text = _latest_user_text(envelope)
-    domain_count = sum(any(marker in text for marker in markers) for markers in _DOMAIN_MARKERS)
-    multi_step = any(marker in text for marker in _MULTI_STEP_MARKERS)
-    execution = classification.execution
-    if domain_count < 2 or not multi_step or execution.disposition not in {"direct", "tool_use"}:
-        return classification
-    execution = execution.model_copy(
-        update={
-            "execution_mode": "delegate",
-            "disposition": "multi_agent",
-            "topology": "sequential" if "sau đó" in text or "then" in text else "parallel",
-            "complexity": "complex",
-            "requires_evidence": True,
-        }
-    )
-    evidence = tuple(classification.task.classification_evidence)
-    return classification.model_copy(
-        update={
-            "execution": execution,
-            "task": classification.task.model_copy(
-                update={"classification_evidence": (*evidence, "routing_policy_multi_domain")}
-            ),
-        }
-    )
-
-
 def _is_hard_direct(classification: ClassificationResult) -> bool:
     """Keep high-precision conversational routes out of specialist planning.
 
@@ -86,11 +40,10 @@ def _is_hard_direct(classification: ClassificationResult) -> bool:
     override deterministic admission rules for greetings and short explanations.
     This is an O(1) policy check over the already-produced evidence markers.
     """
-    execution = classification.execution
+    execution = classification.constraints
     task = classification.task
     return (
-        execution.execution_mode == "direct"
-        and execution.disposition == "direct"
+        execution.disposition == "answer"
         and not execution.requires_evidence
         and not task.missing_slots
         and task.ambiguity == "low"
@@ -116,7 +69,6 @@ async def classify_input(
         return classify_rules(forced_envelope, classification_context)
     intent_hint = envelope.request_context.get("intent_hint")
     if isinstance(intent_hint, str) and intent_hint.strip().lower() in {
-        "direct",
         "answer",
         "library_agent",
         "rag_agent",
@@ -139,7 +91,7 @@ async def classify_input(
                 config,
                 classification_context,
             )
-            return _apply_routing_guards(envelope, classification)
+            return classification
         except (RuntimeError, TypeError, ValueError) as exc:
             logger.warning("LLM classification failed; using rule fallback: %s", exc)
     return classify_rules(envelope, classification_context)

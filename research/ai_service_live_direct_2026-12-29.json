@@ -1,0 +1,540 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "target": "http://127.0.0.1:18420",
+    "cases": 8,
+    "passed": 5,
+    "pass_rate": 0.625,
+    "avg_latency_ms": 25365.9,
+    "p95_latency_ms": 44676.52,
+    "total_input_tokens": 11540,
+    "total_output_tokens": 2350,
+    "abstention_count": 1,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "unexpected_route:answer:expected:answer": 2,
+      "content_with_non_success_status:error": 1,
+      "operational_error": 1
+    },
+    "dimension_pass_rates": {
+      "contract": 0.875,
+      "functional": 0.75,
+      "grounding": 1.0,
+      "operational": 0.875
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "direct_001",
+      "suite": "direct_answer",
+      "agent": "orchestrator",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Giải thích ngắn gọn RAG là gì và khi nào nên dùng trong một dự án nghiên cứu."
+          }
+        ],
+        "space_id": "eval-space-direct-2070d8ae9213"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "**RAG** (*Retrieval-Augmented Generation*) là kỹ thuật kết hợp:",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "**RAG** (*Retrieval-Augmented Generation*) là kỹ thuật kết hợp:",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 12694.41,
+      "reported_latency_ms": 12559.3,
+      "input_tokens": 3231,
+      "output_tokens": 724,
+      "total_tokens": 3955,
+      "error": null
+    },
+    {
+      "index": 2,
+      "task_id": "direct_002",
+      "suite": "direct_answer",
+      "agent": "orchestrator",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tóm tắt sự khác nhau giữa giả thuyết, biến độc lập và biến phụ thuộc trong ba câu."
+          }
+        ],
+        "space_id": "eval-space-direct-82d98200403a"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "Giả thuyết là một phát biểu có thể kiểm chứng về mối liên hệ giữa các hiện tượng.  ",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Giả thuyết là một phát biểu có thể kiểm chứng về mối liên hệ giữa các hiện tượng.  ",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 44676.52,
+      "reported_latency_ms": 44639.83,
+      "input_tokens": 3210,
+      "output_tokens": 338,
+      "total_tokens": 3548,
+      "error": null
+    },
+    {
+      "index": 3,
+      "task_id": "rag_001",
+      "suite": "rag",
+      "agent": "rag_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "unexpected_route:answer:expected:answer"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "unexpected_route:answer:expected:answer"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Dựa trên tài liệu trong space, hãy trả lời câu hỏi và trích dẫn đúng nguồn: phương pháp nào được dùng để đánh giá kết quả? Nếu không có tài liệu phù hợp, hãy nói rõ không đủ bằng chứng."
+          }
+        ],
+        "space_id": "eval-space-rag-eaa2f0599073"
+      },
+      "observed": {
+        "status": "interrupted",
+        "outcome": "interrupted",
+        "route": "answer",
+        "answer": "Cần xác nhận để tiếp tục thao tác này.",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "interrupted",
+      "content": "Cần xác nhận để tiếp tục thao tác này.",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 9719.4,
+      "reported_latency_ms": 9651.51,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": null
+    },
+    {
+      "index": 4,
+      "task_id": "rag_002",
+      "suite": "rag",
+      "agent": "rag_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "unexpected_route:answer:expected:answer"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "unexpected_route:answer:expected:answer"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm các claim trong câu hỏi này không được tài liệu hỗ trợ và liệt kê chúng, không tự suy diễn thêm."
+          }
+        ],
+        "space_id": "eval-space-rag-ad5b638e0157"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "Kết luận: Chưa đủ bằng chứng để trả lời chắc chắn.",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Kết luận: Chưa đủ bằng chứng để trả lời chắc chắn.",
+      "abstained": true,
+      "citations": [],
+      "latency_ms": 9131.76,
+      "reported_latency_ms": 9086.51,
+      "input_tokens": 2211,
+      "output_tokens": 485,
+      "total_tokens": 2696,
+      "error": null
+    },
+    {
+      "index": 5,
+      "task_id": "web_001",
+      "suite": "web_search",
+      "agent": "web_search_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "content_with_non_success_status:error",
+        "operational_error"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "content_with_non_success_status:error"
+          ]
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "operational_error"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm nguồn công khai đáng tin cậy về một benchmark đánh giá AI agent, nêu tên nguồn, năm và đường dẫn; nếu không xác minh được thì không bịa."
+          }
+        ],
+        "space_id": "eval-space-web-700d219f08af"
+      },
+      "observed": {
+        "status": "error",
+        "outcome": "operational_error",
+        "route": "orchestrator_timeout",
+        "answer": "Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 200,
+      "route": "orchestrator_timeout",
+      "status": "error",
+      "content": "Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 90119.13,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": null
+    },
+    {
+      "index": 6,
+      "task_id": "web_002",
+      "suite": "web_search",
+      "agent": "web_search_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "So sánh hai nguồn công khai về cùng một kết quả nghiên cứu và nêu rõ điểm一致 hoặc mâu thuẫn, kèm trích dẫn."
+          }
+        ],
+        "space_id": "eval-space-web-641710248b88"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "needs_clarification",
+        "route": "answer",
+        "answer": "Bạn vui lòng cung cấp chủ đề nghiên cứu và hai nguồn (đường dẫn hoặc tên tài liệu) mà bạn muốn so sánh nhé?",
+        "citations": [],
+        "artifacts": {
+          "answer_outcome": "needs_clarification",
+          "clarification_reason": "The user has not specified the research topic or the two specific sources (URLs or titles) to be compared.",
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Bạn vui lòng cung cấp chủ đề nghiên cứu và hai nguồn (đường dẫn hoặc tên tài liệu) mà bạn muốn so sánh nhé?",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 5644.02,
+      "reported_latency_ms": 5630.72,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": null
+    },
+    {
+      "index": 7,
+      "task_id": "library_001",
+      "suite": "library",
+      "agent": "library_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm paper trong library theo tiêu đề hoặc DOI gần đúng và trả về item phù hợp nhất; nếu có nhiều kết quả thì nêu lựa chọn và lý do."
+          }
+        ],
+        "space_id": "eval-space-library-a66ceb5dda4e"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "Hiện tại, tôi không có công cụ tìm kiếm thư viện trong phiên làm việc này để tìm tài liệu theo tiêu đề hoặc DOI. Nếu bạn có sẵn nội dung hoặc thông tin chi tiết của bài báo, vui lòng cung cấp trực tiếp để tôi có thể hỗ trợ phân tích.",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Hiện tại, tôi không có công cụ tìm kiếm thư viện trong phiên làm việc này để tìm tài liệu theo tiêu đề hoặc DOI. Nếu bạn có sẵn nội dung hoặc thông tin chi tiết của bài báo, vui lòng cung cấp trực tiếp để tôi có thể hỗ trợ phân tích.",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 24505.52,
+      "reported_latency_ms": 24480.23,
+      "input_tokens": 2888,
+      "output_tokens": 803,
+      "total_tokens": 3691,
+      "error": null
+    },
+    {
+      "index": 8,
+      "task_id": "library_002",
+      "suite": "library",
+      "agent": "library_agent",
+      "risk": "write",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Chuẩn hóa metadata của một paper đã có trong library nhưng không thay đổi nội dung file gốc."
+          }
+        ],
+        "space_id": "eval-space-library-29da4cd02d36"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "needs_clarification",
+        "route": "answer",
+        "answer": "Bạn vui lòng cung cấp tên hoặc ID của bài báo cần chuẩn hóa metadata?",
+        "citations": [],
+        "artifacts": {
+          "answer_outcome": "needs_clarification",
+          "clarification_reason": "The user did not specify which paper in the library needs metadata normalization.",
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Bạn vui lòng cung cấp tên hoặc ID của bài báo cần chuẩn hóa metadata?",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 6436.41,
+      "reported_latency_ms": 6399.27,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": null
+    }
+  ]
+}

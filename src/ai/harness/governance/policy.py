@@ -134,17 +134,17 @@ def pre_route_turn(
 ) -> RouteDecision | None:
     """Zero-LLM deterministic pre-router resolving unambiguous turns before calling Supervisor LLM."""
     if ctx.registry.is_empty:
-        return RouteDecision(mode="direct", reasoning="no specialists registered")
+        return RouteDecision(mode="answer", reasoning="no specialists registered")
 
     hint = (ctx.intent_hint or "").strip()
     if hint in {"experiment", "experiments"}:
         hint = str(AgentName.EXPERIMENT)
     if hint and not ctx.prior_outputs:
-        if hint == "direct":
-            return RouteDecision(mode="direct", reasoning="explicit direct intent_hint")
+        if hint == "answer":
+            return RouteDecision(mode="answer", reasoning="explicit answer intent_hint")
         if ctx.registry.get(hint) is not None:
             return RouteDecision(
-                mode="delegate",
+                mode="agent",
                 targets=(
                     AgentTaskAssignment(
                         agent=hint,
@@ -158,7 +158,7 @@ def pre_route_turn(
         ctx.prior_outputs, ctx.request_context, ctx.registry
     ):
         return RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(
                 AgentTaskAssignment(
                     agent=AgentName.WEB_SEARCH,
@@ -186,7 +186,7 @@ def pre_route_turn(
             )
         ):
             return RouteDecision(
-                mode="delegate",
+                mode="agent",
                 targets=(AgentTaskAssignment(agent=AgentName.EDITOR, instruction=query),),
                 needs_followup=False,
                 reasoning="deterministic O(1) pre-route to editor_agent for active-editor LaTeX fix",
@@ -199,14 +199,14 @@ class ActiveEditorEditPolicy:
 
     def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         mistaken_web_only = (
-            decision.mode == "delegate"
+            decision.mode == "agent"
             and bool(decision.targets)
             and all(t.agent == AgentName.WEB_SEARCH for t in decision.targets)
             and not has_external_web_scope(ctx.request_context)
         )
         if (
-            (ctx.intent_hint or "").strip() == "direct"
-            or (decision.mode not in ("direct", "synthesize") and not mistaken_web_only)
+            (ctx.intent_hint or "").strip() == "answer"
+            or (decision.mode != "answer" and not mistaken_web_only)
             or AgentName.EDITOR not in ctx.registry.names
             or not _has_active_editor_context(ctx.request_context)
             or any(out.agent == AgentName.EDITOR for out in ctx.prior_outputs)
@@ -218,7 +218,7 @@ class ActiveEditorEditPolicy:
         if _CONCEPTUAL_QUESTION_RE.search(query) and not _EXPLICIT_DOC_EDIT_TARGET_RE.search(query):
             return decision
         return RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(AgentTaskAssignment(agent=AgentName.EDITOR, instruction=query),),
             needs_followup=False,
             reasoning="enforced editor_agent for active-editor edit/apply intent",
@@ -226,13 +226,13 @@ class ActiveEditorEditPolicy:
 
 
 class ActiveExperimentsContextPolicy:
-    """Routes round-1 `direct` fallback to `experiment_agent` when Experiments UI context is active."""
+    """Routes round-1 answer fallback to `experiment_agent` when Experiments UI context is active."""
 
     def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if (
             ctx.prior_outputs
-            or (ctx.intent_hint or "").strip() == "direct"
-            or decision.mode != "direct"
+            or (ctx.intent_hint or "").strip() == "answer"
+            or decision.mode != "answer"
             or AgentName.EXPERIMENT not in ctx.registry.names
             or not _has_active_experiments_context(ctx.request_context)
         ):
@@ -241,7 +241,7 @@ class ActiveExperimentsContextPolicy:
         if not query or _CONCEPTUAL_QUESTION_RE.search(query):
             return decision
         return RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(AgentTaskAssignment(agent=AgentName.EXPERIMENT, instruction=query),),
             needs_followup=False,
             reasoning="enforced experiment_agent for active Experiments space context",
@@ -249,13 +249,13 @@ class ActiveExperimentsContextPolicy:
 
 
 class ExplicitWebScopePolicy:
-    """Upgrades round-1 `direct` fallback to `web_search_agent` when web/scholar scope is enabled."""
+    """Upgrades round-1 answer fallback to `web_search_agent` when web/scholar scope is enabled."""
 
     def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if (
             ctx.prior_outputs
-            or (ctx.intent_hint or "").strip() == "direct"
-            or decision.mode != "direct"
+            or (ctx.intent_hint or "").strip() == "answer"
+            or decision.mode != "answer"
             or AgentName.WEB_SEARCH not in ctx.registry.names
             or not has_external_web_scope(ctx.request_context)
         ):
@@ -264,7 +264,7 @@ class ExplicitWebScopePolicy:
         if not query:
             return decision
         return RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(AgentTaskAssignment(agent=AgentName.WEB_SEARCH, instruction=query),),
             needs_followup=False,
             reasoning="enforced web_search_agent because external web/scholar scope is enabled",
@@ -310,7 +310,7 @@ class AttachedSourcePolicy:
             return decision
 
         is_downstream_only = (
-            decision.mode == "delegate"
+            decision.mode == "agent"
             and bool(target_agents)
             and target_agents.issubset(_DOWNSTREAM_ACTION_AGENTS)
         )
@@ -348,7 +348,7 @@ class AttachedSourcePolicy:
         downstream = ", ".join(downstream_names)
         plan_summary = decision.plan_summary or f"1) {prereq} -> 2) {downstream}"
         return RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(AgentTaskAssignment(agent=prereq, instruction=instruction),),
             needs_followup=True,
             planned_stages=((prereq,), downstream_names),
@@ -366,7 +366,7 @@ class DelegationTokenPolicy:
             if ctx.has_delegation_token is not None
             else bool(get_delegation_token())
         )
-        if decision.mode != "delegate" or not decision.targets or has_token:
+        if decision.mode != "agent" or not decision.targets or has_token:
             return decision
 
         gated_agents = unauthorized_agents(
@@ -380,7 +380,7 @@ class DelegationTokenPolicy:
         if remaining:
             return decision.model_copy(update={"targets": remaining})
         return RouteDecision(
-            mode="direct",
+            mode="answer",
             reasoning="delegation token missing for specialist targets",
         )
 
@@ -389,7 +389,7 @@ class NoRedundantRetrievalPolicy:
     """Prevents re-dispatching self-retrying retrieval agents that already abstained."""
 
     def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
-        if decision.mode != "delegate" or not decision.targets or not ctx.prior_outputs:
+        if decision.mode != "agent" or not decision.targets or not ctx.prior_outputs:
             return decision
         abstained_agents = {
             out.agent
@@ -404,7 +404,8 @@ class NoRedundantRetrievalPolicy:
         if remaining:
             return decision.model_copy(update={"targets": remaining})
         return RouteDecision(
-            mode="synthesize",
+            mode="agent",
+            status="blocked",
             reasoning="retrieval agent already abstained after internal retries",
         )
 
@@ -415,13 +416,13 @@ class RagAbstainWebFallbackPolicy:
     def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
         if not should_fallback_rag_to_web(ctx.prior_outputs, ctx.request_context, ctx.registry):
             return decision
-        if decision.mode == "delegate" and any(
+        if decision.mode == "agent" and any(
             t.agent == AgentName.WEB_SEARCH for t in decision.targets
         ):
             return decision
         fallback_instruction = ctx.query or "Search external scholarly and web sources"
         return RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(
                 AgentTaskAssignment(
                     agent=AgentName.WEB_SEARCH,

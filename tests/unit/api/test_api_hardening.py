@@ -51,7 +51,7 @@ def _test_settings(*, internal_api_key: str = "test-key") -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr(internal_api_key),
         ),
-        default_llm=LLMConfig(
+        llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-platform"),
             model="gemini-2.5-flash",
@@ -102,7 +102,7 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
             json={
                 "space_id": "sp-1",
                 "chat_id": "th-linear",
-                "intent_hint": "direct",
+                "intent_hint": "answer",
                 "messages": [{"role": "user", "content": "u1"}],
             },
         )
@@ -116,7 +116,7 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
             json={
                 "space_id": "sp-1",
                 "chat_id": "th-linear",
-                "intent_hint": "direct",
+                "intent_hint": "answer",
                 "messages": [
                     {"role": "user", "content": "u1"},
                     {"role": "assistant", "content": "a1"},
@@ -138,7 +138,7 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
             json={
                 "space_id": "sp-1",
                 "stateless": True,
-                "intent_hint": "direct",
+                "intent_hint": "answer",
                 "messages": [
                     {"role": "user", "content": "su1"},
                     {"role": "assistant", "content": "sa1"},
@@ -230,7 +230,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
         ) -> AsyncIterator[dict[str, Any]]:
             yield {
                 "event": "on_chat_model_end",
-                "metadata": {"langgraph_node": "direct"},
+                "metadata": {"langgraph_node": "answer"},
                 "data": {
                     "output": AIMessageChunk(
                         content="partial",
@@ -280,7 +280,7 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
         ) -> AsyncIterator[dict[str, Any]]:
             yield {
                 "event": "on_chat_model_end",
-                "metadata": {"langgraph_node": "direct"},
+                "metadata": {"langgraph_node": "answer"},
                 "data": {
                     "output": AIMessageChunk(
                         content="chunk",

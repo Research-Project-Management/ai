@@ -48,7 +48,7 @@ def _build_nodes(
         ]
     )
     return RootGraphNodes(
-        default_llm=stub_llm,
+        execution_llm=stub_llm,
         registry=registry,
         planner=planner,
         context_policy=SlidingWindowContextPolicy(),
@@ -62,7 +62,7 @@ async def test_delegation_guard_drops_auth_specialists_when_unauthenticated() ->
     nodes = _build_nodes(
         planner=_FixedPlanner(
             RouteDecision(
-                mode="delegate",
+                mode="agent",
                 targets=(
                     AgentTaskAssignment(agent="rag_agent", instruction="Search docs"),
                     AgentTaskAssignment(agent="project_agent", instruction="List projects"),
@@ -84,7 +84,7 @@ async def test_delegation_guard_drops_auth_specialists_when_unauthenticated() ->
 async def test_delegation_guard_routes_to_direct_never_rag_when_only_auth_agents() -> None:
     planner = _FixedPlanner(
         RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(AgentTaskAssignment(agent="library_agent", instruction="Search items"),),
             needs_followup=True,
         )
@@ -98,8 +98,8 @@ async def test_delegation_guard_routes_to_direct_never_rag_when_only_auth_agents
         "round_count": 0,
     }
     res = await nodes_with_rag.supervise(state, {"configurable": {"space_id": "sp-1"}})
-    assert res["route"] == "direct"
-    assert res["routing_decision"].mode == "direct"
+    assert res["route"] == "answer"
+    assert res["routing_decision"].mode == "answer"
     assert res["routing_decision"].targets == ()
 
 
@@ -108,7 +108,7 @@ async def test_delegation_guard_gates_editor_without_inlined_file_content_and_al
 ):
     editor_planner = _FixedPlanner(
         RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(AgentTaskAssignment(agent="editor_agent", instruction="Create page"),),
             needs_followup=False,
         )
@@ -123,8 +123,8 @@ async def test_delegation_guard_gates_editor_without_inlined_file_content_and_al
         "context": {"page_id": "p-1"},
     }
     res_blocked = await nodes.supervise(state_no_inline, {"configurable": {"space_id": "sp-1"}})
-    assert res_blocked["route"] == "direct"
-    assert res_blocked["routing_decision"].mode == "direct"
+    assert res_blocked["route"] == "answer"
+    assert res_blocked["routing_decision"].mode == "answer"
 
     state_inlined: WorkflowState = {
         "messages": [HumanMessage(content="Polish abstract")],
@@ -140,7 +140,7 @@ async def test_delegation_policy_preserves_targets_with_token_and_guards_intent_
     nodes = _build_nodes(
         planner=_FixedPlanner(
             RouteDecision(
-                mode="delegate",
+                mode="agent",
                 targets=(AgentTaskAssignment(agent="project_agent", instruction="List tasks"),),
                 needs_followup=False,
             )
@@ -165,14 +165,14 @@ async def test_delegation_policy_preserves_targets_with_token_and_guards_intent_
         {**state, "intent_hint": "library_agent"},
         {"configurable": {"space_id": "sp-1"}},
     )
-    assert res_hint_unauth["route"] == "direct"
-    assert res_hint_unauth["routing_decision"].mode == "direct"
+    assert res_hint_unauth["route"] == "answer"
+    assert res_hint_unauth["routing_decision"].mode == "answer"
 
 
 async def test_attached_source_policy_respects_intent_hint_and_compile_fixes() -> None:
     editor_planner = _FixedPlanner(
         RouteDecision(
-            mode="delegate",
+            mode="agent",
             targets=(AgentTaskAssignment(agent="editor_agent", instruction="Edit paper"),),
             needs_followup=False,
         )

@@ -16,38 +16,34 @@ from ai.harness.governance.policy import (
 )
 from ai.orchestrator.composition import OrchestratorExtensions
 from ai.orchestrator.context.compaction import NullCompactor
-from ai.orchestrator.context.planner import ContextPlanner
+from ai.orchestrator.context.context_planner import ContextPlanner
 from ai.orchestrator.governance.lifecycle import execution_event
 from ai.orchestrator.pipeline.classifier.classify_node import (
     classify as classify_pipeline,
 )
-from ai.orchestrator.pipeline.classifier.context_plan import plan_context as plan_context_node
 from ai.orchestrator.pipeline.classifier.semantic import SemanticClassifier
-from ai.orchestrator.pipeline.executor.direct import (
-    DirectNodeRunner,
-    route_after_direct,
-)
-from ai.orchestrator.pipeline.executor.invoker import OverflowResilientInvoker
-from ai.orchestrator.pipeline.initializer import initialize
-from ai.orchestrator.pipeline.planner.fast_route import fast_route, materialize_plan
-from ai.orchestrator.pipeline.planner.plan_node import supervise as plan_supervisor
-from ai.orchestrator.pipeline.planner.validate_plan import coordinate
-from ai.orchestrator.pipeline.specialist import SpecialistNodeRunner
-from ai.orchestrator.pipeline.synthesizer.synthesize_node import (
-    synthesize as synthesize_output,
-)
-from ai.orchestrator.pipeline.termination import (
-    dispatch_from_supervisor,
-    route_after_validation,
-)
-from ai.orchestrator.pipeline.termination import (
+from ai.orchestrator.pipeline.execution import ExecutionDispatcher
+from ai.orchestrator.pipeline.execution.agent_runner import AgentRunner
+from ai.orchestrator.pipeline.execution.profile import resolve_active_profile
+from ai.orchestrator.pipeline.execution.round_joiner import join_round as join_round_node
+from ai.orchestrator.pipeline.execution.round_joiner import (
     route_after_round as route_after_round_node,
 )
-from ai.orchestrator.pipeline.termination import (
-    terminate as terminate_node,
+from ai.orchestrator.pipeline.execution.round_joiner import route_after_validation
+from ai.orchestrator.pipeline.execution.runners.answer import (
+    AnswerRunner,
+    route_after_answer,
 )
-from ai.orchestrator.pipeline.validator import validate as validate_output
-from ai.orchestrator.runtime.round import resolve_active_profile
+from ai.orchestrator.pipeline.execution.runners.model_invoker import OverflowResilientInvoker
+from ai.orchestrator.pipeline.execution.workers.invoke import make_specialist_node
+from ai.orchestrator.pipeline.initializer import initialize
+from ai.orchestrator.pipeline.supervisor.plan import supervise as plan_supervisor
+from ai.orchestrator.pipeline.supervisor.route import fast_route, materialize_plan
+from ai.orchestrator.pipeline.supervisor.validate import coordinate
+from ai.orchestrator.pipeline.synthesizer.node import (
+    synthesize as synthesize_output,
+)
+from ai.orchestrator.pipeline.validation.output import validate as validate_output
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.control_plane import (
@@ -61,6 +57,7 @@ from ai.shared.contracts.control_plane import (
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.output import OutputGuard
+from ai.shared.contracts.routing.execution import ExecutionRoute
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import WorkflowState
@@ -82,8 +79,7 @@ class RootGraphNodes:
     def __init__(
         self,
         *,
-        default_llm: ChatRunnable | None = None,
-        llm: ChatRunnable | None = None,
+        execution_llm: ChatRunnable | None = None,
         registry: AgentRegistry,
         planner: RoutePlanner,
         context_policy: ContextWindowPolicy,
@@ -108,11 +104,9 @@ class RootGraphNodes:
         fanout_mode: FanoutMode = "planned",
         replan_mode: ReplanMode = "enabled",
     ) -> None:
-        # Legacy `llm` is the primary response model when both names are supplied.
-        active_llm = llm or default_llm
+        active_llm = execution_llm
         if active_llm is None:
-            raise ValueError("default_llm or legacy llm is required")
-        fast_llm = default_llm or active_llm
+            raise ValueError("execution_llm is required")
         self._llm = active_llm
         self._registry = registry
         self._planner = planner
@@ -138,12 +132,6 @@ class RootGraphNodes:
             compactor=self._compactor,
         )
         self._fast_invoker = self._invoker
-        if fast_llm is not active_llm:
-            self._fast_invoker = OverflowResilientInvoker(
-                llm=fast_llm,
-                context_policy=context_policy,
-                compactor=self._compactor,
-            )
         ext = extensions or OrchestratorExtensions()
         self._store = store if store is not None else ext.store
         self._space_memory = space_memory if space_memory is not None else ext.space_memory
@@ -156,19 +144,23 @@ class RootGraphNodes:
         self._coordinator_mode: CoordinatorMode = coordinator_mode
         self._fanout_mode: FanoutMode = fanout_mode
         self._replan_mode: ReplanMode = replan_mode
-        self._direct = DirectNodeRunner(
+        self._answer_runner = AnswerRunner(
             invoker=self._invoker,
             fast_invoker=self._fast_invoker,
             has_blocking_guards=self._has_blocking_guards,
             space_memory=self._space_memory,
             skill_registry=self._skill_registry,
         )
-        self._specialist = SpecialistNodeRunner(
+        self._agent_runner = AgentRunner(
             registry=self._registry,
             harness=self._harness,
             max_rounds=self._max_rounds,
             max_turn_tokens=self._max_turn_tokens,
             context_selection_mode=context_selection_mode,
+        )
+        self._execution_dispatcher = ExecutionDispatcher(
+            agent_runner=self._agent_runner,
+            harness=self._harness,
         )
 
     @property
@@ -179,21 +171,14 @@ class RootGraphNodes:
         return await initialize(self, state, config)
 
     async def classify(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
-        """Classify input, apply admission policy, and plan bounded context."""
+        """Classify input and apply admission policy."""
         classify_updates = await classify_pipeline(
             state,
             config,
             self._classification_metrics,
             self._semantic_classifier,
         )
-        classified_state = cast(WorkflowState, {**state, **classify_updates})
-        context_updates = await plan_context_node(
-            classified_state,
-            config,
-            planner=self._context_planner,
-            mode=self._context_planning_mode,
-        )
-        return {**classify_updates, **context_updates}
+        return classify_updates
 
     def _active_profile(
         self,
@@ -237,7 +222,7 @@ class RootGraphNodes:
 
         classification = state.get("classification_result")
         pre_route_already_ran = is_initial and not (
-            classification is not None and classification.execution.execution_mode == "delegate"
+            classification is not None and classification.requires_agent
         )
         plan_updates = await plan_supervisor(
             self,
@@ -260,41 +245,65 @@ class RootGraphNodes:
         }
         return combined
 
-    def dispatch_from_supervisor(self, state: WorkflowState) -> str | list[Send]:
-        """Dispatch validated specialist slices or route to direct/synthesizer."""
-        return dispatch_from_supervisor(
-            state,
-            specialist=self._specialist,
-            harness=self._harness,
-            fanout_mode=self._fanout_mode,
-        )
+    def dispatch_execution(self, state: WorkflowState) -> str | list[Send]:
+        """Dispatch supervisor-approved work through the execution seam."""
+        return self._execution_dispatcher.dispatch(state, fanout_mode=self._fanout_mode)
 
-    async def terminate(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
+    async def prepare_execution(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
+        """Enter the execution phase before selecting a concrete worker path."""
+        del config
+        return await self._execution_dispatcher.prepare(state)
+
+    async def join_round(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Synchronization barrier recording structured Blackboard entries and worker telemetry."""
-        return await terminate_node(
-            state, config, specialist=self._specialist, harness=self._harness
+        return await join_round_node(
+            state,
+            config,
+            agent_runner=self._agent_runner,
+            harness=self._harness,
+            replan_mode=self._replan_mode,
         )
 
     def route_after_round(self, state: WorkflowState) -> str:
         """Continue to next supervisor round on planned follow-up or reactive failure/fallback."""
         return route_after_round_node(
             state,
-            specialist=self._specialist,
+            agent_runner=self._agent_runner,
             harness=self._harness,
             replan_mode=self._replan_mode,
         )
 
-    async def direct(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
+    async def answer(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Generate a direct chat answer or emit pending direct tool calls."""
-        return await self._direct.respond(state, config)
+        return await self._answer_runner.respond(state, config)
 
-    def route_after_direct(self, state: WorkflowState) -> str:
+    def route_after_answer(self, state: WorkflowState) -> str:
         """Route to direct tools when calls are pending."""
-        return route_after_direct(state)
+        return "tool_runner" if route_after_answer(state) == "tool_runner" else "done"
 
-    async def direct_tools(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
+    async def tool_runner(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         """Execute direct tool calls in an isolated node so `interrupt()` never replays the LLM."""
-        return await self._direct.execute_tools(state, config)
+        return await self._answer_runner.execute_tools(state, config)
+
+    def agent_node(self, definition: Any):
+        """Build one private execution worker for a registered agent."""
+        return make_specialist_node(definition, has_guards=self.has_blocking_guards)
+
+    def route_after_execution(self, state: WorkflowState) -> str:
+        """Leave the private execution graph through the correct root phase."""
+        next_phase = state.get("execution_next")
+        if next_phase in {"supervisor", "synthesizer", "validator"}:
+            return str(next_phase)
+        route = ExecutionRoute.from_decision(
+            state.get("routing_decision"),
+            blocked=state.get("coordination_status") == "blocked",
+            has_outputs=bool(state.get("agent_outputs")),
+        )
+        if route.status == "blocked" and route.mode == "agent":
+            return "synthesizer"
+        if route.mode == "agent":
+            return self.route_after_round(state)
+        return "validator"
 
     async def synthesizer(self, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
         return await synthesize_output(self, state, config)

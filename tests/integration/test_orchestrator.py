@@ -29,8 +29,8 @@ from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.main import create_app
 from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.graph import build_root_graph
-from ai.orchestrator.pipeline.planner.parser import parse_routing_decision
-from ai.orchestrator.prompting.prompts import build_supervisor_prompt
+from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
+from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
 from ai.shared.config.database import (
     DatabaseConfig,
     PostgresConfig,
@@ -108,7 +108,7 @@ def _test_settings() -> Settings:
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-key"),
         ),
-        default_llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
         database=DatabaseConfig(
             postgres=PostgresConfig(database_url=SecretStr("")),
             redis=RedisConfig(redis_url=SecretStr("")),
@@ -141,11 +141,12 @@ def test_agent_registry_validates_names_and_duplicates() -> None:
     for invalid in (
         "initializer",
         "planner",
-        "termination",
-        "direct",
+        "round_joiner",
+        "execution",
+        "answer",
         "synthesizer",
         "validator",
-        "direct_tools",
+        "tool_runner",
         "BadName",
     ):
         with pytest.raises(ValueError):
@@ -165,7 +166,7 @@ async def test_empty_registry_skips_orchestrator_llm() -> None:
         registry=AgentRegistry(),
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Hi")]})
-    assert result["route"] == "direct"
+    assert result["route"] == "answer"
     assert result["final_response"] == "direct answer"
     assert router_calls == []
     assert len(main_calls) == 1
@@ -240,7 +241,7 @@ async def test_parallel_fan_out_and_multi_turn_state_reset() -> None:
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [
                             {"agent": "alpha", "instruction": "Do alpha"},
                             {"agent": "beta", "instruction": "Do beta"},
@@ -252,7 +253,7 @@ async def test_parallel_fan_out_and_multi_turn_state_reset() -> None:
         return AIMessage(
             content=json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [{"agent": "alpha", "instruction": "Only alpha"}],
                     "reasoning": "single",
                 }
@@ -300,7 +301,7 @@ async def test_router_malformed_output_falls_back_to_direct() -> None:
         registry=registry,
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="Hi")]})
-    assert result["route"] == "direct"
+    assert result["route"] == "answer"
     assert result["final_response"] == "Fallback direct answer"
 
 
@@ -316,7 +317,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
     )
     router_json = json.dumps(
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "ops", "instruction": "Delete task T-42"}],
             "reasoning": "ops task",
         }
@@ -371,7 +372,7 @@ def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
     )
     router_json = json.dumps(
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [{"agent": "analyst", "instruction": "Analyze query"}],
             "reasoning": "needs analysis",
         }
@@ -444,7 +445,7 @@ async def test_multi_round_sequential_chaining_and_max_rounds_cap() -> None:
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "reader", "instruction": "Read uploaded doc"}],
                         "needs_followup": True,
                         "plan_summary": "1) reader -> 2) writer",
@@ -455,7 +456,7 @@ async def test_multi_round_sequential_chaining_and_max_rounds_cap() -> None:
         return AIMessage(
             content=json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [{"agent": "writer", "instruction": "Create tasks"}],
                     "needs_followup": True,  # Even if router keeps asking, max_rounds=2 caps it
                     "reasoning": "writer second",
@@ -512,7 +513,7 @@ async def test_bulkhead_isolates_failing_parallel_agent_while_preserving_healthy
 
     router_json = json.dumps(
         {
-            "mode": "delegate",
+            "mode": "agent",
             "targets": [
                 {"agent": "healthy", "instruction": "Fetch healthy"},
                 {"agent": "broken", "instruction": "Fetch broken"},
@@ -622,10 +623,10 @@ def test_supervisor_prompt_surfaces_context_and_planner_strips_think_blocks() ->
     )
     decision = parse_routing_decision(
         "<think>Analyze query and context first.</think>\n"
-        '{"mode": "delegate", "targets": [{"agent": "rag_agent", "instruction": "Inspect doc"}]}',
+        '{"mode": "agent", "targets": [{"agent": "rag_agent", "instruction": "Inspect doc"}]}',
         registry,
     )
-    assert decision.mode == "delegate"
+    assert decision.mode == "agent"
     assert [t.agent for t in decision.targets] == ["rag_agent"]
 
 
@@ -670,7 +671,7 @@ def test_enforce_routing_invariants_requires_reading_attached_sources_first() ->
 
     # 1. Attached PDF/indexed paper + project_agent alone on round 1 -> rag_agent + needs_followup=True
     proj_decision = RouteDecision(
-        mode="delegate",
+        mode="agent",
         targets=(AgentTaskAssignment(agent="project_agent", instruction="Create 5 tasks"),),
         needs_followup=False,
     )
@@ -683,13 +684,13 @@ def test_enforce_routing_invariants_requires_reading_attached_sources_first() ->
             registry=registry,
         ),
     )
-    assert enforced_1.mode == "delegate"
+    assert enforced_1.mode == "agent"
     assert [t.agent for t in enforced_1.targets] == ["rag_agent"]
     assert enforced_1.needs_followup is True
     assert "MeshGraphNets" in enforced_1.targets[0].instruction
 
     # 2. Direct (No-Retrieval) on round 1 is preserved untouched even when papers are attached
-    direct_decision = RouteDecision(mode="direct", reasoning="no retrieval needed")
+    direct_decision = RouteDecision(mode="answer", reasoning="no retrieval needed")
     enforced_2a = DEFAULT_POLICIES.apply(
         direct_decision,
         PolicyContext(
@@ -725,7 +726,7 @@ def test_enforce_routing_invariants_requires_reading_attached_sources_first() ->
                 registry=registry,
             ),
         )
-        assert enforced_2c.mode == "delegate"
+        assert enforced_2c.mode == "agent"
         assert [t.agent for t in enforced_2c.targets] == ["library_agent"]
         assert enforced_2c.needs_followup is True
         assert "item-1" in enforced_2c.targets[0].instruction

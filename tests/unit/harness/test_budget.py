@@ -162,7 +162,7 @@ class _CountingPlanner(RoutePlanner):
         self.calls += 1
         return (
             RouteDecision(
-                mode="delegate",
+                mode="agent",
                 targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction="Search"),),
                 needs_followup=False,
             ),
@@ -182,7 +182,7 @@ async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exc
 
     planner = _CountingPlanner()
     nodes = RootGraphNodes(
-        default_llm=RunnableLambda(_fake_chat),
+        execution_llm=RunnableLambda(_fake_chat),
         registry=AgentRegistry(
             [AgentDefinition(name=AgentName.RAG, description="Workspace RAG", handler=_noop_rag)]
         ),
@@ -201,7 +201,7 @@ async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exc
     }
     direct_out = await nodes.supervise(direct_state, {"configurable": {"harness_profile": "full"}})
     assert planner.calls == 0
-    assert direct_out["routing_decision"].mode == "direct"
+    assert direct_out["routing_decision"].mode == "answer"
     assert "run budget exceeded" in direct_out["routing_decision"].reasoning
     assert direct_out["harness_telemetry"].llm_hops == 0
     assert direct_out["harness_telemetry"].pre_route_bypasses == 1
@@ -215,7 +215,7 @@ async def test_supervisor_short_circuits_with_zero_planner_calls_when_budget_exc
     }
     synth_out = await nodes.supervise(synth_state, {"configurable": {"harness_profile": "full"}})
     assert planner.calls == 0
-    assert synth_out["routing_decision"].mode == "synthesize"
+    assert synth_out["routing_decision"].mode == "agent"
     assert "run budget exceeded" in synth_out["routing_decision"].reasoning
     assert synth_out["harness_telemetry"].llm_hops == 0
     assert synth_out["harness_telemetry"].pre_route_bypasses == 1

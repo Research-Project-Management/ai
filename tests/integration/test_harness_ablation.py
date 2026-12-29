@@ -155,7 +155,7 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
         return AIMessage(
             content=json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [
                         {"agent": "rag_agent", "instruction": "Read doc"},
                         {"agent": "library_agent", "instruction": "Check catalog"},
@@ -170,7 +170,7 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
             app_env=AppEnvironment.TEST,
             internal_api_key=SecretStr("test-ablation-key"),
         ),
-        default_llm=LLMConfig(
+        llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_key=SecretStr("sk-test"),
             model="gemini-2.5-flash",

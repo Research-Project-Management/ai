@@ -1,0 +1,159 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "library",
+    "target": "http://127.0.0.1:18420",
+    "cases": 2,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 6380.62,
+    "p95_latency_ms": 1664.02,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-234856b23abb', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-234856b23abb'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}": 2,
+      "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-648696672f84', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-648696672f84'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}": 2
+    },
+    "dimension_pass_rates": {
+      "contract": 1.0,
+      "functional": 0.0,
+      "grounding": 1.0,
+      "operational": 0.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "library_001",
+      "suite": "library",
+      "agent": "library_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-234856b23abb', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-234856b23abb'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}",
+        "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-234856b23abb', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-234856b23abb'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-234856b23abb', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-234856b23abb'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-234856b23abb', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-234856b23abb'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm paper trong library theo tiêu đề hoặc DOI gần đúng và trả về item phù hợp nhất; nếu có nhiều kết quả thì nêu lựa chọn và lý do."
+          }
+        ],
+        "space_id": "eval-space-library-234856b23abb"
+      },
+      "observed": {
+        "status": "error",
+        "outcome": "operational_error",
+        "route": "error",
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 503,
+      "route": "error",
+      "status": "error",
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 11097.22,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-234856b23abb', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-234856b23abb'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}",
+      "attempts": 3
+    },
+    {
+      "index": 2,
+      "task_id": "library_002",
+      "suite": "library",
+      "agent": "library_agent",
+      "risk": "write",
+      "passed": false,
+      "reasons": [
+        "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-648696672f84', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-648696672f84'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}",
+        "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-648696672f84', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-648696672f84'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}"
+      ],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-648696672f84', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-648696672f84'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}"
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-648696672f84', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-648696672f84'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}"
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Chuẩn hóa metadata của một paper đã có trong library nhưng không thay đổi nội dung file gốc."
+          }
+        ],
+        "space_id": "eval-space-library-648696672f84"
+      },
+      "observed": {
+        "status": "error",
+        "outcome": "operational_error",
+        "route": "error",
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": 503,
+      "route": "error",
+      "status": "error",
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 1664.02,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "{'error': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'trace_id': 'eval-648696672f84', 'is_byok': False, 'retryable': True, 'response': {'kind': 'error', 'status': 'error', 'stance': None, 'summary': 'AI provider is temporarily unavailable. Please try again.', 'route': 'error', 'outcome': 'operational_error', 'blocks': [], 'claims': [], 'citations': [], 'validation': {'schema_valid': True, 'constraints_passed': True, 'checks': []}, 'quality': {'schema_valid': True, 'grounded': False, 'language': None, 'confidence': None}, 'provenance': {'agents': [], 'models': [], 'sources': [], 'trace_id': 'eval-648696672f84'}, 'error': {'code': 'upstream_unavailable', 'message': 'AI provider is temporarily unavailable. Please try again.', 'retryable': True, 'action': 'retry'}, 'uncertainty': None, 'follow_up': None, 'artifacts': {}, 'interrupts': [], 'usage': {}, 'stateless': False}}",
+      "attempts": 1
+    }
+  ]
+}

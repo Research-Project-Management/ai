@@ -123,7 +123,7 @@ async def run_dataset_experiment(
         if mast_audit:
             judge_llm = live_root_llm
         live_root_llm = models.default
-        live_agent_llm = models.agent
+        live_agent_llm = models.execution
         live_orchestrator_llm = models.orchestrator
 
     selected_datasets = _resolve_datasets(dataset)

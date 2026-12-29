@@ -70,7 +70,7 @@ class _ControlledClassifier(SemanticClassifier):
             missing_slots=(),
             classification_evidence=("controlled_benchmark",),
             confidence=1.0,
-            execution_mode="delegate",
+
             disposition=disposition,
             topology=case.topology,
             complexity="complex",
@@ -100,7 +100,7 @@ class _ControlledPlanner:
         )
         return (
             RouteDecision(
-                mode="delegate",
+                mode="agent",
                 disposition=classification.execution.disposition,
                 topology=classification.execution.topology,
                 targets=targets,

@@ -36,17 +36,17 @@ from ai.agents.web_search.prompting.prompts import (
     build_search_planner_prompt,
     build_web_synthesis_prompt,
 )
-from ai.orchestrator.prompting.classifier_prompt import build_classification_messages
-from ai.orchestrator.prompting.compaction_prompt import build_compaction_messages
-from ai.orchestrator.prompting.context_planner_prompt import (
+from ai.orchestrator.prompting.answer import (
+    build_answer_system_prompt,
+    build_fast_answer_system_prompt,
+)
+from ai.orchestrator.prompting.classifier import build_classification_messages
+from ai.orchestrator.prompting.compaction import build_compaction_messages
+from ai.orchestrator.prompting.context import (
     build_context_planning_messages,
 )
-from ai.orchestrator.prompting.prompts import (
-    build_direct_system_prompt,
-    build_fast_direct_system_prompt,
-    build_supervisor_prompt,
-)
-from ai.orchestrator.prompting.synthesis_prompt import build_synthesis_prompt
+from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
+from ai.orchestrator.prompting.synthesis import build_synthesis_prompt
 from ai.shared.prompting.composer import build_prompt_message
 
 
@@ -60,8 +60,8 @@ def _assert_metadata(message: object, prompt_id: str) -> None:
 
 
 def test_orchestrator_prompt_builders_are_registry_versioned() -> None:
-    _assert_metadata(build_fast_direct_system_prompt(), "orchestrator.direct")
-    _assert_metadata(build_direct_system_prompt(), "orchestrator.direct")
+    _assert_metadata(build_fast_answer_system_prompt(), "orchestrator.answer")
+    _assert_metadata(build_answer_system_prompt(), "orchestrator.answer")
     _assert_metadata(build_supervisor_prompt("- library: research"), "orchestrator.supervisor")
     _assert_metadata(
         build_synthesis_prompt(findings="finding", citation_rule="cite", internal_names="agent"),

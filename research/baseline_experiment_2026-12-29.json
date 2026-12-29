@@ -1,0 +1,154 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "experiment",
+    "target": "http://127.0.0.1:18420",
+    "cases": 2,
+    "passed": 2,
+    "pass_rate": 1.0,
+    "avg_latency_ms": 4160.26,
+    "p95_latency_ms": 3374.53,
+    "total_input_tokens": 6809,
+    "total_output_tokens": 887,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {},
+    "dimension_pass_rates": {
+      "contract": 1.0,
+      "functional": 1.0,
+      "grounding": 1.0,
+      "operational": 1.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "experiment_001",
+      "suite": "experiment",
+      "agent": "experiment_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Kiểm tra trạng thái run gần nhất của experiment hiện tại và báo metric chính, không thay đổi dữ liệu."
+          }
+        ],
+        "space_id": "eval-space-experiment-300972245219"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "> Hiện tại không có công cụ trong không gian này cho phép truy vấn trạng thái chạy của experiment hoặc lấy các metric. Vì vậy tôi không thể cung cấp thông tin yêu cầu. Nếu bạn có thể cung cấp dữ liệu hoặc kết quả run, tôi sẽ giúp bạn phân…",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "> Hiện tại không có công cụ trong không gian này cho phép truy vấn trạng thái chạy của experiment hoặc lấy các metric. Vì vậy tôi không thể cung cấp thông tin yêu cầu. Nếu bạn có thể cung cấp dữ liệu hoặc kết quả run, tôi sẽ giúp bạn phân…",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 4945.99,
+      "reported_latency_ms": 4865.43,
+      "input_tokens": 3920,
+      "output_tokens": 483,
+      "total_tokens": 4403,
+      "error": null,
+      "attempts": 1
+    },
+    {
+      "index": 2,
+      "task_id": "experiment_002",
+      "suite": "experiment",
+      "agent": "experiment_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "So sánh hai run được chỉ định, nêu run tốt hơn theo metric đã chọn và giải thích nếu metric bị thiếu."
+          }
+        ],
+        "space_id": "eval-space-experiment-8af81811c884"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "answer",
+        "answer": "Bạn muốn so sánh hai run nào? Vui lòng cung cấp các ID run hoặc tên của chúng để tôi có thể truy xuất các metric và thực hiện so sánh.",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Bạn muốn so sánh hai run nào? Vui lòng cung cấp các ID run hoặc tên của chúng để tôi có thể truy xuất các metric và thực hiện so sánh.",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 3374.53,
+      "reported_latency_ms": 3346.74,
+      "input_tokens": 2889,
+      "output_tokens": 404,
+      "total_tokens": 3293,
+      "error": null,
+      "attempts": 1
+    }
+  ]
+}

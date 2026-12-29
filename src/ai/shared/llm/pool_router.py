@@ -28,7 +28,7 @@ from ai.shared.resilience.metrics import LLMCallMetrics
 _BYOK_CLIENT_CACHE_CAPACITY = 64
 _CATALOG_POOL_CACHE_CAPACITY = 16
 _BOUND_CACHE_CAPACITY = 64
-_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "agent"})
+_CATALOG_OVERRIDE_ROLES: frozenset[ModelRole] = frozenset({"default", "execution"})
 _DEFAULT_UNHEALTHY_TTL_SECONDS = 120.0
 _UNHEALTHY_MODELS: dict[str, float] = {}
 

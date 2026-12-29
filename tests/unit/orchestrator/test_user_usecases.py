@@ -55,8 +55,8 @@ def test_uc11_web_off_never_forces_web_search() -> None:
         registry=_full_registry(),
         has_delegation_token=True,
     )
-    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="direct"), ctx)
-    assert decision.mode == "direct"
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="answer"), ctx)
+    assert decision.mode == "answer"
 
 
 def test_uc12_web_on_enforces_web_search_agent() -> None:
@@ -68,8 +68,8 @@ def test_uc12_web_on_enforces_web_search_agent() -> None:
         registry=_full_registry(),
         has_delegation_token=True,
     )
-    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="direct"), ctx)
-    assert decision.mode == "delegate"
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="answer"), ctx)
+    assert decision.mode == "agent"
     assert [t.agent for t in decision.targets] == [AgentName.WEB_SEARCH]
 
 
@@ -86,11 +86,11 @@ def test_uc14_attached_pdf_forces_rag_before_editor() -> None:
         has_delegation_token=True,
     )
     initial = RouteDecision(
-        mode="delegate",
+        mode="agent",
         targets=(AgentTaskAssignment(agent=AgentName.EDITOR, instruction=ctx.query),),
     )
     decision = DEFAULT_POLICIES.apply(initial, ctx)
-    assert decision.mode == "delegate"
+    assert decision.mode == "agent"
     assert [t.agent for t in decision.targets] == [AgentName.RAG]
     assert decision.needs_followup is True
 
@@ -104,8 +104,8 @@ def test_uc18_post_rag_forces_editor_for_active_page_insert() -> None:
         registry=_full_registry(),
         has_delegation_token=True,
     )
-    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="synthesize"), ctx)
-    assert decision.mode == "delegate"
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="agent"), ctx)
+    assert decision.mode == "agent"
     assert [t.agent for t in decision.targets] == [AgentName.EDITOR]
 
 
@@ -119,11 +119,11 @@ def test_uc22_github_results_with_web_off_overrides_mistaken_web_search() -> Non
         has_delegation_token=True,
     )
     mistaken = RouteDecision(
-        mode="delegate",
+        mode="agent",
         targets=(AgentTaskAssignment(agent=AgentName.WEB_SEARCH, instruction=ctx.query),),
     )
     decision = DEFAULT_POLICIES.apply(mistaken, ctx)
-    assert decision.mode == "delegate"
+    assert decision.mode == "agent"
     assert [t.agent for t in decision.targets] == [AgentName.EDITOR]
 
 
@@ -137,7 +137,7 @@ def test_uc04_missing_delegation_token_blocks_auth_gated_agents() -> None:
         has_delegation_token=False,
     )
     initial = RouteDecision(
-        mode="delegate",
+        mode="agent",
         targets=(AgentTaskAssignment(agent=AgentName.PROJECT, instruction=ctx.query),),
     )
     decision = DEFAULT_POLICIES.apply(initial, ctx)

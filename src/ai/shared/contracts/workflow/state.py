@@ -23,12 +23,12 @@ from ai.shared.contracts.interaction import TodoItem
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.runtime import RuntimeEvent, RuntimeSnapshot
 from ai.shared.contracts.session import SessionSummary
 from ai.shared.contracts.versioning import ContractSchemaVersion
 from ai.shared.contracts.workflow.artifacts import WorkflowArtifacts
 from ai.shared.contracts.workflow.context import WorkflowContext
 from ai.shared.contracts.workflow.context_plan import ContextPlan
+from ai.shared.contracts.workflow.runtime import RuntimeEvent, RuntimeSnapshot
 
 RESET_AGENT_OUTPUTS = "__RESET__"
 RESET_BLACKBOARD = "__RESET_BLACKBOARD__"
@@ -170,6 +170,7 @@ class WorkflowState(TypedDict, total=False):
     coordination_status: CoordinationStatus
     delegation_plan: dict[str, Any] | None
     route: str
+    execution_next: str
     active_agent: str
     active_task_id: str
     active_instruction: str
@@ -192,8 +193,8 @@ class WorkflowState(TypedDict, total=False):
     runtime_events: Annotated[list[RuntimeEvent], reduce_runtime_events]
     governance_events: Annotated[list[GovernanceAuditEvent], reduce_governance_events]
     final_response: str
-    direct_tool_round: int
-    direct_tool_messages: list[BaseMessage]
+    tool_round: int
+    tool_messages: list[BaseMessage]
 
 
 __all__ = [

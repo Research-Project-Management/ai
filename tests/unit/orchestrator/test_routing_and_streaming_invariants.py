@@ -19,7 +19,7 @@ from ai.orchestrator.pipeline.synthesizer.synthesis import (
     merge_specialist_artifacts,
     prepare_synthesis_bundle,
 )
-from ai.orchestrator.prompting.prompts import DIRECT_RESPOND_SYSTEM_PROMPT
+from ai.orchestrator.prompting.answer import ANSWER_RESPOND_SYSTEM_PROMPT
 from ai.shared.citations.markers import sanitize_citation_markers
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
@@ -51,7 +51,7 @@ async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streami
             return AIMessage(
                 content=json.dumps(
                     {
-                        "mode": "delegate",
+                        "mode": "agent",
                         "targets": [{"agent": "rag_agent", "instruction": "Read"}],
                         "needs_followup": True,
                     }
@@ -60,7 +60,7 @@ async def test_round2_specialist_receives_nostream_tag_to_prevent_double_streami
         return AIMessage(
             content=json.dumps(
                 {
-                    "mode": "delegate",
+                    "mode": "agent",
                     "targets": [{"agent": "editor_agent", "instruction": "Edit"}],
                     "needs_followup": False,
                 }
@@ -186,14 +186,14 @@ def test_sanitize_citation_markers_preserves_code_indentation_and_tables() -> No
     assert "    x = 1    # aligned comment\n" in cleaned
 
 
-def test_active_editor_policy_conceptual_questions_vietnamese_verbs_and_direct_prompt() -> None:
+def test_active_editor_policy_conceptual_questions_vietnamese_verbs_and_answer_prompt() -> None:
     async def _noop(_s: WorkflowState, _c: RunnableConfig) -> str:
         return "ok"
 
     registry = AgentRegistry(
         [AgentDefinition(name=AgentName.EDITOR, description="Editor", handler=_noop)]
     )
-    direct = RouteDecision(mode="direct", reasoning="router")
+    direct = RouteDecision(mode="answer", reasoning="router")
     ed_ctx = {"page_id": "page-1", "active_file_path": "main.tex"}
 
     # Conceptual/math questions stay direct even when a page is open
@@ -214,9 +214,9 @@ def test_active_editor_policy_conceptual_questions_vietnamese_verbs_and_direct_p
                 registry=registry,
             ),
         )
-        assert res.mode == "direct", f"Hijacked conceptual query: {conceptual_q}"
+        assert res.mode == "answer", f"Hijacked conceptual query: {conceptual_q}"
 
-    # Explicit intent_hint="direct" is never overridden
+    # Explicit intent_hint="answer" is never overridden
     hinted = DEFAULT_POLICIES.apply(
         direct,
         PolicyContext(
@@ -224,10 +224,10 @@ def test_active_editor_policy_conceptual_questions_vietnamese_verbs_and_direct_p
             request_context=ed_ctx,
             prior_outputs=(),
             registry=registry,
-            intent_hint="direct",
+            intent_hint="answer",
         ),
     )
-    assert hinted.mode == "direct"
+    assert hinted.mode == "answer"
 
     # Vietnamese edit verbs upgrade round-1 direct fallback to editor_agent
     for edit_q in (
@@ -246,10 +246,10 @@ def test_active_editor_policy_conceptual_questions_vietnamese_verbs_and_direct_p
                 has_delegation_token=True,
             ),
         )
-        assert upgraded.mode == "delegate", f"Missed edit query: {edit_q}"
+        assert upgraded.mode == "agent", f"Missed edit query: {edit_q}"
         assert upgraded.targets[0].agent == AgentName.EDITOR
 
-    assert "_agent" not in DIRECT_RESPOND_SYSTEM_PROMPT
+    assert "_agent" not in ANSWER_RESPOND_SYSTEM_PROMPT
 
 
 @pytest.mark.asyncio
@@ -278,7 +278,7 @@ async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
     graph = build_root_graph(registry=AgentRegistry(),
         default_llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
         orchestrator_llm=RunnableLambda(
-            lambda _m: AIMessage(content='{"mode":"direct","targets":[]}')
+            lambda _m: AIMessage(content='{"mode":"answer","targets":[]}')
         ),
         checkpointer=saver,
     )
@@ -331,7 +331,7 @@ def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
     assert should_fallback_rag_to_web([rag_abstain], web_ctx, registry) is True
 
     decision = DEFAULT_POLICIES.apply(
-        RouteDecision(mode="direct", reasoning="done"),
+        RouteDecision(mode="answer", reasoning="done"),
         PolicyContext(
             query="Has Flux published any papers at EASE?",
             request_context=web_ctx,
@@ -339,7 +339,7 @@ def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
             registry=registry,
         ),
     )
-    assert decision.mode == "delegate"
+    assert decision.mode == "agent"
     assert len(decision.targets) == 1
     assert decision.targets[0].agent == AgentName.WEB_SEARCH
     assert decision.needs_followup is False
@@ -368,7 +368,7 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
     assert should_fallback_rag_to_web([rag_abstain], {}, registry) is False
 
     decision = DEFAULT_POLICIES.apply(
-        RouteDecision(mode="direct", reasoning="no web"),
+        RouteDecision(mode="answer", reasoning="no web"),
         PolicyContext(
             query="Internal project status",
             request_context={},
@@ -376,7 +376,7 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
             registry=registry,
         ),
     )
-    assert decision.mode == "direct"
+    assert decision.mode == "answer"
 
 
 def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
@@ -398,7 +398,7 @@ def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> Non
     from ai.shared.contracts.routing.decision import RouteDecision
 
     registry = _make_rag_web_registry()
-    direct_decision = RouteDecision(mode="direct", response_tier="fast", reasoning="quick")
+    direct_decision = RouteDecision(mode="answer", response_tier="fast", reasoning="quick")
 
     for web_ctx in (
         {"search_mode": "web", "allowed_domains": ["*"]},
@@ -414,7 +414,7 @@ def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> Non
                 registry=registry,
             ),
         )
-        assert upgraded.mode == "delegate"
+        assert upgraded.mode == "agent"
         assert len(upgraded.targets) == 1
         assert upgraded.targets[0].agent == AgentName.WEB_SEARCH
         assert upgraded.targets[0].instruction == "Sơn Tùng ra MV mới chưa?"
@@ -427,14 +427,14 @@ def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> Non
             request_context={"search_mode": "web"},
             prior_outputs=(),
             registry=registry,
-            intent_hint="direct",
+            intent_hint="answer",
         ),
     )
-    assert stays_direct.mode == "direct"
+    assert stays_direct.mode == "answer"
 
     # Existing specialist delegation is preserved (Web fallback policy triggers if RAG abstains).
     rag_decision = RouteDecision(
-        mode="delegate",
+        mode="agent",
         targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction="check docs"),),
     )
     preserved = DEFAULT_POLICIES.apply(

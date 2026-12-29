@@ -13,13 +13,13 @@ from ai.shared.contracts.versioning import (
 
 
 class RouteDecision(BaseModel):
-    """Structured decision selecting direct, delegated, or synthesis work."""
+    """Structured decision selecting answer or agent execution."""
 
     model_config = ConfigDict(frozen=True)
     schema_version: ContractSchemaVersion = CURRENT_CONTRACT_SCHEMA_VERSION
-    mode: Literal["direct", "delegate", "synthesize"] = "direct"
+    mode: Literal["answer", "agent"] = "answer"
     disposition: Literal[
-        "direct",
+        "answer",
         "tool_use",
         "workflow",
         "parallel_workflow",
@@ -27,8 +27,9 @@ class RouteDecision(BaseModel):
         "clarify",
         "reject",
         "human_approval",
-    ] = "direct"
+    ] = "answer"
     topology: ExecutionTopology = "single"
+    status: Literal["ready", "blocked"] = "ready"
     response_tier: Literal["fast", "standard"] = "standard"
     targets: tuple[AgentTaskAssignment, ...] = ()
     needs_followup: bool = False

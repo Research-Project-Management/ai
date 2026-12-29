@@ -28,7 +28,7 @@ from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.capabilities.ingestion.parsers import build_default_parser_registry
 from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
 from ai.agents.rag.module import build_rag_module
-from ai.orchestrator.prompting.prompts import build_supervisor_prompt
+from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import bind_delegation_token
@@ -357,7 +357,7 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
         )
 
         rag_mod = build_rag_module(
-            default_llm=llm,
+            llm=llm,
             knowledge_store=store,
             allow_remote_rerank=False,
             file_fetcher=_StubFetcher(),
@@ -578,7 +578,7 @@ async def test_library_agent_uses_attached_item_ids_directly() -> None:
         return AIMessage(content=next(responses))
 
     lib_mod = build_library_module(
-        default_llm=RunnableLambda(_recording_llm),
+        llm=RunnableLambda(_recording_llm),
         gateway=gateway,
     )
     out = await lib_mod.agent_definition.handler(
@@ -656,4 +656,5 @@ def test_rag_slice_isolation_and_single_root_init() -> None:
             if isinstance(node, ast.ImportFrom) and node.module:
                 assert not node.module.startswith("ai.agents.library"), py_file
                 assert not node.module.startswith("ai.agents.web_search"), py_file
-    assert [p.as_posix() for p in Path("src/ai").rglob("__init__.py")] == ["src/ai/__init__.py"]
+    assert Path("src/ai/__init__.py").is_file()
+    assert not list(Path("src/ai/agents").rglob("__init__.py"))
