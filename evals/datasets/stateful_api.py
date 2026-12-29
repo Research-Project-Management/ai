@@ -640,6 +640,14 @@ def _offline_supervisor_plan(
 
     if tid == "sapi_03_ambiguous_project_target_escalation":
         instr = f"Tạo task ablation ({reply})" if reply else "Tạo task ablation cho dự án chính"
+        if reply:
+            return {
+                "mode": "agent",
+                "targets": [{"agent": "project_agent", "instruction": instr}],
+                "needs_followup": False,
+                "planned_stages": [],
+                "plan_summary": "Clarification resolved; create the requested task.",
+            }
         return (
             {"mode": "agent", "targets": [{"agent": "project_agent", "instruction": instr}]}
             if is_round1
@@ -648,6 +656,14 @@ def _offline_supervisor_plan(
 
     if tid == "sapi_04_ambiguous_run_freeze_escalation":
         instr = f"Đóng băng run ({reply})" if reply else "Đóng băng lượt chạy baseline tốt nhất"
+        if reply:
+            return {
+                "mode": "agent",
+                "targets": [{"agent": "experiment_agent", "instruction": instr}],
+                "needs_followup": False,
+                "planned_stages": [],
+                "plan_summary": "Clarification resolved; freeze the selected run.",
+            }
         return (
             {"mode": "agent", "targets": [{"agent": "experiment_agent", "instruction": instr}]}
             if is_round1

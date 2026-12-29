@@ -4,31 +4,94 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
+import json
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-from evals.bench.metrics import EvalSummary, TrialRecord, summarize_eval_run
-from evals.live.mast_judge import audit_trace
-from evals.live.suite import LIVE_TASKS, LiveTask
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import SecretStr
 
-from ai.main import create_app
-from ai.shared.config.database import DatabaseConfig, PostgresConfig, QdrantConfig, RedisConfig
-from ai.shared.config.embedding import EmbeddingConfig
-from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
-from ai.shared.contracts.agents.registry import AgentRegistry
-from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
-from ai.shared.llm.gateway import build_llm_gateway
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+for _path in (_REPO_ROOT / "src", _REPO_ROOT):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+_metrics = importlib.import_module("evals.bench.metrics")
+EvalSummary = _metrics.EvalSummary
+TrialRecord = _metrics.TrialRecord
+summarize_eval_run = _metrics.summarize_eval_run
+audit_trace = importlib.import_module("evals.live.mast_judge").audit_trace
+_suite = importlib.import_module("evals.live.suite")
+LIVE_TASKS = _suite.LIVE_TASKS
+LiveTask = _suite.LiveTask
+create_app = importlib.import_module("ai.main").create_app
+_database = importlib.import_module("ai.shared.config.database")
+DatabaseConfig = _database.DatabaseConfig
+PostgresConfig = _database.PostgresConfig
+QdrantConfig = _database.QdrantConfig
+RedisConfig = _database.RedisConfig
+EmbeddingConfig = importlib.import_module("ai.shared.config.embedding").EmbeddingConfig
+LLMConfig = importlib.import_module("ai.shared.config.llm").LLMConfig
+_server = importlib.import_module("ai.shared.config.server")
+AppEnvironment = _server.AppEnvironment
+ServerConfig = _server.ServerConfig
+Settings = importlib.import_module("ai.shared.config.settings").Settings
+AgentRegistry = importlib.import_module("ai.shared.contracts.agents.registry").AgentRegistry
+_harness = importlib.import_module("ai.shared.contracts.harness")
+HarnessProfile = _harness.HarnessProfile
+HarnessTelemetry = _harness.HarnessTelemetry
+build_llm_gateway = importlib.import_module("ai.shared.llm.gateway").build_llm_gateway
 
 _INTERNAL_KEY = "eval-live-key"
 _HEADERS = {"X-Internal-Key": _INTERNAL_KEY}
+_ENVIRONMENT_BLOCKED_PREFIX = "environment_blocked:"
+
+
+def _chat_view(body: Any) -> dict[str, Any]:
+    """Flatten the canonical ChatResponse envelope for task checkers."""
+    if not isinstance(body, dict):
+        return {}
+    envelope = body.get("response")
+    if not isinstance(envelope, dict) or "status" not in envelope:
+        return body
+    blocks = envelope.get("blocks") or []
+    content = "\n\n".join(
+        str(block.get("content", "")) for block in blocks if isinstance(block, dict)
+    ) or str(envelope.get("summary") or "")
+    view: dict[str, Any] = {
+        "content": content,
+        "route": envelope.get("route", "answer"),
+        "status": envelope.get("status"),
+        "outcome": envelope.get("outcome", "completed"),
+        "citations": envelope.get("citations", []),
+        "artifacts": envelope.get("artifacts", {}),
+        "interrupts": envelope.get("interrupts", []),
+        "usage": envelope.get("usage", {}),
+        "stateless": envelope.get("stateless", False),
+        "trace_id": (envelope.get("provenance") or {}).get("trace_id", ""),
+    }
+    return {**view, **body}
+
+
+def _provider_quota_blocked(*, status_code: int, body: Any, raw_text: str) -> bool:
+    """Detect provider quota failures so a live benchmark stops before amplifying them."""
+    if status_code in {429, 503}:
+        return True
+    haystack = f"{body!s}\n{raw_text}".lower()
+    return any(
+        marker in haystack
+        for marker in (
+            "window_quota_exceeded",
+            "rate_limit_exceeded",
+            "quota_exceeded",
+            "model_temporarily_unavailable",
+        )
+    )
 
 
 class _DeterministicMockLLM:
@@ -103,11 +166,13 @@ def run_benchmark(
         settings=settings,
         default_llm=llm_override,
         orchestrator_llm=llm_override,
+        execution_llm=llm_override,
         registry=AgentRegistry() if not live else None,
     )
 
     records: list[TrialRecord] = []
     agg_telemetry = HarnessTelemetry()
+    environment_blocked = False
     with TestClient(app) as client:
         for task in tasks:
             for trial_idx in range(max(1, trials)):
@@ -139,7 +204,25 @@ def run_benchmark(
                     },
                 )
                 elapsed_ms = (time.perf_counter() - started) * 1000.0
-                body = resp.json() if resp.status_code == 200 else {}
+                body = _chat_view(resp.json()) if resp.status_code == 200 else {}
+                if live and _provider_quota_blocked(
+                    status_code=resp.status_code,
+                    body=body,
+                    raw_text=resp.text,
+                ):
+                    records.append(
+                        TrialRecord(
+                            case_id=task.task_id,
+                            suite=task.suite,
+                            passed=False,
+                            latency_ms=round(elapsed_ms, 2),
+                            input_tokens=0,
+                            output_tokens=0,
+                            error=f"{_ENVIRONMENT_BLOCKED_PREFIX} upstream provider quota",
+                        )
+                    )
+                    environment_blocked = True
+                    break
                 ok = resp.status_code == 200 and task.check(body)
                 usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
                 raw_tel = body.get("harness_telemetry")
@@ -165,6 +248,8 @@ def run_benchmark(
                         error=None if ok else f"HTTP {resp.status_code}",
                     )
                 )
+            if environment_blocked:
+                break
     return records, summarize_eval_run(records, k=k), agg_telemetry
 
 
@@ -175,6 +260,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trials", type=int, default=3, help="Trials per task (default: 3)")
     parser.add_argument("-k", type=int, default=3, help="k for pass^k (default: 3)")
     parser.add_argument("--mast-audit", action="store_true", help="Run MAST judge on failures")
+    parser.add_argument(
+        "--json-out",
+        type=Path,
+        default=None,
+        help="Write the complete benchmark result as a JSON artifact.",
+    )
     parser.add_argument(
         "--harness-profile",
         choices=preset_choices,
@@ -191,6 +282,26 @@ def main(argv: list[str] | None = None) -> int:
         mast_audit=args.mast_audit,
         harness_profile=args.harness_profile,
     )
+    if args.json_out is not None:
+        from dataclasses import asdict
+
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(
+            json.dumps(
+                {
+                    "mode": mode.lower(),
+                    "harness_profile": args.harness_profile,
+                    "trials": args.trials,
+                    "k": args.k,
+                    "summary": asdict(summary),
+                    "telemetry": telemetry.model_dump(mode="json"),
+                    "records": [asdict(record) for record in records],
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
     by_case: dict[str, list[TrialRecord]] = {}
     for rec in records:
         by_case.setdefault(rec.case_id, []).append(rec)

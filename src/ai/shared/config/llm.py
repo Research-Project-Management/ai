@@ -55,6 +55,9 @@ class LLMConfig(EnvConfigBase):
     fallback_api_key: SecretStr = Field(default=SecretStr(""))
     fallback_model: str = ""
     fallback_max_retries: int = Field(default=1, ge=0, le=10)
+    # Keep fallback credentials declarative without silently entering the active
+    # request path. Production environments must opt in explicitly.
+    enable_fallback: bool = False
 
     @property
     def effective_execution_model(self) -> str:
@@ -126,7 +129,8 @@ class LLMConfig(EnvConfigBase):
     def has_fallback(self) -> bool:
         """Return true only when a complete, explicit fallback target is configured."""
         return bool(
-            self.fallback_base_url.strip()
+            self.enable_fallback
+            and self.fallback_base_url.strip()
             and self.fallback_api_key.get_secret_value().strip()
             and self.effective_fallback_model.strip()
         )

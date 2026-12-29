@@ -78,7 +78,13 @@ def _tarjan_sccs(edges: set[tuple[str, str]]) -> list[list[str]]:
 def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
     """Enforce strict one-way concentric boundaries and zero chat/paper leakage across `src/ai`."""
     src_root = Path("src/ai")
-    assert [p.as_posix() for p in src_root.rglob("__init__.py")] == ["src/ai/__init__.py"]
+    assert [p.as_posix() for p in src_root.rglob("__init__.py")] == [
+        "src/ai/__init__.py",
+        "src/ai/shared/contracts/workflow/runtime/__init__.py",
+        "src/ai/orchestrator/pipeline/execution/__init__.py",
+        "src/ai/orchestrator/pipeline/supervisor/__init__.py",
+        "src/ai/orchestrator/pipeline/validation/__init__.py",
+    ]
     assert [p.name for p in (src_root / "shared").glob("*.py")] == []
     assert not (src_root / "orchestrator" / "handoff.py").exists()
     assert not (src_root / "orchestrator" / "policies").exists()

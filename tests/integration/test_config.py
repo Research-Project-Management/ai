@@ -15,7 +15,6 @@ from ai.shared.config.agents import (
     LibraryConfig,
     ProjectConfig,
 )
-from ai.shared.config.base import EnvConfigBase
 from ai.shared.config.database import (
     DatabaseConfig,
     PostgresConfig,
@@ -378,30 +377,6 @@ async def test_fallback_embedder_does_not_fail_over_on_authentication_error() ->
         EmbeddingConfig(max_input_chars=-1)
 
 
-def _collect_settings_env_names() -> set[str]:
-    names: set[str] = set()
-
-    def _walk(cls: type) -> None:
-        if issubclass(cls, EnvConfigBase):
-            prefix = str(cls.model_config.get("env_prefix", ""))
-            for fname, finfo in cls.model_fields.items():
-                names.add((prefix + fname).upper())
-                val_alias = finfo.validation_alias
-                choices = getattr(val_alias, "choices", None)
-                if isinstance(choices, list | tuple):
-                    for c in choices:
-                        if isinstance(c, str):
-                            names.add(c.upper())
-            return
-        for finfo in getattr(cls, "model_fields", {}).values():
-            ann = finfo.annotation
-            if isinstance(ann, type) and hasattr(ann, "model_fields"):
-                _walk(ann)
-
-    _walk(Settings)
-    return names
-
-
 def test_single_source_backend_url_on_server_config_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -416,8 +391,8 @@ def test_single_source_backend_url_on_server_config_only(
         assert "backend_url" not in agent_cfg_cls.model_fields
 
 
-def test_zero_raw_os_getenv_in_src_and_env_example_parity() -> None:
-    """Forbid raw `os.getenv`/`os.environ` in `src/ai` and lock `.env.example` against dead/duplicate keys."""
+def test_zero_raw_os_getenv_and_no_env_example() -> None:
+    """Forbid raw env access and keep the workspace free of a checked-in env template."""
     raw_env_usages: list[str] = []
     for py_file in sorted(Path("src/ai").rglob("*.py")):
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=py_file.as_posix())
@@ -431,18 +406,4 @@ def test_zero_raw_os_getenv_in_src_and_env_example_parity() -> None:
                 raw_env_usages.append(f"{py_file.as_posix()}:{node.lineno} -> os.{node.attr}")
     assert raw_env_usages == []
 
-    compose_only_bootstrap_keys = {"POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"}
-    valid_env_names = _collect_settings_env_names() | compose_only_bootstrap_keys
-
-    ex_keys: list[str] = []
-    for line in Path(".env.example").read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or "=" not in line:
-            continue
-        key = line.split("=", 1)[0].strip()
-        ex_keys.append(key)
-
-    duplicates = [k for idx, k in enumerate(ex_keys) if k in ex_keys[:idx]]
-    unknown = [k for k in ex_keys if k.upper() not in valid_env_names]
-    assert duplicates == []
-    assert unknown == []
+    assert not Path(".env.example").exists()

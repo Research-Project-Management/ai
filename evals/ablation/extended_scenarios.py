@@ -23,7 +23,6 @@ from evals.bench.metrics import MastCode
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -32,6 +31,13 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
+
+
+def _build_root_graph(*args: Any, **kwargs: Any) -> Any:
+    """Load the graph only when an extended scenario executes."""
+    from ai.orchestrator.graph import build_root_graph
+
+    return build_root_graph(*args, **kwargs)
 
 
 def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationScenario, ...]:
@@ -72,8 +78,8 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             )
 
         synth_text = "Result [[cite:1]] [[cite:9]]." if f_prov else "Result [[cite:1]]."
-        graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content=synth_text)),
+        graph = _build_root_graph(
+            default_llm=RunnableLambda(lambda _: AIMessage(content=synth_text)),
             orchestrator_llm=_router_from_plans(
                 [
                     {
@@ -228,8 +234,8 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                     air_gapped=need_airgap,
                 ),
             ]
-            graph = build_root_graph(
-                llm=RunnableLambda(lambda _: AIMessage(content=synth_msg)),
+            graph = _build_root_graph(
+                default_llm=RunnableLambda(lambda _: AIMessage(content=synth_msg)),
                 orchestrator_llm=_router_from_plans(plans),
                 registry=AgentRegistry(specs),
                 max_rounds=4,
@@ -315,8 +321,8 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 is_final=True,
             )
 
-        graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content="Completed dual dispatch [[cite:1]].")),
+        graph = _build_root_graph(
+            default_llm=RunnableLambda(lambda _: AIMessage(content="Completed dual dispatch [[cite:1]].")),
             orchestrator_llm=_router_from_plans(
                 [
                     {
@@ -480,8 +486,8 @@ def _build_control_scenarios() -> tuple[AblationScenario, ...]:
                     }
                 )
             )
-            graph = build_root_graph(
-                llm=RunnableLambda(
+            graph = _build_root_graph(
+                default_llm=RunnableLambda(
                     lambda _: AIMessage(
                         content="Synthesized [[cite:1]][[cite:2]]."
                         if parallel

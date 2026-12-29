@@ -154,6 +154,11 @@ async def supervise(
         route = "->".join(prev_rounds) if prev_rounds else "answer"
         return {
             "round_count": current_round,
+            # ``execution_next`` is a one-hop result from the previous
+            # execution graph.  Clear it before planning a new round so an
+            # old ``supervisor`` marker cannot bypass the newly selected
+            # answer/agent route.
+            "execution_next": "",
             "routing_decision": RouteDecision(
                 mode="agent" if prior_outputs else "answer",
                 status="blocked" if prior_outputs else "ready",
@@ -271,6 +276,10 @@ async def supervise(
 
     updates: dict[str, Any] = {
         "round_count": current_round,
+        # This field is consumed by the root graph immediately after the
+        # private execution graph returns; it must never survive into the next
+        # supervisor planning cycle.
+        "execution_next": "",
         "routing_decision": decision,
         "plan_summary": plan_summary,
         "remaining_stages": remaining_stages,

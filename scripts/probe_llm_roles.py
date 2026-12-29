@@ -44,7 +44,12 @@ async def main() -> None:
         config.orchestrator_api_key,
         config.base_url,
     )
-    await probe("agent", config.effective_agent_model, config.agent_api_key, config.base_url)
+    await probe(
+        "execution",
+        config.effective_execution_model,
+        config.execution_api_key,
+        config.base_url,
+    )
 
 
 if __name__ == "__main__":

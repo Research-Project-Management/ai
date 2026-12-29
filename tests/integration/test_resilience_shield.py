@@ -364,6 +364,7 @@ def test_llm_config_key_pool_and_fallback_chain() -> None:
         fallback_base_url="https://fallback.example/v1",
         fallback_api_key=SecretStr("key-provider-fallback"),
         fallback_model="fallback-model-v1",
+        enable_fallback=True,
     )
     assert [k.get_secret_value() for k in cfg.api_key_pool] == [
         "key-primary",
@@ -436,6 +437,7 @@ def test_provider_attempt_timeout_leaves_budget_for_fallback() -> None:
         attempt_timeout_seconds=7.0,
         timeout_seconds=30.0,
         max_retries=2,
+        enable_fallback=True,
     )
 
     client = build_chat_model(cfg)
@@ -456,6 +458,7 @@ def test_build_chat_model_per_role_base_url_and_api_key() -> None:
         fallback_base_url="https://fallback.example/v1",
         fallback_api_key=SecretStr("sk-fallback-key"),
         fallback_model="model-fallback",
+        enable_fallback=True,
     )
 
     default_client = build_chat_model(cfg, role="default")

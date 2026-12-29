@@ -15,7 +15,7 @@ async def main() -> None:
         ("execution", llm.effective_execution_model, llm.execution_api_key.get_secret_value()),
     )
     url = f"{llm.base_url.rstrip('/')}/chat/completions"
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(timeout=max(llm.attempt_timeout_seconds, 30.0)) as client:
         for role, model, key in roles:
             try:
                 response = await client.post(

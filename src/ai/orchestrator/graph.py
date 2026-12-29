@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
@@ -31,9 +32,11 @@ from ai.shared.contracts.control_plane import (
     FanoutMode,
     ReplanMode,
 )
+from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.planner import RoutePlanner
+from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.skills import SkillRegistry
@@ -43,6 +46,70 @@ from ai.shared.resilience.metrics import (
     StageExecutionMetrics,
     measure_stage,
 )
+
+_EXECUTION_APPEND_FIELDS = frozenset(
+    {"messages", "agent_outputs", "blackboard", "runtime_events", "governance_events"}
+)
+
+
+def _append_delta(before: Any, after: Any) -> list[Any]:
+    """Return only items appended by a subgraph, preserving reducer semantics."""
+    before_items = list(before or ()) if isinstance(before, (list, tuple)) else []
+    after_items = list(after or ()) if isinstance(after, (list, tuple)) else []
+    if after_items[: len(before_items)] == before_items:
+        return after_items[len(before_items) :]
+    return [item for item in after_items if item not in before_items]
+
+
+def _execution_updates(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, Any]:
+    """Project a subgraph snapshot to root-level updates.
+
+    The private execution graph returns a complete state snapshot. Returning
+    that snapshot directly would feed already-accumulated values back into
+    additive reducers, doubling counters and token usage at the graph boundary.
+    """
+    updates: dict[str, Any] = {}
+    for key, value in after.items():
+        previous = before.get(key)
+        if key in _EXECUTION_APPEND_FIELDS:
+            delta = _append_delta(previous, value)
+            if delta:
+                updates[key] = delta
+            continue
+        if key == "harness_telemetry":
+            current = (
+                previous
+                if isinstance(previous, HarnessTelemetry)
+                else HarnessTelemetry.model_validate(previous or {})
+            )
+            observed = (
+                value
+                if isinstance(value, HarnessTelemetry)
+                else HarnessTelemetry.model_validate(value)
+            )
+            updates[key] = HarnessTelemetry(
+                **{
+                    field: max(0, int(getattr(observed, field)) - int(getattr(current, field)))
+                    for field in HarnessTelemetry.model_fields
+                }
+            )
+            continue
+        if key == "usage":
+            current = (
+                previous if isinstance(previous, RunUsage) else RunUsage.model_validate(previous or {})
+            )
+            observed = value if isinstance(value, RunUsage) else RunUsage.model_validate(value)
+            updates[key] = RunUsage(
+                input_tokens=max(0, observed.input_tokens - current.input_tokens),
+                output_tokens=max(0, observed.output_tokens - current.output_tokens),
+                total_tokens=max(0, observed.total_tokens - current.total_tokens),
+                cached_tokens=max(0, observed.cached_tokens - current.cached_tokens),
+                latency_ms=observed.latency_ms,
+            )
+            continue
+        if previous != value:
+            updates[key] = value
+    return updates
 
 
 def build_root_graph(
@@ -145,7 +212,8 @@ def build_root_graph(
     execution_graph = build_execution_graph(nodes, active_registry)
 
     async def _run_execution(state: WorkflowState, config):
-        return await execution_graph.ainvoke(state, config=config)
+        result = await execution_graph.ainvoke(state, config=config)
+        return _execution_updates(state, result)
 
     builder.add_node("execution", _timed("execution", _run_execution))
     builder.add_node("synthesizer", _timed("synthesizer", nodes.synthesizer))

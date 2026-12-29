@@ -1,0 +1,379 @@
+{
+  "results": [
+    {
+      "profile_name": "bare",
+      "enabled_pillars": [],
+      "summary": {
+        "total_cases": 5,
+        "trials_per_case": 3,
+        "k": 3,
+        "pass_at_1": 0.0,
+        "pass_hat_k": 0.0,
+        "avg_latency_ms": 394.81,
+        "p50_latency_ms": 51.0,
+        "p95_latency_ms": 2296.3,
+        "max_latency_ms": 2296.3,
+        "total_input_tokens": 7500,
+        "total_output_tokens": 2160,
+        "total_usd_cost": 0.00966,
+        "successful_trials": 0,
+        "cost_per_successful_task": null,
+        "pass_at_1_ci95": [
+          0.0,
+          0.0
+        ],
+        "pass_hat_k_ci95": [
+          0.0,
+          0.0
+        ],
+        "mast_counts": {
+          "FM-1.2": 3,
+          "FM-1.5": 3,
+          "FM-2.4": 3,
+          "FM-3.1": 3,
+          "FM-3.2": 3
+        },
+        "error_category_counts": {},
+        "failure_class_counts": {
+          "business_negative": 15
+        }
+      },
+      "failed_scenarios": [
+        "mh_entity_handoff",
+        "mh_citation_provenance",
+        "mh_airgap_isolation",
+        "mh_reactive_recovery",
+        "mh_closed_loop_verifier"
+      ],
+      "telemetry": {
+        "llm_hops": 66,
+        "pre_route_bypasses": 0,
+        "policy_adjustments": 0,
+        "blackboard_entries_recorded": 0,
+        "blackboard_ids_projected": 0,
+        "airgap_keys_scrubbed": 0,
+        "phantom_citations_stripped": 0,
+        "verifier_replans": 0
+      }
+    },
+    {
+      "profile_name": "without_blackboard",
+      "enabled_pillars": [
+        "provenance_gate",
+        "scope_airgap",
+        "execution_governor",
+        "completion_verifier"
+      ],
+      "summary": {
+        "total_cases": 5,
+        "trials_per_case": 3,
+        "k": 3,
+        "pass_at_1": 0.8,
+        "pass_hat_k": 0.8,
+        "avg_latency_ms": 255.88,
+        "p50_latency_ms": 70.53,
+        "p95_latency_ms": 1061.06,
+        "max_latency_ms": 1061.06,
+        "total_input_tokens": 10200,
+        "total_output_tokens": 2610,
+        "total_usd_cost": 0.01281,
+        "successful_trials": 12,
+        "cost_per_successful_task": 0.0010675,
+        "pass_at_1_ci95": [
+          0.408,
+          1.0
+        ],
+        "pass_hat_k_ci95": [
+          0.408,
+          1.0
+        ],
+        "mast_counts": {
+          "FM-2.4": 3
+        },
+        "error_category_counts": {},
+        "failure_class_counts": {
+          "business_negative": 3
+        }
+      },
+      "failed_scenarios": [
+        "mh_entity_handoff"
+      ],
+      "telemetry": {
+        "llm_hops": 93,
+        "pre_route_bypasses": 0,
+        "policy_adjustments": 0,
+        "blackboard_entries_recorded": 0,
+        "blackboard_ids_projected": 0,
+        "airgap_keys_scrubbed": 6,
+        "phantom_citations_stripped": 3,
+        "verifier_replans": 6
+      }
+    },
+    {
+      "profile_name": "without_provenance",
+      "enabled_pillars": [
+        "handoff_blackboard",
+        "scope_airgap",
+        "execution_governor",
+        "completion_verifier"
+      ],
+      "summary": {
+        "total_cases": 5,
+        "trials_per_case": 3,
+        "k": 3,
+        "pass_at_1": 0.8,
+        "pass_hat_k": 0.8,
+        "avg_latency_ms": 273.53,
+        "p50_latency_ms": 89.93,
+        "p95_latency_ms": 1071.98,
+        "max_latency_ms": 1071.98,
+        "total_input_tokens": 10200,
+        "total_output_tokens": 2610,
+        "total_usd_cost": 0.01281,
+        "successful_trials": 12,
+        "cost_per_successful_task": 0.0010675,
+        "pass_at_1_ci95": [
+          0.408,
+          1.0
+        ],
+        "pass_hat_k_ci95": [
+          0.408,
+          1.0
+        ],
+        "mast_counts": {
+          "FM-3.2": 3
+        },
+        "error_category_counts": {},
+        "failure_class_counts": {
+          "business_negative": 3
+        }
+      },
+      "failed_scenarios": [
+        "mh_citation_provenance"
+      ],
+      "telemetry": {
+        "llm_hops": 93,
+        "pre_route_bypasses": 0,
+        "policy_adjustments": 0,
+        "blackboard_entries_recorded": 42,
+        "blackboard_ids_projected": 36,
+        "airgap_keys_scrubbed": 6,
+        "phantom_citations_stripped": 0,
+        "verifier_replans": 6
+      }
+    },
+    {
+      "profile_name": "without_airgap",
+      "enabled_pillars": [
+        "handoff_blackboard",
+        "provenance_gate",
+        "execution_governor",
+        "completion_verifier"
+      ],
+      "summary": {
+        "total_cases": 5,
+        "trials_per_case": 3,
+        "k": 3,
+        "pass_at_1": 0.8,
+        "pass_hat_k": 0.8,
+        "avg_latency_ms": 249.48,
+        "p50_latency_ms": 50.52,
+        "p95_latency_ms": 1053.13,
+        "max_latency_ms": 1053.13,
+        "total_input_tokens": 10200,
+        "total_output_tokens": 2610,
+        "total_usd_cost": 0.01281,
+        "successful_trials": 12,
+        "cost_per_successful_task": 0.0010675,
+        "pass_at_1_ci95": [
+          0.408,
+          1.0
+        ],
+        "pass_hat_k_ci95": [
+          0.408,
+          1.0
+        ],
+        "mast_counts": {
+          "FM-1.2": 3
+        },
+        "error_category_counts": {},
+        "failure_class_counts": {
+          "business_negative": 3
+        }
+      },
+      "failed_scenarios": [
+        "mh_airgap_isolation"
+      ],
+      "telemetry": {
+        "llm_hops": 93,
+        "pre_route_bypasses": 0,
+        "policy_adjustments": 0,
+        "blackboard_entries_recorded": 42,
+        "blackboard_ids_projected": 36,
+        "airgap_keys_scrubbed": 0,
+        "phantom_citations_stripped": 3,
+        "verifier_replans": 6
+      }
+    },
+    {
+      "profile_name": "without_governor",
+      "enabled_pillars": [
+        "handoff_blackboard",
+        "provenance_gate",
+        "scope_airgap",
+        "completion_verifier"
+      ],
+      "summary": {
+        "total_cases": 5,
+        "trials_per_case": 3,
+        "k": 3,
+        "pass_at_1": 0.8,
+        "pass_hat_k": 0.8,
+        "avg_latency_ms": 240.75,
+        "p50_latency_ms": 45.37,
+        "p95_latency_ms": 1045.66,
+        "max_latency_ms": 1045.66,
+        "total_input_tokens": 9120,
+        "total_output_tokens": 2610,
+        "total_usd_cost": 0.01173,
+        "successful_trials": 12,
+        "cost_per_successful_task": 0.0009775,
+        "pass_at_1_ci95": [
+          0.408,
+          1.0
+        ],
+        "pass_hat_k_ci95": [
+          0.408,
+          1.0
+        ],
+        "mast_counts": {
+          "FM-1.5": 3
+        },
+        "error_category_counts": {},
+        "failure_class_counts": {
+          "business_negative": 3
+        }
+      },
+      "failed_scenarios": [
+        "mh_reactive_recovery"
+      ],
+      "telemetry": {
+        "llm_hops": 81,
+        "pre_route_bypasses": 0,
+        "policy_adjustments": 0,
+        "blackboard_entries_recorded": 36,
+        "blackboard_ids_projected": 36,
+        "airgap_keys_scrubbed": 6,
+        "phantom_citations_stripped": 3,
+        "verifier_replans": 6
+      }
+    },
+    {
+      "profile_name": "without_verifier",
+      "enabled_pillars": [
+        "handoff_blackboard",
+        "provenance_gate",
+        "scope_airgap",
+        "execution_governor"
+      ],
+      "summary": {
+        "total_cases": 5,
+        "trials_per_case": 3,
+        "k": 3,
+        "pass_at_1": 0.8,
+        "pass_hat_k": 0.8,
+        "avg_latency_ms": 234.86,
+        "p50_latency_ms": 32.54,
+        "p95_latency_ms": 1051.0,
+        "max_latency_ms": 1051.0,
+        "total_input_tokens": 8580,
+        "total_output_tokens": 2160,
+        "total_usd_cost": 0.01074,
+        "successful_trials": 12,
+        "cost_per_successful_task": 0.000895,
+        "pass_at_1_ci95": [
+          0.408,
+          1.0
+        ],
+        "pass_hat_k_ci95": [
+          0.408,
+          1.0
+        ],
+        "mast_counts": {
+          "FM-3.1": 3
+        },
+        "error_category_counts": {},
+        "failure_class_counts": {
+          "business_negative": 3
+        }
+      },
+      "failed_scenarios": [
+        "mh_closed_loop_verifier"
+      ],
+      "telemetry": {
+        "llm_hops": 78,
+        "pre_route_bypasses": 0,
+        "policy_adjustments": 0,
+        "blackboard_entries_recorded": 36,
+        "blackboard_ids_projected": 30,
+        "airgap_keys_scrubbed": 6,
+        "phantom_citations_stripped": 3,
+        "verifier_replans": 0
+      }
+    },
+    {
+      "profile_name": "full",
+      "enabled_pillars": [
+        "handoff_blackboard",
+        "provenance_gate",
+        "scope_airgap",
+        "execution_governor",
+        "completion_verifier"
+      ],
+      "summary": {
+        "total_cases": 5,
+        "trials_per_case": 3,
+        "k": 3,
+        "pass_at_1": 1.0,
+        "pass_hat_k": 1.0,
+        "avg_latency_ms": 272.24,
+        "p50_latency_ms": 65.43,
+        "p95_latency_ms": 1137.24,
+        "max_latency_ms": 1137.24,
+        "total_input_tokens": 10200,
+        "total_output_tokens": 2610,
+        "total_usd_cost": 0.01281,
+        "successful_trials": 15,
+        "cost_per_successful_task": 0.000854,
+        "pass_at_1_ci95": [
+          1.0,
+          1.0
+        ],
+        "pass_hat_k_ci95": [
+          1.0,
+          1.0
+        ],
+        "mast_counts": {},
+        "error_category_counts": {},
+        "failure_class_counts": {}
+      },
+      "failed_scenarios": [],
+      "telemetry": {
+        "llm_hops": 93,
+        "pre_route_bypasses": 0,
+        "policy_adjustments": 0,
+        "blackboard_entries_recorded": 42,
+        "blackboard_ids_projected": 36,
+        "airgap_keys_scrubbed": 6,
+        "phantom_citations_stripped": 3,
+        "verifier_replans": 6
+      }
+    }
+  ],
+  "pareto_optimal_profiles": [
+    "bare",
+    "without_verifier",
+    "full"
+  ],
+  "suite_name": "diagnostic"
+}

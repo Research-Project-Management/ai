@@ -25,6 +25,18 @@ from ai.shared.contracts.knowledge_ports import IngestDocumentRequest
 CORPUS_METADATA = Path(__file__).parent / "corpus" / "europmc_rag_oa_sample_2026-12-14.json"
 DEFAULT_OUTPUT = Path("evals/rag/results/rag-live-smoke-2026-12-14.json")
 SPACE_ID = "rag-live-smoke-2026-12-14"
+_PROVIDER_BLOCK_MARKERS = (
+    "window_quota_exceeded",
+    "rate_limit_exceeded",
+    "quota_exceeded",
+    "model_temporarily_unavailable",
+)
+
+
+def _is_provider_blocked(error: Exception) -> bool:
+    """Identify provider availability failures that must not be scored as RAG failures."""
+    message = str(error).lower()
+    return any(marker in message for marker in _PROVIDER_BLOCK_MARKERS)
 
 
 def _load_documents() -> list[dict[str, Any]]:
@@ -75,6 +87,7 @@ async def run(output: Path) -> None:
         "space_id": SPACE_ID,
         "corpus_documents": len(documents),
         "queries": [],
+        "status": "completed",
     }
     async with app.router.lifespan_context(app):
         container = app.state.container
@@ -99,13 +112,24 @@ async def run(output: Path) -> None:
         if agent is None:
             raise RuntimeError("rag_agent is not registered in the local application")
         for case in _queries(documents):
-            raw = await agent.handler(
-                {
-                    "messages": [HumanMessage(content=case["question"])],
-                    "context": {"space_id": SPACE_ID},
-                },
-                RunnableConfig(configurable={"space_id": SPACE_ID}),
-            )
+            try:
+                raw = await agent.handler(
+                    {
+                        "messages": [HumanMessage(content=case["question"])],
+                        "context": {"space_id": SPACE_ID},
+                    },
+                    RunnableConfig(configurable={"space_id": SPACE_ID}),
+                )
+            except Exception as exc:
+                if not _is_provider_blocked(exc):
+                    raise
+                report["status"] = "environment_blocked"
+                report["environment_blocked"] = {
+                    "query_id": case["query_id"],
+                    "reason": "upstream provider quota or availability",
+                    "error_type": type(exc).__name__,
+                }
+                break
             citations = [citation.model_dump(mode="json") for citation in raw.citations]
             report["queries"].append(
                 {

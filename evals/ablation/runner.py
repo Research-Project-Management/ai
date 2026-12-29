@@ -154,6 +154,13 @@ def run_http_ablation_matrix(
                 telemetry=telemetry,
             )
         )
+        if any(
+            str(record.error or "").startswith("environment_blocked:") for record in records
+        ):
+            # Do not fan out the same provider outage across every profile.
+            # The returned report contains the first blocked profile as an
+            # environment diagnostic, not a harness accuracy comparison.
+            break
         avg_tokens = (summary.total_input_tokens + summary.total_output_tokens) / max(
             1, len(records)
         )

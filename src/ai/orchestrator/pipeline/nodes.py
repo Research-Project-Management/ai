@@ -313,6 +313,12 @@ class RootGraphNodes:
 
     def route_after_validation(self, state: WorkflowState) -> str:
         """Route back to the supervisor when validation requests self-correction."""
+        # Validation is a second entry point into the planning loop.  It must
+        # obey the same round budget as execution; otherwise a verifier that
+        # keeps returning feedback can bypass ``AgentRunner.route_after_round``
+        # and re-enter the supervisor indefinitely.
+        if int(state.get("round_count", 0)) >= self._max_rounds:
+            return "end"
         return route_after_validation(state, registry=self._registry)
 
 

@@ -1,0 +1,119 @@
+[
+  {
+    "dataset": "scientific_qa",
+    "architecture": "single_flat",
+    "harness_profile": "full",
+    "total_cases": 5,
+    "trials_per_case": 1,
+    "k": 1,
+    "pass_at_1": 0.4,
+    "pass_at_1_ci95": [
+      0.0,
+      0.8801
+    ],
+    "pass_hat_k": 0.4,
+    "pass_hat_k_ci95": [
+      0.0,
+      0.8801
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 3
+    },
+    "avg_milestone_score": 0.4,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.8,
+    "selective_precision": 0.25,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 13.13,
+    "p50_latency_ms": 12.24,
+    "p95_latency_ms": 17.85,
+    "max_latency_ms": 17.85,
+    "total_input_tokens": 2900,
+    "total_output_tokens": 450,
+    "total_usd_cost": 0.0,
+    "successful_trials": 2,
+    "cost_per_successful_task": null,
+    "mast_counts": {
+      "FM-3.2": 3
+    }
+  },
+  {
+    "dataset": "scientific_qa",
+    "architecture": "sequential_chain",
+    "harness_profile": "full",
+    "total_cases": 5,
+    "trials_per_case": 1,
+    "k": 1,
+    "pass_at_1": 0.6,
+    "pass_at_1_ci95": [
+      0.1199,
+      1.0
+    ],
+    "pass_hat_k": 0.6,
+    "pass_hat_k_ci95": [
+      0.1199,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 2
+    },
+    "avg_milestone_score": 0.6,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.8,
+    "selective_precision": 0.5,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 12.55,
+    "p50_latency_ms": 11.96,
+    "p95_latency_ms": 14.88,
+    "max_latency_ms": 14.88,
+    "total_input_tokens": 2890,
+    "total_output_tokens": 504,
+    "total_usd_cost": 0.0,
+    "successful_trials": 3,
+    "cost_per_successful_task": null,
+    "mast_counts": {
+      "FM-3.1": 2,
+      "FM-3.2": 2
+    }
+  },
+  {
+    "dataset": "scientific_qa",
+    "architecture": "hub_spoke_l4",
+    "harness_profile": "full",
+    "total_cases": 5,
+    "trials_per_case": 1,
+    "k": 1,
+    "pass_at_1": 1.0,
+    "pass_at_1_ci95": [
+      1.0,
+      1.0
+    ],
+    "pass_hat_k": 1.0,
+    "pass_hat_k_ci95": [
+      1.0,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {},
+    "avg_milestone_score": 1.0,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.8,
+    "selective_precision": 1.0,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 14.56,
+    "p50_latency_ms": 12.52,
+    "p95_latency_ms": 21.29,
+    "max_latency_ms": 21.29,
+    "total_input_tokens": 4780,
+    "total_output_tokens": 828,
+    "total_usd_cost": 0.0,
+    "successful_trials": 5,
+    "cost_per_successful_task": null,
+    "mast_counts": {}
+  }
+]

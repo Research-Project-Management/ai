@@ -27,7 +27,7 @@ async def main() -> None:
         model=config.model,
         api_key=config.default_api_key,
         base_url=config.base_url,
-        timeout=30,
+        timeout=max(config.attempt_timeout_seconds, 30.0),
         max_retries=0,
         stream_usage=True,
     )

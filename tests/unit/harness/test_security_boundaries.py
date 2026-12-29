@@ -18,8 +18,11 @@ from ai.shared.contracts.output import DraftOutput
 
 
 def _registry() -> AgentRegistry:
+    async def _noop(*_args: object) -> dict[str, object]:
+        return {}
+
     return AgentRegistry(
-        AgentDefinition(name=name, description=name, handler=lambda *_args: {})
+        AgentDefinition(name=name, description=name, handler=_noop)
         for name in AgentName
     )
 

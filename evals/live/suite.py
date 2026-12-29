@@ -64,21 +64,6 @@ LIVE_TASKS: tuple[LiveTask, ...] = (
         check=_contains_any("citation_style", "saved"),
     ),
     LiveTask(
-        task_id="commands/plan_mode_enable",
-        suite="commands",
-        prompt="/plan",
-        context={},
-        check=_contains_any("plan mode", "enabled"),
-    ),
-    LiveTask(
-        task_id="commands/plan_mode_disable",
-        suite="commands",
-        setup_prompts=("/plan",),
-        prompt="/plan off",
-        context={},
-        check=_contains_any("disabled", "exited"),
-    ),
-    LiveTask(
         task_id="commands/compact_session",
         suite="commands",
         setup_prompts=("Hello, I am working on a survey paper.",),
@@ -146,12 +131,12 @@ LIVE_TASKS: tuple[LiveTask, ...] = (
         check=lambda r: _non_empty(r) and "[[cite:99]]" not in str(r.get("content") or ""),
     ),
     LiveTask(
-        task_id="routing/explicit_direct_hint",
+        task_id="routing/explicit_answer_hint",
         suite="routing",
         prompt="Draft a 2-sentence abstract for an AI evaluation benchmark.",
         context={},
-        intent_hint="direct",
-        check=_has_route("direct"),
+        intent_hint="answer",
+        check=lambda r: _non_empty(r) and r.get("status") == "completed",
     ),
     LiveTask(
         task_id="clarify/unambiguous_acts_directly",

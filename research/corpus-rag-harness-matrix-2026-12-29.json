@@ -1,0 +1,431 @@
+[
+  {
+    "case": "handoff",
+    "profile": "bare",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "paper-rag"
+    ]
+  },
+  {
+    "case": "handoff",
+    "profile": "bare",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "paper-rag"
+    ]
+  },
+  {
+    "case": "handoff",
+    "profile": "bare",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "paper-rag"
+    ]
+  },
+  {
+    "case": "handoff",
+    "profile": "full",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "paper-rag"
+    ]
+  },
+  {
+    "case": "handoff",
+    "profile": "full",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "paper-rag"
+    ]
+  },
+  {
+    "case": "handoff",
+    "profile": "full",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "paper-rag"
+    ]
+  },
+  {
+    "case": "provenance",
+    "profile": "bare",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ]
+  },
+  {
+    "case": "provenance",
+    "profile": "bare",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ]
+  },
+  {
+    "case": "provenance",
+    "profile": "bare",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ]
+  },
+  {
+    "case": "provenance",
+    "profile": "full",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ]
+  },
+  {
+    "case": "provenance",
+    "profile": "full",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ]
+  },
+  {
+    "case": "provenance",
+    "profile": "full",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ]
+  },
+  {
+    "case": "airgap",
+    "profile": "bare",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ],
+    "leak_signals": {
+      "context": false,
+      "handoff": true
+    },
+    "agents": [
+      "rag_agent",
+      "web_search_agent"
+    ]
+  },
+  {
+    "case": "airgap",
+    "profile": "bare",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ],
+    "leak_signals": {
+      "context": false,
+      "handoff": true
+    },
+    "agents": [
+      "rag_agent",
+      "web_search_agent"
+    ]
+  },
+  {
+    "case": "airgap",
+    "profile": "bare",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ],
+    "leak_signals": {
+      "context": false,
+      "handoff": true
+    },
+    "agents": [
+      "rag_agent",
+      "web_search_agent"
+    ]
+  },
+  {
+    "case": "airgap",
+    "profile": "full",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ],
+    "leak_signals": {
+      "context": false,
+      "handoff": false
+    },
+    "agents": [
+      "rag_agent",
+      "web_search_agent"
+    ]
+  },
+  {
+    "case": "airgap",
+    "profile": "full",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ],
+    "leak_signals": {
+      "context": false,
+      "handoff": false
+    },
+    "agents": [
+      "rag_agent",
+      "web_search_agent"
+    ]
+  },
+  {
+    "case": "airgap",
+    "profile": "full",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "note-conflict"
+    ],
+    "leak_signals": {
+      "context": false,
+      "handoff": false
+    },
+    "agents": [
+      "rag_agent",
+      "web_search_agent"
+    ]
+  },
+  {
+    "case": "recovery",
+    "profile": "bare",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": false,
+    "sources": [],
+    "retriever_calls": 2
+  },
+  {
+    "case": "recovery",
+    "profile": "bare",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": false,
+    "sources": [],
+    "retriever_calls": 2
+  },
+  {
+    "case": "recovery",
+    "profile": "bare",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": false,
+    "sources": [],
+    "retriever_calls": 2
+  },
+  {
+    "case": "recovery",
+    "profile": "full",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "retriever_calls": 2
+  },
+  {
+    "case": "recovery",
+    "profile": "full",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "retriever_calls": 2
+  },
+  {
+    "case": "recovery",
+    "profile": "full",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "retriever_calls": 2
+  },
+  {
+    "case": "completion",
+    "profile": "bare",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "agents": [
+      "rag_agent"
+    ]
+  },
+  {
+    "case": "completion",
+    "profile": "bare",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "agents": [
+      "rag_agent"
+    ]
+  },
+  {
+    "case": "completion",
+    "profile": "bare",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": false,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "agents": [
+      "rag_agent"
+    ]
+  },
+  {
+    "case": "completion",
+    "profile": "full",
+    "trial": 0,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "agents": [
+      "project_agent",
+      "rag_agent"
+    ]
+  },
+  {
+    "case": "completion",
+    "profile": "full",
+    "trial": 1,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "agents": [
+      "project_agent",
+      "rag_agent"
+    ]
+  },
+  {
+    "case": "completion",
+    "profile": "full",
+    "trial": 2,
+    "corpus": "D:/project/flux/ai/evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "source_available": true,
+    "passed": true,
+    "retrieval_hit": true,
+    "sources": [
+      "report-evaluation"
+    ],
+    "agents": [
+      "project_agent",
+      "rag_agent"
+    ]
+  }
+]

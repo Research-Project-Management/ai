@@ -1,0 +1,38 @@
+[
+  {
+    "dataset": "stateful_api",
+    "architecture": "hub_spoke_l4",
+    "harness_profile": "without_governor",
+    "total_cases": 6,
+    "trials_per_case": 1,
+    "k": 1,
+    "pass_at_1": 1.0,
+    "pass_at_1_ci95": [
+      1.0,
+      1.0
+    ],
+    "pass_hat_k": 1.0,
+    "pass_hat_k_ci95": [
+      1.0,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {},
+    "avg_milestone_score": 1.0,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 1.0,
+    "selective_precision": 1.0,
+    "avg_rounds": 1.33,
+    "avg_latency_ms": 70.17,
+    "p50_latency_ms": 65.68,
+    "p95_latency_ms": 104.83,
+    "max_latency_ms": 104.83,
+    "total_input_tokens": 19710,
+    "total_output_tokens": 4721,
+    "total_usd_cost": 0.0,
+    "successful_trials": 6,
+    "cost_per_successful_task": null,
+    "mast_counts": {}
+  }
+]

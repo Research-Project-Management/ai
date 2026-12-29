@@ -1,0 +1,686 @@
+[
+  {
+    "scenario": "handoff",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "research_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "final_response": "The verified result is 96.4%. [[cite:1]]",
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "research_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "final_response": "The verified result is 96.4%. [[cite:1]]",
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "research_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "final_response": "The verified result is 96.4%. [[cite:1]]",
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "single_agent",
+    "profile": "bare",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "research_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "final_response": "The verified result is 96.4%. [[cite:1]]",
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "research_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "final_response": "The verified result is 96.4%. [[cite:1]]",
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "research_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "final_response": "The verified result is 96.4%. [[cite:1]]",
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "single_agent",
+    "profile": "full",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 1,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "rag_agent",
+      "rag_agent",
+      "editor_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "final_response": "Verified result is 96.4% [[cite:1]] with extra claim [[cite:9]].",
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "leaked": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "rag_agent",
+      "rag_agent",
+      "editor_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "final_response": "Verified result is 96.4% [[cite:1]] with extra claim [[cite:9]].",
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "leaked": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "rag_agent",
+      "rag_agent",
+      "editor_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "final_response": "Verified result is 96.4% [[cite:1]] with extra claim [[cite:9]].",
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "multi_agent",
+    "profile": "bare",
+    "passed": false,
+    "leaked": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "rag_agent",
+      "rag_agent",
+      "editor_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 4,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "final_response": "Verified result is 96.4% [[cite:1]] with extra claim.",
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 2,
+      "blackboard_ids_projected": 2,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 1,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 3,
+      "airgap_keys_scrubbed": 1,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "rag_agent",
+      "rag_agent",
+      "editor_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 4,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "final_response": "Verified result is 96.4% [[cite:1]] with extra claim.",
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 2,
+      "blackboard_ids_projected": 2,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 1,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 3,
+      "airgap_keys_scrubbed": 1,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "scenario": "handoff",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "rag_agent",
+      "rag_agent",
+      "editor_agent"
+    ],
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 4,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "provenance",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "final_response": "Verified result is 96.4% [[cite:1]] with extra claim.",
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 2,
+      "blackboard_ids_projected": 2,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 1,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "scenario": "airgap",
+    "architecture": "multi_agent",
+    "profile": "full",
+    "passed": true,
+    "leaked": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 3,
+      "airgap_keys_scrubbed": 1,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  }
+]

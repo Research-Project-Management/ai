@@ -185,6 +185,7 @@ def test_http_api_and_sse_expose_harness_telemetry_and_profile_override() -> Non
         settings=settings,
         default_llm=RunnableLambda(lambda _: AIMessage(content="Combined [[cite:1]] [[cite:99]].")),
         orchestrator_llm=RunnableLambda(_router),
+        execution_llm=RunnableLambda(lambda _: AIMessage(content="Combined [[cite:1]] [[cite:99]].")),
         registry=AgentRegistry(
             [
                 AgentDefinition(name="rag_agent", description="RAG", handler=_rag_worker),

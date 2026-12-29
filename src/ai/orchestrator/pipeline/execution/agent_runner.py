@@ -207,18 +207,24 @@ class AgentRunner:
                 return "synthesizer"
         if current_round == 1 and self._latest_round_has_unresolved(state):
             return "supervisor"
+        # A blocked supervisor decision is terminal for the current execution
+        # path.  Re-entering the supervisor while the old delegation plan is
+        # still marked pending causes an unbounded supervisor -> execution
+        # loop, especially after a clarification round.
+        if decision is None or not decision.targets:
+            return "synthesizer"
+        if decision.status == "blocked":
+            return "synthesizer"
         plan_status = state_plan_completion_status(state)
         if profile.execution_governor and plan_status in {"pending", "failed"}:
             return "supervisor"
         if state.get("remaining_stages"):
             return "supervisor"
-        # ``needs_followup`` is also used by the classified-stage guard to
-        # keep a multi-domain plan alive while there are remaining stages.  A
-        # final stage may therefore carry the flag even though the round is
-        # complete; do not force an empty extra supervisor round in that case.
-        if decision is not None and decision.needs_followup and (
-            state.get("remaining_stages") or plan_status in {"pending", "failed"}
-        ):
+        # ``needs_followup`` is an explicit planner contract: the supervisor
+        # must get another turn even when the current delegation plan is
+        # complete and no pre-materialized stages remain. The max-round guard
+        # above still bounds repeated follow-up requests.
+        if decision is not None and decision.needs_followup:
             return "supervisor"
         if replan_mode == "enabled" and self._harness.should_replan_after_round(
             prior_outputs=state.get("agent_outputs") or (),

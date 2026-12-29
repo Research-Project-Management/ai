@@ -1,0 +1,506 @@
+[
+  {
+    "mode": "direct",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "mode": "direct",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "mode": "direct",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "mode": "direct",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 2,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "mode": "direct",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 2,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "mode": "direct",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 2,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 1,
+      "blackboard_ids_projected": 2,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "mode": "sequential",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "editor_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "mode": "sequential",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "editor_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "mode": "sequential",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "editor_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "mode": "sequential",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "editor_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 4,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "mode": "sequential",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "editor_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 4,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "mode": "sequential",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "editor_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 3,
+      "blackboard_ids_projected": 4,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "mode": "parallel",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "mode": "parallel",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "mode": "parallel",
+    "profile": "bare",
+    "passed": true,
+    "agents": [
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "mode": "parallel",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 2,
+      "blackboard_ids_projected": 3,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "mode": "parallel",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 2,
+      "blackboard_ids_projected": 3,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "mode": "parallel",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 3,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 2,
+      "blackboard_ids_projected": 3,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "mode": "hybrid",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "editor_agent",
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "mode": "hybrid",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "editor_agent",
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "mode": "hybrid",
+    "profile": "bare",
+    "passed": false,
+    "agents": [
+      "editor_agent",
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": false,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 0,
+      "blackboard_ids_projected": 0,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  },
+  {
+    "mode": "hybrid",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "editor_agent",
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 4,
+      "blackboard_ids_projected": 5,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 0
+  },
+  {
+    "mode": "hybrid",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "editor_agent",
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 4,
+      "blackboard_ids_projected": 5,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 1
+  },
+  {
+    "mode": "hybrid",
+    "profile": "full",
+    "passed": true,
+    "agents": [
+      "editor_agent",
+      "library_agent",
+      "rag_agent"
+    ],
+    "handoff_ok": true,
+    "telemetry": {
+      "llm_hops": 7,
+      "pre_route_bypasses": 0,
+      "policy_adjustments": 0,
+      "blackboard_entries_recorded": 4,
+      "blackboard_ids_projected": 5,
+      "airgap_keys_scrubbed": 0,
+      "phantom_citations_stripped": 0,
+      "verifier_replans": 0
+    },
+    "trial": 2
+  }
+]

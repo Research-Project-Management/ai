@@ -12,7 +12,6 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -21,6 +20,13 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState, reduce_harness_telemetry
+
+
+def _build_root_graph(*args: Any, **kwargs: Any) -> Any:
+    """Load the graph only when a scenario executes, not during runner startup."""
+    from ai.orchestrator.graph import build_root_graph
+
+    return build_root_graph(*args, **kwargs)
 
 
 def _extract_telemetry(res: Mapping[str, Any]) -> HarnessTelemetry:
@@ -109,8 +115,8 @@ async def _run_cross_round_entity_handoff(
         return AIMessage(content=json.dumps(plans[cur]))
 
     c1 = "[[cite:1]]"
-    graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content=f"Updated page with 96.4% F1 {c1}.")),
+    graph = _build_root_graph(
+        default_llm=RunnableLambda(lambda _: AIMessage(content=f"Updated page with 96.4% F1 {c1}.")),
         orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
@@ -176,8 +182,8 @@ async def _run_citation_and_entity_provenance(
         }
     )
     c1, c2, c_bad = "[[cite:1]]", "[[cite:2]]", "[[cite:9]]"
-    graph = build_root_graph(
-        llm=RunnableLambda(
+    graph = _build_root_graph(
+        default_llm=RunnableLambda(
             lambda _: AIMessage(
                 content=f"Latency dropped 38% {c1} in the 2026 catalog {c2} across clusters {c_bad}."
             )
@@ -273,8 +279,8 @@ async def _run_airgap_and_attached_source_scope(
         return AIMessage(content=json.dumps(plans[cur]))
 
     c1, c2 = "[[cite:1]]", "[[cite:2]]"
-    graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content=f"Compared draft {c1} vs public {c2}.")),
+    graph = _build_root_graph(
+        default_llm=RunnableLambda(lambda _: AIMessage(content=f"Compared draft {c1} vs public {c2}.")),
         orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
@@ -356,8 +362,8 @@ async def _run_reactive_error_recovery_governor(
         step["n"] += 1
         return AIMessage(content=json.dumps(plans[cur]))
 
-    graph = build_root_graph(
-        llm=RunnableLambda(lambda _: AIMessage(content="Catalog listing delivered.")),
+    graph = _build_root_graph(
+        default_llm=RunnableLambda(lambda _: AIMessage(content="Catalog listing delivered.")),
         orchestrator_llm=RunnableLambda(_router),
         registry=AgentRegistry(
             [
@@ -440,8 +446,8 @@ async def _run_closed_loop_plan_completion(
         )
 
     c1 = "[[cite:1]]"
-    graph = build_root_graph(
-        llm=RunnableLambda(
+    graph = _build_root_graph(
+        default_llm=RunnableLambda(
             lambda _: AIMessage(content=f"Risks summarized {c1} and work item WI-305 created.")
         ),
         orchestrator_llm=RunnableLambda(_router),

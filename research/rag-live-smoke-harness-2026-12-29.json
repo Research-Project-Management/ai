@@ -1,0 +1,11 @@
+{
+  "space_id": "rag-live-smoke-2026-12-14",
+  "corpus_documents": 9,
+  "queries": [],
+  "status": "environment_blocked",
+  "environment_blocked": {
+    "query_id": "live-single-paper-task",
+    "reason": "upstream provider quota or availability",
+    "error_type": "OpenAIRateLimitError"
+  }
+}

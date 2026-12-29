@@ -64,6 +64,18 @@ def test_fallback_requires_complete_explicit_target() -> None:
     ).has_fallback
 
 
+def test_fallback_requires_explicit_enable_flag() -> None:
+    cfg = LLMConfig(
+        _env_file=None,
+        fallback_base_url="https://fallback.example/v1",
+        fallback_api_key=SecretStr("key"),
+        fallback_model="fallback-model",
+        enable_fallback=False,
+    )
+
+    assert not cfg.has_fallback
+
+
 async def test_connection_error_reaches_configured_fallback() -> None:
     calls: list[str] = []
 
@@ -95,6 +107,7 @@ async def test_connection_error_reaches_configured_fallback() -> None:
         fallback_base_url="https://fallback.example/v1",
         fallback_api_key=SecretStr("key"),
         fallback_model="fallback-model",
+        enable_fallback=True,
     ).has_fallback
 
 

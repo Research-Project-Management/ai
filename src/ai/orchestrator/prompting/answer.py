@@ -233,3 +233,12 @@ def build_answer_system_prompt(
             sections=sections,
         )
     )
+
+
+__all__ = [
+    "build_answer_system_prompt",
+    "build_fast_answer_system_prompt",
+    "format_active_space_line",
+    "format_user_profile_line",
+    "format_visible_capabilities",
+]

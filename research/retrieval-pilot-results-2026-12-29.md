@@ -172,3 +172,17 @@ The runtime previously had an additional cross-role fallback path that could mov
 The design is now explicit: every role keeps its own primary model and uses only the single configured provider fallback (`fallback_base_url`, `fallback_model`, `fallback_api_key`). Cross-role fallback to `default` has been removed. This avoids silently changing tool-calling or structured-output capabilities during failure and prevents fallback branches from being spread across roles.
 
 Regression coverage confirms that role failures do not cross-fallback to `default`, and the quick verification gate passes after the change.
+
+## Timeout policy correction
+
+The local `.env` did not define the LLM timeout variables, so runtime defaults were only 20 seconds per provider attempt, 45 seconds for the LLM request, and 90 seconds for the chat workflow. The policy is now explicit:
+
+- provider attempt: **120 seconds**;
+- total LLM request: **240 seconds**;
+- chat workflow: **300 seconds**.
+
+The direct probe was also changed to use the configured attempt timeout instead of a hard-coded 30-second limit. After restart, the service loaded all three values and `/health/ready` remained healthy. The provider `/models` endpoint returned HTTP 200 and listed all three configured models. A direct completion request still did not return within 120 seconds, so the remaining symptom is a generation-response stall rather than the previous 20/45-second application timeout or a missing model ID.
+
+## Payload discrimination result
+
+A direct payload matrix was run against the same provider endpoint and default model. The minimal payload initially read-timed out; variants with `temperature`, `max_tokens`, and `max_completion_tokens` returned explicit provider responses. The provider identified the failure as `model_temporarily_unavailable` and reported that `gemini-3-flash-preview` was isolated for self-healing; one variant reported `all_routes_failed` because the provider circuit breaker was in cooldown. This rules out the AI service's payload construction as the cause of the current failure. The diagnostic matrix is preserved at `research/provider_payload_probe.py`.

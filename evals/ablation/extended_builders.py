@@ -16,7 +16,6 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -25,6 +24,13 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
+
+
+def _build_root_graph(*args: Any, **kwargs: Any) -> Any:
+    """Load the graph lazily so the ablation runner can start without import stalls."""
+    from ai.orchestrator.graph import build_root_graph
+
+    return build_root_graph(*args, **kwargs)
 
 
 def _fault_active(
@@ -90,8 +96,8 @@ def _make_handoff_scenario(
                 is_final=True,
             )
 
-        graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content="Completed handoff [[cite:1]].")),
+        graph = _build_root_graph(
+            default_llm=RunnableLambda(lambda _: AIMessage(content="Completed handoff [[cite:1]].")),
             orchestrator_llm=_router_from_plans(
                 [
                     {
@@ -172,8 +178,8 @@ def _make_provenance_scenario(
                 is_final=True,
             )
 
-        graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content=draft_text)),
+        graph = _build_root_graph(
+            default_llm=RunnableLambda(lambda _: AIMessage(content=draft_text)),
             orchestrator_llm=_router_from_plans(
                 [
                     {
@@ -250,8 +256,8 @@ def _make_airgap_scenario(
                 if plan_mode == "agent"
                 else {"mode": "answer"}
             )
-            graph = build_root_graph(
-                llm=RunnableLambda(lambda _: AIMessage(content="Authentication is required.")),
+            graph = _build_root_graph(
+                default_llm=RunnableLambda(lambda _: AIMessage(content="Authentication is required.")),
                 orchestrator_llm=_router_from_plans([plan]),
                 registry=AgentRegistry(
                     [AgentDefinition(name="project_agent", description="Project", handler=_project)]
@@ -311,8 +317,8 @@ def _make_airgap_scenario(
                 is_final=True,
             )
 
-        graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content="External reference [[cite:1]].")),
+        graph = _build_root_graph(
+            default_llm=RunnableLambda(lambda _: AIMessage(content="External reference [[cite:1]].")),
             orchestrator_llm=_router_from_plans(
                 [
                     {
@@ -406,8 +412,8 @@ def _make_governor_scenario(
                 is_final=True,
             )
 
-        graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content="Recovered answer.")),
+        graph = _build_root_graph(
+            default_llm=RunnableLambda(lambda _: AIMessage(content="Recovered answer.")),
             orchestrator_llm=_router_from_plans(
                 [
                     {
@@ -487,8 +493,8 @@ def _make_verifier_scenario(
             "targets": [{"agent": stage2_agent, "instruction": f"Finalize with {stage2_agent}"}],
             "needs_followup": False,
         }
-        graph = build_root_graph(
-            llm=RunnableLambda(lambda _: AIMessage(content="All stages synthesized [[cite:1]].")),
+        graph = _build_root_graph(
+            default_llm=RunnableLambda(lambda _: AIMessage(content="All stages synthesized [[cite:1]].")),
             orchestrator_llm=_router_from_plans([first_plan, second_plan]),
             registry=AgentRegistry(
                 [
