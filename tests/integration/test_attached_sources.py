@@ -596,7 +596,7 @@ async def test_library_agent_uses_attached_item_ids_directly() -> None:
                 ]
             },
         },
-        {"configurable": {"space_id": "sp-1"}},
+        {"configurable": {"space_id": "sp-1", "space_type": "personal"}},
     )
     assert out.status == "ok"
     assert "Transformer" in out.content

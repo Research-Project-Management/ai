@@ -113,6 +113,7 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
             json={
                 "messages": [{"role": "user", "content": "one-off query"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "ephemeral-1",
                 "stateless": True,
             },
@@ -137,6 +138,7 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
             json={
                 "messages": [{"role": "user", "content": "no chat id"}],
                 "space_id": "s1",
+    "space_type": "personal",
             },
         )
         assert implicit_stateless.status_code == 200
@@ -148,6 +150,7 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
             json={
                 "messages": [{"role": "user", "content": "persist me"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "thread-1",
             },
         )
@@ -181,6 +184,7 @@ def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
                 json={
                     "messages": [{"role": "user", "content": f"hi {cid}"}],
                     "space_id": space,
+    "space_type": "personal",
                     "chat_id": cid,
                 },
             )
@@ -223,6 +227,7 @@ def test_active_run_cancellation_stops_sse_stream() -> None:
             json={
                 "messages": [{"role": "user", "content": "Stream slowly"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "cancel-chat",
             },
         ) as response,
@@ -269,6 +274,7 @@ def test_qdrant_hybrid_knowledge_upsert_idempotency_search_and_delete() -> None:
             headers=headers,
             json={
                 "space_id": "s1",
+    "space_type": "personal",
                 "source_type": "paper",
                 "source_id": "p1",
                 "title": "Graph Systems",
@@ -287,6 +293,7 @@ def test_qdrant_hybrid_knowledge_upsert_idempotency_search_and_delete() -> None:
             headers=headers,
             json={
                 "space_id": "s1",
+    "space_type": "personal",
                 "source_type": "paper",
                 "source_id": "p1",
                 "title": "Graph Systems v2",
@@ -303,6 +310,7 @@ def test_qdrant_hybrid_knowledge_upsert_idempotency_search_and_delete() -> None:
             headers=headers,
             json={
                 "space_id": "s2",
+    "space_type": "personal",
                 "source_type": "page",
                 "source_id": "pg-secret",
                 "title": "Private Notes",
@@ -328,6 +336,7 @@ def test_qdrant_hybrid_knowledge_upsert_idempotency_search_and_delete() -> None:
             headers=headers,
             json={
                 "space_id": "s1",
+    "space_type": "personal",
                 "query": "quantum",
                 "source_types": ["page"],
             },
@@ -457,6 +466,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
             json={
                 "messages": [{"role": "user", "content": "x" * 40}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "c-guard",
             },
         )
@@ -469,6 +479,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
             json={
                 "messages": [{"role": "user", "content": "check cite"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "c-guard",
             },
         )
@@ -491,6 +502,7 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
             json={
                 "messages": [{"role": "user", "content": "hi"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "stateless": True,
             },
         )

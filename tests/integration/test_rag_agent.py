@@ -321,6 +321,7 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
         {
             "query": "What is the fidelity?",
             "space_id": "s-crag",
+    "space_type": "personal",
             "attempt": 0,
         }
     )
@@ -339,6 +340,7 @@ async def test_rag_agent_crag_retry_and_abstention_on_subgraph() -> None:
         {
             "query": "What is the fidelity?",
             "space_id": "s-empty",
+    "space_type": "personal",
             "attempt": 0,
         }
     )
@@ -398,6 +400,7 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
             headers=headers,
             data={
                 "space_id": "s-api",
+    "space_type": "personal",
                 "source_type": "file",
                 "source_id": "att-1",
                 "metadata_json": '{"origin": "upload"}',
@@ -442,6 +445,7 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
                     {"role": "user", "content": "How much does sparse routing cut latency?"}
                 ],
                 "space_id": "s-api",
+    "space_type": "personal",
                 "chat_id": "rag-chat-1",
                 "document_ids": ["att-1"],
                 "intent_hint": "rag_agent",
@@ -462,13 +466,13 @@ def test_single_root_init_convention_for_rag_slice() -> None:
     assert list(rag_root.rglob("__init__.py")) == []
     # Agent slices stay namespace-package based; only the explicitly public
     # orchestration/runtime seams own package initializers.
-    assert [p.as_posix() for p in Path("src/ai").rglob("__init__.py")] == [
+    assert sorted(p.as_posix() for p in Path("src/ai").rglob("__init__.py")) == sorted([
         "src/ai/__init__.py",
         "src/ai/shared/contracts/workflow/runtime/__init__.py",
         "src/ai/orchestrator/pipeline/execution/__init__.py",
-        "src/ai/orchestrator/pipeline/supervisor/__init__.py",
         "src/ai/orchestrator/pipeline/validation/__init__.py",
-    ]
+        "src/ai/orchestrator/pipeline/supervisor/__init__.py",
+    ])
 
 
 async def test_qdrant_alias_routing_and_blue_green_switch() -> None:

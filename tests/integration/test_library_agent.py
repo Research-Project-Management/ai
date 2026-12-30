@@ -361,13 +361,13 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
         # Missing token fails cleanly with 401 before sending HTTP
         with pytest.raises(LibraryGatewayError) as no_auth_exc:
             await gateway.read.search_items(
-                LibraryScope(space_id="u-1", user_id="u-1"), query="agents"
+                LibraryScope(space_id="u-1", space_type="personal", user_id="u-1"), query="agents"
             )
         assert no_auth_exc.value.status_code == 401
 
         with bind_delegation_token("jwt-abc-999"):
             res = await gateway.read.search_items(
-                LibraryScope(space_id="u-1", user_id="u-1"),
+                LibraryScope(space_id="u-1", space_type="personal", user_id="u-1"),
                 query="agents",
             )
             assert res["returned_count"] == 1
@@ -504,6 +504,7 @@ def test_library_agent_multi_step_read_and_citation_flow() -> None:
             json={
                 "messages": [{"role": "user", "content": "Xuất BibTeX bài Attention"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-cite-1",
                 "intent_hint": "library_agent",
             },
@@ -563,6 +564,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
             json={
                 "messages": [{"role": "user", "content": "Thêm arXiv 1706.03762 và lưu note"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-safe-write-1",
                 "intent_hint": "library_agent",
             },
@@ -609,6 +611,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             json={
                 "messages": [{"role": "user", "content": "Xóa bài Attention"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-hitl-approve",
                 "intent_hint": "library_agent",
             },
@@ -628,6 +631,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             json={
                 "decision": [{"decision": "approve", "interruptId": intr["id"]}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-hitl-approve",
             },
         )
@@ -670,6 +674,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             json={
                 "messages": [{"role": "user", "content": "Gộp item-2 vào item-1"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-hitl-reject",
                 "intent_hint": "library_agent",
             },
@@ -681,6 +686,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
             json={
                 "decision": {"decision": "reject"},
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-hitl-reject",
             },
         )
@@ -724,6 +730,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
             json={
                 "messages": [{"role": "user", "content": "Thêm bài DOI 10.1000/1"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-ro-1",
                 "intent_hint": "library_agent",
             },
@@ -770,6 +777,7 @@ def test_library_agent_sse_stream_preserves_token_and_emits_hitl_interrupted() -
             json={
                 "messages": [{"role": "user", "content": "Xóa bài Attention"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-sse-1",
                 "intent_hint": "library_agent",
             },
@@ -909,6 +917,7 @@ def test_library_agent_sse_streams_incremental_tokens_and_hides_planner_json() -
             json={
                 "messages": [{"role": "user", "content": "Tìm bài Attention"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "lib-inc-stream-1",
             },
         )

@@ -451,6 +451,7 @@ async def test_chat_enforces_and_records_token_budget() -> None:
             headers=headers,
             json={
                 "space_id": "space-budget-1",
+    "space_type": "personal",
                 "stateless": True,
                 "messages": [{"role": "user", "content": "Hello"}],
             },
@@ -466,6 +467,7 @@ async def test_chat_enforces_and_records_token_budget() -> None:
             headers=headers,
             json={
                 "space_id": "space-budget-1",
+    "space_type": "personal",
                 "stateless": True,
                 "messages": [{"role": "user", "content": "Second question"}],
             },
@@ -480,6 +482,7 @@ async def test_chat_enforces_and_records_token_budget() -> None:
             headers=headers,
             json={
                 "space_id": "space-budget-1",
+    "space_type": "personal",
                 "stateless": True,
                 "messages": [{"role": "user", "content": "Blocked question"}],
             },
@@ -493,6 +496,7 @@ async def test_chat_enforces_and_records_token_budget() -> None:
             headers=headers,
             json={
                 "space_id": "space-budget-1",
+    "space_type": "personal",
                 "stateless": True,
                 "messages": [{"role": "user", "content": "BYOK question"}],
                 "context": {

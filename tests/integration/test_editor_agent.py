@@ -805,6 +805,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
             json={
                 "messages": [{"role": "user", "content": "Cite Vaswani in sections/method.tex"}],
                 "space_id": "space-1",
+    "space_type": "personal",
                 "chat_id": "ed-chat-1",
                 "page_id": "page-123",
                 "context": {
@@ -909,6 +910,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
             json={
                 "messages": [{"role": "user", "content": "Find Attention paper and update LaTeX"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "ed-sync-1",
                 "page_id": "page-sync",
                 "context": {
@@ -1161,6 +1163,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
             json={
                 "messages": [{"role": "user", "content": "Resolve arXiv:1706.03762 into bib"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "ed-hitl-approve",
                 "page_id": "page-1",
                 "intent_hint": "editor_agent",
@@ -1185,6 +1188,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
             json={
                 "decision": [{"decision": "approve", "interruptId": intr["id"]}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "ed-hitl-approve",
             },
         )
@@ -1228,6 +1232,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
             json={
                 "messages": [{"role": "user", "content": "Resolve DOI 10.1145/999999"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "ed-hitl-reject",
                 "page_id": "page-1",
                 "intent_hint": "editor_agent",
@@ -1246,6 +1251,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
             json={
                 "decision": [{"decision": "reject", "interruptId": intr2["id"]}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "ed-hitl-reject",
             },
         )
@@ -1317,6 +1323,7 @@ def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinate
             json={
                 "messages": [{"role": "user", "content": "Review citations and suggest fixes"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "ed-sug-flow",
                 "page_id": "page-1",
                 "intent_hint": "editor_agent",
@@ -1343,6 +1350,7 @@ def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinate
             json={
                 "decision": [{"decision": "approve", "interruptId": intr["id"]}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "ed-sug-flow",
             },
         )
@@ -1500,6 +1508,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
             json={
                 "messages": [{"role": "user", "content": "Audit page and propose cite fix"}],
                 "space_id": "space-p3",
+    "space_type": "personal",
                 "chat_id": "ed-p3-stream",
                 "page_id": "page-123",
                 "context": {

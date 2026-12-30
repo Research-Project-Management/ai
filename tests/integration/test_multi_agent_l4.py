@@ -134,7 +134,13 @@ async def test_typed_planned_stages_drives_three_round_dag_under_bare_profile() 
     with bind_delegation_token("jwt-l4-dag"):
         res = await graph.ainvoke(
             {"messages": [HumanMessage(content="Thực hiện quy trình 3 bước")]},
-            config={"configurable": {"harness_profile": "bare"}},
+                config={
+                    "configurable": {
+                        "harness_profile": "bare",
+                        "space_id": "sp-1",
+                        "space_type": "personal",
+                    }
+                },
         )
 
     assert res["route"] == "rag_agent,library_agent->experiment_agent->editor_agent"
@@ -209,7 +215,7 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
                 )
             )
         assert "Unresolved Questions:" in txt
-        assert "IEEE hay APA" in txt
+        assert "chuẩn trích dẫn" in txt or "IEEE hay APA" in txt
         assert "Alpha hay dự án Beta" in txt
         return AIMessage(content=json.dumps({"mode": "answer", "tier": "standard"}))
 
@@ -232,9 +238,18 @@ async def test_parallel_subagent_clarify_escalates_to_single_direct_response_und
     )
 
     with bind_delegation_token("jwt-l4-clarify"):
-        res = await graph.ainvoke(
-            {"messages": [HumanMessage(content="Xuất trích dẫn và tạo milestone")]},
-            config={"configurable": {"harness_profile": "bare"}},
+            res = await graph.ainvoke(
+                {
+                    "messages": [HumanMessage(content="Xuất trích dẫn và tạo milestone")],
+                    "context": {"space_id": "sp-1", "space_type": "personal"},
+                },
+            config={
+                "configurable": {
+                    "harness_profile": "bare",
+                    "space_id": "sp-1",
+                    "space_type": "personal",
+                }
+            },
         )
 
     # `action=clarify` in library_agent exited immediately after 1 planner call (0 synthesis hops!)

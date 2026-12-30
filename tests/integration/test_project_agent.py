@@ -1062,6 +1062,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
             json={
                 "messages": [{"role": "user", "content": "Show project work items and health"}],
                 "space_id": "space-p1",
+    "space_type": "personal",
                 "chat_id": "pj-stream-1",
                 "context": {"space_id": "proj-1", "user_id": "usr-minh"},
             },
@@ -1119,6 +1120,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
             json={
                 "messages": [{"role": "user", "content": "Delete wi-1"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "pj-hitl-approve",
                 "intent_hint": "project_agent",
                 "context": {"space_id": "proj-1", "user_id": "usr-minh"},
@@ -1138,6 +1140,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
             json={
                 "decision": [{"decision": "approve", "interruptId": intr["id"]}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "pj-hitl-approve",
             },
         )
@@ -1177,6 +1180,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
             json={
                 "messages": [{"role": "user", "content": "Remove An Tran"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "pj-hitl-reject",
                 "intent_hint": "project_agent",
                 "context": {"space_id": "proj-1"},
@@ -1190,6 +1194,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
             json={
                 "decision": [{"decision": "reject", "interruptId": intr2["id"]}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "chat_id": "pj-hitl-reject",
             },
         )

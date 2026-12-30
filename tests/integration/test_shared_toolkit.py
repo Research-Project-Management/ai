@@ -74,6 +74,7 @@ def test_default_app_wires_citation_guard_and_strips_phantom_markers() -> None:
             json={
                 "messages": [{"role": "user", "content": "hi"}],
                 "space_id": "s1",
+    "space_type": "personal",
                 "intent_hint": "answer",
             },
         )

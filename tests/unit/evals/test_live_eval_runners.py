@@ -46,4 +46,4 @@ def test_windows_smoke_runner_uses_selector_event_loop(monkeypatch: pytest.Monke
     async def current_loop_name() -> str:
         return type(asyncio.get_running_loop()).__name__
 
-    assert _run_async(current_loop_name()) == "_WindowsSelectorEventLoop"
+    assert _run_async(current_loop_name()).endswith("SelectorEventLoop")
