@@ -1,6 +1,7 @@
 """Tests for SOLID config design: immutability, secret masking, validation, fail-fast."""
 
 import ast
+import asyncio
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -328,19 +329,36 @@ async def test_fallback_embedder_failover_and_dimension_guard(
     captured_queries: list[str] = []
 
     class _StubEmbeddingsClient:
+        active_queries = 0
+        max_active_queries = 0
+
         async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
             captured_docs.append(texts)
             return [[0.1] * 1024 for _ in texts]
 
         async def aembed_query(self, text: str) -> list[float]:
+            type(self).active_queries += 1
+            type(self).max_active_queries = max(
+                type(self).max_active_queries, type(self).active_queries
+            )
             captured_queries.append(text)
-            return [0.1] * 1024
+            try:
+                await asyncio.sleep(0.01)
+                return [0.1] * 1024
+            finally:
+                type(self).active_queries -= 1
 
     monkeypatch.setattr(remote_primary, "_client", _StubEmbeddingsClient())
     await remote_primary.embed_documents(["0123456789ABCDEF", "short"])
     await remote_primary.embed_query("query-0123456789")
+    await asyncio.gather(
+        remote_primary.embed_query("query-a"),
+        remote_primary.embed_query("query-b"),
+        remote_primary.embed_query("query-c"),
+    )
     assert captured_docs == [["0123456789", "short"]]
-    assert captured_queries == ["query-0123"]
+    assert captured_queries == ["query-0123", "query-a", "query-b", "query-c"]
+    assert _StubEmbeddingsClient.max_active_queries == 1
 
 
 async def test_fallback_embedder_does_not_fail_over_on_authentication_error() -> None:
@@ -370,6 +388,7 @@ async def test_fallback_embedder_does_not_fail_over_on_authentication_error() ->
 
     assert EmbeddingConfig.model_fields["timeout_seconds"].default == 60.0
     assert EmbeddingConfig.model_fields["batch_size"].default == 16
+    assert EmbeddingConfig.model_fields["max_concurrency"].default == 1
     assert EmbeddingConfig.model_fields["max_input_chars"].default == 0
     with pytest.raises(ValidationError):
         EmbeddingConfig(batch_size=0)

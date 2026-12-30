@@ -1,5 +1,6 @@
 """Embedding adapters: OpenAI-compatible remote/local embedder, fallback chain, and hash stub."""
 
+import asyncio
 import hashlib
 import logging
 import math
@@ -80,6 +81,7 @@ class OpenAICompatibleEmbedder:
         timeout: float = 30.0,
         max_retries: int = 2,
         batch_size: int = 16,
+        max_concurrency: int = 1,
         max_input_chars: int = 0,
         send_dimensions: bool = False,
         circuit_breaker: CircuitBreaker | None = None,
@@ -87,6 +89,7 @@ class OpenAICompatibleEmbedder:
         self._dimensions = dimensions
         self._max_input_chars = max_input_chars
         self._timeout = timeout
+        self._request_semaphore = asyncio.Semaphore(max(1, max_concurrency))
         self._query_cache: OrderedDict[str, list[float]] = OrderedDict()
         self._circuit_breaker = circuit_breaker
         self._client = OpenAIEmbeddings(
@@ -113,15 +116,16 @@ class OpenAICompatibleEmbedder:
         if not texts:
             return []
         prepared = [self._prepare_text(t) for t in texts]
-        return await execute_tool_safely(
-            self._client.aembed_documents,
-            prepared,
-            timeout_seconds=self._timeout,
-            total_timeout_seconds=self._timeout,
-            max_retries=0,
-            circuit_breaker=self._circuit_breaker,
-            tool_name="embedding_documents",
-        )
+        async with self._request_semaphore:
+            return await execute_tool_safely(
+                self._client.aembed_documents,
+                prepared,
+                timeout_seconds=self._timeout,
+                total_timeout_seconds=self._timeout,
+                max_retries=0,
+                circuit_breaker=self._circuit_breaker,
+                tool_name="embedding_documents",
+            )
 
     async def embed_query(self, text: str) -> list[float]:
         prepared = self._prepare_text(text)
@@ -129,15 +133,16 @@ class OpenAICompatibleEmbedder:
         if cached is not None:
             self._query_cache.move_to_end(prepared)
             return list(cached)
-        vec = await execute_tool_safely(
-            self._client.aembed_query,
-            prepared,
-            timeout_seconds=self._timeout,
-            total_timeout_seconds=self._timeout,
-            max_retries=0,
-            circuit_breaker=self._circuit_breaker,
-            tool_name="embedding_query",
-        )
+        async with self._request_semaphore:
+            vec = await execute_tool_safely(
+                self._client.aembed_query,
+                prepared,
+                timeout_seconds=self._timeout,
+                total_timeout_seconds=self._timeout,
+                max_retries=0,
+                circuit_breaker=self._circuit_breaker,
+                tool_name="embedding_query",
+            )
         self._query_cache[prepared] = vec
         if len(self._query_cache) > _QUERY_CACHE_CAPACITY:
             self._query_cache.popitem(last=False)
@@ -209,6 +214,7 @@ def build_embedder(
         timeout=embedding_cfg.timeout_seconds,
         max_retries=embedding_cfg.max_retries,
         batch_size=embedding_cfg.batch_size,
+        max_concurrency=embedding_cfg.max_concurrency,
         max_input_chars=embedding_cfg.max_input_chars,
         send_dimensions=embedding_cfg.should_send_dimensions(),
         circuit_breaker=CircuitBreaker(
@@ -235,6 +241,7 @@ def build_embedder(
             timeout=embedding_cfg.timeout_seconds,
             max_retries=embedding_cfg.fallback_max_retries,
             batch_size=embedding_cfg.batch_size,
+            max_concurrency=embedding_cfg.max_concurrency,
             max_input_chars=embedding_cfg.max_input_chars,
             send_dimensions=embedding_cfg.should_send_dimensions(fb_model),
             circuit_breaker=CircuitBreaker(

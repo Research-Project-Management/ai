@@ -121,6 +121,25 @@ async def test_llm_grader_parses_multihop_gap_and_falls_back_on_error() -> None:
     )
     assert fb_verdict.sufficient is False
 
+    class _RateLimitedError(RuntimeError):
+        status_code = 429
+
+    def _rate_limited_llm(inp: LanguageModelInput) -> AIMessage:
+        del inp
+        raise _RateLimitedError("window quota exceeded")
+
+    rate_limited_grader = LlmEvidenceGrader(
+        llm=RunnableLambda(_rate_limited_llm),
+        fallback=HeuristicGrader(min_passages=1),
+    )
+    rate_limited_verdict = await rate_limited_grader.grade(
+        query="Any",
+        passages=[_passage("doc-a", 0, "Some content")],
+        attempt=1,
+        config={},
+    )
+    assert rate_limited_verdict.sufficient is False
+
 
 async def test_multihop_subgraph_accumulates_evidence_across_hops() -> None:
     qdrant = AsyncQdrantClient(location=":memory:")
@@ -249,6 +268,26 @@ async def test_citation_and_faithfulness_verifiers() -> None:
     )
     assert res.faithful is False
     assert res.answer == "Latency is 4.2ms [[cite:1]]."
+
+    class _RateLimitedError(RuntimeError):
+        status_code = 429
+
+    def _rate_limited_critic(inp: LanguageModelInput) -> AIMessage:
+        del inp
+        raise _RateLimitedError("window quota exceeded")
+
+    degraded_verifier = LlmFaithfulnessVerifier(
+        llm=RunnableLambda(_rate_limited_critic),
+        fallback=CitationVerifier(),
+    )
+    degraded = await degraded_verifier.verify(
+        query="latency?",
+        answer="Latency is 4.2ms [[cite:1]].",
+        passages=passages,
+        config={},
+    )
+    assert degraded.faithful is False
+    assert "faithfulness_verifier_unavailable" in degraded.issues
 
 
 async def test_short_doc_overview_bypass_preserves_reading_order() -> None:

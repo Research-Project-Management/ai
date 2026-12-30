@@ -7,12 +7,13 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
 from ai.agents.web_search.capabilities.ranking.contracts import RankedWebEvidence
-from ai.agents.web_search.workflow.contracts import WebSearchAgentConfig
+from ai.agents.web_search.workflow.contracts import CoverageVerdict, WebSearchAgentConfig
 from ai.agents.web_search.workflow.grader import (
     HeuristicCoverageGrader,
     LlmCoverageGrader,
     build_coverage_grader,
 )
+from ai.agents.web_search.workflow.nodes.grade import run_grade
 from ai.shared.citations.markers import sanitize_citation_markers
 
 
@@ -38,6 +39,7 @@ def test_sanitize_citation_markers_strips_out_of_range_and_preserves_formatting(
     assert valid_count == 1
     assert phantom_count == 1
     assert "[[cite:1]]" in text
+
     assert "[[cite:5]]" not in text
 
     clean_text, clean_valid, clean_phantom = sanitize_citation_markers(
@@ -47,6 +49,26 @@ def test_sanitize_citation_markers_strips_out_of_range_and_preserves_formatting(
     assert clean_valid == 1
     assert clean_phantom == 0
     assert clean_text == "Only valid [[cite:1]]."
+
+
+async def test_provider_unavailable_with_no_evidence_abstains_without_llm_grader() -> None:
+    class _ExplodingGrader:
+        async def grade(self, **_: object) -> CoverageVerdict:
+            raise AssertionError("grader must not run when every search provider failed")
+
+    result = await run_grade(
+        {
+            "ranked_desc": [],
+            "round_index": 1,
+            "search_status": "provider_unavailable",
+        },
+        {},
+        grader=_ExplodingGrader(),
+        agent_config=WebSearchAgentConfig(),
+    )
+
+    assert result["abstain"] is True
+    assert result["next_route"] == "synthesize"
 
 
 async def test_coverage_grader_factory_and_fallback() -> None:

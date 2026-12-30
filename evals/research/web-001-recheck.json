@@ -1,0 +1,90 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "web_search",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 1,
+    "pass_rate": 1.0,
+    "avg_latency_ms": 222115.78,
+    "p95_latency_ms": 222115.78,
+    "total_input_tokens": 4245,
+    "total_output_tokens": 2304,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {},
+    "dimension_pass_rates": {
+      "contract": 1.0,
+      "functional": 1.0,
+      "grounding": 1.0,
+      "operational": 1.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "web_001",
+      "suite": "web_search",
+      "agent": "web_search_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm nguồn công khai đáng tin cậy về một benchmark đánh giá AI agent, nêu tên nguồn, năm và đường dẫn; nếu không xác minh được thì không bịa."
+          }
+        ],
+        "space_id": "eval-space-web-6abc93f1ca5d"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "completed",
+        "route": "web_search_agent->web_search_agent->web_search_agent",
+        "answer": "Hiện tại tôi chưa thể xác minh được nguồn công khai đáng tin cậy về benchmark đánh giá AI agent vì quá trình tìm kiếm đã không hoàn tất thành công. Do đó, tôi sẽ không bịa tên nguồn, năm hay đường dẫn.",
+        "citations": [],
+        "artifacts": {
+          "verification": {
+            "grounded": false,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "web_search_agent->web_search_agent->web_search_agent",
+      "status": "completed",
+      "content": "Hiện tại tôi chưa thể xác minh được nguồn công khai đáng tin cậy về benchmark đánh giá AI agent vì quá trình tìm kiếm đã không hoàn tất thành công. Do đó, tôi sẽ không bịa tên nguồn, năm hay đường dẫn.",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 222115.78,
+      "reported_latency_ms": 222050.97,
+      "input_tokens": 4245,
+      "output_tokens": 2304,
+      "total_tokens": 6549,
+      "error": null,
+      "attempts": 1
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "space_id": "rag-live-smoke-2026-12-14",
+  "corpus_documents": 9,
+  "queries": [
+    {
+      "query_id": "live-single-paper-task",
+      "expected_source_id": "PMC13657966",
+      "answer": "The study addresses relation classification: given a pair of annotated biomedical entities in a research article title and abstract, it assigns the relation that holds between them from a pre-defined set [[cite:1]].",
+      "answer_outcome": "complete",
+      "grounding_status": "grounded",
+      "abstained": false,
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "PMC13657966",
+          "evidence_id": "PMC13657966@current:0",
+          "source_version": null,
+          "source_revision": "2026-10-15",
+          "content_hash": "sha256:8d1b2c392879cbaf7ec07d7fd5ccae2ab2d46ccc158f3a4a79bd65b0db9ed3cf",
+          "ingestion_version": "86bdac23a56242e59003fb553adb36c9",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Biomedical retrieval-augmented generation for relation classification.",
+          "url": "https://europepmc.org/articles/PMC13657966",
+          "page": null,
+          "snippet": "[Document: Biomedical retrieval-augmented generation for relation classification.]\nThe rapid expansion of biomedical literature requires automated methods for accurate and efficient information extraction."
+        }
+      ],
+      "expected_source_cited": true
+    },
+    {
+      "query_id": "live-comparison-methods",
+      "expected_source_id": "PMC13701952",
+      "answer": "The three approaches compared are knowledge graph-only (KG-only), vector retrieval-augmented generation (RAG-only), and hybrid graph-retrieval (GraphRAG).",
+      "answer_outcome": "insufficient",
+      "grounding_status": "unsupported",
+      "abstained": false,
+      "citations": [],
+      "expected_source_cited": false
+    },
+    {
+      "query_id": "live-benchmark-focus",
+      "expected_source_id": "PMC13526670",
+      "answer": "Không tìm thấy thông tin phù hợp trong tài liệu của Space hiện tại để trả lời chính xác câu hỏi này.",
+      "answer_outcome": "insufficient",
+      "grounding_status": null,
+      "abstained": true,
+      "citations": [],
+      "expected_source_cited": false
+    }
+  ],
+  "status": "completed"
+}

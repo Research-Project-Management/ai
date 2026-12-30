@@ -198,6 +198,9 @@ class ActiveEditorEditPolicy:
     """Enforces `editor_agent` when user asks to edit/insert into an active page."""
 
     def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
+        post_rag_editor_handoff = bool(ctx.prior_outputs) and not decision.targets and any(
+            out.agent == AgentName.RAG for out in ctx.prior_outputs
+        )
         mistaken_web_only = (
             decision.mode == "agent"
             and bool(decision.targets)
@@ -206,7 +209,11 @@ class ActiveEditorEditPolicy:
         )
         if (
             (ctx.intent_hint or "").strip() == "answer"
-            or (decision.mode != "answer" and not mistaken_web_only)
+            or (
+                decision.mode != "answer"
+                and not mistaken_web_only
+                and not post_rag_editor_handoff
+            )
             or AgentName.EDITOR not in ctx.registry.names
             or not _has_active_editor_context(ctx.request_context)
             or any(out.agent == AgentName.EDITOR for out in ctx.prior_outputs)

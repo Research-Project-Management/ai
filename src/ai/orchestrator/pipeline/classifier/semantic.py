@@ -66,7 +66,7 @@ class LLMSemanticClassifier:
             value = execution.get(field)
             if isinstance(value, str):
                 execution[field] = field_aliases.get(value.strip().lower(), value)
-        normalized["execution"] = execution
+        normalized["constraints"] = execution
         task = dict(normalized.get("task") or {})
         confidence = task.get("confidence")
         if isinstance(confidence, str):

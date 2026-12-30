@@ -19,6 +19,7 @@ from ai.agents.rag.workflow.policies.confidence import detect_faithfulness_risks
 from ai.agents.rag.workflow.prompts import build_verify_prompt, format_passage_snippets
 from ai.shared.citations.markers import extract_cited_indices, sanitize_citation_markers
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.llm.errors import classify_upstream_failure
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 from ai.shared.prompting.composer import build_prompt_message
@@ -152,10 +153,17 @@ class LlmFaithfulnessVerifier:
                 ],
                 config=with_nostream(config),
             )
-        except (RuntimeError, ValueError, TypeError, TimeoutError, OSError) as exc:
+        except Exception as exc:
+            failure = classify_upstream_failure(exc)
+            if not (
+                failure.retryable
+                or isinstance(exc, (RuntimeError, ValueError, TypeError, TimeoutError, OSError))
+            ):
+                raise
             logger.warning(
-                "Faithfulness verifier failed (%s); marking answer unverified",
+                "Faithfulness verifier failed (%s/%s); marking answer unverified",
                 type(exc).__name__,
+                failure.kind,
             )
             return base.model_copy(
                 update={

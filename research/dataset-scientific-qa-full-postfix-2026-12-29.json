@@ -1,0 +1,119 @@
+[
+  {
+    "dataset": "scientific_qa",
+    "architecture": "single_flat",
+    "harness_profile": "full",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 0.3889,
+    "pass_at_1_ci95": [
+      0.0771,
+      0.7007
+    ],
+    "pass_hat_k": 0.1667,
+    "pass_hat_k_ci95": [
+      0.0,
+      0.4933
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 11
+    },
+    "avg_milestone_score": 0.3889,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.8333,
+    "selective_precision": 0.2667,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 21.2,
+    "p50_latency_ms": 19.75,
+    "p95_latency_ms": 30.15,
+    "max_latency_ms": 30.15,
+    "total_input_tokens": 7740,
+    "total_output_tokens": 1116,
+    "total_usd_cost": 0.0,
+    "successful_trials": 7,
+    "cost_per_successful_task": null,
+    "mast_counts": {
+      "FM-3.2": 11
+    }
+  },
+  {
+    "dataset": "scientific_qa",
+    "architecture": "sequential_chain",
+    "harness_profile": "full",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 0.6667,
+    "pass_at_1_ci95": [
+      0.2535,
+      1.0
+    ],
+    "pass_hat_k": 0.6667,
+    "pass_hat_k_ci95": [
+      0.2535,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 6
+    },
+    "avg_milestone_score": 0.6667,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.6667,
+    "selective_precision": 0.5,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 20.66,
+    "p50_latency_ms": 19.18,
+    "p95_latency_ms": 30.63,
+    "max_latency_ms": 30.63,
+    "total_input_tokens": 7080,
+    "total_output_tokens": 1182,
+    "total_usd_cost": 0.0,
+    "successful_trials": 12,
+    "cost_per_successful_task": null,
+    "mast_counts": {
+      "FM-3.1": 6,
+      "FM-3.2": 6
+    }
+  },
+  {
+    "dataset": "scientific_qa",
+    "architecture": "hub_spoke_l4",
+    "harness_profile": "full",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 1.0,
+    "pass_at_1_ci95": [
+      1.0,
+      1.0
+    ],
+    "pass_hat_k": 1.0,
+    "pass_hat_k_ci95": [
+      1.0,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {},
+    "avg_milestone_score": 1.0,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 0.6667,
+    "selective_precision": 1.0,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 36.71,
+    "p50_latency_ms": 24.95,
+    "p95_latency_ms": 178.33,
+    "max_latency_ms": 178.33,
+    "total_input_tokens": 10320,
+    "total_output_tokens": 1710,
+    "total_usd_cost": 0.0,
+    "successful_trials": 18,
+    "cost_per_successful_task": null,
+    "mast_counts": {}
+  }
+]

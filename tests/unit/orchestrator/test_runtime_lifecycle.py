@@ -153,6 +153,30 @@ async def test_specialist_does_not_retry_non_retryable_failure() -> None:
 
 
 @pytest.mark.asyncio
+async def test_specialist_does_not_retry_provider_rate_limit() -> None:
+    calls = 0
+
+    class _RateLimitError(RuntimeError):
+        status_code = 429
+
+    async def handler(_state: dict[str, Any], _config: dict[str, Any]) -> dict[str, str]:
+        nonlocal calls
+        calls += 1
+        raise _RateLimitError("provider window exhausted")
+
+    node = make_specialist_node(
+        AgentDefinition(name="research", description="research", handler=handler),
+        retry_policy=RetryPolicy(max_attempts=3, base_delay_seconds=0),
+    )
+
+    result = await node({"active_task_id": "task-rate-limit"}, {})
+
+    assert calls == 1
+    assert result["agent_outputs"][0].error_detail is not None
+    assert result["agent_outputs"][0].error_detail.retryable is False
+
+
+@pytest.mark.asyncio
 async def test_specialist_does_not_start_after_request_deadline() -> None:
     calls = 0
 

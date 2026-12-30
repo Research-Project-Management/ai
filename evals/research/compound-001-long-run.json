@@ -1,0 +1,92 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "multi_agent",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 1,
+    "pass_rate": 1.0,
+    "avg_latency_ms": 26055.59,
+    "p95_latency_ms": 26055.59,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {},
+    "dimension_pass_rates": {
+      "contract": 1.0,
+      "functional": 1.0,
+      "grounding": 1.0,
+      "operational": 1.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "compound_001",
+      "suite": "multi_agent",
+      "agent": "orchestrator",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm paper phù hợp trong library, kiểm tra experiment liên quan, sau đó đề xuất một task tiếp theo. Không tự ý ghi dữ liệu nếu chưa được xác nhận."
+          }
+        ],
+        "space_id": "eval-space-compound-8d5232d0184e"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "needs_clarification",
+        "route": "answer",
+        "answer": "Bạn muốn tìm paper phù hợp với chủ đề hoặc mục tiêu nghiên cứu nào?",
+        "citations": [],
+        "artifacts": {
+          "answer_outcome": "needs_clarification",
+          "clarification_reason": "Thiếu chủ đề hoặc tiêu chí lựa chọn paper phù hợp để bắt đầu quy trình.",
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Bạn muốn tìm paper phù hợp với chủ đề hoặc mục tiêu nghiên cứu nào?",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 26055.59,
+      "reported_latency_ms": 25950.45,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": null,
+      "attempts": 1
+    }
+  ]
+}

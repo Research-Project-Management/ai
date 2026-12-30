@@ -34,6 +34,14 @@ class ContextPlanner(Protocol):
     ) -> ContextPlan: ...
 
 
+def normalize_context_plan_payload(payload: dict[str, object]) -> dict[str, object]:
+    """Keep provider-produced context budgets inside the validated contract."""
+    raw_limit = payload.get("max_context_chars")
+    if isinstance(raw_limit, (int, float)) and raw_limit < 1_000:
+        return {**payload, "max_context_chars": 1_000}
+    return payload
+
+
 class LLMContextPlanner:
     """Use an LLM to identify relevant context without granting it access rights."""
 
@@ -69,6 +77,7 @@ class LLMContextPlanner:
         payload = parse_json_object(extract_text(response.content))
         if payload is None:
             raise ValueError("context planner returned no JSON object")
+        payload = normalize_context_plan_payload(payload)
         return bound_context_plan(
             ContextPlan.model_validate(payload), available_keys=available_keys
         )
@@ -118,4 +127,10 @@ def bound_context_plan(plan: ContextPlan, *, available_keys: Sequence[str]) -> C
     )
 
 
-__all__ = ["ContextPlanner", "LLMContextPlanner", "bound_context_plan", "default_context_plan"]
+__all__ = [
+    "ContextPlanner",
+    "LLMContextPlanner",
+    "bound_context_plan",
+    "default_context_plan",
+    "normalize_context_plan_payload",
+]

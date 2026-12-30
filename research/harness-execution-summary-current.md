@@ -82,6 +82,14 @@ Post-fix artifacts:
 - `research/corpus-rag-harness-postfix-2026-12-29.json`
 - `research/harness-boundary-audit-current.md`
 
+Negative-control dataset reruns:
+
+- `research/dataset-scientific-qa-bare-postfix-2026-12-29.json`
+- `research/dataset-scientific-qa-full-postfix-2026-12-29.json`
+- `research/dataset-stateful-api-bare-postfix-2026-12-29.json`
+- `research/harness-results-table-postfix.md`
+- `research/dataset-stateful-api-full-postfix-2026-12-29.json`
+
 ## HTTP holdout contract
 
 The mock holdout runner was executed through the real FastAPI `/chat/sync`
@@ -108,10 +116,18 @@ Post-boundary rerun artifact: `research/http-holdout-mock-postfix-current.json`
 
 ## Real-provider boundary
 
-The configured DeepSeek key can list models (`GET /models` returns `200`), but
-generation returns `402 insufficient_balance_error`. The service translates
-that into `402 upstream_quota_exceeded`. This is an external provider balance
-condition and is excluded from the harness accuracy results.
+The production role configuration was loaded from `flux-vps-ai` without
+printing or committing credentials. It uses three separate role keys for
+`default`, `orchestrator` and `execution`, with the production relay endpoint
+and models. Local readiness remained `200 OK` after starting with the
+SelectorEventLoop and local Redis/Qdrant/PostgreSQL ports. A real `/chat/sync`
+request reached the provider and returned `429 window_quota_exceeded`; this is
+an external provider rate/window condition and is excluded from harness
+accuracy results. Fallback remains disabled.
+
+Repeatable startup: `scripts/start_dev_with_prod_llm.ps1` loads the three role
+keys from the production host at process start, keeps local infrastructure on
+the development ports, and never writes or prints the credentials.
 
 ## Current evidence-supported claim
 

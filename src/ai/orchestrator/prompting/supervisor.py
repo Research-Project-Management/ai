@@ -66,13 +66,16 @@ def build_supervisor_prompt(
     if classification_result is not None:
         task = classification_result.task
         execution = classification_result.constraints
+        topology_label = {
+            "sequence": "sequential",
+        }.get(execution.topology, execution.topology)
         volatile_parts.append(
             "## Input Classification\n"
             f"Intent: {task.intent}\n"
             f"Domains: {', '.join(task.domains) or 'none'}\n"
             f"Capabilities: {', '.join(task.capabilities) or 'none'}\n"
             f"Disposition: {execution.disposition}\n"
-            f"Topology: {execution.topology}\n"
+            f"Topology: {topology_label}\n"
             f"Complexity: {execution.complexity}\n"
             f"Risk: {execution.risk_level}\n"
             f"Requires Evidence: {execution.requires_evidence}\n"

@@ -1,0 +1,96 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "web_search",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 180045.18,
+    "p95_latency_ms": 180045.18,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "ReadTimeout: ": 3
+    },
+    "dimension_pass_rates": {
+      "contract": 0.0,
+      "functional": 0.0,
+      "grounding": 1.0,
+      "operational": 0.0
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "web_001",
+      "suite": "web_search",
+      "agent": "web_search_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "ReadTimeout: ",
+        "ReadTimeout: ",
+        "ReadTimeout: "
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "ReadTimeout: "
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "ReadTimeout: "
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "ReadTimeout: "
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm nguồn công khai đáng tin cậy về một benchmark đánh giá AI agent, nêu tên nguồn, năm và đường dẫn; nếu không xác minh được thì không bịa."
+          }
+        ],
+        "space_id": "eval-space-web-db547a183b09"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": null,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 180045.18,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "ReadTimeout: ",
+      "attempts": 1
+    }
+  ]
+}

@@ -101,14 +101,20 @@ def build_models(
     llm_metrics: LLMCallMetrics | None = None,
     temperature: float | None = None,
 ) -> ModelBundle:
-    """Construct default, orchestrator, and execution runnables with one fallback chain."""
+    """Construct the three role runnables with explicit role overrides.
+
+    A supplied ``default_llm`` is also the dependency-injection baseline for roles
+    without a role-specific override.  This keeps deterministic test/local adapters
+    self-contained; production configuration still creates three independently
+    configured gateways when no overrides are supplied.
+    """
     default: ChatRunnable = default_llm or build_llm_gateway(
         settings.llm, role="default", temperature=temperature, metrics=llm_metrics
     )
-    orchestrator: ChatRunnable = orchestrator_llm or build_llm_gateway(
+    orchestrator: ChatRunnable = orchestrator_llm or default_llm or build_llm_gateway(
         settings.llm, role="orchestrator", temperature=temperature, metrics=llm_metrics
     )
-    execution: ChatRunnable = execution_llm or build_llm_gateway(
+    execution: ChatRunnable = execution_llm or default_llm or build_llm_gateway(
         settings.llm, role="execution", temperature=temperature, metrics=llm_metrics
     )
     return ModelBundle(

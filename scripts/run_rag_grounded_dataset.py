@@ -20,6 +20,27 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def response_data(payload: dict[str, Any]) -> dict[str, Any]:
+    """Normalize the current ChatResponse envelope for black-box scoring."""
+    envelope = payload.get("response")
+    if isinstance(envelope, dict):
+        nested = envelope.get("data")
+        if isinstance(nested, dict):
+            return {
+                **nested,
+                "status": envelope.get("status"),
+                "route": envelope.get("route"),
+                "citations": envelope.get("citations", nested.get("citations", [])),
+            }
+        blocks = envelope.get("blocks")
+        block_content = "\n".join(
+            str(block.get("content"))
+            for block in blocks
+            if isinstance(block, dict) and block.get("content")
+        ) if isinstance(blocks, list) else ""
+        return {
+            **envelope,
+            "content": envelope.get("content") or envelope.get("summary") or block_content,
+        }
     nested = payload.get("data")
     return nested if isinstance(nested, dict) else payload
 

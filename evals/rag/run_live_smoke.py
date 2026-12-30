@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -29,8 +30,16 @@ _PROVIDER_BLOCK_MARKERS = (
     "window_quota_exceeded",
     "rate_limit_exceeded",
     "quota_exceeded",
+    "upstream_quota_exceeded",
+    "insufficient balance",
     "model_temporarily_unavailable",
 )
+def _run_async(coro: Any) -> Any:
+    """Run the smoke coroutine with psycopg-compatible I/O on Windows."""
+    if sys.platform == "win32":
+        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+            return runner.run(coro)
+    return asyncio.run(coro)
 
 
 def _is_provider_blocked(error: Exception) -> bool:
@@ -156,7 +165,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run real-provider local RAG smoke evaluation")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
-    asyncio.run(run(args.output))
+    _run_async(run(args.output))
 
 
 if __name__ == "__main__":

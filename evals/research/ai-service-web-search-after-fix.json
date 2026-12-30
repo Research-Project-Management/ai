@@ -1,0 +1,162 @@
+{
+  "summary": {
+    "dataset": "evals\\datasets\\fixtures\\ai_service_live_v1.jsonl",
+    "suite": "web_search",
+    "target": "http://127.0.0.1:18420",
+    "cases": 2,
+    "passed": 1,
+    "pass_rate": 0.5,
+    "avg_latency_ms": 52875.31,
+    "p95_latency_ms": 15689.32,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "abstention_count": 0,
+    "semantic_review_count": 0,
+    "failure_reasons": {
+      "ReadTimeout: ": 3
+    },
+    "dimension_pass_rates": {
+      "contract": 0.5,
+      "functional": 0.5,
+      "grounding": 1.0,
+      "operational": 0.5
+    },
+    "unsupported_case_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "web_001",
+      "suite": "web_search",
+      "agent": "web_search_agent",
+      "risk": "read",
+      "passed": false,
+      "reasons": [
+        "ReadTimeout: ",
+        "ReadTimeout: ",
+        "ReadTimeout: "
+      ],
+      "verdict": {
+        "contract": {
+          "passed": false,
+          "reasons": [
+            "ReadTimeout: "
+          ]
+        },
+        "functional": {
+          "passed": false,
+          "reasons": [
+            "ReadTimeout: "
+          ]
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": false,
+          "reasons": [
+            "ReadTimeout: "
+          ]
+        },
+        "overall": false
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Tìm nguồn công khai đáng tin cậy về một benchmark đánh giá AI agent, nêu tên nguồn, năm và đường dẫn; nếu không xác minh được thì không bịa."
+          }
+        ],
+        "space_id": "eval-space-web-22a14b0a24b5"
+      },
+      "observed": {
+        "status": null,
+        "outcome": null,
+        "route": null,
+        "answer": "",
+        "citations": [],
+        "artifacts": {}
+      },
+      "http_status": null,
+      "route": null,
+      "status": null,
+      "content": "",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 90061.3,
+      "reported_latency_ms": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": "ReadTimeout: ",
+      "attempts": 1
+    },
+    {
+      "index": 2,
+      "task_id": "web_002",
+      "suite": "web_search",
+      "agent": "web_search_agent",
+      "risk": "read",
+      "passed": true,
+      "reasons": [],
+      "verdict": {
+        "contract": {
+          "passed": true,
+          "reasons": []
+        },
+        "functional": {
+          "passed": true,
+          "reasons": []
+        },
+        "grounding": {
+          "passed": true,
+          "reasons": []
+        },
+        "operational": {
+          "passed": true,
+          "reasons": []
+        },
+        "overall": true
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "So sánh hai nguồn công khai về cùng một kết quả nghiên cứu và nêu rõ điểm一致 hoặc mâu thuẫn, kèm trích dẫn."
+          }
+        ],
+        "space_id": "eval-space-web-5db5eea76aa1"
+      },
+      "observed": {
+        "status": "completed",
+        "outcome": "needs_clarification",
+        "route": "answer",
+        "answer": "Bạn muốn so sánh kết quả nghiên cứu nào và hai nguồn công khai cụ thể nào (vui lòng cung cấp chủ đề/kết quả cùng URL hoặc trích dẫn của hai nguồn)?",
+        "citations": [],
+        "artifacts": {
+          "answer_outcome": "needs_clarification",
+          "clarification_reason": "Missing the research result and the identities of the two public sources needed to perform the comparison.",
+          "verification": {
+            "grounded": true,
+            "low_evidence": false,
+            "incomplete_todos": 0
+          }
+        }
+      },
+      "http_status": 200,
+      "route": "answer",
+      "status": "completed",
+      "content": "Bạn muốn so sánh kết quả nghiên cứu nào và hai nguồn công khai cụ thể nào (vui lòng cung cấp chủ đề/kết quả cùng URL hoặc trích dẫn của hai nguồn)?",
+      "abstained": false,
+      "citations": [],
+      "latency_ms": 15689.32,
+      "reported_latency_ms": 15658.17,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "error": null,
+      "attempts": 1
+    }
+  ]
+}

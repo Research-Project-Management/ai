@@ -1,0 +1,200 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/rag_grounded_v1.jsonl",
+    "corpus": "evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "space_id": "rag-eval-e3b4c4fc9090",
+    "target": "http://127.0.0.1:18420",
+    "cases": 4,
+    "passed": 4,
+    "pass_rate": 1.0,
+    "avg_latency_ms": 21441.57,
+    "indexed": [
+      {
+        "space_id": "rag-eval-e3b4c4fc9090",
+        "source_type": "paper",
+        "source_id": "paper-attention",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-e3b4c4fc9090",
+        "source_type": "paper",
+        "source_id": "paper-resnet",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-e3b4c4fc9090",
+        "source_type": "paper",
+        "source_id": "paper-rag",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-e3b4c4fc9090",
+        "source_type": "policy",
+        "source_id": "policy-research",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-e3b4c4fc9090",
+        "source_type": "report",
+        "source_id": "report-evaluation",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-e3b4c4fc9090",
+        "source_type": "note",
+        "source_id": "note-conflict",
+        "chunks_indexed": 1
+      }
+    ]
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "grounded_001",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 18151.11,
+      "content": "Transformer dùng cơ chế **attention** (cơ chế tập trung/chú ý) thay cho recurrence và convolution [[cite:1]].",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-attention",
+          "evidence_id": "paper-attention@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:aee870469f2b52b70bc350051a58cb5e1d25b11f7349dd3bc409f52b5c0b1016",
+          "ingestion_version": "1e9005b99791405f80ad387c7d826fe0",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Attention Is All You Need",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Attention Is All You Need]\nThe Transformer architecture uses attention mechanisms without recurrence or convolution. Self-attention connects each position to every other position in a sequence."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3091,
+        "output_tokens": 577,
+        "total_tokens": 3668,
+        "cached_tokens": 0,
+        "latency_ms": 18103.93
+      },
+      "error": null
+    },
+    {
+      "index": 2,
+      "task_id": "grounded_002",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 22024.39,
+      "content": "Multi-head attention chiếu queries, keys và values vào nhiều không gian con biểu diễn khác nhau, sau đó kết hợp các kết quả lại [[cite:1]].",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-attention",
+          "evidence_id": "paper-attention@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:aee870469f2b52b70bc350051a58cb5e1d25b11f7349dd3bc409f52b5c0b1016",
+          "ingestion_version": "1e9005b99791405f80ad387c7d826fe0",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Attention Is All You Need",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Attention Is All You Need]\nThe Transformer architecture uses attention mechanisms without recurrence or convolution. Self-attention connects each position to every other position in a sequence."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3090,
+        "output_tokens": 1108,
+        "total_tokens": 4198,
+        "cached_tokens": 0,
+        "latency_ms": 21976.92
+      },
+      "error": null
+    },
+    {
+      "index": 3,
+      "task_id": "grounded_003",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 24562.13,
+      "content": "Theo tài liệu, residual block tạo shortcut connection bằng cách cộng kết nối tắt identity vào đầu ra của một chồng nhỏ các tầng tích chập [[cite:1]]. Tài liệu không mô tả chi tiết hơn về phép cộng này.",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-resnet",
+          "evidence_id": "paper-resnet@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:97b01651b65e1dc79b1bb1f30eebf55eb5dc731a936100854093a4b8086d1db6",
+          "ingestion_version": "0d149070bcb94a1a88a65cafa7f431dc",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Deep Residual Learning for Image Recognition",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Deep Residual Learning for Image Recognition]\nResidual learning reformulates a layer as learning a residual function with reference to the layer input. A residual block adds the shortcut identity connection to the output of a small stack of convolutional layers."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3113,
+        "output_tokens": 1485,
+        "total_tokens": 4598,
+        "cached_tokens": 0,
+        "latency_ms": 24538.97
+      },
+      "error": null
+    },
+    {
+      "index": 4,
+      "task_id": "grounded_004",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 21028.64,
+      "content": "RAG kết hợp một bộ sinh tham số (parametric generator) với một bộ nhớ phi tham số (non-parametric memory) được truy cập bởi bộ truy xuất (retriever) [[cite:1]]. Bộ truy xuất cung cấp các đoạn văn bản cho bộ sinh, giúp hệ thống sử dụng tri…",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-rag",
+          "evidence_id": "paper-rag@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:aa7e9461a499b5db5caffeb8cfbb4d3a7eff3c409400c69891a589f7b96acc44",
+          "ingestion_version": "9be908212bf745eaafec95fe2049773f",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks]\nRetrieval-Augmented Generation combines a parametric generator with a non-parametric memory accessed by a retriever."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3159,
+        "output_tokens": 1066,
+        "total_tokens": 4225,
+        "cached_tokens": 0,
+        "latency_ms": 20989.33
+      },
+      "error": null
+    }
+  ]
+}

@@ -113,7 +113,11 @@ def make_specialist_node(
                 failure = classify_upstream_failure(exc)
                 is_backend_error = isinstance(exc, (httpx.HTTPError, BackendGatewayError))
                 source = "backend_api" if is_backend_error else "upstream_llm"
-                retryable = failure.retryable or (
+                # A provider rate limit is already a definitive response for this
+                # role. The gateway may select an explicitly configured fallback,
+                # but the specialist runner must not repeat the same role call and
+                # burn the request deadline while the provider window is exhausted.
+                retryable = (failure.retryable and not failure.rate_limited) or (
                     isinstance(exc, BackendGatewayError) and exc.status_code is None
                 )
                 error_detail = AgentError.from_failure(

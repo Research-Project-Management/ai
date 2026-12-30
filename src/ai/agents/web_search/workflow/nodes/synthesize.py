@@ -17,6 +17,7 @@ from ai.agents.web_search.workflow.contracts import WEB_ABSTENTION_RESPONSE
 from ai.agents.web_search.workflow.state import WebSearchState
 from ai.shared.citations.markers import sanitize_citation_markers, select_indexed_citations
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.llm.errors import classify_upstream_failure
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, strip_reasoning
 from ai.shared.prompting.composer import build_prompt_message
@@ -68,10 +69,27 @@ async def run_synthesize(
         has_blocked_sources=bool(blocked),
         has_partial_coverage=bool(missing_info),
     )
-    response = await llm.ainvoke(
-        [build_prompt_message(sys_prompt), HumanMessage(content=user_prompt)],
-        config=config,
-    )
+    try:
+        response = await llm.ainvoke(
+            [build_prompt_message(sys_prompt), HumanMessage(content=user_prompt)],
+            config=config,
+        )
+    except Exception as exc:
+        failure = classify_upstream_failure(exc)
+        if not (
+            failure.retryable
+            or isinstance(exc, (RuntimeError, ValueError, TypeError, TimeoutError, OSError))
+        ):
+            raise
+        # External search evidence can still be reported as unavailable without
+        # inventing a synthesized answer when the optional writer is rate-limited.
+        return {
+            "final_answer": _format_abstention_with_blocks(blocked),
+            "citations": [],
+            "abstain": True,
+            "verified": True,
+            "generation_error": type(exc).__name__,
+        }
     raw_answer = strip_reasoning(extract_text(response.content))
     answer_text, _, phantom_count = sanitize_citation_markers(
         raw_answer, valid_indices=frozenset(range(1, len(ranked_desc) + 1))

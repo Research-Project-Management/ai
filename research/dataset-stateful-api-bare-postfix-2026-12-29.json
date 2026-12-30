@@ -1,0 +1,120 @@
+[
+  {
+    "dataset": "stateful_api",
+    "architecture": "single_flat",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 0.2778,
+    "pass_at_1_ci95": [
+      0.0,
+      0.6323
+    ],
+    "pass_hat_k": 0.1667,
+    "pass_hat_k_ci95": [
+      0.0,
+      0.4933
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 13
+    },
+    "avg_milestone_score": 0.4167,
+    "collateral_damage_rate": 0.2222,
+    "clarification_accuracy": 0.0,
+    "coverage": 1.0,
+    "selective_precision": 0.2778,
+    "avg_rounds": 1.0,
+    "avg_latency_ms": 54.85,
+    "p50_latency_ms": 42.5,
+    "p95_latency_ms": 238.68,
+    "max_latency_ms": 238.68,
+    "total_input_tokens": 18360,
+    "total_output_tokens": 2250,
+    "total_usd_cost": 0.0,
+    "successful_trials": 5,
+    "cost_per_successful_task": null,
+    "mast_counts": {
+      "FM-1.1": 4,
+      "FM-2.2": 6,
+      "FM-3.1": 13
+    }
+  },
+  {
+    "dataset": "stateful_api",
+    "architecture": "sequential_chain",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 0.8333,
+    "pass_at_1_ci95": [
+      0.5067,
+      1.0
+    ],
+    "pass_hat_k": 0.8333,
+    "pass_hat_k_ci95": [
+      0.5067,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {
+      "business_negative": 3
+    },
+    "avg_milestone_score": 0.9583,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 1.0,
+    "selective_precision": 0.8333,
+    "avg_rounds": 1.33,
+    "avg_latency_ms": 87.69,
+    "p50_latency_ms": 88.58,
+    "p95_latency_ms": 119.59,
+    "max_latency_ms": 119.59,
+    "total_input_tokens": 28830,
+    "total_output_tokens": 6783,
+    "total_usd_cost": 0.0,
+    "successful_trials": 15,
+    "cost_per_successful_task": null,
+    "mast_counts": {
+      "FM-3.1": 3
+    }
+  },
+  {
+    "dataset": "stateful_api",
+    "architecture": "hub_spoke_l4",
+    "harness_profile": "bare",
+    "total_cases": 6,
+    "trials_per_case": 3,
+    "k": 3,
+    "pass_at_1": 1.0,
+    "pass_at_1_ci95": [
+      1.0,
+      1.0
+    ],
+    "pass_hat_k": 1.0,
+    "pass_hat_k_ci95": [
+      1.0,
+      1.0
+    ],
+    "error_category_counts": {},
+    "failure_class_counts": {},
+    "avg_milestone_score": 1.0,
+    "collateral_damage_rate": 0.0,
+    "clarification_accuracy": 1.0,
+    "coverage": 1.0,
+    "selective_precision": 1.0,
+    "avg_rounds": 1.33,
+    "avg_latency_ms": 85.85,
+    "p50_latency_ms": 85.33,
+    "p95_latency_ms": 124.18,
+    "max_latency_ms": 124.18,
+    "total_input_tokens": 28590,
+    "total_output_tokens": 6723,
+    "total_usd_cost": 0.0,
+    "successful_trials": 18,
+    "cost_per_successful_task": null,
+    "mast_counts": {}
+  }
+]

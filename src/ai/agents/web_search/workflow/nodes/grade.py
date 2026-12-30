@@ -24,6 +24,15 @@ async def run_grade(
     ranked = state.get("ranked_desc") or []
     round_index = int(state.get("round_index", 1))
     query = str(state.get("standalone_query") or state.get("query") or "")
+    search_status = str(state.get("search_status") or "")
+    if not ranked and search_status in {"provider_unavailable", "no_results"}:
+        return {
+            "abstain": True,
+            "next_route": "synthesize",
+            "missing_info": "Không có bằng chứng truy xuất được từ nguồn ngoài.",
+            "follow_up_queries": [],
+            "usage": state.get("usage") or RunUsage(),
+        }
     verdict = await grader.grade(
         query=query, evidence=ranked, round_index=round_index, config=config
     )

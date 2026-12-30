@@ -22,6 +22,7 @@ from ai.agents.rag.workflow.policies.coverage import (
 )
 from ai.agents.rag.workflow.prompts import build_grade_prompt, format_passage_snippets
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.llm.errors import classify_upstream_failure
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 from ai.shared.prompting.composer import build_prompt_message
@@ -314,8 +315,22 @@ class LlmEvidenceGrader:
                 [build_prompt_message(sys_prompt), HumanMessage(content=user_prompt)],
                 config=with_nostream(config),
             )
-        except (RuntimeError, ValueError, TypeError, TimeoutError, OSError) as exc:
-            logger.warning("Semantic grader failed (%s); falling back", type(exc).__name__)
+        except Exception as exc:
+            # Provider 429/5xx/timeout failures are expected transient failures
+            # for an optional semantic grader. Fall back to the deterministic
+            # grader instead of aborting the whole RAG specialist and causing
+            # the orchestrator to retry the complete workflow.
+            failure = classify_upstream_failure(exc)
+            if not (
+                failure.retryable
+                or isinstance(exc, (RuntimeError, ValueError, TypeError, TimeoutError, OSError))
+            ):
+                raise
+            logger.warning(
+                "Semantic grader failed (%s/%s); falling back",
+                type(exc).__name__,
+                failure.kind,
+            )
             return await self._call_fallback(
                 query=query,
                 passages=passages,

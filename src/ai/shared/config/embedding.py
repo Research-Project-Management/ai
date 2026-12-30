@@ -22,6 +22,10 @@ class EmbeddingConfig(EnvConfigBase):
     timeout_seconds: float = Field(default=60.0, gt=0.0, le=300.0)
     max_retries: int = Field(default=2, ge=0, le=10)
     batch_size: int = Field(default=16, ge=1, le=256)
+    # Query embeddings are requested concurrently by multi-query RAG. Keep the
+    # default conservative because many hosted embedding providers rate-limit
+    # concurrent requests even when the account has remaining quota.
+    max_concurrency: int = Field(default=1, ge=1, le=16)
     max_input_chars: int = Field(default=0, ge=0, le=100_000)
     send_dimensions: bool | None = None
 

@@ -124,6 +124,13 @@ default gateway builds zero fallback candidates for `default`, `orchestrator`
 and `execution`; a provider failure therefore remains visible as a provider
 failure instead of being mixed with Groq fallback behavior.
 
+The development service can now load the three role-specific production keys
+through `scripts/start_dev_with_prod_llm.ps1`. A real local `/chat/sync` request
+using that mapping reached the production relay and returned
+`429 window_quota_exceeded`. This confirms the role mapping and endpoint are
+usable, while generation is still externally rate-limited; no live quality
+score is assigned.
+
 ## Claims supported by the evidence
 
 1. A harness can be evaluated as an independent control plane rather than only
@@ -147,6 +154,29 @@ failure instead of being mixed with Groq fallback behavior.
   retrieval quality.
 - The experiments do not yet establish statistical superiority over a specific
   external framework or benchmark.
+
+### Post-fix negative-control rerun
+
+After the execution-boundary delta fix, the offline dataset runner was rerun
+with three trials per task for both `bare` and `full` profiles. This result
+constrains the claim rather than increasing it:
+
+- `scientific_qa`: `single_flat` 0.39/0.17, `sequential_chain` 0.67/0.67,
+  and `hub_spoke_l4` 1.00/1.00 for both bare and full (`pass@1/pass^k`).
+- `stateful_api`: `single_flat` 0.28/0.17, `sequential_chain` 0.83/0.83,
+  and `hub_spoke_l4` 1.00/1.00 for both bare and full.
+
+These two datasets show no incremental full-vs-bare harness effect in the
+current deterministic workload. Their architecture differences are useful
+controls, but they cannot be used as evidence that the harness improves every
+RAG or multi-agent workload.
+
+Post-fix artifacts:
+
+- `research/dataset-scientific-qa-bare-postfix-2026-12-29.json`
+- `research/dataset-scientific-qa-full-postfix-2026-12-29.json`
+- `research/dataset-stateful-api-bare-postfix-2026-12-29.json`
+- `research/dataset-stateful-api-full-postfix-2026-12-29.json`
 
 ## Current research object
 
