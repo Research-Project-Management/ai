@@ -447,6 +447,39 @@ def test_citation_builder_repairs_missing_marker_from_supported_claim() -> None:
     assert "[[cite:1]]" in result["final_answer"]
 
 
+def test_citation_builder_covers_explicit_comparison_sources_from_retrieved_evidence() -> None:
+    node = build_citations_node()
+    result = asyncio.run(
+        node(
+            {
+                "standalone_query": "Tại sao note không được ghi đè evaluation report?",
+                "final_answer": "Note không được ghi đè evaluation report. [[cite:1]]",
+                "evidence": [
+                    Evidence(
+                        evidence_id="note-1",
+                        locator=SourceLocator(source_id="note-conflict"),
+                        title="Conflicting Experimental Note",
+                        content="The note is preliminary.",
+                    ),
+                    Evidence(
+                        evidence_id="report-1",
+                        locator=SourceLocator(source_id="report-evaluation"),
+                        title="Evaluation Protocol",
+                        content="The versioned report is authoritative.",
+                    ),
+                ],
+                "support_links": [
+                    SupportLink(claim_id="claim-1", evidence_ids=("note-1",), status="supported")
+                ],
+            },
+            {},
+        )
+    )
+
+    assert {citation.evidence_id for citation in result["citations"]} == {"note-1", "report-1"}
+    assert "[[cite:2]]" in result["final_answer"]
+
+
 def test_citation_builder_does_not_promote_unassessed_sources() -> None:
     node = build_citations_node()
     result = asyncio.run(

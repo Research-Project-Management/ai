@@ -1,0 +1,107 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/rag_grounded_v1.jsonl",
+    "corpus": "evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "space_id": "rag-eval-adf8e2ad745d",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 70587.47,
+    "indexed": [
+      {
+        "space_id": "rag-eval-adf8e2ad745d",
+        "source_type": "paper",
+        "source_id": "paper-attention",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-adf8e2ad745d",
+        "source_type": "paper",
+        "source_id": "paper-resnet",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-adf8e2ad745d",
+        "source_type": "paper",
+        "source_id": "paper-rag",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-adf8e2ad745d",
+        "source_type": "policy",
+        "source_id": "policy-research",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-adf8e2ad745d",
+        "source_type": "report",
+        "source_id": "report-evaluation",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-adf8e2ad745d",
+        "source_type": "note",
+        "source_id": "note-conflict",
+        "chunks_indexed": 1
+      }
+    ]
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "grounded_007",
+      "suite": "grounded_answer",
+      "passed": false,
+      "reasons": [
+        "missing_evidence:report-evaluation"
+      ],
+      "http_status": 200,
+      "latency_ms": 70587.47,
+      "content": "Note nội bộ không được tự động ghi đè evaluation report vì đây chỉ là ghi chú thí điểm sơ bộ, không có mã định danh tập dữ liệu và chưa được xác minh; nó không đủ độ tin cậy để thay thế báo cáo đánh giá có phiên bản [[cite:1]]. Ngoài ra, c…",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "note-conflict",
+          "evidence_id": "note-conflict@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:cd39edb1eca64bca47d90fcd602c82cb2c7d557b8994d3c3123a5aaa8fa26493",
+          "ingestion_version": "5c7f8f78f7934c0c92db86770338823a",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Conflicting Experimental Note",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Conflicting Experimental Note]\nAn internal pilot note reports that the prototype used 12 layers and achieved 91 percent accuracy. The note is preliminary, has no dataset identifier, and must not override the versioned evaluation report without verification."
+        },
+        {
+          "index": 3,
+          "source_id": "policy-research",
+          "evidence_id": "policy-research@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:b3c276957ab8300b759419ee35c84c6c43edc3df975f87f3bc7ce84bb5afe288",
+          "ingestion_version": "7223e3dad5944ae68788dd3bbc286a28",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Research Data Management Policy",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Research Data Management Policy]\nEvery study must identify its data owner, retention period, access level, and provenance. Sensitive data must not be copied into public datasets."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3334,
+        "output_tokens": 4629,
+        "total_tokens": 7963,
+        "cached_tokens": 0,
+        "latency_ms": 70557.37
+      },
+      "error": null
+    }
+  ]
+}

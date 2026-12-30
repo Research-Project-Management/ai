@@ -12,6 +12,10 @@ from qdrant_client import AsyncQdrantClient, models
 
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
+from ai.agents.rag.capabilities.retrieval.fusion import (
+    _infer_source_diversity_ids,
+    _is_source_comparison_query,
+)
 from ai.agents.rag.capabilities.retrieval.reranker import (
     HttpCrossEncoderReranker,
     LexicalHybridReranker,
@@ -60,6 +64,74 @@ def test_okapi_bm25_sparse_vector_length_normalization_and_query_mode() -> None:
     q_vec = compute_sparse_vector("the flashattention flashattention", is_query=True)
     assert q_vec.indices == [flash_bucket]
     assert q_vec.values == [1.0]
+
+
+def test_comparison_queries_preserve_multiple_leading_sources_without_explicit_scope() -> None:
+    candidates = [
+        KnowledgeHit(source_id="note-conflict", source_type="note", content="note", score=0.9),
+        KnowledgeHit(
+            source_id="report-evaluation", source_type="report", content="report", score=0.4
+        ),
+        KnowledgeHit(source_id="irrelevant", source_type="paper", content="paper", score=0.1),
+    ]
+
+    query = "Tại sao note không được ghi đè evaluation report?"
+    assert _is_source_comparison_query(query)
+    assert _infer_source_diversity_ids(candidates, query=query) == (
+        "report-evaluation",
+        "note-conflict",
+        "irrelevant",
+    )
+    assert _infer_source_diversity_ids(candidates, query="What is the note?") == ()
+
+
+@pytest.mark.asyncio
+async def test_rerank_pack_keeps_multiple_sources_for_conflict_query_without_scope() -> None:
+    engine = RetrievalEngine(
+        knowledge_store=object(),
+        reranker=LexicalHybridReranker(),
+        neighbor_window=0,
+    )
+    candidates = [
+        KnowledgeHit(
+            source_id="note-conflict",
+            source_type="note",
+            title="Conflicting Experimental Note",
+            content="The internal pilot note is preliminary and must not override the report.",
+            score=0.9,
+        ),
+        KnowledgeHit(
+            source_id="report-evaluation",
+            source_type="report",
+            title="Evaluation Protocol",
+            content="The versioned evaluation report is the authoritative result.",
+            score=0.4,
+        ),
+        KnowledgeHit(
+            source_id="irrelevant",
+            source_type="paper",
+            title="Unrelated Paper",
+            content="A separate background paper.",
+            score=0.1,
+        ),
+    ]
+
+    batch = await engine._rerank_and_pack(
+        space_id="space",
+        primary_query="Tại sao note nội bộ không được ghi đè evaluation report?",
+        combined_query="Tại sao note nội bộ không được ghi đè evaluation report?",
+        sub_queries=("Tại sao note nội bộ không được ghi đè evaluation report?",),
+        fused_candidates=candidates,
+        distinct_sources=(),
+        pool_limit=8,
+        top_k=8,
+        min_score=0.0,
+    )
+
+    assert {passage.source_id for passage in batch.ranked_desc} >= {
+        "note-conflict",
+        "report-evaluation",
+    }
 
 
 @pytest.mark.asyncio

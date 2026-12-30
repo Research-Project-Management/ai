@@ -29,6 +29,7 @@ from ai.agents.rag.capabilities.retrieval.fusion import (
     _compute_effective_top_k,
     _deduplicate_queries,
     _fuse_rrf,
+    _infer_source_diversity_ids,
     _select_rerank_pool,
 )
 from ai.agents.rag.capabilities.retrieval.hot_bm25 import score_hot_chunks_bm25
@@ -453,13 +454,17 @@ class RetrievalEngine:
     ) -> RetrievalBatch:
         is_current_query = _is_current_state_query(combined_query)
         is_timeline_query = (not is_current_query) and _is_timeline_query(combined_query)
+        selection_sources = distinct_sources or _infer_source_diversity_ids(
+            fused_candidates,
+            query=combined_query,
+        )
         rerank_pool = _select_rerank_pool(
             fused_candidates,
-            distinct_sources,
+            selection_sources,
             pool_limit=pool_limit,
             min_chunks_per_scoped_doc=self._min_chunks_per_scoped_doc,
         )
-        if len(distinct_sources) > 1:
+        if len(selection_sources) > 1:
             rerank_k = len(rerank_pool)
         elif is_current_query or is_timeline_query:
             rerank_k = min(len(rerank_pool), max(top_k * 2, 12))
@@ -483,20 +488,20 @@ class RetrievalEngine:
         final_candidates: Sequence[RankedPassage] = (
             select_quota_stratified_passages(
                 adjusted_reranked,
-                distinct_sources,
+                selection_sources,
                 sub_queries=sub_queries,
                 min_score=min_score,
                 top_k=top_k,
                 min_chunks_per_scoped_doc=self._min_chunks_per_scoped_doc,
             )
-            if len(distinct_sources) > 1
+            if len(selection_sources) > 1
             else adjusted_reranked
         )
         repacked, ranked_desc = filter_and_repack(
             final_candidates,
             min_score=min_score,
             top_k=top_k,
-            relative_ratio=0.0 if len(distinct_sources) > 1 else self._default_relative_cutoff,
+            relative_ratio=0.0 if len(selection_sources) > 1 else self._default_relative_cutoff,
             min_keep=min(top_k, 4 if top_k <= 6 else 8),
         )
         if ranked_desc and self._neighbor_window > 0 and self._neighbor_max_anchors > 0:

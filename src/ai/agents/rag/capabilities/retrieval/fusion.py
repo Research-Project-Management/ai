@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Any, Final
 
@@ -9,6 +10,20 @@ from ai.shared.contracts.knowledge import KnowledgeHit
 
 _MIN_CHUNKS_PER_SCOPED_DOC: Final[int] = 2
 _MAX_MULTI_DOC_TOP_K: Final[int] = 16  # 16 * 384 ~= 6,144 tokens context budget
+_SOURCE_COMPARISON_CUES: Final[tuple[str, ...]] = (
+    "so sánh",
+    "đối chiếu",
+    "khác nhau",
+    "xung đột",
+    "mâu thuẫn",
+    "ghi đè",
+    "compare",
+    "comparison",
+    "conflict",
+    "override",
+    "reconcile",
+    "versus",
+)
 
 
 def _deduplicate_queries(primary: str, expanded: Sequence[str], *, limit: int = 4) -> list[str]:
@@ -23,6 +38,53 @@ def _deduplicate_queries(primary: str, expanded: Sequence[str], *, limit: int = 
             if len(ordered) >= limit:
                 break
     return ordered
+
+
+def _is_source_comparison_query(query: str) -> bool:
+    """Detect questions that require evidence from more than one source."""
+    normalized = " ".join(query.casefold().split())
+    return any(cue in normalized for cue in _SOURCE_COMPARISON_CUES)
+
+
+def _infer_source_diversity_ids(
+    candidates: Sequence[KnowledgeHit],
+    *,
+    query: str,
+    max_sources: int = 4,
+) -> tuple[str, ...]:
+    """Return leading source IDs for comparison queries without explicit source scope."""
+    if max_sources <= 1 or not _is_source_comparison_query(query):
+        return ()
+    first_seen: dict[str, int] = {}
+    source_hits: dict[str, list[KnowledgeHit]] = {}
+    for hit in candidates:
+        source_id = hit.source_id.strip()
+        if not source_id:
+            continue
+        first_seen.setdefault(source_id, len(first_seen))
+        source_hits.setdefault(source_id, []).append(hit)
+    if len(source_hits) <= 1:
+        return ()
+
+    query_terms = {
+        term
+        for term in re.findall(r"[\w-]+", query.casefold())
+        if len(term) >= 3
+        and term
+        not in {"các", "của", "cho", "được", "không", "nội", "tại", "the", "why"}
+    }
+
+    def source_rank(source_id: str) -> tuple[int, float, int]:
+        hits = source_hits[source_id]
+        source_text = " ".join(
+            f"{hit.source_id} {hit.title} {hit.content}" for hit in hits
+        ).casefold()
+        lexical_overlap = sum(term in source_text for term in query_terms)
+        best_score = max((float(hit.score) for hit in hits), default=0.0)
+        return (-lexical_overlap, -best_score, first_seen[source_id])
+
+    ordered = sorted(source_hits, key=source_rank)[:max_sources]
+    return tuple(ordered) if len(ordered) > 1 else ()
 
 
 def _fuse_rrf(
@@ -132,6 +194,8 @@ __all__ = [
     "_MIN_CHUNKS_PER_SCOPED_DOC",
     "_compute_effective_top_k",
     "_deduplicate_queries",
+    "_infer_source_diversity_ids",
+    "_is_source_comparison_query",
     "_fuse_rrf",
     "_select_rerank_pool",
 ]

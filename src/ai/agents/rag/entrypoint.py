@@ -31,6 +31,7 @@ from ai.shared.grounding.policy import (
     resolve_release_decision,
 )
 from ai.shared.llm.factory import ChatRunnable
+from ai.shared.resilience.deadline import remaining_seconds, with_deadline
 from ai.shared.workflow.turn import latest_query, recent_tail
 
 _LOGGER = logging.getLogger(__name__)
@@ -215,15 +216,20 @@ def build_rag_agent_definition(
             "attempt": 0,
         }
         try:
+            workflow_timeout = cfg.timeout_seconds
+            parent_remaining = remaining_seconds(run_config)
+            if parent_remaining is not None:
+                workflow_timeout = min(workflow_timeout, parent_remaining)
+            graph_config = with_deadline(run_config, workflow_timeout)
             result = await asyncio.wait_for(
-                graph.ainvoke(graph_input, config=run_config),
-                timeout=cfg.timeout_seconds,
+                graph.ainvoke(graph_input, config=graph_config),
+                timeout=workflow_timeout,
             )
         except TimeoutError:
             _LOGGER.warning(
                 "RAG workflow deadline exceeded for space=%s after %.1fs",
                 space_id,
-                cfg.timeout_seconds,
+                workflow_timeout,
             )
             return AgentResult(
                 agent=AGENT_NAME,

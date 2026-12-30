@@ -11,6 +11,7 @@ from ai.api.kernel.schemas import (
     AgentListResponse,
     ModelListResponse,
 )
+from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.llm.catalog import list_model_catalog
 from ai.shared.llm.pool_router import is_model_unhealthy
@@ -39,7 +40,10 @@ async def list_agents(
 @router.get("/models", response_model=ModelListResponse)
 async def list_models() -> ModelListResponse:
     """Return the platform-approved LLM Model Catalog whitelist, hiding unhealthy models."""
-    catalog = list_model_catalog()
+    configured_catalog = LLMConfig().model_catalog_json.strip()
+    catalog = list_model_catalog() if configured_catalog else [
+        model for model in list_model_catalog() if model.id == "auto"
+    ]
     healthy = [
         model
         for model in catalog

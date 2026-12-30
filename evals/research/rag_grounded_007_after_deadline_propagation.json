@@ -1,0 +1,121 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/rag_grounded_v1.jsonl",
+    "corpus": "evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "space_id": "rag-eval-63741088b4f4",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 1,
+    "pass_rate": 1.0,
+    "avg_latency_ms": 71717.13,
+    "indexed": [
+      {
+        "space_id": "rag-eval-63741088b4f4",
+        "source_type": "paper",
+        "source_id": "paper-attention",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-63741088b4f4",
+        "source_type": "paper",
+        "source_id": "paper-resnet",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-63741088b4f4",
+        "source_type": "paper",
+        "source_id": "paper-rag",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-63741088b4f4",
+        "source_type": "policy",
+        "source_id": "policy-research",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-63741088b4f4",
+        "source_type": "report",
+        "source_id": "report-evaluation",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-63741088b4f4",
+        "source_type": "note",
+        "source_id": "note-conflict",
+        "chunks_indexed": 1
+      }
+    ]
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "grounded_007",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 71717.13,
+      "content": "Lưu ý nội bộ không được tự động ghi đè evaluation report vì đây chỉ là ghi chú thử nghiệm sơ bộ, không có mã định danh tập dữ liệu và phải được xác minh trước khi thay thế báo cáo đánh giá đã có phiên bản [[cite:1]]. Hơn nữa, chính sách qu…",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "note-conflict",
+          "evidence_id": "note-conflict@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:cd39edb1eca64bca47d90fcd602c82cb2c7d557b8994d3c3123a5aaa8fa26493",
+          "ingestion_version": "c751a323129248a2b611e12af5486f87",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Conflicting Experimental Note",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Conflicting Experimental Note]\nAn internal pilot note reports that the prototype used 12 layers and achieved 91 percent accuracy. The note is preliminary, has no dataset identifier, and must not override the versioned evaluation report without verification."
+        },
+        {
+          "index": 3,
+          "source_id": "policy-research",
+          "evidence_id": "policy-research@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:b3c276957ab8300b759419ee35c84c6c43edc3df975f87f3bc7ce84bb5afe288",
+          "ingestion_version": "4bd5289186eb4b848a12950dc6939eb8",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Research Data Management Policy",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Research Data Management Policy]\nEvery study must identify its data owner, retention period, access level, and provenance. Sensitive data must not be copied into public datasets."
+        },
+        {
+          "index": 2,
+          "source_id": "report-evaluation",
+          "evidence_id": "report-evaluation@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:4f352aa06ec1178e2fe76a207a7dac37b4f5ad6811398c0784f2c6cfdb483d12",
+          "ingestion_version": "75d14dcf18534a25907f49b279b5b4aa",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Evaluation Protocol",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Evaluation Protocol]\nA benchmark report must separate retrieval metrics from generation metrics. Recall@k measures whether a relevant passage appears in the first k retrieved results. Mean reciprocal rank measures the reciprocal rank of the first relevant result."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3335,
+        "output_tokens": 4285,
+        "total_tokens": 7620,
+        "cached_tokens": 0,
+        "latency_ms": 71528.71
+      },
+      "error": null
+    }
+  ]
+}

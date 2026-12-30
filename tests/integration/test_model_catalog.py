@@ -65,7 +65,7 @@ def test_models_endpoint_requires_key_and_returns_catalog() -> None:
         res = client.get("/models", headers={"X-Internal-Key": "catalog-test-key"})
         assert res.status_code == 200
         models = res.json()["models"]
-        assert [m["id"] for m in models] == [entry.id for entry in DEFAULT_CATALOG]
+        assert [m["id"] for m in models] == ["auto"]
         assert models[0]["id"] == "auto"
         assert models[0]["is_default"] is True
         assert all("description" not in m for m in models)

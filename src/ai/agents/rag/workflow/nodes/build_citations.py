@@ -1,9 +1,11 @@
 """Build the shared citation output from grounded evidence."""
 
+import re
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
+from ai.agents.rag.capabilities.retrieval.fusion import _is_source_comparison_query
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.citations.markers import extract_cited_indices
 from ai.shared.contracts.citation_integrity import sanitize_citation_markers
@@ -14,6 +16,32 @@ from ai.shared.grounding.policy import (
     resolve_grounding_status,
     summarize_support_links,
 )
+
+_GENERIC_SOURCE_TERMS = frozenset({"source", "document", "paper", "report", "note"})
+
+
+def _comparison_source_evidence_ids(
+    *,
+    query: str,
+    answer: str,
+    evidence: list[Any],
+) -> set[str]:
+    """Find retrieved sources explicitly named by a multi-source question or answer."""
+    if not _is_source_comparison_query(query):
+        return set()
+    answer_context = f"{query} {answer}".casefold()
+    selected: set[str] = set()
+    for item in evidence:
+        source_id = str(item.locator.source_id or "").casefold()
+        title = str(item.title or "").casefold()
+        terms = {
+            term
+            for term in re.findall(r"[\w-]+", f"{source_id} {title}")
+            if len(term) >= 3 and term not in _GENERIC_SOURCE_TERMS
+        }
+        if terms and any(term in answer_context for term in terms):
+            selected.add(item.evidence_id)
+    return selected
 
 
 def build_citations_node():
@@ -44,6 +72,12 @@ def build_citations_node():
                 if is_citeable(link)
                 for evidence_id in link.evidence_ids
             }
+            comparison_source_ids = _comparison_source_evidence_ids(
+                query=str(state.get("standalone_query") or state.get("query") or ""),
+                answer=answer,
+                evidence=evidence,
+            )
+            supported_ids.update(comparison_source_ids)
             evidence_index_by_id = {
                 item.evidence_id: index for index, item in enumerate(evidence, start=1)
             }
@@ -71,6 +105,15 @@ def build_citations_node():
                     )
             answer = repaired_answer
             requested_indices = extract_cited_indices(answer, max_index=len(candidates))
+            comparison_indices = [
+                evidence_index_by_id[evidence_id]
+                for evidence_id in comparison_source_ids
+                if evidence_id in evidence_index_by_id
+                and evidence_index_by_id[evidence_id] not in requested_indices
+            ]
+            if comparison_indices:
+                answer = f"{answer.rstrip()} {''.join(f'[[cite:{index}]]' for index in comparison_indices)}"
+                requested_indices = extract_cited_indices(answer, max_index=len(candidates))
             citations = [
                 candidates[index - 1]
                 for index in requested_indices
