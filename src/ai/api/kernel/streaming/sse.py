@@ -38,8 +38,13 @@ from ai.shared.contracts.run_control import (
 from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.runtime import RuntimePhase
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
+from ai.shared.grounding.release import release_answer
 from ai.shared.llm.override import LLMOverride
-from ai.shared.output.response import assemble_error_response, compile_response
+from ai.shared.output.response import (
+    assemble_error_response,
+    compile_response,
+    resolve_response_outcome,
+)
 from ai.shared.resilience.concurrency import ConcurrencyPermit
 from ai.shared.resilience.deadline import remaining_seconds
 from ai.shared.resilience.metrics import ToolExecutionMetrics
@@ -326,11 +331,25 @@ async def _emit_completion_or_interrupt(
     )
     if revert_art is not None:
         artifacts = {**artifacts, "revertible_turn": revert_art}
+    content, citations, grounded = release_answer(
+        required=spec.grounding_required,
+        scope=spec.evidence_scope,
+        route=route,
+        content=translator.observed_text,
+        citations=citations,
+    )
+    if not grounded:
+        artifacts = {
+            **artifacts,
+            "answer_outcome": "insufficient",
+            "abstained": True,
+        }
+    outcome = resolve_response_outcome(status="completed", artifacts=artifacts)
     response = compile_response(
         status="completed",
-        content=translator.observed_text,
+        content=content,
         route=route,
-        outcome="completed",
+        outcome=outcome,
         citations=citations,
         artifacts=artifacts,
         trace_id=spec.trace_id,

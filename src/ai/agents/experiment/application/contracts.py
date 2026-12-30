@@ -273,7 +273,7 @@ class ExperimentToolRuntime:
         """Serialize mutable runtime caches, active entity IDs, and exported assets to state."""
         return {
             "effective_space_id": self.scope.effective_space_id,
-            "scope_type": self.scope.scope_type,
+            "space_type": self.scope.space_type,
             "space_id": self.scope.space_id,
             "selected_group_id": self.ui_context.selected_group_id,
             "active_experiment_id": self.active_experiment_id,

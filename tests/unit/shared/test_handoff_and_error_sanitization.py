@@ -267,9 +267,7 @@ async def test_redis_stream_close_retries_once_and_drains_over_100_tail_events()
             )
             return 1
 
-        async def xrange(
-            self, *_args: Any, **_kwargs: Any
-        ) -> list[tuple[str, dict[str, str]]]:
+        async def xrange(self, *_args: Any, **_kwargs: Any) -> list[tuple[str, dict[str, str]]]:
             return []
 
         async def xread(

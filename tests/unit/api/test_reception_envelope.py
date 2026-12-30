@@ -12,6 +12,7 @@ def test_reception_envelope_preserves_raw_and_normalized_request_context() -> No
     payload = ChatRequest(
         messages=[{"role": "user", "content": "  Find papers  "}],
         space_id="space-1",
+        space_type="personal",
         chat_id="chat-1",
         page_id="page-1",
         document_ids=["doc-1"],
@@ -20,7 +21,7 @@ def test_reception_envelope_preserves_raw_and_normalized_request_context() -> No
     )
     envelope = build_input_envelope(
         payload,
-        SpaceContext(space_id="space-1", chat_id="chat-1", page_id="page-1"),
+        SpaceContext(space_id="space-1", space_type="personal", chat_id="chat-1", page_id="page-1"),
         [HumanMessage(content="Find papers")],
         channel="chat_sync",
     )
@@ -36,11 +37,12 @@ def test_reception_envelope_marks_chat_without_id_as_stateless() -> None:
     payload = ChatRequest(
         messages=[{"role": "user", "content": "Hello"}],
         space_id="space-1",
+        space_type="personal",
         stateless=True,
     )
     envelope = build_input_envelope(
         payload,
-        SpaceContext(space_id="space-1", chat_id="stateless-1"),
+        SpaceContext(space_id="space-1", space_type="personal", chat_id="stateless-1"),
         [HumanMessage(content="Hello")],
         channel="chat",
     )
@@ -53,9 +55,12 @@ def test_graph_input_carries_reception_envelope() -> None:
     payload = ChatRequest(
         messages=[{"role": "user", "content": "Plan an experiment"}],
         space_id="space-1",
+        space_type="project",
         chat_id="chat-1",
     )
-    space = SpaceContext(space_id="space-1", chat_id="chat-1", trace_id="trace-1")
+    space = SpaceContext(
+        space_id="space-1", space_type="project", chat_id="chat-1", trace_id="trace-1"
+    )
     envelope = build_input_envelope(
         payload,
         space,

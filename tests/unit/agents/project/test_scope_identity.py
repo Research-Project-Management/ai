@@ -32,7 +32,9 @@ class _Projects:
                 return row
         raise RuntimeError("missing project")
 
-    async def list_members(self, project_id: str, *, limit: int = 50, **_kwargs: Any) -> list[ProjectMember]:
+    async def list_members(
+        self, project_id: str, *, limit: int = 50, **_kwargs: Any
+    ) -> list[ProjectMember]:
         del limit
         self.member_args.append(project_id)
         return [ProjectMember(user_id="u1", name="User One")]
@@ -89,10 +91,11 @@ async def test_missing_space_mapping_never_falls_back_to_project_id() -> None:
 def test_request_context_cannot_override_verified_space_scope() -> None:
     payload = ChatRequest(
         space_id="space-1",
+        space_type="project",
         messages=[{"role": "user", "content": "hello"}],
         context={"space_id": "project-1"},
     )
-    context = SpaceContext(space_id="space-1", chat_id="chat-1")
+    context = SpaceContext(space_id="space-1", space_type="project", chat_id="chat-1")
 
     graph_input = build_chat_graph_input(payload, context, [], {})
 

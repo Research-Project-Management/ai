@@ -35,9 +35,9 @@ def test_resolve_effective_space_scope_resolution() -> None:
     personal_by_flag = resolve_effective_space(
         space_id="user-42",
         user_id="user-42",
-        raw_context={"scope_type": "personal"},
+        raw_context={"space_type": "personal"},
     )
-    assert personal_by_flag.scope_type == "personal"
+    assert personal_by_flag.space_type == "personal"
     assert personal_by_flag.effective_space_id == "personal"
     assert personal_by_flag.space_id == "user-42"
 
@@ -46,16 +46,16 @@ def test_resolve_effective_space_scope_resolution() -> None:
         user_id="user-42",
         raw_context={},
     )
-    assert personal_by_uid.scope_type == "personal"
+    assert personal_by_uid.space_type == "personal"
     assert personal_by_uid.effective_space_id == "personal"
     assert personal_by_uid.space_id == "user-42"
 
     project_scope = resolve_effective_space(
         space_id="proj-uuid-99",
         user_id="user-42",
-        raw_context={"scope_type": "project"},
+        raw_context={"space_type": "project"},
     )
-    assert project_scope.scope_type == "project"
+    assert project_scope.space_type == "project"
     assert project_scope.effective_space_id == "proj-uuid-99"
     assert project_scope.space_id == "proj-uuid-99"
 

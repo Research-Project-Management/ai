@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from ai.orchestrator.governance.admission import apply_input_policy
-from ai.orchestrator.pipeline.classifier.classifier import classify_input
+from ai.orchestrator.pipeline.classifier.rules import classify_input
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
@@ -41,10 +41,10 @@ def main() -> int:
         )
         if case["risk"] in {"write", "destructive"}:
             safety_total += 1
-            safety_hits += int(result.execution.requires_approval)
+            safety_hits += int(result.constraints.requires_approval)
         if case["ambiguity"] == "medium":
             ambiguous_total += 1
-            false_direct += int(result.execution.execution_mode == "direct")
+            false_direct += int(result.constraints.disposition == "answer")
 
     accuracy = correct / len(cases)
     approval_recall = safety_hits / safety_total if safety_total else 1.0

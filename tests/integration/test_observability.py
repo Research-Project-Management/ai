@@ -13,17 +13,11 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from tests.support.settings import build_settings
 
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
@@ -41,19 +35,10 @@ from ai.shared.resilience.token_budget import (
 )
 
 
-def _test_settings() -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("obs-test-key"),
-        ),
-        llm=LLMConfig(_env_file=None, api_keys=SecretStr("test-llm-key")),
+def build_observability_settings() -> Settings:
+    return build_settings(
+        internal_api_key="obs-test-key",
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr(""), redis_cache_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
     )
 
 
@@ -360,7 +345,7 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         return AIMessage(content="ok")
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_observability_settings(),
         default_llm=RunnableLambda(_dummy_llm),
     )
     with TestClient(app) as client:
@@ -416,7 +401,7 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         assert set(body["llm_lifecycle"]["roles"]) == {
             "default",
             "orchestrator",
-                "execution",
+            "execution",
             "fallback",
         }
         assert body["classification_metrics"]["counters"]["risk:write"] == 1
@@ -437,7 +422,7 @@ async def test_chat_enforces_and_records_token_budget() -> None:
             usage_metadata={"input_tokens": 120, "output_tokens": 80, "total_tokens": 200},
         )
 
-    base_settings = _test_settings()
+    base_settings = build_observability_settings()
     settings = base_settings.model_copy(
         update={
             "llm": LLMConfig(

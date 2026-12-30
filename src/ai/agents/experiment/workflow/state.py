@@ -16,7 +16,7 @@ class ExperimentState(TypedDict, total=False):
     peer_findings: list[dict[str, Any]]
     space_id: str
     effective_space_id: str
-    scope_type: str
+    space_type: str
     user_id: str
     selected_group_id: str | None
     active_experiment_id: str | None

@@ -450,9 +450,9 @@ async def test_library_write_tools_record_collection_and_note_undos() -> None:
 
     gateway = cast(LibraryGateway, SimpleNamespace(write=_FakeLibWrite()))
 
-    project_scope = LibraryScope(user_id="usr-1", space_id="sp-99", scope_type="project")
+    project_scope = LibraryScope(user_id="usr-1", space_id="sp-99", space_type="project")
 
-    personal_scope = LibraryScope(user_id="usr-1", space_id="personal", scope_type="personal")
+    personal_scope = LibraryScope(user_id="usr-1", space_id="personal", space_type="personal")
 
     journal = MemoryJournal()
 

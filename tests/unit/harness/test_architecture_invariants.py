@@ -428,7 +428,9 @@ async def test_pre_routing_skips_supervisor_llm_on_unauthorized_and_web_fallback
         )
 
     fallback_graph = build_root_graph(
-        default_llm=RunnableLambda(lambda _: AIMessage(content="Combined fallback [[cite:1]] [[cite:9]].")),
+        default_llm=RunnableLambda(
+            lambda _: AIMessage(content="Combined fallback [[cite:1]] [[cite:9]].")
+        ),
         orchestrator_llm=RunnableLambda(_counting_router),
         registry=AgentRegistry(
             [

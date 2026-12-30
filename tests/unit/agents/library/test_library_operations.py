@@ -36,19 +36,19 @@ from ai.shared.workflow.plan import ToolAgentConfig
 
 def test_library_route_uses_spaces_personal_library_prefix_for_personal_scopes() -> None:
     assert (
-        library_route(LibraryScope(space_id="", scope_type="personal"), "/items")
+        library_route(LibraryScope(space_id="", space_type="personal"), "/items")
         == "/api/v1/spaces/personal/library/items"
     )
     assert (
-        library_route(LibraryScope(space_id="personal", scope_type="auto"), "search")
+        library_route(LibraryScope(space_id="personal", space_type="personal"), "search")
         == "/api/v1/spaces/personal/library/search"
     )
     assert (
-        library_route(LibraryScope(space_id="u-42", user_id="u-42", scope_type="auto"), "notes")
+        library_route(LibraryScope(space_id="u-42", user_id="u-42", space_type="personal"), "notes")
         == "/api/v1/spaces/personal/library/notes"
     )
     assert (
-        library_route(LibraryScope(space_id="proj-9", scope_type="project"), "items")
+        library_route(LibraryScope(space_id="proj-9", space_type="project"), "items")
         == "/api/v1/spaces/proj-9/library/items"
     )
 
@@ -95,7 +95,7 @@ async def test_library_reader_unwraps_related_items_and_target_fields() -> None:
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         gw = HttpLibraryGateway(base_url="http://backend.local", http_client=client)
-        scope = LibraryScope(space_id="u1", user_id="u1", scope_type="personal")
+        scope = LibraryScope(space_id="u1", user_id="u1", space_type="personal")
         with bind_delegation_token("lib-jwt"):
             # Default GetItemArgs has include_annotations=False -> MUST NOT call /annotations
             res_default = await _handle_get_item(gw, scope, GetItemArgs(item_id="item-1"))
@@ -139,7 +139,7 @@ async def test_search_items_allows_limit_up_to_25() -> None:
         with bind_delegation_token("lib-jwt"):
             res = await _handle_search_items(
                 gw,
-                LibraryScope(space_id="proj-1", scope_type="project"),
+                LibraryScope(space_id="proj-1", space_type="project"),
                 SearchItemsArgs(limit=25),
             )
     assert res.status == "ok"
@@ -197,7 +197,7 @@ async def test_organize_item_merges_existing_tags_and_records_undo() -> None:
     with bind_turn_journal(journal, space_id="proj-1", trace_id="trace-lib-1"):
         res = await _handle_organize_item(
             cast(LibraryGateway, _FakeLibGw()),
-            LibraryScope(space_id="proj-1", scope_type="project"),
+            LibraryScope(space_id="proj-1", space_type="project"),
             OrganizeItemArgs(item_id="item-1", tags=["rag", "Transformers"]),
         )
 
@@ -272,7 +272,7 @@ async def test_application_rejects_invalid_lifecycle_transition_before_write() -
         gateway=cast(LibraryGateway, _StateGateway()), tool_registry=registry
     ).invoke_tool(
         spec,
-        {"space_id": "u-1", "user_id": "u-1", "scope_type": "personal"},
+        {"space_id": "u-1", "user_id": "u-1", "space_type": "personal"},
         spec.args_schema(item_ids=["item-1"]),
     )
 

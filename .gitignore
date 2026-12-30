@@ -7,6 +7,8 @@ build/
 .venv/
 venv/
 .pytest_cache/
+.pytest_tmp_cache/
+.pytest-runtime-temp*/
 .ruff_cache/
 .cache/
 .tmp/

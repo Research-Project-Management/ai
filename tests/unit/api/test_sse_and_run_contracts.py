@@ -14,6 +14,7 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 from qdrant_client.http.exceptions import ResponseHandlingException
 from redis.exceptions import RedisError
+from tests.support.settings import build_settings
 
 from ai.api.kernel.admission.context import (
     bind_run_context,
@@ -28,15 +29,8 @@ from ai.api.kernel.admission.limits import (
 from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
 from ai.api.kernel.streaming.sse import RunSpec
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.config.token_budget import TokenBudgetConfig
 from ai.shared.contracts.run_control import LeaseUnavailableError, RunUsage
@@ -49,12 +43,9 @@ from ai.shared.resilience.mutations import build_revert_artifact
 from ai.shared.resilience.token_budget import InMemoryTokenBudget, create_token_budget
 
 
-def _test_settings(*, token_budget_enabled: bool = True, max_tokens: int = 500_000) -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
+def build_sse_settings(*, token_budget_enabled: bool = True, max_tokens: int = 500_000) -> Settings:
+    return build_settings(
+        internal_api_key="test-key",
         llm=LLMConfig(api_keys=SecretStr("sk-platform"), model="gemini-2.5-flash"),
         token_budget=TokenBudgetConfig(
             enabled=token_budget_enabled,
@@ -62,11 +53,6 @@ def _test_settings(*, token_budget_enabled: bool = True, max_tokens: int = 500_0
             window_seconds=3600,
         ),
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_ws_a"),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
     )
 
 
@@ -140,7 +126,7 @@ async def test_redis_stream_start_run_failure_returns_503_and_releases_slots() -
 def test_runs_slash_command_acquires_thread_lease_and_threads_503_on_lease_outage() -> None:
     leases = MemoryLeaseStore(ttl_seconds=30.0)
     app = create_app(
-        settings=_test_settings(),
+        settings=build_sse_settings(),
         default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
         thread_leases=leases,
     )
@@ -153,6 +139,7 @@ def test_runs_slash_command_acquires_thread_lease_and_threads_503_on_lease_outag
                 headers=headers,
                 json={
                     "space_id": "sp-1",
+                    "space_type": "project",
                     "chat_id": "chat-busy",
                     "messages": [{"role": "user", "content": "/remember"}],
                 },
@@ -166,6 +153,7 @@ def test_runs_slash_command_acquires_thread_lease_and_threads_503_on_lease_outag
             headers=headers,
             json={
                 "space_id": "sp-1",
+                "space_type": "project",
                 "chat_id": "chat-busy",
                 "messages": [{"role": "user", "content": "/remember"}],
             },
@@ -179,7 +167,7 @@ def test_runs_slash_command_acquires_thread_lease_and_threads_503_on_lease_outag
             raise LeaseUnavailableError("redis lease store down")
 
     app_503 = create_app(
-        settings=_test_settings(),
+        settings=build_sse_settings(),
         default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
         thread_leases=cast(Any, _UnavailableLeases()),
     )
@@ -218,7 +206,7 @@ def test_knowledge_endpoints_translate_qdrant_errors_to_503() -> None:
             raise ResponseHandlingException(OSError("qdrant down"))
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_sse_settings(),
         default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
     )
     app.dependency_overrides[get_knowledge_store] = _DownKnowledgeStore

@@ -135,6 +135,7 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
             "unresolved_questions": failed_harvest.unresolved_questions,
         },
     )
+
     async def _noop_handler(state: Any, _config: Any) -> Any:
         return state
 
@@ -378,7 +379,8 @@ async def test_level2_post_turn_corpus_invalidation_and_background_compaction() 
         async def compact(self, messages: Any, **_kwargs: Any) -> SessionSummary | None:
             return SessionSummary(text=f"Compacted {len(messages)} msgs", compacted_count=1)
 
-    graph = build_root_graph(registry=AgentRegistry(),
+    graph = build_root_graph(
+        registry=AgentRegistry(),
         default_llm=RunnableLambda(lambda _: AIMessage(content="Hello!")),
         checkpointer=MemorySaver(),
     )

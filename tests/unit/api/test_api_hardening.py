@@ -18,6 +18,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.types import interrupt
 from pydantic import SecretStr
+from tests.support.settings import build_settings
 from tests.support.wire import chat_view
 
 from ai.api.domains.conversation import threads
@@ -25,16 +26,8 @@ from ai.api.kernel.admission.dependencies import get_mutation_journal
 from ai.api.kernel.admission.security import verify_internal_key
 from ai.api.kernel.streaming.sse import stream_graph_events
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -45,29 +38,17 @@ from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
 from ai.shared.resilience.token_budget import InMemoryTokenBudget
 
 
-def _test_settings(*, internal_api_key: str = "test-key") -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr(internal_api_key),
-        ),
-        llm=LLMConfig(
-            base_url="https://api.platform.example/v1",
-            api_key=SecretStr("sk-platform"),
-            model="gemini-2.5-flash",
-        ),
-        embedding=EmbeddingConfig(dimensions=64, collection_name="test_api_kb"),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
-    )
-
-
 def test_verify_internal_key_strips_whitespace_in_secret() -> None:
     app = create_app(
-        settings=_test_settings(internal_api_key="  padded-secret-key\n"),
+        settings=build_settings(
+            internal_api_key="  padded-secret-key\n",
+            llm=LLMConfig(
+                base_url="https://api.platform.example/v1",
+                api_key=SecretStr("sk-platform"),
+                model="gemini-2.5-flash",
+            ),
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_api_kb"),
+        ),
         default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
     )
     with TestClient(app) as client:
@@ -91,7 +72,15 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
         return AIMessage(content=f"a{len(seen_turn_histories)}")
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_settings(
+            internal_api_key="test-key",
+            llm=LLMConfig(
+                base_url="https://api.platform.example/v1",
+                api_key=SecretStr("sk-platform"),
+                model="gemini-2.5-flash",
+            ),
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_api_kb"),
+        ),
         default_llm=RunnableLambda(_recording_llm),
     )
     headers = {"X-Internal-Key": "test-key"}
@@ -101,6 +90,7 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
             headers=headers,
             json={
                 "space_id": "sp-1",
+                "space_type": "project",
                 "chat_id": "th-linear",
                 "intent_hint": "answer",
                 "messages": [{"role": "user", "content": "u1"}],
@@ -115,6 +105,7 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
             headers=headers,
             json={
                 "space_id": "sp-1",
+                "space_type": "project",
                 "chat_id": "th-linear",
                 "intent_hint": "answer",
                 "messages": [
@@ -137,6 +128,7 @@ def test_stateful_multi_turn_deduplicates_history_and_stateless_keeps_all() -> N
             headers=headers,
             json={
                 "space_id": "sp-1",
+                "space_type": "project",
                 "stateless": True,
                 "intent_hint": "answer",
                 "messages": [
@@ -165,7 +157,15 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
         [AgentDefinition(name="ops_agent", description="Ops", handler=_hitl_agent)]
     )
     app = create_app(
-        settings=_test_settings(),
+        settings=build_settings(
+            internal_api_key="test-key",
+            llm=LLMConfig(
+                base_url="https://api.platform.example/v1",
+                api_key=SecretStr("sk-platform"),
+                model="gemini-2.5-flash",
+            ),
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_api_kb"),
+        ),
         default_llm=RunnableLambda(lambda _: AIMessage(content="ok")),
         registry=registry,
     )
@@ -195,6 +195,7 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
             headers=headers,
             json={
                 "space_id": "sp-byok",
+                "space_type": "project",
                 "chat_id": "ch-byok-resume",
                 "intent_hint": "ops_agent",
                 "messages": [{"role": "user", "content": "run op"}],
@@ -210,6 +211,7 @@ def test_resume_request_preserves_byok_and_catalog_model_override() -> None:
             json={
                 "decision": "approved",
                 "space_id": "sp-byok",
+                "space_type": "project",
                 "chat_id": "ch-byok-resume",
                 "context": byok_ctx,
             },
@@ -335,7 +337,7 @@ async def test_detached_run_entrypoint_attaches_chat_deadline(
     from ai.shared.resilience.deadline import deadline_from_config
 
     prepared = PreparedRun(
-        space=SpaceContext(space_id="sp-deadline", chat_id="chat-deadline"),
+        space=SpaceContext(space_id="sp-deadline", space_type="project", chat_id="chat-deadline"),
         limit_result=RateLimitResult(allowed=True, limit=10, remaining=9, reset_after_seconds=1),
         run_config={"configurable": {}},
         llm_override=None,

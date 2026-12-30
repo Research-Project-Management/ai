@@ -87,6 +87,7 @@ def build_chat_graph_input(
     # Scope comes from verified SpaceContext/configurable state. A body field
     # named `space_id` may be a legacy project_id and is not trusted here.
     merged_context.pop("space_id", None)
+    merged_context.pop("space_type", None)
     if space.page_id is not None and "page_id" not in merged_context:
         merged_context["page_id"] = space.page_id
     if space.document_ids and "document_ids" not in merged_context:

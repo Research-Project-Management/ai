@@ -12,6 +12,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr, ValidationError
+from tests.support.settings import build_settings
 from tests.support.wire import chat_view
 
 from ai.agents.web_search.capabilities.fetch.client_stage import (
@@ -70,34 +71,10 @@ from ai.agents.web_search.workflow.contracts import (
 from ai.agents.web_search.workflow.graph import build_web_search_subgraph
 from ai.composition.bootstrap import RuntimeOverrides
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
-from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.config.web_search import WebSearchConfig
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.cache import InMemoryToolCache
 from ai.shared.retrieval.ordering import edge_priority_reorder
-
-
-def _test_settings() -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
-    )
 
 
 def test_single_root_init_convention_for_web_search() -> None:
@@ -646,7 +623,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
         allow_remote=False,
     )
     app = create_app(
-        settings=_test_settings(),
+        settings=build_settings(internal_api_key="test-key"),
         overrides=RuntimeOverrides(
             default_llm=stub,
             orchestrator_llm=stub,
@@ -669,6 +646,7 @@ def test_web_search_api_discovery_domain_scope_and_client_ip_chat_routing() -> N
             json={
                 "messages": [{"role": "user", "content": "PyTorch compiler speedup bao nhiêu?"}],
                 "space_id": "s-web",
+                    "space_type": "personal",
                 "chat_id": "ws-chat-1",
                 "intent_hint": "web_search_agent",
                 "context": {

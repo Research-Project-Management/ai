@@ -18,7 +18,8 @@ from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import RunnableLambda
-from pydantic import SecretStr
+from tests.support.settings import build_settings
+from tests.support.sse import parse_sse
 from tests.support.wire import chat_view
 
 from ai.agents.editor.adapters.gateway.contracts import (
@@ -46,35 +47,18 @@ from ai.agents.editor.domain.patching.validator import validate_patched_latex
 from ai.agents.editor.module import build_editor_module
 from ai.main import create_app
 from ai.shared.config.agents import EditorConfig
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
-from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.auth import bind_delegation_token, get_delegation_token
 from ai.shared.llm.factory import ChatRunnable
 
 
-def _test_settings(*, hitl_policy: Literal["all_writes", "readonly"] = "all_writes") -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+def build_editor_settings(*, hitl_policy: Literal["all_writes", "readonly"] = "all_writes") -> Settings:
+    return build_settings(
+        internal_api_key="test-key",
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         editor=EditorConfig(hitl_policy=hitl_policy),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
     )
 
 
@@ -497,23 +481,6 @@ class InMemoryFakeEditorGateway:
         return payload
 
 
-def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, Any]]]:
-    events: list[tuple[str, dict[str, Any]]] = []
-    for frame in raw_body.strip().split("\n\n"):
-        if not frame.strip():
-            continue
-        event_name = ""
-        data_raw = ""
-        for line in frame.splitlines():
-            if line.startswith("event: "):
-                event_name = line[7:].strip()
-            elif line.startswith("data: "):
-                data_raw = line[6:].strip()
-        if event_name and data_raw:
-            events.append((event_name, json.loads(data_raw)))
-    return events
-
-
 def test_context_preamble_viewport_and_error_normalization() -> None:
     many_lines = [
         "\\documentclass[11pt]{article}",
@@ -825,7 +792,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
     )
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_editor_settings(),
         default_llm=agent_stub,
         execution_llm=agent_stub,
         orchestrator_llm=router_stub,
@@ -848,7 +815,7 @@ def test_editor_agent_self_corrects_and_streams_patch_artifact() -> None:
             },
         )
     assert res.status_code == 200
-    parsed = _parse_sse(res.text)
+    parsed = parse_sse(res.text)
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
     assert "".join(deltas) == "Proposed citation patch ready."
 
@@ -928,7 +895,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
     synth_llm = _scripted_llm(["Added booktabs using peer library findings."])
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_editor_settings(),
         default_llm=synth_llm,
         execution_llm=synth_llm,
         registry=registry,
@@ -958,7 +925,7 @@ def test_editor_agent_sync_and_peer_handoff() -> None:
 
 
 def test_default_bootstrap_registers_editor_agent_and_slice_isolation() -> None:
-    app = create_app(settings=_test_settings(), default_llm=_scripted_llm(["ok"]))
+    app = create_app(settings=build_editor_settings(), default_llm=_scripted_llm(["ok"]))
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers={"X-Internal-Key": "test-key"})
     assert agents_res.status_code == 200
@@ -1182,7 +1149,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
     )
     approve_mod = build_editor_module(llm=approve_llm, gateway=approve_gw)
     approve_app = create_app(
-        settings=_test_settings(),
+        settings=build_editor_settings(),
         default_llm=approve_llm,
         registry=AgentRegistry([approve_mod.agent_definition]),
         editor_gateway=approve_gw,
@@ -1249,7 +1216,7 @@ def test_editor_agent_hitl_resolve_citation_approve_and_reject_via_fastapi() -> 
     )
     reject_mod = build_editor_module(llm=reject_llm, gateway=reject_gw)
     reject_app = create_app(
-        settings=_test_settings(),
+        settings=build_editor_settings(),
         default_llm=reject_llm,
         registry=AgentRegistry([reject_mod.agent_definition]),
         editor_gateway=reject_gw,
@@ -1336,7 +1303,7 @@ def test_editor_agent_scan_citation_gaps_and_create_review_suggestion_coordinate
     )
     mod = build_editor_module(llm=llm, gateway=gw)
     app = create_app(
-        settings=_test_settings(),
+        settings=build_editor_settings(),
         default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
         editor_gateway=gw,
@@ -1520,7 +1487,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
     )
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_editor_settings(),
         default_llm=agent_stub,
         execution_llm=agent_stub,
         orchestrator_llm=router_stub,
@@ -1543,7 +1510,7 @@ def test_editor_agent_streams_live_tool_and_patch_preview_events_before_text() -
             },
         )
     assert res.status_code == 200
-    parsed = _parse_sse(res.text)
+    parsed = parse_sse(res.text)
     event_names = [name for name, _ in parsed]
 
     called_tools = [data["tool"] for name, data in parsed if name == "tool.called"]

@@ -69,24 +69,24 @@ def resolve_effective_space(
     clean_user = str(user_id or ctx.get("user_id") or "").strip()
     clean_space = str(space_id or ctx.get("space_id") or "").strip()
 
-    explicit_scope = str(exp_map.get("scope") or ctx.get("scope_type") or "").strip().lower()
-    if explicit_scope == "personal":
+    explicit_space_type = str(exp_map.get("space_type") or ctx.get("space_type") or "").strip().lower()
+    if explicit_space_type == "personal":
         return ExperimentScope(
             space_id=clean_space or "personal",
             effective_space_id="personal",
-            scope_type="personal",
+            space_type="personal",
             user_id=clean_user,
         )
 
     if (
         not clean_space
         or clean_space.lower() == "personal"
-        or (clean_user and clean_space == clean_user and explicit_scope != "project")
+        or (clean_user and clean_space == clean_user and explicit_space_type != "project")
     ):
         return ExperimentScope(
             space_id=clean_space or "personal",
             effective_space_id="personal",
-            scope_type="personal",
+            space_type="personal",
             user_id=clean_user,
         )
 
@@ -94,17 +94,17 @@ def resolve_effective_space(
         return ExperimentScope(
             space_id=clean_space,
             effective_space_id=clean_space,
-            scope_type="project",
+            space_type="project",
             user_id=clean_user,
         )
 
     inferred_type: ExperimentScopeType = (
-        "project" if explicit_scope == "project" or clean_space else "personal"
+        "project" if explicit_space_type == "project" or clean_space else "personal"
     )
     return ExperimentScope(
         space_id=clean_space,
         effective_space_id=clean_space,
-        scope_type=inferred_type,
+        space_type=inferred_type,
         user_id=clean_user,
     )
 
@@ -239,7 +239,7 @@ def format_experiment_context_snapshot(snapshot: ExperimentContextSnapshot) -> s
     scope = snapshot.scope
     ui = snapshot.ui_context
     lines: list[str] = [
-        f"Space: `{scope.effective_space_id}` (mode: `{scope.scope_type}`)",
+        f"Space: `{scope.effective_space_id}` (type: `{scope.space_type}`)",
     ]
     ui_bits: list[str] = []
     if ui.active_view:

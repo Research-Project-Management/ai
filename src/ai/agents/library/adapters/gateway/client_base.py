@@ -11,7 +11,7 @@ _PERSONAL_SENTINELS: Final[frozenset[str]] = frozenset({"personal", "me", "user"
 
 
 def _is_personal_scope(scope: LibraryScope) -> bool:
-    match scope.scope_type:
+    match scope.space_type:
         case "personal":
             return True
         case "project":
@@ -25,7 +25,7 @@ def _is_personal_scope(scope: LibraryScope) -> bool:
             user_id = scope.user_id.strip()
             return bool(user_id and space == user_id)
         case _:
-            assert_never(scope.scope_type)
+            assert_never(scope.space_type)
 
 
 def library_route(scope: LibraryScope, suffix: str) -> str:

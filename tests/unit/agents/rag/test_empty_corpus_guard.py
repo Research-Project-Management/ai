@@ -41,7 +41,9 @@ async def test_rag_fails_fast_when_authoritative_corpus_is_empty() -> None:
 
 
 @pytest.mark.asyncio
-async def test_rag_propagates_bounded_workflow_deadline_to_graph(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_rag_propagates_bounded_workflow_deadline_to_graph(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     captured: dict[str, Any] = {}
 
     class _Graph:

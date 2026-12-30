@@ -15,8 +15,7 @@ def _registry(*names: AgentName) -> AgentRegistry:
         return {}
 
     return AgentRegistry(
-        AgentDefinition(name=name.value, description=name.value, handler=_handler)
-        for name in names
+        AgentDefinition(name=name.value, description=name.value, handler=_handler) for name in names
     )
 
 

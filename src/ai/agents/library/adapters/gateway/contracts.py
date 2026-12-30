@@ -21,11 +21,11 @@ class LibraryScope(BaseModel):
 
     space_id: str = ""
     user_id: str = ""
-    scope_type: Literal["auto", "personal", "project"] = "auto"
+    space_type: Literal["personal", "project"]
 
     @model_validator(mode="after")
     def _validate_project_space_id(self) -> Self:
-        if self.scope_type == "project" and not self.space_id.strip():
+        if self.space_type == "project" and not self.space_id.strip():
             raise ValueError("Project LibraryScope requires a non-empty space_id")
         return self
 

@@ -53,7 +53,7 @@ class ExperimentScope(BaseModel):
 
     space_id: str = ""
     effective_space_id: str = "personal"
-    scope_type: ExperimentScopeType = "personal"
+    space_type: ExperimentScopeType = "personal"
     user_id: str = ""
 
 

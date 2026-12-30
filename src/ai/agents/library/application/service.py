@@ -24,12 +24,12 @@ from ai.agents.library.domain.lifecycle import (
 from ai.shared.resilience.mutations import ensure_turn_mutation_recorded
 
 
-def _coerce_scope_type(raw_scope_type: Any) -> Literal["auto", "personal", "project"]:
-    if raw_scope_type == "personal":
+def _coerce_space_type(raw_space_type: Any) -> Literal["personal", "project"]:
+    if raw_space_type == "personal":
         return "personal"
-    if raw_scope_type == "project":
+    if raw_space_type == "project":
         return "project"
-    return "auto"
+    raise ValueError("AI Library requires a verified space_type")
 
 
 class LibraryApplication:
@@ -51,7 +51,7 @@ class LibraryApplication:
         return LibraryScope(
             space_id=str(state.get("space_id") or ""),
             user_id=str(state.get("user_id") or ""),
-            scope_type=_coerce_scope_type(state.get("scope_type")),
+            space_type=_coerce_space_type(state.get("space_type")),
         )
 
     async def invoke_tool(

@@ -531,7 +531,9 @@ async def test_completion_verifier_catches_unexecuted_planned_specialist_and_rep
             )
 
         graph = build_root_graph(
-            default_llm=RunnableLambda(lambda _: AIMessage(content=f"Summary {cite1} and task created.")),
+            default_llm=RunnableLambda(
+                lambda _: AIMessage(content=f"Summary {cite1} and task created.")
+            ),
             orchestrator_llm=RunnableLambda(_router),
             registry=AgentRegistry(
                 [

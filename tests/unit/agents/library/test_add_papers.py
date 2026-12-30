@@ -50,7 +50,7 @@ class _FakeGateway:
 
 async def test_add_papers_deduplicates_and_isolates_partial_failures() -> None:
     gw = _FakeGateway()
-    scope = LibraryScope(space_id="sp-1")
+    scope = LibraryScope(space_id="sp-1", space_type="personal")
     args = AddPapersArgs(
         collection_id="col-ref",
         items=[

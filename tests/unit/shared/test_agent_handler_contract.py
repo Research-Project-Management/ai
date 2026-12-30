@@ -11,29 +11,21 @@ from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.workflow.state import WorkflowState
 
 
-async def _async_handler(
-    state: WorkflowState, config: RunnableConfig
-) -> dict[str, object]:
+async def _async_handler(state: WorkflowState, config: RunnableConfig) -> dict[str, object]:
     return {"state": dict(state), "config": dict(config)}
 
 
-def _sync_handler(
-    state: WorkflowState, config: RunnableConfig
-) -> dict[str, object]:
+def _sync_handler(state: WorkflowState, config: RunnableConfig) -> dict[str, object]:
     return {"state": dict(state), "config": dict(config)}
 
 
 class _AsyncRunnable:
-    async def ainvoke(
-        self, input: WorkflowState, *, config: RunnableConfig
-    ) -> dict[str, object]:
+    async def ainvoke(self, input: WorkflowState, *, config: RunnableConfig) -> dict[str, object]:
         return {"input": dict(input), "config": dict(config)}
 
 
 class _SyncRunnable:
-    def ainvoke(
-        self, input: WorkflowState, *, config: RunnableConfig
-    ) -> dict[str, object]:
+    def ainvoke(self, input: WorkflowState, *, config: RunnableConfig) -> dict[str, object]:
         return {"input": dict(input), "config": dict(config)}
 
 

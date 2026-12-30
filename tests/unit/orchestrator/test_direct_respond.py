@@ -194,7 +194,9 @@ async def test_direct_runs_llm_for_non_blocking_clarify_and_blocks_missing_slots
 
     # Without a user-facing question the model answers instead of leaking the internal reason.
     unanswered = blocking.model_copy(
-        update={"constraints": blocking.constraints.model_copy(update={"clarification_question": None})}
+        update={
+            "constraints": blocking.constraints.model_copy(update={"clarification_question": None})
+        }
     )
     res_fallback = await nodes.answer(
         {

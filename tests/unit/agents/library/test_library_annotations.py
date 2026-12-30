@@ -16,7 +16,7 @@ from ai.shared.gateway.transport import BackendTransport
 @pytest.mark.asyncio
 async def test_library_reader_get_item_fetches_pdf_annotations() -> None:
     def _handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/v1/spaces/space-1/library/items/item-1":
+        if request.url.path == "/api/v1/spaces/personal/library/items/item-1":
             return httpx.Response(
                 200,
                 json={
@@ -26,11 +26,11 @@ async def test_library_reader_get_item_fetches_pdf_annotations() -> None:
                     "attachments": [{"id": "att-pdf-1", "mimeType": "application/pdf"}],
                 },
             )
-        if request.url.path == "/api/v1/spaces/space-1/library/notes":
+        if request.url.path == "/api/v1/spaces/personal/library/notes":
             return httpx.Response(200, json={"notes": []})
-        if request.url.path == "/api/v1/spaces/space-1/library/items/item-1/relations":
+        if request.url.path == "/api/v1/spaces/personal/library/items/item-1/relations":
             return httpx.Response(200, json=[])
-        if request.url.path == "/api/v1/spaces/space-1/library/attachments/att-pdf-1/annotations":
+        if request.url.path == "/api/v1/spaces/personal/library/attachments/att-pdf-1/annotations":
             return httpx.Response(
                 200,
                 json={
@@ -57,7 +57,9 @@ async def test_library_reader_get_item_fetches_pdf_annotations() -> None:
             token_provider=lambda: "jwt",
         )
         reader = LibraryReader(transport)
-        detail = await reader.get_item(LibraryScope(space_id="space-1"), "item-1")
+        detail = await reader.get_item(
+            LibraryScope(space_id="space-1", space_type="personal"), "item-1"
+        )
         assert detail.attachment_count == 1
         assert len(detail.annotations) == 1
         assert detail.annotations[0].page_index == 2

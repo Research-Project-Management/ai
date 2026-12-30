@@ -9,44 +9,27 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import SecretStr
+from tests.support.settings import build_settings
 from tests.support.wire import chat_view
 
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.interaction import ClarificationQuestion, QuestionOption
 from ai.shared.workflow.interaction import _parse_clarification_answers
 
+TEST_SETTINGS = build_settings(
+    internal_api_key="test-key",
+    llm=LLMConfig(
+        base_url="https://api.platform.example/v1",
+        api_key=SecretStr("sk-platform"),
+        model="gemini-2.5-flash",
+    ),
+    embedding=EmbeddingConfig(dimensions=64, collection_name="test_blackbox_kb"),
+)
+
 HEADERS = {"X-Internal-Key": "test-key"}
-
-
-def _test_settings() -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(
-            base_url="https://api.platform.example/v1",
-            api_key=SecretStr("sk-platform"),
-            model="gemini-2.5-flash",
-        ),
-        embedding=EmbeddingConfig(dimensions=64, collection_name="test_blackbox_kb"),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
-    )
 
 
 class _RecordingToolLLM:
@@ -109,7 +92,7 @@ class _RoutingLLM:
 def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
     llm = _RecordingToolLLM()
     app = create_app(
-        settings=_test_settings(),
+        settings=TEST_SETTINGS,
         default_llm=llm,
         orchestrator_llm=_RoutingLLM(),
         registry=AgentRegistry(),
@@ -121,6 +104,7 @@ def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
             headers=HEADERS,
             json={
                 "space_id": "space-e2e",
+                "space_type": "personal",
                 "chat_id": "chat-mem-1",
                 "messages": [{"role": "user", "content": "/remember citation_style=IEEE"}],
             },
@@ -134,6 +118,7 @@ def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
             headers=HEADERS,
             json={
                 "space_id": "space-e2e",
+                "space_type": "personal",
                 "chat_id": "chat-mem-2",
                 "messages": [{"role": "user", "content": "Draft my abstract"}],
             },
@@ -149,7 +134,7 @@ def test_slash_remember_persists_memory_and_injects_into_next_chat() -> None:
 def test_slash_review_steers_prompt_and_slash_compact_runs_pre_graph() -> None:
     llm = _RecordingToolLLM()
     app = create_app(
-        settings=_test_settings(),
+        settings=TEST_SETTINGS,
         default_llm=llm,
         orchestrator_llm=_RoutingLLM(),
         registry=AgentRegistry(),
@@ -161,6 +146,7 @@ def test_slash_review_steers_prompt_and_slash_compact_runs_pre_graph() -> None:
             headers=HEADERS,
             json={
                 "space_id": "space-rev",
+                "space_type": "personal",
                 "chat_id": "chat-rev-1",
                 "messages": [{"role": "user", "content": "/review Check my methodology claims"}],
             },
@@ -176,6 +162,7 @@ def test_slash_review_steers_prompt_and_slash_compact_runs_pre_graph() -> None:
             headers=HEADERS,
             json={
                 "space_id": "space-rev",
+                "space_type": "personal",
                 "chat_id": "chat-rev-1",
                 "messages": [{"role": "user", "content": "/compact"}],
             },
@@ -195,7 +182,7 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
         ]
     )
     app = create_app(
-        settings=_test_settings(),
+        settings=TEST_SETTINGS,
         default_llm=llm,
         orchestrator_llm=_RoutingLLM(),
         registry=AgentRegistry(),
@@ -207,6 +194,7 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
             headers=HEADERS,
             json={
                 "space_id": "space-skill",
+                "space_type": "personal",
                 "chat_id": "chat-skill-1",
                 "messages": [{"role": "user", "content": "Help me do a systematic lit review"}],
             },
@@ -218,7 +206,7 @@ def test_direct_tool_loop_executes_load_skill_end_to_end() -> None:
 def test_extensions_endpoints_expose_commands() -> None:
     llm = _RecordingToolLLM()
     app = create_app(
-        settings=_test_settings(),
+        settings=TEST_SETTINGS,
         default_llm=llm,
         orchestrator_llm=_RoutingLLM(),
         registry=AgentRegistry(),
@@ -287,7 +275,7 @@ def test_specialist_shared_todo_write_and_load_skill_work_with_read_tier() -> No
 def test_detached_runs_endpoint_handles_slash_commands_and_rate_limit_headers() -> None:
     llm = _RecordingToolLLM()
     app = create_app(
-        settings=_test_settings(),
+        settings=TEST_SETTINGS,
         default_llm=llm,
         orchestrator_llm=_RoutingLLM(),
         registry=AgentRegistry(),
@@ -299,6 +287,7 @@ def test_detached_runs_endpoint_handles_slash_commands_and_rate_limit_headers() 
             headers=HEADERS,
             json={
                 "space_id": "space-run-slash",
+                "space_type": "personal",
                 "chat_id": "chat-run-slash",
                 "messages": [{"role": "user", "content": "/remember style=ACM"}],
             },
@@ -344,7 +333,7 @@ def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:
         ]
     )
     app = create_app(
-        settings=_test_settings(),
+        settings=TEST_SETTINGS,
         default_llm=llm,
         orchestrator_llm=_RoutingLLM(),
         registry=AgentRegistry(),
@@ -356,6 +345,7 @@ def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:
             headers=HEADERS,
             json={
                 "space_id": "space-clarify",
+                "space_type": "personal",
                 "chat_id": "chat-clarify-1",
                 "messages": [{"role": "user", "content": "Format my paper citations"}],
             },
@@ -371,6 +361,7 @@ def test_proactive_ask_user_question_interrupt_and_resume_no_replay() -> None:
             headers=HEADERS,
             json={
                 "space_id": "space-clarify",
+                "space_type": "personal",
                 "chat_id": "chat-clarify-1",
                 "decision": {
                     "decisions": [

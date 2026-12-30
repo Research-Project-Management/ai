@@ -101,6 +101,7 @@ class SseTranslator:
         self.observed_artifacts: dict[str, Any] = {}
         self.text_emitted = False
         self._text_chunks: list[str] = []
+        self._deferred_text_chunks: list[str] = []
         self._block_index = -1
         self._open_block_type: str | None = None
         self._open_block_chunks: list[str] = []
@@ -221,6 +222,8 @@ class SseTranslator:
                 expected = "web_search_agent" if self._evidence_scope == "web" else "rag_agent"
                 if self.observed_route != expected or not self.observed_citations:
                     final_text = ABSTENTION_MESSAGE
+                elif not final_text and self._deferred_text_chunks:
+                    final_text = "".join(self._deferred_text_chunks)
             if not self.text_emitted and isinstance(final_text, str) and final_text:
                 cleaned = strip_reasoning(final_text)
                 if cleaned:
@@ -342,7 +345,16 @@ class SseTranslator:
         if TAG_NOSTREAM in tags or node_name not in LIVE_STREAM_NODES:
             return []
         chunk = (event.get("data") or {}).get("chunk")
-        return self._emit_channel_deltas(self._splitter.feed_chunk(chunk))
+        items = self._splitter.feed_chunk(chunk)
+        if not self._grounding_required:
+            return self._emit_channel_deltas(items)
+        frames: list[tuple[str, dict[str, Any]]] = []
+        for channel, delta in items:
+            if channel == "text":
+                self._deferred_text_chunks.append(delta)
+            else:
+                frames.extend(self._emit_channel_deltas([(channel, delta)]))
+        return frames
 
     def _on_chat_end(self, event: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         tags = event.get("tags") or ()

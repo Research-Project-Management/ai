@@ -81,6 +81,7 @@ def build_input_envelope(
         stateless=isinstance(payload, ChatRequest) and payload.stateless,
         space=EnvelopeSpace(
             space_id=space.space_id,
+            space_type=space.space_type,
             page_id=space.page_id,
             document_ids=space.document_ids or tuple(payload.document_ids),
         ),

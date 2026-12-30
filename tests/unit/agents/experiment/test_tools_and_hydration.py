@@ -63,7 +63,9 @@ def test_registry_exposes_exact_16_deep_tools_and_excludes_unsafe_endpoints() ->
 
 
 def test_planner_uses_experiment_tools_only_for_matching_user_intent() -> None:
-    prompt = build_planner_prompt("compare_runs, analyze_statistical_rigor, export_experiment_assets", step=1, max_steps=5)
+    prompt = build_planner_prompt(
+        "compare_runs, analyze_statistical_rigor, export_experiment_assets", step=1, max_steps=5
+    )
 
     assert "when the user asks to compare runs" in prompt
     assert "only when the request needs power/TOST" in prompt
@@ -123,7 +125,7 @@ async def test_hydration_and_ui_selection_defaults() -> None:
     }
     hydrated = await application.hydrate(state)
     assert hydrated["effective_space_id"] == "proj-1"
-    assert hydrated["scope_type"] == "project"
+    assert hydrated["space_type"] == "project"
     assert "EXP-01" in hydrated["context_snapshot_text"]
 
     merged_state = {**state, **hydrated}
@@ -154,7 +156,7 @@ async def test_all_16_tools_personal_vs_project_scope_and_saga_journal() -> None
 
     # 1. Personal Space blocks work_item links cleanly while allowing library paper search
     personal_rt = ExperimentToolRuntime.from_state(
-        {"space_id": "personal", "user_id": "u-1", "raw_context": {"scope_type": "personal"}},
+        {"space_id": "personal", "user_id": "u-1", "raw_context": {"space_type": "personal"}},
         gw,
     )
     papers_res = await _invoke(

@@ -25,6 +25,7 @@ class ChatRequest(BaseModel):
 
     messages: list[ChatMessageInput] = Field(..., min_length=1)
     space_id: str = Field(..., min_length=1)
+    space_type: Literal["personal", "project"]
     chat_id: str | None = None
     stateless: bool = False
     page_id: str | None = None
@@ -43,6 +44,7 @@ class ResumeRequest(BaseModel):
 
     decision: Any
     space_id: str = Field(..., min_length=1)
+    space_type: Literal["personal", "project"]
     chat_id: str = Field(..., min_length=1)
     page_id: str | None = None
     document_ids: list[str] = Field(default_factory=list, max_length=5)

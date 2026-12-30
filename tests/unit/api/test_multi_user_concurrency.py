@@ -86,6 +86,7 @@ def test_two_tier_rate_limit_isolates_noisy_neighbor_in_same_space() -> None:
                 headers={**_HEADERS, "X-User-Id": "user-a"},
                 json={
                     "space_id": "shared-proj",
+                    "space_type": "project",
                     "chat_id": f"chat-a-{i}",
                     "messages": [{"role": "user", "content": f"a-{i}"}],
                 },
@@ -97,6 +98,7 @@ def test_two_tier_rate_limit_isolates_noisy_neighbor_in_same_space() -> None:
             headers={**_HEADERS, "X-User-Id": "user-a"},
             json={
                 "space_id": "shared-proj",
+                "space_type": "project",
                 "chat_id": "chat-a-3",
                 "messages": [{"role": "user", "content": "a-3"}],
             },
@@ -112,6 +114,7 @@ def test_two_tier_rate_limit_isolates_noisy_neighbor_in_same_space() -> None:
             headers={**_HEADERS, "X-User-Id": "user-b"},
             json={
                 "space_id": "shared-proj",
+                "space_type": "project",
                 "chat_id": "chat-b-1",
                 "messages": [{"role": "user", "content": "hello-b"}],
             },
@@ -146,6 +149,7 @@ async def test_bulkhead_enforces_per_space_and_global_limits_with_clean_release(
                     headers=_HEADERS,
                     json={
                         "space_id": space,
+                        "space_type": "project",
                         "chat_id": chat,
                         "messages": [{"role": "user", "content": f"{space}:{chat}"}],
                     },
@@ -221,6 +225,7 @@ async def test_thirty_concurrent_users_across_five_spaces_zero_contamination() -
                     headers={**_HEADERS, "X-User-Id": user},
                     json={
                         "space_id": space,
+                        "space_type": "project",
                         "chat_id": f"thread-{idx}",
                         "messages": [{"role": "user", "content": token}],
                     },

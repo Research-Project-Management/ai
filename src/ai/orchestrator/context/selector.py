@@ -63,7 +63,7 @@ _AGENT_KEYS: dict[str, frozenset[str]] = {
             "attached_sources",
             "images",
             "external_sources",
-            "scope_type",
+            "space_type",
             "source_types",
             "reader_context",
             "space_memory",
@@ -88,13 +88,13 @@ _AGENT_KEYS: dict[str, frozenset[str]] = {
             "space_id",
             "project_name",
             "active_module",
-            "scope_type",
+            "space_type",
             "experiments",
             "space_memory",
         }
     ),
     "experiment_agent": frozenset(
-        {"space_id", "active_module", "scope_type", "experiments", "space_memory"}
+        {"space_id", "active_module", "space_type", "experiments", "space_memory"}
     ),
 }
 

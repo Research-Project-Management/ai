@@ -29,6 +29,7 @@ class EnvelopeSpace(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     space_id: str = Field(..., min_length=1)
+    space_type: Literal["personal", "project"]
     page_id: str | None = None
     document_ids: tuple[str, ...] = ()
 

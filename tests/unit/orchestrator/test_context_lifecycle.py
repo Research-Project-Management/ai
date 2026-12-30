@@ -18,7 +18,9 @@ def _envelope() -> InputEnvelope:
         received_at=datetime.now(UTC),
         channel="chat",
         stateless=False,
-        space=EnvelopeSpace(space_id="space-1", page_id="page-1", document_ids=("doc-1",)),
+        space=EnvelopeSpace(
+            space_id="space-1", space_type="project", page_id="page-1", document_ids=("doc-1",)
+        ),
         raw_messages=(message,),
         messages=(message,),
         request_context={"active_file_path": "main.tex", "locale": "vi"},
@@ -42,6 +44,7 @@ def test_builder_preserves_context_page_when_space_scope_is_empty() -> None:
         update={
             "space": EnvelopeSpace(
                 space_id="space-1",
+                space_type="project",
                 page_id=None,
                 document_ids=(),
             ),

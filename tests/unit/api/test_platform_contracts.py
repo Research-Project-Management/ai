@@ -90,7 +90,8 @@ def _make_threads_app(
 @pytest.mark.asyncio
 async def test_delete_and_rewind_thread_return_409_when_thread_busy_and_use_get_container() -> None:
     saver = MemorySaver()
-    graph = build_root_graph(registry=AgentRegistry(),
+    graph = build_root_graph(
+        registry=AgentRegistry(),
         default_llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
         orchestrator_llm=RunnableLambda(
             lambda _m: AIMessage(content='{"mode":"answer","targets":[]}')
@@ -162,7 +163,9 @@ async def test_start_background_run_releases_permit_and_lease_on_clear_failure()
             raise RuntimeError("redis cancel clear failed")
 
     prepared = PreparedRun(
-        space=SpaceContext(space_id="sp-leak", chat_id="ch-leak", trace_id="tr-leak"),
+        space=SpaceContext(
+            space_id="sp-leak", space_type="project", chat_id="ch-leak", trace_id="tr-leak"
+        ),
         limit_result=RateLimitResult(allowed=True, limit=10, remaining=9, reset_after_seconds=60),
         run_config={"configurable": {"thread_id": "ch-leak"}},
         llm_override=None,
@@ -423,7 +426,7 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
         lambda _cfg: SimpleNamespace(
             default=None,
             orchestrator=None,
-                execution=None,
+            execution=None,
         ),
     )
     monkeypatch.setattr(

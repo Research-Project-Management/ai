@@ -17,8 +17,8 @@ from fastapi.testclient import TestClient
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
-from pydantic import SecretStr
 from qdrant_client import AsyncQdrantClient
+from tests.support.settings import build_settings
 from tests.support.wire import chat_view
 
 from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
@@ -43,40 +43,13 @@ from ai.agents.rag.entrypoint import build_rag_agent_definition
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
 from ai.agents.rag.workflow.graph import build_rag_graph
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
-from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rag import RagConfig
 from ai.shared.config.rate_limit import RateLimitConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput, KnowledgeHit
 from ai.shared.llm.embeddings import DeterministicHashEmbedder
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.persistence.knowledge import QdrantKnowledgeStore
-
-
-def _test_settings() -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
-        rag=RagConfig(enable_faithfulness_check=False),
-        embedding=EmbeddingConfig(dimensions=64, collection_name="test_rag_col"),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
-        rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
-    )
 
 
 def _make_pdf_bytes(*, title: str, pages_text: list[str]) -> bytes:
@@ -394,7 +367,16 @@ def test_rag_api_ingest_search_agent_discovery_and_chat_routing() -> None:
         )
 
     stub: ChatRunnable = RunnableLambda(_chat_and_rag_stub)
-    app = create_app(settings=_test_settings(), default_llm=stub, orchestrator_llm=stub)
+    app = create_app(
+        settings=build_settings(
+            internal_api_key="test-key",
+            rag=RagConfig(enable_faithfulness_check=False),
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_rag_col"),
+            rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
+        ),
+        default_llm=stub,
+        orchestrator_llm=stub,
+    )
     headers = {"X-Internal-Key": "test-key"}
 
     pdf_bytes = _make_pdf_bytes(

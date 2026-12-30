@@ -19,7 +19,9 @@ from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import RunnableLambda
-from pydantic import SecretStr, ValidationError
+from pydantic import ValidationError
+from tests.support.settings import build_settings
+from tests.support.sse import parse_sse
 from tests.support.wire import chat_view
 
 from ai.agents.library.adapters.gateway.contracts import (
@@ -33,15 +35,8 @@ from ai.agents.library.capabilities.tools.registry import build_default_tool_reg
 from ai.agents.library.module import build_library_module
 from ai.main import create_app
 from ai.shared.config.agents import LibraryConfig
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
-from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
+from ai.shared.config.server import ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.auth import bind_delegation_token, get_delegation_token
 from ai.shared.contracts.hitl import (
@@ -53,22 +48,13 @@ from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.plan import ToolAgentConfig
 
 
-def _test_settings(
+def build_library_settings(
     *, hitl_policy: Literal["destructive", "all_writes", "readonly"] = "destructive"
 ) -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+    return build_settings(
+        internal_api_key="test-key",
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         library=LibraryConfig(hitl_policy=hitl_policy),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
     )
 
 
@@ -297,23 +283,6 @@ def _scripted_llm(steps: list[str]) -> ChatRunnable:
     return RunnableLambda(_respond)
 
 
-def _parse_sse(raw: str) -> list[tuple[str, dict[str, Any]]]:
-    events: list[tuple[str, dict[str, Any]]] = []
-    for block in raw.strip().split("\n\n"):
-        if not block.strip():
-            continue
-        ev_name = ""
-        ev_data: dict[str, Any] = {}
-        for line in block.splitlines():
-            if line.startswith("event: "):
-                ev_name = line[7:].strip()
-            elif line.startswith("data: "):
-                ev_data = json.loads(line[6:].strip())
-        if ev_name:
-            events.append((ev_name, ev_data))
-    return events
-
-
 def test_library_config_defaults_env_prefix_and_url_validation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -407,7 +376,7 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
             assert res["items"][0]["tags"] == ["agents"]
 
             org = await gateway.write.organize_item(
-                LibraryScope(space_id="proj-99", scope_type="project"),
+                LibraryScope(space_id="proj-99", space_type="project"),
                 item_id="it-1",
                 read_status="read",
             )
@@ -524,7 +493,7 @@ def test_library_agent_multi_step_read_and_citation_flow() -> None:
         ]
     )
     app = create_app(
-        settings=_test_settings(),
+        settings=build_library_settings(),
         default_llm=llm,
         library_gateway=fake_gw,
     )
@@ -583,7 +552,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
         config=LibraryConfig(hitl_policy="destructive"),
     )
     app = create_app(
-        settings=_test_settings(hitl_policy="destructive"),
+        settings=build_library_settings(hitl_policy="destructive"),
         default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
@@ -627,7 +596,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
 
     mod = build_library_module(llm=approve_llm, gateway=fake_gw)
     app = create_app(
-        settings=_test_settings(),
+        settings=build_library_settings(),
         default_llm=approve_llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
@@ -690,7 +659,7 @@ def test_library_agent_hitl_trash_approve_and_merge_reject_via_fastapi() -> None
     )
     reject_mod = build_library_module(llm=reject_llm, gateway=reject_gw)
     reject_app = create_app(
-        settings=_test_settings(),
+        settings=build_library_settings(),
         default_llm=reject_llm,
         registry=AgentRegistry([reject_mod.agent_definition]),
     )
@@ -744,7 +713,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
         config=LibraryConfig(hitl_policy="readonly"),
     )
     app = create_app(
-        settings=_test_settings(hitl_policy="readonly"),
+        settings=build_library_settings(hitl_policy="readonly"),
         default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
@@ -787,7 +756,7 @@ def test_library_agent_sse_stream_preserves_token_and_emits_hitl_interrupted() -
 
     mod = build_library_module(llm=llm, gateway=fake_gw)
     app = create_app(
-        settings=_test_settings(),
+        settings=build_library_settings(),
         default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
@@ -806,14 +775,14 @@ def test_library_agent_sse_stream_preserves_token_and_emits_hitl_interrupted() -
             },
         )
     assert sse_res.status_code == 200
-    parsed = _parse_sse(sse_res.text)
+    parsed = parse_sse(sse_res.text)
     event_names = [name for name, _ in parsed]
     assert "hitl.interrupted" in event_names
     assert fake_gw.tokens_seen == ["sse-jwt-999"]
 
 
 def test_default_bootstrap_registers_library_agent_and_slice_isolation() -> None:
-    app = create_app(settings=_test_settings(), default_llm=_scripted_llm(["ok"]))
+    app = create_app(settings=build_library_settings(), default_llm=_scripted_llm(["ok"]))
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers={"X-Internal-Key": "test-key"})
     assert agents_res.status_code == 200
@@ -928,7 +897,7 @@ def test_library_agent_sse_streams_incremental_tokens_and_hides_planner_json() -
         ]
     )
     app = create_app(
-        settings=_test_settings(),
+        settings=build_library_settings(),
         default_llm=agent_stub,
         orchestrator_llm=router_stub,
         library_gateway=fake_gw,
@@ -944,7 +913,7 @@ def test_library_agent_sse_streams_incremental_tokens_and_hides_planner_json() -
             },
         )
     assert res.status_code == 200
-    parsed = _parse_sse(res.text)
+    parsed = parse_sse(res.text)
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
     assert deltas == ["Tìm thấy 1 bài."]
     combined = "".join(deltas)

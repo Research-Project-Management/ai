@@ -1,7 +1,7 @@
 """Verified space scope context injected from the backend gateway."""
 
 from contextvars import ContextVar, Token
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -26,6 +26,7 @@ class SpaceContext(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     space_id: str = Field(..., min_length=1)
+    space_type: Literal["personal", "project"]
     chat_id: str = Field(..., min_length=1)
     page_id: str | None = None
     document_ids: tuple[str, ...] = ()
@@ -37,6 +38,7 @@ class SpaceContext(BaseModel):
         return {
             "thread_id": self.chat_id,
             "space_id": self.space_id,
+            "space_type": self.space_type,
             "chat_id": self.chat_id,
             "page_id": self.page_id,
             "document_ids": list(self.document_ids),

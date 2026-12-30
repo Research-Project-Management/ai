@@ -29,7 +29,7 @@ def _envelope(content: str, *, intent_hint: str | None = None) -> InputEnvelope:
         received_at="2026-12-11T00:00:00Z",
         channel="chat",
         stateless=False,
-        space=EnvelopeSpace(space_id="space-1"),
+        space=EnvelopeSpace(space_id="space-1", space_type="project"),
         raw_messages=(message,),
         messages=(message,),
         request_context={"intent_hint": intent_hint} if intent_hint else {},
@@ -121,6 +121,15 @@ def test_classifier_routes_explanatory_question_to_direct_answer() -> None:
     assert result.task.intent == "general_request"
     assert result.task.oos_status == "in_scope"
     assert result.constraints.disposition == "answer"
+
+
+def test_classifier_keeps_basic_workspace_summary_on_direct_path() -> None:
+    result = classify_input(_envelope("Give me a one-sentence summary of this workspace."))
+
+    assert result.task.intent == "general_request"
+    assert result.constraints.disposition == "answer"
+    assert result.constraints.requires_evidence is False
+    assert "basic_direct_request" in result.task.classification_evidence
 
 
 def test_classifier_keeps_research_synthesis_in_research_workflow() -> None:

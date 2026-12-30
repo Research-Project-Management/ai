@@ -410,7 +410,7 @@ async def test_curation_audit_matrix_elects_non_retracted_complete_primary_and_f
     gw.audit_payload = raw_audit
     res = await _handle_audit_library(
         gw,
-        LibraryScope(space_id="sp-1"),
+            LibraryScope(space_id="sp-1", space_type="personal"),
         AuditLibraryArgs(check="all"),
     )
     assert res.status == "ok"
@@ -425,7 +425,7 @@ async def test_curation_audit_matrix_elects_non_retracted_complete_primary_and_f
 async def test_compare_items_tool_bounds_parallel_hydration_and_emits_matrix() -> None:
     papers = _build_synthetic_papers(15)
     gw = _BoundedConcurrencyFakeGateway(papers, delay_seconds=0.015)
-    scope = LibraryScope(space_id="proj-42", scope_type="project")
+    scope = LibraryScope(space_id="proj-42", space_type="project")
 
     res = await _handle_compare_items(
         gw,

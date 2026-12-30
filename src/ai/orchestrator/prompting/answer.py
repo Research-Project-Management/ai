@@ -140,17 +140,17 @@ def format_user_profile_line(request_context: Mapping[str, Any] | None) -> str:
 
 
 def format_active_space_line(request_context: Mapping[str, Any] | None) -> str:
-    """Format active Flux space (Personal vs Project) for answer-response grounding."""
+    """Format the verified active Space for answer-response grounding."""
     if not isinstance(request_context, Mapping):
         return ""
     space_id = str(request_context.get("space_id") or "").strip()
+    space_type = str(request_context.get("space_type") or "").strip().lower()
     project_name = str(request_context.get("project_name") or "").strip()
-    if space_id:
+    if space_type == "personal":
+        return "Active Flux space: Personal."
+    if space_type == "project" and space_id:
         label = f"{project_name} ({space_id})" if project_name else space_id
         return f"Active Flux space: Project — {label}."
-    scope_type = str(request_context.get("scope_type") or "").strip().lower()
-    if scope_type == "personal" or request_context.get("user_id"):
-        return "Active Flux space: Personal (not inside a specific Project)."
     return ""
 
 

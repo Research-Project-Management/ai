@@ -11,7 +11,7 @@ import httpx
 from fastapi import FastAPI
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
-from pydantic import SecretStr
+from tests.support.settings import build_settings
 
 from ai.agents.rag.capabilities.ingestion.chunker import MarkdownStructureChunker
 from ai.agents.rag.capabilities.ingestion.job_runner import IngestionJobRunner
@@ -23,15 +23,7 @@ from ai.agents.rag.capabilities.ingestion.job_store import (
 from ai.agents.rag.capabilities.ingestion.parsers import build_default_parser_registry
 from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
-from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rag import IngestionConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.knowledge import KnowledgeDocumentInput, KnowledgeHit
 from ai.shared.contracts.knowledge_ports import (
@@ -46,21 +38,12 @@ def _stub_llm() -> ChatRunnable:
     return RunnableLambda(lambda _messages: AIMessage(content="ok"))
 
 
-def _test_settings(*, max_concurrency: int = 2, max_queue_size: int = 10) -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+def build_ingestion_settings(*, max_concurrency: int = 2, max_queue_size: int = 10) -> Settings:
+    return build_settings(
+        internal_api_key="test-key",
         ingestion=IngestionConfig(
             max_concurrency=max_concurrency,
             max_queue_size=max_queue_size,
-        ),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
         ),
     )
 
@@ -84,7 +67,7 @@ async def _poll_until_settled(
 
 
 async def test_ingest_endpoint_enqueues_202_and_polls_to_completion() -> None:
-    app: FastAPI = create_app(settings=_test_settings(), default_llm=_stub_llm())
+    app: FastAPI = create_app(settings=build_ingestion_settings(), default_llm=_stub_llm())
     headers = {"X-Internal-Key": "test-key"}
     async with (
         app.router.lifespan_context(app),
@@ -134,7 +117,7 @@ async def test_ingest_endpoint_enqueues_202_and_polls_to_completion() -> None:
 
 
 async def test_ingest_failed_job_records_error() -> None:
-    app: FastAPI = create_app(settings=_test_settings(), default_llm=_stub_llm())
+    app: FastAPI = create_app(settings=build_ingestion_settings(), default_llm=_stub_llm())
     headers = {"X-Internal-Key": "test-key"}
     async with (
         app.router.lifespan_context(app),
@@ -185,7 +168,7 @@ async def test_ingest_queue_full_returns_429() -> None:
             return await super().ingest(request)
 
     app: FastAPI = create_app(
-        settings=_test_settings(max_concurrency=1, max_queue_size=1),
+        settings=build_ingestion_settings(max_concurrency=1, max_queue_size=1),
         default_llm=_stub_llm(),
     )
     headers = {"X-Internal-Key": "test-key"}

@@ -191,13 +191,26 @@ async def _run_startup_warmup(
     *,
     timeout_seconds: float = 5.0,
 ) -> None:
-    """Pre-warm Redis pool and Qdrant collection/alias concurrently without paid API calls."""
+    """Pre-warm local infrastructure concurrently without paid API calls.
+
+    Redis may be split into state, cache, and stream pools.  Ping each distinct
+    pool so the first request does not pay connection setup for a pool that was
+    omitted from the old single-client warm-up.
+    """
     steps: list[Coroutine[Any, Any, None]] = []
-    if infra.redis is not None:
+    seen_redis: set[int] = set()
+    for name, redis_client in (
+        ("redis", infra.redis),
+        ("redis_cache", infra.redis_cache),
+        ("redis_stream", infra.redis_stream),
+    ):
+        if redis_client is None or id(redis_client) in seen_redis:
+            continue
+        seen_redis.add(id(redis_client))
         steps.append(
             _run_bounded_warmup_step(
-                "redis",
-                await_redis(infra.redis.ping()),
+                name,
+                await_redis(redis_client.ping()),
                 timeout_seconds=timeout_seconds,
             )
         )

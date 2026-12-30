@@ -272,6 +272,27 @@ def _classify_input_rules(
             classification_evidence=("greeting_term",),
             confidence=0.99,
         )
+    # Basic conversational requests must stay on the direct answer path. They
+    # do not authorize web search or specialist retrieval merely because the
+    # user mentions the active workspace/Space.
+    if (
+        text
+        and len(text) <= 160
+        and re.search(
+            r"\b(?:ping|hello|hi|summary|summarize|one[- ]sentence|tóm tắt|tom tat)\b",
+            text,
+        )
+        and not _contains_term(text, _RESEARCH_TERMS + _EVIDENCE_TERMS + _CITATION_TERMS)
+        and not _contains_term(text, _WRITE_TERMS + _DESTRUCTIVE_TERMS)
+    ):
+        return ClassificationResult.from_flat(
+            intent="general_request",
+            disposition="answer",
+            complexity="simple",
+            ambiguity="low",
+            classification_evidence=("basic_direct_request",),
+            confidence=0.98,
+        )
     if _contains_term(text, _EXPLANATION_TERMS) and _contains_term(text, _KNOWN_DOMAIN_TERMS):
         return ClassificationResult.from_flat(
             intent="general_request",

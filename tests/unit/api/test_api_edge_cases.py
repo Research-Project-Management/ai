@@ -9,43 +9,26 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.settings import build_settings
 from tests.support.wire import chat_view
 
 from ai.api.kernel.admission.errors import translate_upstream_error
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.resilience.contracts import CircuitOpenError
 
+TEST_SETTINGS = build_settings(
+    internal_api_key="test-key",
+    llm=LLMConfig(
+        base_url="https://api.platform.example/v1",
+        api_key=SecretStr("sk-platform"),
+        model="gemini-2.5-flash",
+    ),
+    embedding=EmbeddingConfig(dimensions=64, collection_name="test_edge_kb"),
+)
+
 _HEADERS = {"X-Internal-Key": "test-key"}
-
-
-def _test_settings() -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(
-            base_url="https://api.platform.example/v1",
-            api_key=SecretStr("sk-platform"),
-            model="gemini-2.5-flash",
-        ),
-        embedding=EmbeddingConfig(dimensions=64, collection_name="test_edge_kb"),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
-    )
 
 
 def _openai_response(status_code: int) -> httpx.Response:
@@ -61,9 +44,10 @@ def test_resume_without_pending_interrupt_returns_409_across_all_endpoints() -> 
         llm_calls += 1
         return AIMessage(content="should not be called")
 
-    app = create_app(settings=_test_settings(), default_llm=RunnableLambda(_counting_llm))
+    app = create_app(settings=TEST_SETTINGS, default_llm=RunnableLambda(_counting_llm))
     resume_body = {
         "space_id": "space-edge",
+        "space_type": "personal",
         "chat_id": "chat-never-interrupted",
         "decision": {},
     }
@@ -102,9 +86,10 @@ def test_chat_sync_translates_upstream_503_and_releases_thread_lease() -> None:
             )
         return AIMessage(content="Recovered after retry.")
 
-    app = create_app(settings=_test_settings(), default_llm=RunnableLambda(_flaky_llm))
+    app = create_app(settings=TEST_SETTINGS, default_llm=RunnableLambda(_flaky_llm))
     payload = {
         "space_id": "space-503",
+        "space_type": "personal",
         "chat_id": "chat-503-recovery",
         "messages": [{"role": "user", "content": "hello"}],
     }
@@ -139,9 +124,10 @@ def test_chat_sync_translates_rate_limit_and_timeout() -> None:
             body=None,
         )
 
-    app_429 = create_app(settings=_test_settings(), default_llm=RunnableLambda(_rate_limited_llm))
+    app_429 = create_app(settings=TEST_SETTINGS, default_llm=RunnableLambda(_rate_limited_llm))
     payload = {
         "space_id": "space-rl",
+        "space_type": "personal",
         "chat_id": "chat-rl",
         "messages": [{"role": "user", "content": "ping"}],
     }
@@ -156,7 +142,7 @@ def test_chat_sync_translates_rate_limit_and_timeout() -> None:
             request=httpx.Request("POST", "https://api.platform.example/v1/chat/completions")
         )
 
-    app_504 = create_app(settings=_test_settings(), default_llm=RunnableLambda(_timeout_llm))
+    app_504 = create_app(settings=TEST_SETTINGS, default_llm=RunnableLambda(_timeout_llm))
     with TestClient(app_504) as client:
         r_to = client.post("/chat/sync", json=payload, headers=_HEADERS)
         assert r_to.status_code == 504

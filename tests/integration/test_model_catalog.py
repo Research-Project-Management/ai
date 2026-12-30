@@ -9,17 +9,10 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.settings import build_settings
 
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.llm.catalog import (
     DEFAULT_CATALOG,
     estimate_model_cost,
@@ -36,28 +29,17 @@ def _stub_llm() -> ChatRunnable:
     return RunnableLambda(lambda _messages: AIMessage(content="ok"))
 
 
-def _test_settings() -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("catalog-test-key"),
-        ),
+def test_models_endpoint_requires_key_and_returns_catalog() -> None:
+    settings = build_settings(
+        internal_api_key="catalog-test-key",
         llm=LLMConfig(
             base_url="https://api.platform.example/v1",
             api_keys=SecretStr("sk-platform-secret"),
             model="gemini-2.5-flash",
             execution_model="deepseek-v4-pro",
         ),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
     )
-
-
-def test_models_endpoint_requires_key_and_returns_catalog() -> None:
-    app = create_app(settings=_test_settings(), default_llm=_stub_llm())
+    app = create_app(settings=settings, default_llm=_stub_llm())
     with TestClient(app) as client:
         unauth = client.get("/models")
         assert unauth.status_code == 401
@@ -73,7 +55,15 @@ def test_models_endpoint_requires_key_and_returns_catalog() -> None:
 
 
 def test_resolve_catalog_override_enforces_whitelist_and_byok_precedence() -> None:
-    cfg = _test_settings().llm
+    cfg = build_settings(
+        internal_api_key="catalog-test-key",
+        llm=LLMConfig(
+            base_url="https://api.platform.example/v1",
+            api_keys=SecretStr("sk-platform-secret"),
+            model="gemini-2.5-flash",
+            execution_model="deepseek-v4-pro",
+        ),
+    ).llm
     catalog_ids = {m.id for m in list_model_catalog()}
     assert {
         "auto",
@@ -124,12 +114,14 @@ def test_catalog_override_uses_default_role_key_when_shared_pool_is_empty() -> N
         default_api_key=SecretStr("sk-default-role"),
         model="gemini-2.5-flash",
         model_catalog_json=json.dumps(
-            [{
-                "id": "gemini-2.5-pro",
-                "label": "Gemini Pro",
-                "provider": "Google",
-                "tier": "pro",
-            }]
+            [
+                {
+                    "id": "gemini-2.5-pro",
+                    "label": "Gemini Pro",
+                    "provider": "Google",
+                    "tier": "pro",
+                }
+            ]
         ),
     )
 
@@ -158,7 +150,18 @@ def test_catalog_env_override_caches_per_raw_value_and_fails_open(
 
 
 def test_models_endpoint_keeps_only_auto_when_all_selectable_models_are_unhealthy() -> None:
-    app = create_app(settings=_test_settings(), default_llm=_stub_llm())
+    app = create_app(
+        settings=build_settings(
+            internal_api_key="catalog-test-key",
+            llm=LLMConfig(
+                base_url="https://api.platform.example/v1",
+                api_keys=SecretStr("sk-platform-secret"),
+                model="gemini-2.5-flash",
+                execution_model="deepseek-v4-pro",
+            ),
+        ),
+        default_llm=_stub_llm(),
+    )
     try:
         for entry in DEFAULT_CATALOG:
             if entry.id != "auto":

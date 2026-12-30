@@ -50,6 +50,7 @@ def build_workflow_context(
             "trace_id": envelope.trace_id,
             "chat_id": envelope.conversation_id,
             "space_id": envelope.space.space_id,
+            "space_type": envelope.space.space_type,
             "page_id": page_id,
             "document_ids": envelope.space.document_ids,
         }

@@ -37,7 +37,8 @@ def _build_test_graph() -> tuple[Any, MemorySaver]:
 
         return AIMessage(content='{"mode":"answer","targets":[]}')
 
-    graph = build_root_graph(registry=AgentRegistry(),
+    graph = build_root_graph(
+        registry=AgentRegistry(),
         default_llm=RunnableLambda(_reply),
         orchestrator_llm=RunnableLambda(_route),
         checkpointer=saver,

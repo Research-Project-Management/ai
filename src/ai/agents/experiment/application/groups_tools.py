@@ -141,7 +141,7 @@ async def _handle_list_experiments(
         tool="list_experiments",
         data={
             "space_id": runtime.space_id,
-            "scope_type": runtime.scope.scope_type,
+            "space_type": runtime.scope.space_type,
             "count": len(items),
             "experiments": [e.model_dump(mode="json") for e in items],
         },
@@ -295,7 +295,7 @@ async def _handle_manage_links(
             data={"action": "search_papers", "count": len(papers), "papers": papers},
         )
 
-    if runtime.scope.scope_type == "personal":
+    if runtime.scope.space_type == "personal":
         return ExperimentToolResult(
             tool="manage_experiment_links",
             status="error",

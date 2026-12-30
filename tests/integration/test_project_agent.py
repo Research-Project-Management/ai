@@ -18,7 +18,8 @@ from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import RunnableLambda
-from pydantic import SecretStr
+from tests.support.settings import build_settings
+from tests.support.sse import parse_sse
 from tests.support.wire import chat_view
 
 from ai.agents.project.adapters.gateway.contracts import (
@@ -52,37 +53,20 @@ from ai.agents.project.domain.resolution.resolver import (
 from ai.agents.project.module import build_project_module
 from ai.main import create_app
 from ai.shared.config.agents import ProjectConfig
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
-from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import get_delegation_token
 from ai.shared.llm.factory import ChatRunnable
 
 
-def _test_settings(
+def build_project_settings(
     *, hitl_policy: Literal["destructive", "all_writes", "readonly"] = "destructive"
 ) -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
+    return build_settings(
+        internal_api_key="test-key",
         embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
         project=ProjectConfig(hitl_policy=hitl_policy),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
     )
 
 
@@ -725,24 +709,6 @@ class InMemoryFakeProjectGateway:
         return []
 
 
-def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, Any]]]:
-    events: list[tuple[str, dict[str, Any]]] = []
-    for block in raw_body.split("\n\n"):
-        lines = [line for line in block.strip().splitlines() if line.strip()]
-        if not lines:
-            continue
-        event_name = ""
-        data_raw = ""
-        for line in lines:
-            if line.startswith("event: "):
-                event_name = line[7:].strip()
-            elif line.startswith("data: "):
-                data_raw = line[6:].strip()
-        if event_name and data_raw:
-            events.append((event_name, json.loads(data_raw)))
-    return events
-
-
 def test_project_entity_resolution_chain_exact_fuzzy_and_ambiguity() -> None:
     members = [
         ProjectMember(user_id="u1", name="Minh Nguyen", email="minh.nguyen@flux.dev", role="owner"),
@@ -1084,7 +1050,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
     )
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_project_settings(),
         default_llm=agent_stub,
         orchestrator_llm=router_stub,
         project_gateway=fake_gw,
@@ -1101,7 +1067,7 @@ def test_project_agent_streaming_widgets_and_tool_events_via_fastapi() -> None:
             },
         )
     assert res.status_code == 200
-    parsed = _parse_sse(res.text)
+    parsed = parse_sse(res.text)
     called_tools = [d["tool"] for n, d in parsed if n == "tool.called"]
     completed_tools = [d["tool"] for n, d in parsed if n == "tool.completed"]
     assert "list_work_items" in called_tools
@@ -1141,7 +1107,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
     )
     approve_mod = build_project_module(llm=approve_llm, gateway=approve_gw)
     approve_app = create_app(
-        settings=_test_settings(hitl_policy="destructive"),
+        settings=build_project_settings(hitl_policy="destructive"),
         default_llm=approve_llm,
         registry=AgentRegistry([approve_mod.agent_definition]),
         project_gateway=approve_gw,
@@ -1199,7 +1165,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
     )
     reject_mod = build_project_module(llm=reject_llm, gateway=reject_gw)
     reject_app = create_app(
-        settings=_test_settings(hitl_policy="destructive"),
+        settings=build_project_settings(hitl_policy="destructive"),
         default_llm=reject_llm,
         registry=AgentRegistry([reject_mod.agent_definition]),
         project_gateway=reject_gw,
@@ -1234,7 +1200,7 @@ def test_project_agent_hitl_delete_approve_and_remove_member_reject_via_fastapi(
 
 
 def test_default_bootstrap_registers_project_agent_and_slice_isolation() -> None:
-    app = create_app(settings=_test_settings(), default_llm=_scripted_llm(["ok"]))
+    app = create_app(settings=build_project_settings(), default_llm=_scripted_llm(["ok"]))
     with TestClient(app) as client:
         agents_res = client.get("/agents", headers={"X-Internal-Key": "test-key"})
     assert agents_res.status_code == 200

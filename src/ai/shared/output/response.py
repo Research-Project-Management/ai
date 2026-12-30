@@ -13,6 +13,43 @@ from ai.shared.contracts.output import (
 from ai.shared.output.projector import project_answer
 
 
+def resolve_response_outcome(*, status: str, artifacts: Mapping[str, Any]) -> str:
+    """Resolve one public outcome for every transport adapter.
+
+    Execution artifacts are the source of truth for semantic terminal states;
+    transport adapters must not each maintain their own outcome mapping.
+    """
+    if status == "interrupted":
+        return "interrupted"
+    raw = str(artifacts.get("answer_outcome") or "").strip().lower()
+    if raw == "operational_error" or artifacts.get("timeout") is True:
+        return "operational_error"
+    if artifacts.get("abstained") is True or raw in {"insufficient", "abstain", "abstained"}:
+        return "abstained"
+    if raw in {"needs_clarification", "clarify"}:
+        return "needs_clarification"
+    if raw in {"policy_blocked", "blocked"}:
+        return "policy_blocked"
+    return "completed"
+
+
+def _semantic_artifacts(*, outcome: str, artifacts: Mapping[str, Any]) -> dict[str, Any]:
+    """Make the outcome available to the projector without duplicating state."""
+    normalized = outcome.strip().lower()
+    if artifacts.get("answer_outcome") or normalized == "completed":
+        return dict(artifacts)
+    mapped = {
+        "abstained": "insufficient",
+        "insufficient": "insufficient",
+        "needs_clarification": "needs_clarification",
+        "policy_blocked": "policy_blocked",
+        "refused": "refused",
+        "operational_error": "operational_error",
+        "interrupted": "interrupted",
+    }.get(normalized)
+    return {**artifacts, **({"answer_outcome": mapped} if mapped else {})}
+
+
 def resolve_response_kind(
     *,
     status: str,
@@ -64,11 +101,12 @@ def compile_response(
     stateless: bool = False,
 ) -> AIResponse:
     """Compile every execution terminal state through one response seam."""
+    semantic_artifacts = _semantic_artifacts(outcome=outcome, artifacts=artifacts or {})
     semantic = project_answer(
         content=content,
         status=status,
         citations=citations or [],
-        artifacts=artifacts or {},
+        artifacts=semantic_artifacts,
     )
     return compose_canonical_response(
         status=status,
@@ -77,7 +115,7 @@ def compile_response(
         citations=citations or [],
         route=route,
         outcome=outcome,
-        artifacts=artifacts or {},
+        artifacts=semantic_artifacts,
         trace_id=trace_id,
         usage=usage,
         interrupts=interrupts,
@@ -136,6 +174,9 @@ def compose_canonical_response(
                 "trace_id": trace_id,
             },
         ),
+        error=response.error if response is not None else None,
+        uncertainty=response.uncertainty if response is not None else None,
+        follow_up=response.follow_up if response is not None else None,
         artifacts=dict(artifacts),
         interrupts=list(interrupts or []),
         usage=_dump(usage) if usage is not None else {},
@@ -172,4 +213,9 @@ def assemble_error_response(
     )
 
 
-__all__ = ["assemble_error_response", "compile_response", "resolve_response_kind"]
+__all__ = [
+    "assemble_error_response",
+    "compile_response",
+    "resolve_response_kind",
+    "resolve_response_outcome",
+]

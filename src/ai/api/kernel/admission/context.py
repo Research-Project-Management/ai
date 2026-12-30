@@ -54,6 +54,7 @@ def build_space_context(
     chat_id = payload.chat_id.strip() if payload.chat_id else ""
     return SpaceContext(
         space_id=payload.space_id,
+        space_type=payload.space_type,
         chat_id=chat_id or f"stateless-{uuid.uuid4().hex[:12]}",
         page_id=payload.page_id,
         document_ids=tuple(payload.document_ids),

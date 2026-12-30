@@ -248,6 +248,44 @@ def test_sse_translator_emits_block_start_end_and_tool_call_id() -> None:
     assert tool_end[0][1]["call_id"] == "call_123"
 
 
+def test_grounding_required_defers_text_until_validator_releases_it() -> None:
+    translator = SseTranslator(
+        specialist_names=frozenset(),
+        grounding_required=True,
+        evidence_scope="space",
+    )
+    streamed = translator.translate_pairs(
+        {
+            "event": "on_chat_model_stream",
+            "name": "synthesize_response",
+            "tags": [],
+            "metadata": {"langgraph_node": "synthesize_response"},
+            "data": {"chunk": AIMessage(content="unsupported early text")},
+        }
+    )
+    assert not any(event_type == "text.delta" for event_type, _ in streamed)
+
+    translator.observed_route = "rag_agent"
+    translator.observed_citations = [{"source_id": "paper-1"}]
+    released = translator.translate_pairs(
+        {
+            "event": "on_chain_end",
+            "name": "validator",
+            "metadata": {"langgraph_node": "validator"},
+            "data": {
+                "output": {
+                    "final_response": "released answer",
+                    "citations": [{"source_id": "paper-1"}],
+                }
+            },
+        }
+    )
+    assert any(
+        event_type == "text.delta" and payload["delta"] == "released answer"
+        for event_type, payload in released
+    )
+
+
 @pytest.mark.asyncio
 async def test_background_run_runner_streams_to_hub_and_releases_lease() -> None:
     class _DirectLLM:
@@ -255,7 +293,9 @@ async def test_background_run_runner_streams_to_hub_and_releases_lease() -> None
             del messages, config
             return AIMessage(content="detached reply")
 
-    graph = build_root_graph(registry=AgentRegistry(), default_llm=_DirectLLM(), checkpointer=MemorySaver())
+    graph = build_root_graph(
+        registry=AgentRegistry(), default_llm=_DirectLLM(), checkpointer=MemorySaver()
+    )
     hub = MemoryStreamHub()
     leases = MemoryLeaseStore(ttl_seconds=30)
     runner = BackgroundRunRunner()

@@ -19,7 +19,7 @@ class LibraryState(TypedDict, total=False):
     conversation_tail: list[str]
     space_id: str
     user_id: str
-    scope_type: Literal["auto", "personal", "project"]
+    space_type: Literal["personal", "project"]
     attached_items: list[dict[str, Any]]
     peer_findings: list[dict[str, Any]]
     step: int

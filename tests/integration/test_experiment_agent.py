@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import Literal
 
 import httpx
 from fastapi.testclient import TestClient
@@ -11,50 +10,21 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
+from tests.support.settings import build_settings
 from tests.support.wire import chat_view
 from tests.unit.agents.experiment.fake_gateway import FakeExperimentGateway
 
 from ai.agents.experiment.domain.models import ExperimentSummary, RunSummaryRecord
 from ai.main import create_app
 from ai.shared.config.agents import ExperimentConfig
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
-from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.llm.factory import ChatRunnable
 
 _AUTH_HEADERS = {
     "X-Internal-Key": "test-key",
     "Authorization": "Bearer jwt-delegation-token",
 }
-
-
-def _test_settings(
-    *,
-    hitl_policy: Literal["destructive", "all_writes", "readonly"] = "destructive",
-    backend_url: str = "http://backend.test",
-) -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-            backend_url=backend_url,
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
-        embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
-        experiment=ExperimentConfig(hitl_policy=hitl_policy),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
-    )
 
 
 def _scripted_llm(outputs: list[str]) -> ChatRunnable:
@@ -151,7 +121,15 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
         ]
     )
     app = create_app(
-        _test_settings(hitl_policy="destructive"),
+        build_settings(
+            server=ServerConfig(
+                app_env=AppEnvironment.TEST,
+                internal_api_key=SecretStr("test-key"),
+                backend_url="http://backend.test",
+            ),
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            experiment=ExperimentConfig(hitl_policy="destructive"),
+        ),
         default_llm=agent_llm,
         execution_llm=agent_llm,
         orchestrator_llm=orchestrator_llm,
@@ -163,6 +141,7 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
             headers=_AUTH_HEADERS,
             json={
                 "space_id": "proj-1",
+                "space_type": "project",
                 "chat_id": "chat-exp-hitl-1",
                 "intent_hint": "experiment_agent",
                 "messages": [{"role": "user", "content": "Đóng băng run-2 để nộp camera-ready"}],
@@ -180,6 +159,7 @@ def test_hitl_interrupt_and_resume_for_irreversible_freeze_and_rejection() -> No
             headers=_AUTH_HEADERS,
             json={
                 "space_id": "proj-1",
+                "space_type": "project",
                 "chat_id": "chat-exp-hitl-1",
                 "decision": {"decisions": [{"id": interrupt_id, "approved": True}]},
             },
@@ -230,7 +210,15 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
         ]
     )
     app = create_app(
-        _test_settings(backend_url="http://revert.backend.test"),
+        build_settings(
+            server=ServerConfig(
+                app_env=AppEnvironment.TEST,
+                internal_api_key=SecretStr("test-key"),
+                backend_url="http://revert.backend.test",
+            ),
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            experiment=ExperimentConfig(hitl_policy="destructive"),
+        ),
         default_llm=agent_llm,
         execution_llm=agent_llm,
         orchestrator_llm=orchestrator_llm,
@@ -246,6 +234,7 @@ def test_saga_turn_revert_rolls_back_experiment_and_run_mutations_lifo() -> None
                 headers={**_AUTH_HEADERS, "X-Trace-Id": "trace-saga-exp-77"},
                 json={
                     "space_id": "proj-1",
+                    "space_type": "project",
                     "chat_id": "chat-exp-saga-1",
                     "intent_hint": "experiments",
                     "messages": [{"role": "user", "content": "Tạo EXP-77 và gắn sao run-1"}],
@@ -363,7 +352,15 @@ def _retired_multi_round_experiment_to_editor_blackboard_handoff() -> None:
         ]
     )
     app = create_app(
-        _test_settings(),
+        build_settings(
+            server=ServerConfig(
+                app_env=AppEnvironment.TEST,
+                internal_api_key=SecretStr("test-key"),
+                backend_url="http://backend.test",
+            ),
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            experiment=ExperimentConfig(hitl_policy="destructive"),
+        ),
         default_llm=shared_llm,
         execution_llm=shared_llm,
         orchestrator_llm=orchestrator_llm,

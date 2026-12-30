@@ -55,28 +55,16 @@ from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
 from ai.shared.grounding.release import release_answer
-from ai.shared.output.response import assemble_error_response, compile_response
+from ai.shared.output.response import (
+    assemble_error_response,
+    compile_response,
+    resolve_response_outcome,
+)
 from ai.shared.resilience.deadline import with_deadline
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.token_budget import TokenBudget
 
 logger = logging.getLogger(__name__)
-
-
-def _public_outcome(*, status: str, artifacts: dict[str, Any]) -> str:
-    """Expose one stable user-facing outcome instead of leaking internal labels."""
-    if status == "interrupted":
-        return "interrupted"
-    raw = str(artifacts.get("answer_outcome") or "")
-    if raw == "operational_error" or artifacts.get("timeout") is True:
-        return "operational_error"
-    if artifacts.get("abstained") is True or raw in {"insufficient", "abstain"}:
-        return "abstained"
-    if raw in {"needs_clarification", "clarify"}:
-        return "needs_clarification"
-    if raw in {"policy_blocked", "blocked"}:
-        return "policy_blocked"
-    return "completed"
 
 
 router = APIRouter(tags=["chat"], dependencies=[Depends(verify_internal_key)])
@@ -145,13 +133,19 @@ async def _build_sync_response(
         if prepared.input_envelope
         else None
     )
-    final_response, citations, _ = release_answer(
+    final_response, citations, grounded = release_answer(
         required=grounding_required,
         scope=evidence_scope,
         route=route,
         content=str(result.get("final_response") or ""),
         citations=citations,
     )
+    if not grounded:
+        artifacts = {
+            **artifacts,
+            "answer_outcome": "insufficient",
+            "abstained": True,
+        }
     if mutation_journal is not None:
         await mutation_journal.aflush()
     await invalidate_corpus_on_mutations(
@@ -192,7 +186,7 @@ async def _build_sync_response(
             content=final_response,
             status="completed",
             route=route,
-            outcome=cast(Any, _public_outcome(status="completed", artifacts=artifacts)),
+            outcome=cast(Any, resolve_response_outcome(status="completed", artifacts=artifacts)),
             citations=citations,
             artifacts=artifacts,
             trace_id=prepared.space.trace_id,

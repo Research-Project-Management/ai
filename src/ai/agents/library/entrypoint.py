@@ -22,12 +22,12 @@ from ai.shared.workflow.turn import extract_peer_findings
 _DEFAULT_LIBRARY_AGENT_CONFIG = ToolAgentConfig(max_steps=5, timeout_seconds=60.0)
 
 
-def _parse_scope_type(raw_scope_type: str) -> Literal["auto", "personal", "project"]:
-    if raw_scope_type == "personal":
+def _parse_space_type(raw_space_type: str) -> Literal["personal", "project"]:
+    if raw_space_type == "personal":
         return "personal"
-    if raw_scope_type == "project":
+    if raw_space_type == "project":
         return "project"
-    return "auto"
+    raise ValueError("AI Library requires a verified space_type")
 
 
 def build_library_agent_definition(
@@ -51,12 +51,12 @@ def build_library_agent_definition(
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
-        raw_scope = (
-            str(context.get("scope_type") or configurable.get("scope_type") or "auto")
+        raw_space_type = (
+            str(context.get("space_type") or configurable.get("space_type") or "")
             .strip()
             .lower()
         )
-        scope_type = _parse_scope_type(raw_scope)
+        space_type = _parse_space_type(raw_space_type)
         attached = parse_attached_sources(context.get("attached_sources"))
         attached_items = [
             {
@@ -79,7 +79,7 @@ def build_library_agent_definition(
         )
         operation_id = str(configurable.get("idempotency_key") or request_id)
         return {
-            "scope_type": scope_type,
+            "space_type": space_type,
             "attached_items": attached_items,
             "peer_findings": peer_findings,
             "operation": LibraryOperation(

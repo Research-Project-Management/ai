@@ -59,7 +59,7 @@ class WorkflowContext(TypedDict, total=False):
     dialogue_slots: dict[str, Any]
     intent_hint: str
     search_mode: str
-    scope_type: str
+    space_type: str
     source_types: list[str] | tuple[str, ...]
     experiments: dict[str, Any]
     reader_context: dict[str, Any]

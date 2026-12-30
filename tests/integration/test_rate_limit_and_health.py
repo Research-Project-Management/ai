@@ -10,19 +10,12 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from pydantic import SecretStr, ValidationError
 from redis.exceptions import RedisError
+from tests.support.settings import build_settings
 
 from ai.composition.bootstrap import _run_startup_warmup
 from ai.composition.builder import InfraBundle
 from ai.main import create_app
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
-from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -47,18 +40,9 @@ def _stub_llm() -> ChatRunnable:
     return RunnableLambda(_respond)
 
 
-def _test_settings(*, rate_limit: RateLimitConfig | None = None) -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
+def build_rate_limit_settings(*, rate_limit: RateLimitConfig | None = None) -> Settings:
+    return build_settings(
+        internal_api_key="test-key",
         rate_limit=rate_limit or RateLimitConfig(enabled=True, requests_per_window=30),
     )
 
@@ -135,6 +119,7 @@ class _FakePostgresSaver:
 def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     ctx = SpaceContext(
         space_id="space-1",
+        space_type="project",
         chat_id="chat-1",
         page_id="page-9",
         document_ids=("doc-1", "doc-2"),
@@ -148,6 +133,7 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
     assert configurable == {
         "thread_id": "chat-1",
         "space_id": "space-1",
+        "space_type": "project",
         "chat_id": "chat-1",
         "page_id": "page-9",
         "document_ids": ["doc-1", "doc-2"],
@@ -177,7 +163,7 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
         )
     )
     app = create_app(
-        settings=_test_settings(),
+        settings=build_rate_limit_settings(),
         default_llm=_stub_llm(),
         orchestrator_llm=router_stub,
         registry=registry,
@@ -190,6 +176,7 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
             json={
                 "messages": [{"role": "user", "content": "Inspect this page"}],
                 "space_id": "space-42",
+                "space_type": "project",
                 "chat_id": "chat-99",
                 "page_id": "page-7",
                 "document_ids": ["doc-a", "doc-b"],
@@ -209,7 +196,7 @@ def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
 
 def test_per_space_rate_limit_enforces_429_and_isolates_spaces() -> None:
     app = create_app(
-        settings=_test_settings(
+        settings=build_rate_limit_settings(
             rate_limit=RateLimitConfig(
                 enabled=True,
                 requests_per_window=2,
@@ -226,6 +213,7 @@ def test_per_space_rate_limit_enforces_429_and_isolates_spaces() -> None:
             json={
                 "messages": [{"role": "user", "content": "hi 1"}],
                 "space_id": "space-alpha",
+                "space_type": "project",
                 "chat_id": "c1",
             },
         )
@@ -239,6 +227,7 @@ def test_per_space_rate_limit_enforces_429_and_isolates_spaces() -> None:
             json={
                 "messages": [{"role": "user", "content": "hi 2"}],
                 "space_id": "space-alpha",
+                "space_type": "project",
                 "chat_id": "c1",
             },
         )
@@ -251,6 +240,7 @@ def test_per_space_rate_limit_enforces_429_and_isolates_spaces() -> None:
             json={
                 "messages": [{"role": "user", "content": "hi 3"}],
                 "space_id": "space-alpha",
+                "space_type": "project",
                 "chat_id": "c1",
             },
         )
@@ -264,6 +254,7 @@ def test_per_space_rate_limit_enforces_429_and_isolates_spaces() -> None:
             json={
                 "messages": [{"role": "user", "content": "hi beta"}],
                 "space_id": "space-beta",
+                "space_type": "project",
                 "chat_id": "c2",
             },
         )
@@ -273,7 +264,7 @@ def test_per_space_rate_limit_enforces_429_and_isolates_spaces() -> None:
 
 def test_disabled_rate_limiter_never_throttles() -> None:
     app = create_app(
-        settings=_test_settings(
+        settings=build_rate_limit_settings(
             rate_limit=RateLimitConfig(
                 enabled=False,
                 requests_per_window=1,
@@ -291,6 +282,7 @@ def test_disabled_rate_limiter_never_throttles() -> None:
                 json={
                     "messages": [{"role": "user", "content": f"msg {idx}"}],
                     "space_id": "space-unlimited",
+                    "space_type": "project",
                     "chat_id": "c1",
                 },
             )
@@ -345,7 +337,7 @@ def test_deep_health_returns_200_or_503_based_on_required_probes() -> None:
         _StubProbe(ComponentStatus(name="qdrant", status="degraded", required=False)),
     )
     app_ok = create_app(
-        settings=_test_settings(),
+        settings=build_rate_limit_settings(),
         default_llm=_stub_llm(),
         health_probes=healthy_probes,
     )
@@ -366,7 +358,7 @@ def test_deep_health_returns_200_or_503_based_on_required_probes() -> None:
         ),
     )
     app_bad = create_app(
-        settings=_test_settings(),
+        settings=build_rate_limit_settings(),
         default_llm=_stub_llm(),
         health_probes=degraded_probes,
     )
@@ -456,3 +448,29 @@ async def test_startup_warmup_invokes_redis_and_knowledge_and_fails_open() -> No
     await _run_startup_warmup(_infra(redis_fail, kb_slow), timeout_seconds=0.05)
     assert redis_fail.ping_calls == 1
     assert kb_slow.ready_calls == 1
+
+
+async def test_startup_warmup_pings_each_distinct_redis_pool() -> None:
+    class _Knowledge:
+        async def ensure_ready(self) -> None:
+            return None
+
+    redis_state = _FakeRedis(ping_result=True)
+    redis_cache = _FakeRedis(ping_result=True)
+    redis_stream = _FakeRedis(ping_result=True)
+    infra = InfraBundle(
+        http=cast(Any, None),
+        checkpointer=MemorySaver(),
+        redis=redis_state,
+        redis_cache=redis_cache,
+        redis_stream=redis_stream,
+        qdrant=None,
+        memory_store=cast(Any, None),
+        knowledge_store=cast(Any, _Knowledge()),
+    )
+
+    await _run_startup_warmup(infra, timeout_seconds=0.5)
+
+    assert redis_state.ping_calls == 1
+    assert redis_cache.ping_calls == 1
+    assert redis_stream.ping_calls == 1

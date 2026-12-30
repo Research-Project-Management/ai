@@ -14,23 +14,14 @@ from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables import RunnableConfig, RunnableLambda
-from pydantic import SecretStr
+from tests.support.settings import build_settings
 from tests.support.wire import chat_view
 
 from ai.main import create_app
 from ai.orchestrator.governance.guards import CitationIntegrityGuard, DefaultInputGuard
 from ai.orchestrator.graph import build_root_graph
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
 from ai.shared.config.embedding import EmbeddingConfig
-from ai.shared.config.llm import LLMConfig
 from ai.shared.config.rate_limit import RateLimitConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -92,23 +83,6 @@ class _SlowStreamingChatModel(BaseChatModel):
             yield chunk
 
 
-def _test_settings() -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
-        embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
-        rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
-    )
-
-
 def _stub_llm(text: str = "ok", *, with_usage: bool = False) -> ChatRunnable:
     def _respond(_input: LanguageModelInput) -> AIMessage:
         if with_usage:
@@ -122,7 +96,14 @@ def _stub_llm(text: str = "ok", *, with_usage: bool = False) -> ChatRunnable:
 
 
 def test_stateless_vs_stateful_execution_and_thread_lifecycle() -> None:
-    app = create_app(settings=_test_settings(), default_llm=_stub_llm("reply-ok", with_usage=True))
+    app = create_app(
+        settings=build_settings(
+            internal_api_key="test-key",
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
+        ),
+        default_llm=_stub_llm("reply-ok", with_usage=True),
+    )
     headers = {"X-Internal-Key": "test-key"}
 
     with TestClient(app) as client:
@@ -222,7 +203,14 @@ def test_active_run_cancellation_stops_sse_stream() -> None:
         tokens=["first ", "second ", "third ", "fourth ", "fifth ", "sixth"],
         delay_seconds=0.15,
     )
-    app = create_app(settings=_test_settings(), default_llm=slow_llm)
+    app = create_app(
+        settings=build_settings(
+            internal_api_key="test-key",
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
+        ),
+        default_llm=slow_llm,
+    )
     headers = {"X-Internal-Key": "test-key"}
 
     observed_events: list[tuple[str, dict[str, Any]]] = []
@@ -265,7 +253,14 @@ def test_active_run_cancellation_stops_sse_stream() -> None:
 
 
 def test_qdrant_hybrid_knowledge_upsert_idempotency_search_and_delete() -> None:
-    app = create_app(settings=_test_settings(), default_llm=_stub_llm())
+    app = create_app(
+        settings=build_settings(
+            internal_api_key="test-key",
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
+        ),
+        default_llm=_stub_llm(),
+    )
     headers = {"X-Internal-Key": "test-key"}
 
     with TestClient(app) as client:
@@ -378,7 +373,13 @@ async def test_agents_discovery_specialist_timeout_and_tool_runner() -> None:
     )
 
     app = create_app(
-        settings=_test_settings(), default_llm=_stub_llm("recovered"), registry=registry
+        settings=build_settings(
+            internal_api_key="test-key",
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
+        ),
+        default_llm=_stub_llm("recovered"),
+        registry=registry,
     )
     headers = {"X-Internal-Key": "test-key"}
     with TestClient(app) as client:
@@ -436,7 +437,11 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
     )
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_settings(
+            internal_api_key="test-key",
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
+        ),
         default_llm=_stub_llm("unused"),
         orchestrator_llm=router_stub,
         registry=registry,
@@ -472,7 +477,11 @@ def test_input_guard_citation_guard_and_token_usage() -> None:
         assert [c["source_id"] for c in chat_view(cited.json())["citations"]] == ["doc-1", "doc-2"]
 
     sse_app = create_app(
-        settings=_test_settings(),
+        settings=build_settings(
+            internal_api_key="test-key",
+            embedding=EmbeddingConfig(dimensions=64, collection_name="test_knowledge"),
+            rate_limit=RateLimitConfig(enabled=True, requests_per_window=50),
+        ),
         default_llm=_SlowStreamingChatModel(tokens=["hel", "lo"], delay_seconds=0.0),
     )
     with TestClient(sse_app) as client:

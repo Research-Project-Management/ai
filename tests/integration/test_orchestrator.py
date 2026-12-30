@@ -22,7 +22,8 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
-from pydantic import SecretStr
+from tests.support.settings import build_settings
+from tests.support.sse import parse_sse
 from tests.support.wire import chat_view
 
 from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
@@ -31,15 +32,6 @@ from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
-from ai.shared.config.database import (
-    DatabaseConfig,
-    PostgresConfig,
-    QdrantConfig,
-    RedisConfig,
-)
-from ai.shared.config.llm import LLMConfig
-from ai.shared.config.server import AppEnvironment, ServerConfig
-from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -100,38 +92,6 @@ def _make_stub(text: str, counter: list[int] | None = None) -> ChatRunnable:
         return AIMessage(content=text)
 
     return RunnableLambda(_fn)
-
-
-def _test_settings() -> Settings:
-    return Settings(
-        server=ServerConfig(
-            app_env=AppEnvironment.TEST,
-            internal_api_key=SecretStr("test-key"),
-        ),
-        llm=LLMConfig(api_keys=SecretStr("test-llm-key")),
-        database=DatabaseConfig(
-            postgres=PostgresConfig(database_url=SecretStr("")),
-            redis=RedisConfig(redis_url=SecretStr("")),
-            qdrant=QdrantConfig(qdrant_url=""),
-        ),
-    )
-
-
-def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, Any]]]:
-    events: list[tuple[str, dict[str, Any]]] = []
-    for block in raw_body.strip().split("\n\n"):
-        if not block.strip():
-            continue
-        event_name = ""
-        data_line = ""
-        for line in block.splitlines():
-            if line.startswith("event: "):
-                event_name = line[7:].strip()
-            elif line.startswith("data: "):
-                data_line = line[6:].strip()
-        if event_name and data_line:
-            events.append((event_name, json.loads(data_line)))
-    return events
 
 
 def test_agent_registry_validates_names_and_duplicates() -> None:
@@ -323,7 +283,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
         }
     )
     app = create_app(
-        settings=_test_settings(),
+        settings=build_settings(internal_api_key="test-key"),
         default_llm=_make_stub("unused"),
         orchestrator_llm=_make_stub(router_json),
         registry=registry,
@@ -336,6 +296,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
             json={
                 "messages": [{"role": "user", "content": "Delete task T-42"}],
                 "space_id": "s1",
+                "space_type": "project",
                 "chat_id": "hitl-chat-1",
             },
         )
@@ -350,6 +311,7 @@ def test_hitl_interrupt_and_resume_via_api() -> None:
             json={
                 "decision": {"approved": True},
                 "space_id": "s1",
+                "space_type": "project",
                 "chat_id": "hitl-chat-1",
             },
         )
@@ -381,7 +343,7 @@ def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
     synth_model = _StreamingStubChatModel(tokens=["Hello ", "Synthesized [[cite:1]]"])
 
     app = create_app(
-        settings=_test_settings(),
+        settings=build_settings(internal_api_key="test-key"),
         default_llm=synth_model,
         orchestrator_llm=control_model,
         registry=registry,
@@ -394,11 +356,12 @@ def test_sse_stream_isolates_router_tokens_and_emits_lifecycle_events() -> None:
             json={
                 "messages": [{"role": "user", "content": "Analyze this"}],
                 "space_id": "s1",
+                "space_type": "project",
                 "chat_id": "sse-chat-1",
             },
         )
     assert response.status_code == 200
-    parsed = _parse_sse(response.text)
+    parsed = parse_sse(response.text)
     event_names = [name for name, _ in parsed]
     assert event_names[0] == "run.started"
     assert "agent.routed" in event_names

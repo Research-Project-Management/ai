@@ -275,7 +275,8 @@ async def test_default_input_guard_50k_limit_and_latest_user_non_blank() -> None
 @pytest.mark.asyncio
 async def test_list_thread_checkpoints_excludes_mid_turn_supersteps() -> None:
     saver = MemorySaver()
-    graph = build_root_graph(registry=AgentRegistry(),
+    graph = build_root_graph(
+        registry=AgentRegistry(),
         default_llm=RunnableLambda(lambda _m: AIMessage(content="ok")),
         orchestrator_llm=RunnableLambda(
             lambda _m: AIMessage(content='{"mode":"answer","targets":[]}')

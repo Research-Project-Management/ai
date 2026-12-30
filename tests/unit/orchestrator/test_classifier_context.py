@@ -67,7 +67,7 @@ def _envelope() -> InputEnvelope:
         received_at="2026-12-12T00:00:00Z",
         channel="chat",
         stateless=False,
-        space=EnvelopeSpace(space_id="research"),
+        space=EnvelopeSpace(space_id="research", space_type="project"),
         raw_messages=(message,),
         messages=(message,),
     )

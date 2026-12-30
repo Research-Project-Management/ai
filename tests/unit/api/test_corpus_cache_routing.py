@@ -128,7 +128,9 @@ def _prepared_run(
     *, space_id: str, trace_id: str, graph: Any, stateless: bool = False
 ) -> PreparedRun:
     return PreparedRun(
-        space=SpaceContext(space_id=space_id, chat_id="ch-corpus", trace_id=trace_id),
+        space=SpaceContext(
+            space_id=space_id, space_type="project", chat_id="ch-corpus", trace_id=trace_id
+        ),
         limit_result=RateLimitResult(allowed=True, limit=10, remaining=9, reset_after_seconds=60),
         run_config={"configurable": {"thread_id": "ch-corpus"}},
         llm_override=None,
@@ -273,6 +275,7 @@ async def test_build_run_spec_and_sse_route_corpus_invalidation_to_cache_redis()
     assert any(kind == "run.finished" for kind, _ in events)
     assert cache.counts == {"ai:rag:corpus_ver:sp-sse": 1}
     assert primary.counts == {}
+
 
 @pytest.mark.asyncio
 async def test_sync_chat_targets_cache_redis_for_corpus_invalidation() -> None:
