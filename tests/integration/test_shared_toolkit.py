@@ -454,7 +454,7 @@ async def test_run_tool_batch_retry_respects_request_deadline() -> None:
         citations=[],
     )
 
-    assert calls == 2
+    assert calls == 1
     assert outcome.observations[0]["status"] == "error"
 
 

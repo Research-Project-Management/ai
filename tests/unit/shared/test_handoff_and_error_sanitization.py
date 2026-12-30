@@ -133,10 +133,11 @@ async def test_unhealthy_model_is_hidden_from_catalog_and_triggers_orchestrator_
             fallback_primary = getattr(fallback_target, "runnable", fallback_target)
             assert fallback_primary.model_name == "gemini-2.5-pro"
 
-        # Once cleared, it reappears in /models
+        # User model selection is disabled unless an explicit catalog is configured.
+        # Clearing the health mark must still leave the safe public catalog intact.
         clear_unhealthy_models()
         ids_after_clear = [m.id for m in (await list_models()).models]
-        assert "gemini-2.5-flash" in ids_after_clear
+        assert ids_after_clear == ["auto"]
     finally:
         clear_unhealthy_models()
 

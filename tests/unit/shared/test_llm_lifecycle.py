@@ -33,10 +33,10 @@ def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:
 
     snapshot = lifecycle.snapshot()
     assert snapshot["phase"] == "ready"
-    assert set(snapshot["roles"]) == {"default", "orchestrator", "agent", "fallback"}
+    assert set(snapshot["roles"]) == {"default", "orchestrator", "execution", "fallback"}
     assert snapshot["roles"]["orchestrator"]["phase"] == "degraded"
-    assert snapshot["roles"]["agent"]["quality_score"] == 0.6
-    assert "review quality" in snapshot["roles"]["agent"]["recommendation"]
+    assert snapshot["roles"]["execution"]["quality_score"] == 0.6
+    assert "review quality" in snapshot["roles"]["execution"]["recommendation"]
 
 
 def test_lifecycle_close_is_terminal_and_does_not_rewrite_routing() -> None:

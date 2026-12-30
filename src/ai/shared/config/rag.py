@@ -53,6 +53,10 @@ class RerankConfig(EnvConfigBase):
     api_key: SecretStr = Field(default=SecretStr(""))
     model: str = Field(default="bge-reranker-v2-m3", min_length=1)
     timeout_seconds: float = Field(default=8.0, gt=0.0, le=60.0)
+    # Retrieval includes the embedding request before the reranker runs.  Keep
+    # this separate from the reranker timeout so a slower embedding provider
+    # is not cancelled by an unrelated hard-coded search deadline.
+    search_timeout_seconds: float = Field(default=20.0, gt=0.0, le=120.0)
     failure_threshold: int = Field(default=3, ge=1, le=20)
     cooldown_seconds: float = Field(default=30.0, ge=0.0, le=3600.0)
     candidate_pool_size: int = Field(default=48, ge=5, le=100)

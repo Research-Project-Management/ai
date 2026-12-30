@@ -124,6 +124,7 @@ def build_rag_module(
         neighbor_max_anchors=rnk_cfg.neighbor_max_anchors,
         neighbor_max_tokens=rnk_cfg.neighbor_max_tokens,
         self_route_max_tokens=rnk_cfg.self_route_max_tokens,
+        search_timeout_seconds=rnk_cfg.search_timeout_seconds,
         redis_client=redis_client,
         source_chunk_cache=active_hot_cache,
     )

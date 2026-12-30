@@ -141,6 +141,35 @@ async def test_llm_grader_parses_multihop_gap_and_falls_back_on_error() -> None:
     assert rate_limited_verdict.sufficient is False
 
 
+async def test_llm_grader_downgrades_false_incorrect_for_lexically_relevant_evidence() -> None:
+    grader = LlmEvidenceGrader(
+        llm=RunnableLambda(
+            lambda _inp: AIMessage(
+                content=(
+                    '{"sufficient": false, "confidence": "incorrect", '
+                    '"missing": "cross-lingual wording", "follow_up_queries": []}'
+                )
+            )
+        )
+    )
+
+    verdict = await grader.grade(
+        query="Residual block shortcut connection",
+        passages=[
+            _passage(
+                "paper-resnet",
+                0,
+                "A residual block adds the shortcut identity connection to the output.",
+            )
+        ],
+        attempt=1,
+        config={},
+    )
+
+    assert verdict.sufficient is False
+    assert verdict.effective_confidence == "ambiguous"
+
+
 async def test_multihop_subgraph_accumulates_evidence_across_hops() -> None:
     qdrant = AsyncQdrantClient(location=":memory:")
     try:

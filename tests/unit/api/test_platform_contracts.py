@@ -423,7 +423,7 @@ async def test_run_worker_gates_read_batch_on_available_concurrency(
         lambda _cfg: SimpleNamespace(
             default=None,
             orchestrator=None,
-            agent=None,
+                execution=None,
         ),
     )
     monkeypatch.setattr(

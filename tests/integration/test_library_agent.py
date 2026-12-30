@@ -525,7 +525,7 @@ def test_library_agent_multi_step_read_and_citation_flow() -> None:
     )
     app = create_app(
         settings=_test_settings(),
-        llm=llm,
+        default_llm=llm,
         library_gateway=fake_gw,
     )
     with TestClient(app) as client:
@@ -584,7 +584,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
     )
     app = create_app(
         settings=_test_settings(hitl_policy="destructive"),
-        default_llm=llm,
+        llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
     with TestClient(app) as client:
@@ -739,7 +739,7 @@ def test_library_agent_readonly_policy_blocks_writes() -> None:
     from ai.shared.contracts.agents.registry import AgentRegistry
 
     mod = build_library_module(
-        default_llm=llm,
+        llm=llm,
         gateway=fake_gw,
         config=LibraryConfig(hitl_policy="readonly"),
     )

@@ -248,7 +248,9 @@ def test_active_run_cancellation_stops_sse_stream() -> None:
             elif line.startswith("data: ") and current_event:
                 data = json.loads(line[6:].strip())
                 observed_events.append((current_event, data))
-                if current_event == "text.delta" and not cancel_sent:
+                # Cancel while the graph is still executing, before the
+                # validator emits its final text frame.
+                if current_event == "agent.started" and not cancel_sent:
                     cancel_res = client.post(
                         "/threads/cancel-chat/cancel?space_id=s1",
                         headers=headers,

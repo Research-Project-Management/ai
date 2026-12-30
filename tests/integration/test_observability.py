@@ -416,7 +416,7 @@ async def test_resilience_health_endpoint_auth_and_payload() -> None:
         assert set(body["llm_lifecycle"]["roles"]) == {
             "default",
             "orchestrator",
-            "agent",
+                "execution",
             "fallback",
         }
         assert body["classification_metrics"]["counters"]["risk:write"] == 1
@@ -650,10 +650,10 @@ async def test_context_aware_runnable_records_ainvoke_astream_and_errors() -> No
     assert snap["default:gemini-2.5-flash"]["input_tokens"] == 20
     assert snap["default:gemini-2.5-flash"]["output_tokens"] == 10
 
-    assert snap["agent:deepseek-v3.2"]["calls"] == 1
-    assert snap["agent:deepseek-v3.2"]["errors"] == 0
-    assert snap["agent:deepseek-v3.2"]["input_tokens"] == 15
-    assert snap["agent:deepseek-v3.2"]["output_tokens"] == 8
+    assert snap["execution:deepseek-v3.2"]["calls"] == 1
+    assert snap["execution:deepseek-v3.2"]["errors"] == 0
+    assert snap["execution:deepseek-v3.2"]["input_tokens"] == 15
+    assert snap["execution:deepseek-v3.2"]["output_tokens"] == 8
 
     assert snap["orchestrator:gemini-2.5-flash"]["calls"] == 1
     assert snap["orchestrator:gemini-2.5-flash"]["errors"] == 1

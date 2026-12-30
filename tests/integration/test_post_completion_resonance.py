@@ -135,10 +135,13 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
             "unresolved_questions": failed_harvest.unresolved_questions,
         },
     )
+    async def _noop_handler(state: Any, _config: Any) -> Any:
+        return state
+
     reg = AgentRegistry(
         [
-            AgentDefinition(name="experiment_agent", description="Exp", handler=lambda s, c: s),
-            AgentDefinition(name="project_agent", description="Proj", handler=lambda s, c: s),
+            AgentDefinition(name="experiment_agent", description="Exp", handler=_noop_handler),
+            AgentDefinition(name="project_agent", description="Proj", handler=_noop_handler),
         ]
     )
     assert should_reactively_replan(

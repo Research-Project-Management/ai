@@ -545,7 +545,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
         return AIMessage(content="Resonator đạt độ tin cậy 98.4% ở 4 Kelvin [[cite:1]].")
 
     subgraph = build_web_search_subgraph(
-        default_llm=RunnableLambda(_llm_fn),
+        llm=RunnableLambda(_llm_fn),
         search_registry=SearchProviderRegistry([_TwoRoundProvider()]),
         fetch_ladder=UrlFetchLadder(),
         config=WebSearchAgentConfig(max_rounds=2, min_evidence_count=1, min_relevance_score=0.05),
@@ -569,7 +569,7 @@ async def test_web_search_subgraph_iterative_deepening_and_blocked_abstention() 
             return await SafeHttpFetchStage().try_fetch(request)
 
     blocked_subgraph = build_web_search_subgraph(
-        default_llm=RunnableLambda(_llm_fn),
+        llm=RunnableLambda(_llm_fn),
         search_registry=SearchProviderRegistry(),
         fetch_ladder=UrlFetchLadder([_SsrfStage()]),
         config=WebSearchAgentConfig(max_rounds=2),

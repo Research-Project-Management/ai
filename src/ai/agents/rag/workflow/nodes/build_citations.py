@@ -57,6 +57,21 @@ def build_citations_node():
         answer = str(state.get("final_answer") or state.get("draft_answer") or "")
         requested_indices = extract_cited_indices(answer, max_index=len(candidates))
         links = state.get("support_links") or []
+        if state.get("abstain", False):
+            # A failed verification is fail-closed: do not expose citations
+            # collected before the answer was rejected.
+            cleaned_answer, _, removed_count = sanitize_citation_markers(
+                answer, valid_indices=frozenset()
+            )
+            return {
+                "citations": [],
+                "final_answer": cleaned_answer,
+                "grounding_status": resolve_grounding_status(links),
+                "grounding_counts": summarize_support_links(links),
+                "citation_markers_requested": len(requested_indices),
+                "citation_markers_emitted": 0,
+                "citation_markers_removed": removed_count,
+            }
         assessment_complete = bool(links) and all(link.status != "pending" for link in links)
         if not assessment_complete:
             # A source reference is not a citation until every claim has a support verdict.

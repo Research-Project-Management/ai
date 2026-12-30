@@ -298,6 +298,34 @@ async def test_remote_reranker_opens_circuit_after_repeated_http_failures() -> N
     assert reranker.health_snapshot()["circuit_open"] is True
 
 
+@pytest.mark.asyncio
+async def test_remote_reranker_preserves_candidates_when_provider_returns_empty_results() -> None:
+    def _empty_results(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"results": []}, request=req)
+
+    candidates = [
+        KnowledgeHit(
+            source_id="paper-resnet",
+            source_type="paper",
+            title="Deep Residual Learning",
+            content="A residual block adds a shortcut identity connection.",
+            score=0.75,
+        )
+    ]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_empty_results)) as client:
+        reranker = HttpCrossEncoderReranker(
+            base_url="https://rerank.example",
+            http_client=client,
+        )
+        ranked = await reranker.rerank(
+            "Residual block tạo shortcut connection như thế nào?", candidates, top_k=1
+        )
+
+    assert [item.source_id for item in ranked] == ["paper-resnet"]
+    assert ranked[0].rerank_score > 0
+    assert reranker.health_snapshot()["fallback_count"] == 1
+
+
 def test_overview_keeps_document_order_and_relevance_order_as_separate_views() -> None:
     engine = RetrievalEngine(knowledge_store=object(), reranker=LexicalHybridReranker())
     passages = [

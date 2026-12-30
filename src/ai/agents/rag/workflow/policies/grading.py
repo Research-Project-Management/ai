@@ -362,6 +362,20 @@ class LlmEvidenceGrader:
                 source_title_map=source_title_map,
             )
             return fb.model_copy(update={"usage": usage})
+        # Do not let a semantic grader turn a retrieved, lexically relevant
+        # passage into a hard abstention on its own.  Providers occasionally
+        # over-call `incorrect` for cross-lingual or paraphrased questions.
+        # Keep the answer on the bounded retry path as `ambiguous`; the
+        # deterministic verifier still decides whether the generated answer
+        # can be released.  Truly unrelated evidence remains `incorrect` via
+        # the heuristic signal.
+        if (
+            not parsed.sufficient
+            and parsed.effective_confidence == "incorrect"
+            and heuristic_conf != "incorrect"
+            and max((passage.rerank_score for passage in passages), default=0.0) >= 0.20
+        ):
+            parsed = parsed.model_copy(update={"confidence": "ambiguous"})
         return parsed.model_copy(update={"usage": usage})
 
 

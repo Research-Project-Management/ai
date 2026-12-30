@@ -289,9 +289,15 @@ class HttpCrossEncoderReranker:
             if not isinstance(raw_results, list):
                 return await self._fallback_after_failure(query, candidates, top_k=top_k)
             if not raw_results:
-                # Remote cross-encoder legitimately returned no relevant passages; do not fabricate scores.
-                self._record_success()
-                return []
+                # An empty remote response is not proof that retrieval has no
+                # evidence.  Preserve the candidate set through the local
+                # reranker; otherwise a transient/over-strict cross-encoder
+                # response turns a valid vector hit into an unconditional RAG
+                # abstention.
+                logger.warning(
+                    "Remote reranker returned no results; preserving candidates with lexical fallback"
+                )
+                return await self._fallback_after_failure(query, candidates, top_k=top_k)
 
             ranked: list[RankedPassage] = []
             seen_indices: set[int] = set()

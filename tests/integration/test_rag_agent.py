@@ -478,7 +478,15 @@ def test_single_root_init_convention_for_rag_slice() -> None:
     rag_root = Path("src/ai/agents/rag")
     assert (rag_root / "module.py").is_file()
     assert list(rag_root.rglob("__init__.py")) == []
-    assert [p.as_posix() for p in Path("src/ai").rglob("__init__.py")] == ["src/ai/__init__.py"]
+    # Agent slices stay namespace-package based; only the explicitly public
+    # orchestration/runtime seams own package initializers.
+    assert [p.as_posix() for p in Path("src/ai").rglob("__init__.py")] == [
+        "src/ai/__init__.py",
+        "src/ai/shared/contracts/workflow/runtime/__init__.py",
+        "src/ai/orchestrator/pipeline/execution/__init__.py",
+        "src/ai/orchestrator/pipeline/supervisor/__init__.py",
+        "src/ai/orchestrator/pipeline/validation/__init__.py",
+    ]
 
 
 async def test_qdrant_alias_routing_and_blue_green_switch() -> None:

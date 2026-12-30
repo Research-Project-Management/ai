@@ -40,6 +40,14 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/ai"]
 
+[tool.hatch.build.targets.sdist]
+exclude = [
+    ".cache",
+    ".pytest-*",
+    ".ruff_cache",
+    "projectfluxai.pytest-tmp",
+]
+
 [tool.uv]
 exclude-dependencies = ["orjson"]
 

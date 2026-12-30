@@ -25,7 +25,7 @@ async def run_grade(
     round_index = int(state.get("round_index", 1))
     query = str(state.get("standalone_query") or state.get("query") or "")
     search_status = str(state.get("search_status") or "")
-    if not ranked and search_status in {"provider_unavailable", "no_results"}:
+    if not ranked and search_status == "provider_unavailable":
         return {
             "abstain": True,
             "next_route": "synthesize",

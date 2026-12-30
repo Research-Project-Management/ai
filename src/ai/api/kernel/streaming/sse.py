@@ -49,7 +49,14 @@ from ai.shared.resilience.token_budget import TokenBudget
 from ai.shared.workflow.lifecycle import advance_runtime
 
 logger = logging.getLogger(__name__)
-CANCEL_CHECK_INTERVAL_SECONDS: Final[float] = 0.3
+# Cancellation is a user-visible control path.  Keep the polling window below
+# one token interval for normal streaming providers so a cancel request does
+# not wait for an entire response chunk batch.
+CANCEL_CHECK_INTERVAL_SECONDS: Final[float] = 0.05
+
+
+class _CancellationRequested(Exception):
+    """Internal control flow signal for cooperative graph cancellation."""
 
 _CONTROL_NODE_OPERATIONS: Final[dict[str, str]] = {
     "initializer": "initialize",
@@ -391,13 +398,60 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             spec.graph_input, config=spec.run_config, version="v2"
         )
         deadline = remaining_seconds(spec.run_config)
-        if deadline is None:
-            async for event in event_stream:
-                yield event
+
+        async def _wait_for_cancel() -> None:
+            registry = spec.cancel_registry
+            if registry is None or not spec.space_id:
+                return
+            while not await registry.is_cancelled(spec.space_id, spec.chat_id):
+                await asyncio.sleep(CANCEL_CHECK_INTERVAL_SECONDS)
+
+        if spec.cancel_registry is None or not spec.space_id:
+            if deadline is None:
+                async for event in event_stream:
+                    yield event
+            else:
+                async with asyncio.timeout(deadline):
+                    async for event in event_stream:
+                        yield event
             return
-        async with asyncio.timeout(deadline):
-            async for event in event_stream:
+
+        async def _iterate_with_cancel() -> AsyncIterator[Any]:
+            async def _next_event() -> Any:
+                return await event_stream.__anext__()
+
+            next_event = asyncio.create_task(_next_event())
+            cancel_waiter = asyncio.create_task(_wait_for_cancel())
+            try:
+                while True:
+                    done, _ = await asyncio.wait(
+                        (next_event, cancel_waiter),
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if cancel_waiter in done:
+                        next_event.cancel()
+                        await asyncio.gather(next_event, return_exceptions=True)
+                        raise _CancellationRequested
+                    try:
+                        event = next_event.result()
+                    except StopAsyncIteration:
+                        # The graph event iterator completed normally.
+                        return
+                    yield event
+                    next_event = asyncio.create_task(_next_event())
+            finally:
+                for task in (next_event, cancel_waiter):
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(next_event, cancel_waiter, return_exceptions=True)
+
+        if deadline is None:
+            async for event in _iterate_with_cancel():
                 yield event
+        else:
+            async with asyncio.timeout(deadline):
+                async for event in _iterate_with_cancel():
+                    yield event
 
     with bind_run_context(
         delegation_token=spec.delegation_token,
@@ -424,6 +478,16 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
 
                 for pair in translator.translate_pairs(event):
                     yield pair
+                    # A single LangGraph event can translate into several SSE
+                    # frames.  Check between frames as well as between graph
+                    # events so cancellation is responsive during token bursts.
+                    if spec.cancel_registry is not None and spec.space_id:
+                        if await spec.cancel_registry.is_cancelled(spec.space_id, spec.chat_id):
+                            for cancel_pair in await _handle_cancellation(
+                                spec, translator, _finalize_once
+                            ):
+                                yield cancel_pair
+                            return
 
             for pair in translator.close_open_block():
                 yield pair
@@ -435,6 +499,10 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
             await _mark_runtime_phase(spec, "cancelled", reason="asyncio task cancellation")
             await _finalize_once()
             raise
+        except _CancellationRequested:
+            for pair in await _handle_cancellation(spec, translator, _finalize_once):
+                yield pair
+            return
         except Exception as exc:
             logger.exception("Run %s failed", spec.trace_id)
             await _mark_runtime_phase(spec, "failed", reason="graph execution raised an exception")

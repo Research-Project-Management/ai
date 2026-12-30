@@ -207,6 +207,11 @@ class AgentRunner:
                 return "synthesizer"
         if current_round == 1 and self._latest_round_has_unresolved(state):
             return "supervisor"
+        # ``needs_followup`` is an explicit planner contract: the supervisor
+        # must get another turn even when the current delegation plan is
+        # empty. The max-round guard above still bounds repeated follow-ups.
+        if decision is not None and decision.needs_followup:
+            return "supervisor"
         # A blocked supervisor decision is terminal for the current execution
         # path.  Re-entering the supervisor while the old delegation plan is
         # still marked pending causes an unbounded supervisor -> execution
@@ -219,12 +224,6 @@ class AgentRunner:
         if profile.execution_governor and plan_status in {"pending", "failed"}:
             return "supervisor"
         if state.get("remaining_stages"):
-            return "supervisor"
-        # ``needs_followup`` is an explicit planner contract: the supervisor
-        # must get another turn even when the current delegation plan is
-        # complete and no pre-materialized stages remain. The max-round guard
-        # above still bounds repeated follow-up requests.
-        if decision is not None and decision.needs_followup:
             return "supervisor"
         if replan_mode == "enabled" and self._harness.should_replan_after_round(
             prior_outputs=state.get("agent_outputs") or (),
