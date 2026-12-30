@@ -8,19 +8,18 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai.shared.contracts.errors import BackendGatewayError
+from ai.shared.contracts.space_identity import SpaceIdentity
 
 
 class ProjectGatewayError(BackendGatewayError):
     """Normalized HTTP/connection error raised by `ProjectGateway` adapters."""
 
 
-class ProjectScope(BaseModel):
+class ProjectScope(SpaceIdentity):
     """Per-request user & project/space context propagated to gateway calls."""
 
     model_config = ConfigDict(frozen=True)
 
-    space_id: str = ""
-    space_type: Literal["personal", "project", ""] = ""
     user_id: str = ""
 
     @property
@@ -221,15 +220,15 @@ class ProjectsPort(Protocol):
         is_archived: bool | None = None,
     ) -> ProjectSummary: ...
     async def list_members(
-        self, project_id: str, *, role: str | None = None, search: str = "", limit: int = 50
+        self, space_id: str, *, role: str | None = None, search: str = "", limit: int = 50
     ) -> list[ProjectMember]: ...
     async def add_member(
-        self, project_id: str, *, user_id: str, role: str = "contributor"
+        self, space_id: str, *, user_id: str, role: str = "contributor"
     ) -> ProjectMember: ...
     async def update_member_role(
-        self, project_id: str, user_id: str, *, role: str
+        self, space_id: str, user_id: str, *, role: str
     ) -> ProjectMember: ...
-    async def remove_member(self, project_id: str, user_id: str) -> dict[str, Any]: ...
+    async def remove_member(self, space_id: str, user_id: str) -> dict[str, Any]: ...
     async def list_workflow_states(self, space_id: str) -> list[WorkflowState]: ...
     async def list_labels(self, space_id: str) -> list[ProjectLabel]: ...
     async def create_label(
@@ -365,7 +364,11 @@ class PlanningPort(Protocol):
     ) -> dict[str, Any]: ...
     async def list_status_updates(self, space_id: str) -> list[dict[str, Any]]: ...
     async def create_status_update(
-        self, space_id: str, *, status: Literal["on_track", "at_risk", "off_track"], message: str
+        self,
+        space_id: str,
+        *,
+        status: Literal["on_track", "at_risk", "off_track"],
+        message: str,
     ) -> dict[str, Any]: ...
     async def list_work_item_relations(self, work_item_id: str) -> list[dict[str, Any]]: ...
     async def add_work_item_relation(

@@ -371,7 +371,7 @@ async def test_project_write_tools_record_update_comment_and_label_undos() -> No
 
     runtime = ProjectToolRuntime(
         gateway=fake_gateway,
-        scope=ProjectScope(user_id="usr-1", space_id="proj-1"),
+            scope=ProjectScope(user_id="usr-1", space_id="proj-1", space_type="project"),
     )
 
     journal = MemoryJournal()
@@ -452,7 +452,9 @@ async def test_library_write_tools_record_collection_and_note_undos() -> None:
 
     project_scope = LibraryScope(user_id="usr-1", space_id="sp-99", space_type="project")
 
-    personal_scope = LibraryScope(user_id="usr-1", space_id="personal", space_type="personal")
+    personal_scope = LibraryScope(
+        user_id="usr-1", space_id="personal-space-1", space_type="personal"
+    )
 
     journal = MemoryJournal()
 
@@ -495,4 +497,4 @@ async def test_library_write_tools_record_collection_and_note_undos() -> None:
 
     assert muts[2].undo_body == {"itemIds": ["it-1"]}
 
-    assert muts[3].undo_path == "/api/v1/spaces/personal/library/notes/note-8"
+    assert muts[3].undo_path == "/api/v1/spaces/personal-space-1/library/notes/note-8"

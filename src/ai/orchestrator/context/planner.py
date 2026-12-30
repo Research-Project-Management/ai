@@ -7,7 +7,7 @@ from typing import Protocol
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.prompting.context import (
+from ai.orchestrator.context.planning_prompt import (
     build_context_planning_messages,
 )
 from ai.shared.contracts.classification import (

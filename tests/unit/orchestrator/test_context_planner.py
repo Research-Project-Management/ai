@@ -1,6 +1,6 @@
 """Tests for semantic context planning and policy bounding."""
 
-from ai.orchestrator.context.context_planner import (
+from ai.orchestrator.context.planner import (
     bound_context_plan,
     default_context_plan,
     normalize_context_plan_payload,

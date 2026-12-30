@@ -26,9 +26,9 @@ from tests.support.settings import build_settings
 from tests.support.sse import parse_sse
 from tests.support.wire import chat_view
 
-from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.main import create_app
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.budget import SlidingWindowContextPolicy
+from ai.orchestrator.governance.routing import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.orchestrator.prompting.supervisor import build_supervisor_prompt

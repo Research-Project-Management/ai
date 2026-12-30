@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from ai.shared.contracts.sources import AttachedSource, parse_attached_sources
+from ai.shared.contracts.space_identity import read_space_identity
 
 ContextSectionRenderer = Callable[[Mapping[str, Any]], list[str]]
 
@@ -57,11 +58,11 @@ def render_attached_sources(request_context: Mapping[str, Any]) -> list[str]:
 
 
 def render_project_context(request_context: Mapping[str, Any]) -> list[str]:
-    """Render active project ID (or Personal scope) and Kanban/Page delegation guidance."""
-    space_id = str(request_context.get("space_id") or "").strip()
-    if not space_id:
-        return ["- Active scope: Personal (no space_id selected)"]
-    return [f"- Active space_id: {space_id}"]
+    """Render the verified active Space ID and type without inferring missing scope."""
+    identity = read_space_identity(request_context)
+    if identity is not None:
+        return [f"- Active {identity.space_type} space_id: {identity.space_id}"]
+    return ["- Active Space scope: unavailable (verified space_id and space_type required)"]
 
 
 def render_editor_context(request_context: Mapping[str, Any]) -> list[str]:

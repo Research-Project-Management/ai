@@ -112,6 +112,7 @@ async def test_hydration_and_ui_selection_defaults() -> None:
     )
     state: dict[str, Any] = {
         "space_id": "proj-1",
+        "space_type": "project",
         "user_id": "user-1",
         "raw_context": {
             "active_module": "experiments",
@@ -124,7 +125,7 @@ async def test_hydration_and_ui_selection_defaults() -> None:
         },
     }
     hydrated = await application.hydrate(state)
-    assert hydrated["effective_space_id"] == "proj-1"
+    assert hydrated["space_id"] == "proj-1"
     assert hydrated["space_type"] == "project"
     assert "EXP-01" in hydrated["context_snapshot_text"]
 
@@ -156,7 +157,12 @@ async def test_all_16_tools_personal_vs_project_scope_and_saga_journal() -> None
 
     # 1. Personal Space blocks work_item links cleanly while allowing library paper search
     personal_rt = ExperimentToolRuntime.from_state(
-        {"space_id": "personal", "user_id": "u-1", "raw_context": {"space_type": "personal"}},
+            {
+                "space_id": "personal-space-1",
+                "space_type": "personal",
+                "user_id": "u-1",
+                "raw_context": {"space_type": "personal"},
+            },
         gw,
     )
     papers_res = await _invoke(
@@ -173,7 +179,7 @@ async def test_all_16_tools_personal_vs_project_scope_and_saga_journal() -> None
 
     # 2. Project Space full lifecycle across Groups, Runs, Analytics, and Governance with Saga Undo
     project_rt = ExperimentToolRuntime.from_state(
-        {"space_id": "proj-9", "user_id": "u-1"},
+        {"space_id": "proj-9", "space_type": "project", "user_id": "u-1"},
         gw,
     )
     with bind_turn_journal(journal, space_id="proj-9", trace_id="trace-exp-1"):

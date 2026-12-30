@@ -248,6 +248,22 @@ async def test_redis_token_budget_enforces_optional_usd_ceiling() -> None:
     assert exceeded.remaining_cost_usd == pytest.approx(0.0)
 
 
+async def test_redis_token_budget_requires_atomic_eval_for_reservations() -> None:
+    budget = RedisTokenBudget(
+        cast(Redis, object()),
+        max_tokens_per_window=100,
+        window_seconds=60,
+    )
+
+    reservation, status = await budget.reserve(
+        "space-no-eval", RunUsage(input_tokens=10, output_tokens=5, total_tokens=15)
+    )
+
+    assert reservation is None
+    assert status.allowed is False
+    assert status.remaining_tokens == 0
+
+
 async def test_redis_token_budget_zset_prunes_expired_and_caps_snapshot_at_500(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

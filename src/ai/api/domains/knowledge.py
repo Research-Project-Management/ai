@@ -196,6 +196,7 @@ async def upsert_knowledge(
     pipeline: Annotated[KnowledgeIngestionPort, Depends(get_ingestion_pipeline)],
     retrieval_engine: Annotated[KnowledgeRetrievalPort, Depends(get_retrieval_engine)],
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> KnowledgeUpsertResponse:
     """Embed and idempotently index explicit chunks or structure-chunk plain content."""
     await enforce_space_rate_limit(payload.space_id, limiter)
@@ -221,6 +222,7 @@ async def upsert_knowledge(
                     metadata=payload.metadata,
                 )
                 chunks_indexed = await store.upsert(doc)
+                await bump_corpus_version(container.cache_redis_client, payload.space_id)
                 if isinstance(retrieval_engine, RetrievalCacheControl):
                     await retrieval_engine.invalidate_source(payload.space_id, payload.source_id)
             else:

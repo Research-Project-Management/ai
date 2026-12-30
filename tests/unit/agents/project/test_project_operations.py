@@ -47,7 +47,7 @@ async def test_update_work_item_empty_labels_sends_empty_label_ids() -> None:
         )
         runtime = ProjectToolRuntime(
             gateway=gw,
-            scope=ProjectScope(space_id="proj-1"),
+            scope=ProjectScope(space_id="proj-1", space_type="project"),
         )
         res = await handle_update_work_item(
             runtime,
@@ -69,7 +69,12 @@ def test_workload_imbalance_rule_keys_by_assignee_id_and_multi_assignees() -> No
         for i in range(6)
     )
     rule = WorkloadImbalanceRule()
-    assert rule.evaluate(HealthAuditContext(space_id="p1", items=same_name_items)) == ()
+    assert (
+        rule.evaluate(
+            HealthAuditContext(space_id="p1", space_type="project", items=same_name_items)
+        )
+        == ()
+    )
 
     # Multi-assignee items where usr-lead holds 5/6 active assignments
     concentrated = [
@@ -88,7 +93,9 @@ def test_workload_imbalance_rule_keys_by_assignee_id_and_multi_assignees() -> No
             assignee_names=("Collaborator",),
         )
     ]
-    findings = rule.evaluate(HealthAuditContext(space_id="p1", items=tuple(concentrated)))
+    findings = rule.evaluate(
+        HealthAuditContext(space_id="p1", space_type="project", items=tuple(concentrated))
+    )
     assert len(findings) == 1
     assert "Lead Researcher" in findings[0].summary
 

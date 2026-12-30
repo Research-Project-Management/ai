@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
-from ai.shared.contracts.context import safe_reset_contextvar
+from ai.shared.contracts.space_identity import safe_reset_contextvar
 from ai.shared.net.ssrf import is_safe_public_http_url
 
 

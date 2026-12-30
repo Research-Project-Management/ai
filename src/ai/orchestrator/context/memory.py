@@ -7,7 +7,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ai.shared.contracts.harness import BlackboardEntry
-from ai.shared.contracts.memory import MemoryEntry, SpaceMemory
+from ai.shared.contracts.memory import MemoryEntry, SpaceMemory, memory_to_prompt_dict
+from ai.shared.contracts.workflow.context import WorkflowContext, normalize_workflow_context
 
 _NON_KEY_CHARS_RE = re.compile(r"[^a-z0-9_.-]+")
 
@@ -93,4 +94,26 @@ async def persist_curated_memories(
     return persisted
 
 
-__all__ = ["curate_turn_memories", "persist_curated_memories"]
+async def enrich_context_memory(
+    context: Mapping[str, Any] | None,
+    *,
+    space_memory: SpaceMemory | None,
+    space_id: str,
+    limit: int = 12,
+) -> WorkflowContext:
+    """Load durable space facts into context without changing canonical scope."""
+
+    current = normalize_workflow_context(context)
+    if space_memory is None or not space_id.strip() or "space_memory" in current:
+        return current
+    try:
+        entries = await space_memory.list(space_id, limit=limit)
+    except (OSError, RuntimeError, TimeoutError, ValueError):
+        # Durable memory is enrichment only; an unavailable store must not block the turn.
+        return current
+    if not entries:
+        return current
+    return {**current, "space_memory": memory_to_prompt_dict(entries)}
+
+
+__all__ = ["curate_turn_memories", "enrich_context_memory", "persist_curated_memories"]

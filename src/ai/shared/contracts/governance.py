@@ -8,7 +8,15 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
-GovernancePhase = Literal["admission", "routing", "execution", "output"]
+GovernancePhase = Literal[
+    "admission",
+    "routing",
+    "authorization",
+    "execution",
+    "control",
+    "verification",
+    "output",
+]
 GovernanceStatus = Literal[
     "allow", "defer", "modify", "clarify", "require_approval", "reject", "halt"
 ]

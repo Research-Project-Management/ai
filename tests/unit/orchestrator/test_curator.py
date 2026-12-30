@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ai.orchestrator.context.curator import (
+from ai.orchestrator.context.memory import (
     curate_turn_memories,
     persist_curated_memories,
 )

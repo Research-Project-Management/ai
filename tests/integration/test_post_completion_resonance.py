@@ -17,9 +17,9 @@ from ai.api.kernel.post_turn import (
     schedule_post_turn_compaction,
 )
 from ai.harness.blackboard import extract_blackboard_entries
-from ai.harness.governance.governor import should_reactively_replan
 from ai.harness.verification.contract import verify_turn_completion
 from ai.orchestrator.governance.guards import GroundednessIntegrityGuard
+from ai.orchestrator.governance.round import should_reactively_replan
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.synthesizer.synthesis import (
     merge_specialist_artifacts,
@@ -32,7 +32,7 @@ from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.output import DraftOutput
-from ai.shared.contracts.session import SessionSummary
+from ai.shared.contracts.session import CompactionResult, SessionSummary
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.resilience.mutations import (
@@ -293,7 +293,13 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
         ),
         checkpointer=MemorySaver(),
     )
-    cfg: RunnableConfig = {"configurable": {"thread_id": "th-cross-turn-1", "space_id": "sp-1"}}
+    cfg: RunnableConfig = {
+        "configurable": {
+            "thread_id": "th-cross-turn-1",
+            "space_id": "sp-1",
+            "space_type": "personal",
+        }
+    }
     with bind_delegation_token("jwt-ok"):
         turn1 = await graph.ainvoke(
             {"messages": [HumanMessage(content="Xuất bảng kết quả thực nghiệm")]},
@@ -376,15 +382,25 @@ async def test_level2_post_turn_corpus_invalidation_and_background_compaction() 
 
     # Background compaction persists SessionSummary onto checkpoint under ThreadLease
     class _StubCompactor:
-        async def compact(self, messages: Any, **_kwargs: Any) -> SessionSummary | None:
-            return SessionSummary(text=f"Compacted {len(messages)} msgs", compacted_count=1)
+        async def compact(self, messages: Any, **_kwargs: Any) -> CompactionResult:
+            return CompactionResult(
+                summary=SessionSummary(text=f"Compacted {len(messages)} msgs", compacted_count=1),
+                reason="post_turn",
+                compacted=True,
+            )
 
     graph = build_root_graph(
         registry=AgentRegistry(),
         default_llm=RunnableLambda(lambda _: AIMessage(content="Hello!")),
         checkpointer=MemorySaver(),
     )
-    run_cfg: RunnableConfig = {"configurable": {"thread_id": "th-bg-compact", "space_id": "sp-1"}}
+    run_cfg: RunnableConfig = {
+        "configurable": {
+            "thread_id": "th-bg-compact",
+            "space_id": "sp-1",
+            "space_type": "personal",
+        }
+    }
     await graph.ainvoke({"messages": [HumanMessage(content="Turn 1")]}, config=run_cfg)
 
     tracker = BackgroundTaskTracker()

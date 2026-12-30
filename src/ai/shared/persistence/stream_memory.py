@@ -186,5 +186,19 @@ class MemoryStreamHub:
         while len(self._request_runs) > max_entries:
             self._request_runs.popitem(last=False)
 
+    async def claim_request_run(
+        self,
+        space_id: str,
+        chat_id: str,
+        request_id: str,
+        run_id: str,
+    ) -> bool:
+        key = (space_id, chat_id, request_id)
+        if key in self._request_runs:
+            return False
+        self._request_runs[key] = run_id
+        self._request_runs.move_to_end(key)
+        return True
+
 
 __all__ = ["MemoryStreamHub"]

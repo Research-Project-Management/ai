@@ -160,7 +160,9 @@ async def enter_infra(
     redis_stream = await stack.enter_async_context(
         create_redis_client(
             settings.database.redis,
-            url_override=cache_url,
+            # Streams are durable request state, not disposable tool-cache
+            # data. Keep the stream pool on the state Redis plane.
+            url_override=state_url,
             max_connections=settings.database.redis.redis_stream_max_connections,
         )
     )

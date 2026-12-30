@@ -28,6 +28,25 @@ logger = logging.getLogger(__name__)
 _MAX_REDIS_DOC_BYTES: Final[int] = 2 * 1024 * 1024
 _MAX_HOT_SOURCES_PER_SPACE: Final[int] = 16
 _MAX_TRACKED_SPACES: Final[int] = 256
+_UPDATE_SPACE_INDEX_LUA = """
+local key = KEYS[1]
+local sid = ARGV[1]
+local ttl = tonumber(ARGV[2])
+local remove = ARGV[3] == '1'
+local raw = redis.call('GET', key)
+local current = {}
+if raw then
+  local ok, decoded = pcall(cjson.decode, raw)
+  if ok and type(decoded) == 'table' then current = decoded end
+end
+local next = {}
+if not remove then table.insert(next, sid) end
+for _, item in ipairs(current) do
+  if item ~= sid and #next < 16 then table.insert(next, item) end
+end
+redis.call('SET', key, cjson.encode(next), 'EX', ttl)
+return 1
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,6 +216,19 @@ class SourceChunkCache:
             return
         idx_key = f"{self._prefix}:space_idx:{clean_space}"
         try:
+            eval_fn = getattr(self._redis, "eval", None)
+            if callable(eval_fn):
+                await await_redis(
+                    eval_fn(
+                        _UPDATE_SPACE_INDEX_LUA,
+                        1,
+                        idx_key,
+                        clean_sid,
+                        self._ttl,
+                        1 if remove else 0,
+                    )
+                )
+                return
             raw = await await_redis(self._redis.get(idx_key))
             existing: list[str] = []
             if raw:

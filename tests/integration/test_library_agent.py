@@ -324,7 +324,7 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
                 body,
             )
         )
-        if request.url.path == "/api/v1/spaces/personal/library/search":
+        if request.url.path == "/api/v1/spaces/personal-space-1/library/search":
             return httpx.Response(
                 200,
                 json={
@@ -361,13 +361,18 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
         # Missing token fails cleanly with 401 before sending HTTP
         with pytest.raises(LibraryGatewayError) as no_auth_exc:
             await gateway.read.search_items(
-                LibraryScope(space_id="u-1", space_type="personal", user_id="u-1"), query="agents"
+                LibraryScope(
+                    space_id="personal-space-1", space_type="personal", user_id="u-1"
+                ),
+                query="agents",
             )
         assert no_auth_exc.value.status_code == 401
 
         with bind_delegation_token("jwt-abc-999"):
             res = await gateway.read.search_items(
-                LibraryScope(space_id="u-1", space_type="personal", user_id="u-1"),
+                LibraryScope(
+                    space_id="personal-space-1", space_type="personal", user_id="u-1"
+                ),
                 query="agents",
             )
             assert res["returned_count"] == 1
@@ -383,13 +388,15 @@ async def test_http_library_gateway_routes_headers_unwrap_and_errors() -> None:
             assert org["state_update"]["readStatus"] == "completed"
 
             with pytest.raises(LibraryGatewayError) as err_exc:
-                await gateway.transport.request("GET", "/api/v1/spaces/personal/library/forbidden")
+                await gateway.transport.request(
+                    "GET", "/api/v1/spaces/personal-space-1/library/forbidden"
+                )
             assert err_exc.value.status_code == 403
             assert "jwt-abc-999" not in str(err_exc.value)
 
     assert recorded[0][:3] == (
         "GET",
-        "/api/v1/spaces/personal/library/search",
+        "/api/v1/spaces/personal-space-1/library/search",
         "Bearer jwt-abc-999",
     )
     assert recorded[1][0] == "PATCH"

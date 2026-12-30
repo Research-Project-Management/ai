@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from ai.harness.engine import MultiAgentHarness
-from ai.orchestrator.context.updates import apply_context_updates
+from ai.orchestrator.context.update import apply_context_updates
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult

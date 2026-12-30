@@ -10,7 +10,7 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from ai.harness.budget.governor import BudgetPolicy, evaluate_budget
 from ai.harness.budget.tracker import RunCostTracker, TokenUsage
 from ai.harness.engine import MultiAgentHarness
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.budget import SlidingWindowContextPolicy
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.definition import AgentDefinition

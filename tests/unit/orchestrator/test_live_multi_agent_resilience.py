@@ -10,7 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import SecretStr
 
-from ai.orchestrator.governance.context_policy import render_context_policy
+from ai.orchestrator.context.ownership import render_ownership_policy
 from ai.orchestrator.pipeline.execution.workers.normalize import normalize_agent_output
 from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
 from ai.orchestrator.prompting.sections import render_request_context
@@ -166,7 +166,7 @@ async def test_json_prose_extraction_think_stripping_and_ask_user_coercion() -> 
     assert "How many trailing lines should be displayed?" in stateless_out
 
     dual_ctx = render_request_context({"document_ids": ["doc-1"], "search_mode": "web"})
-    assert "use `rag_agent` and `web_search_agent` in parallel" in render_context_policy(
+    assert "use `rag_agent` and `web_search_agent` in parallel" in render_ownership_policy(
         {"document_ids": ["doc-1"], "search_mode": "web"}
     )
     assert "use `rag_agent` and `web_search_agent` in parallel" not in dual_ctx

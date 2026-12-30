@@ -231,7 +231,7 @@ def extract_created_page_id(raw: Any) -> str:
 
 
 def project_presence_users(raw: Any) -> list[EditorPresenceUser]:
-    """Map `/api/v1/pages/docs/:pageId/presence` JSON into active collaborator snapshots."""
+    """Map scoped Pages presence JSON into active collaborator snapshots."""
     if not isinstance(raw, dict):
         return []
     raw_users = raw.get("activeUsers") or raw.get("presence") or []

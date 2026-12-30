@@ -194,6 +194,7 @@ def test_classification_context_projects_attached_sources_documents_and_space() 
         "messages": [HumanMessage(content="tạo cho tôi 5 task từ tài liệu này")],
         "context": {
             "space_id": "space-abc",
+            "space_type": "project",
             "project_name": "Thesis RAG",
             "document_ids": ["doc-1810"],
             "attached_sources": [

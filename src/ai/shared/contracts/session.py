@@ -3,21 +3,55 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Literal, Protocol
 
 from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ai.shared.contracts.run_control import RunUsage
+
 
 class SessionSummary(BaseModel):
-    """Immutable compaction snapshot persisted in workflow state alongside full messages."""
+    """Structured conversation memory persisted beside the full message history."""
 
     model_config = ConfigDict(frozen=True)
 
     text: str = Field(..., min_length=1)
+    goals: tuple[str, ...] = ()
+    decisions: tuple[str, ...] = ()
+    constraints: tuple[str, ...] = ()
+    completed_actions: tuple[str, ...] = ()
+    pending_actions: tuple[str, ...] = ()
+    open_questions: tuple[str, ...] = ()
+    source_refs: tuple[str, ...] = ()
+    entities: tuple[SummaryEntity, ...] = ()
     compacted_count: int = Field(..., ge=1)
     version: int = Field(default=1, ge=1)
+
+
+class SummaryEntity(BaseModel):
+    """Stable entity reference preserved across compacted conversation turns."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: str = Field(..., min_length=1, max_length=64)
+    identifier: str = Field(..., min_length=1, max_length=256)
+    label: str = Field(default="", max_length=256)
+
+
+CompactionReason = Literal["threshold", "overflow", "post_turn"]
+
+
+class CompactionResult(BaseModel):
+    """One auditable history-compaction outcome, including summary and LLM usage."""
+
+    model_config = ConfigDict(frozen=True)
+
+    summary: SessionSummary | None = None
+    usage: RunUsage = Field(default_factory=RunUsage)
+    reason: CompactionReason
+    compacted: bool = False
 
 
 class CompactionConfig(BaseModel):
@@ -116,7 +150,7 @@ class ContextBudget(BaseModel):
 
 
 class ContextCompactor(Protocol):
-    """Strategy contract for compacting older conversation turns into a SessionSummary."""
+    """Strategy contract for bounded, usage-accounted conversation compaction."""
 
     async def compact(
         self,
@@ -126,13 +160,17 @@ class ContextCompactor(Protocol):
         config: RunnableConfig,
         budget: ContextBudget | None = None,
         force: bool = False,
-    ) -> SessionSummary | None: ...
+        reason: CompactionReason = "threshold",
+    ) -> CompactionResult: ...
 
 
 __all__ = [
     "CompactionConfig",
+    "CompactionReason",
+    "CompactionResult",
     "ContextBudget",
     "ContextCompactor",
     "SessionSummary",
+    "SummaryEntity",
     "estimate_tokens",
 ]

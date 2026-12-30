@@ -1,4 +1,4 @@
-"""Built-in input validation and output integrity guardrails."""
+"""Inbound message validation and sanitization."""
 
 from __future__ import annotations
 
@@ -9,11 +9,8 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.harness.security.guardrails import detect_prompt_injection
-from ai.harness.verification.contract import evaluate_groundedness_signals
-from ai.harness.verification.provenance import apply_citation_provenance_gate
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.input import InputGuardViolation
-from ai.shared.contracts.output import DraftOutput
 
 
 def _strip_null_bytes(content: Any) -> tuple[Any, int]:
@@ -71,7 +68,7 @@ def _extract_text(cleaned_content: Any) -> str:
 
 
 class DefaultInputGuard:
-    """Reject oversized, empty, or over-length inbound message lists and strip null bytes."""
+    """Reject invalid inbound messages and strip null bytes."""
 
     def __init__(
         self,
@@ -107,8 +104,7 @@ class DefaultInputGuard:
                     f"Message length {char_len} exceeds limit of {self._max_message_chars}"
                 )
             msg_non_blank = _is_non_blank_content(cleaned_content)
-            if msg_non_blank:
-                has_non_blank = True
+            has_non_blank = has_non_blank or msg_non_blank
             if isinstance(msg, HumanMessage) or getattr(msg, "type", "") == "human":
                 latest_user_non_blank = msg_non_blank
                 if self._block_prompt_injection and profile.scope_airgap:
@@ -124,50 +120,4 @@ class DefaultInputGuard:
         return sanitized
 
 
-class CitationIntegrityGuard:
-    """Output guardrail deduplicating citations and stripping phantom/out-of-bounds [[cite:N]] markers."""
-
-    supports_live_streaming: bool = True
-
-    async def validate(
-        self,
-        draft: DraftOutput,
-        state: Any,
-        config: RunnableConfig,
-    ) -> DraftOutput:
-        del state
-        profile = HarnessProfile.from_config(config)
-        sanitized, _ = apply_citation_provenance_gate(draft, enabled=profile.provenance_gate)
-        return sanitized
-
-
-class GroundednessIntegrityGuard:
-    """Zero-LLM verification guard recording groundedness and incomplete-todo signals."""
-
-    supports_live_streaming: bool = True
-
-    async def validate(
-        self,
-        draft: DraftOutput,
-        state: Any,
-        config: RunnableConfig,
-    ) -> DraftOutput:
-        profile = HarnessProfile.from_config(config)
-        if not profile.completion_verifier:
-            return draft
-        grounded, low_evidence, incomplete_todos = evaluate_groundedness_signals(draft, state)
-        verification = {
-            "grounded": grounded,
-            "low_evidence": low_evidence,
-            "incomplete_todos": incomplete_todos,
-        }
-        return draft.model_copy(
-            update={"artifacts": {**draft.artifacts, "verification": verification}}
-        )
-
-
-__all__ = [
-    "CitationIntegrityGuard",
-    "DefaultInputGuard",
-    "GroundednessIntegrityGuard",
-]
+__all__ = ["DefaultInputGuard"]

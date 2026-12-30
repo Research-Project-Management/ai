@@ -17,6 +17,7 @@ from ai.shared.contracts.hooks import (
     ToolHook,
 )
 from ai.shared.contracts.session import ContextBudget
+from ai.shared.contracts.space_identity import read_space_identity, validate_canonical_space_id
 from ai.shared.contracts.text import prune_head_tail
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ def spill_hook(
     store: SpillStore,
     *,
     config: SpillConfig | None = None,
-    space_id: str = "default",
+    space_id: str = "",
 ) -> ToolHook:
     """Create a ToolHook that spills oversized `observation['data']` to `store`."""
     cfg = config or SpillConfig()
@@ -72,7 +73,13 @@ def spill_hook(
         if total_chars <= cfg.threshold_chars:
             return None
 
-        resolved_space = str((ctx.config.get("configurable") or {}).get("space_id") or space_id)
+        configurable = ctx.config.get("configurable")
+        identity = read_space_identity(configurable)
+        raw_space_id = configurable.get("space_id") if isinstance(configurable, dict) else None
+        resolved_space = identity.space_id if identity is not None else str(raw_space_id or space_id)
+        if not resolved_space:
+            raise ValueError("Spill hook requires a canonical space_id")
+        resolved_space = validate_canonical_space_id(resolved_space)
         try:
             spill_id = await store.save_text(
                 space_id=resolved_space,

@@ -10,9 +10,9 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
-from ai.orchestrator.context.builder import latest_user_query
-from ai.orchestrator.context.policy import resolve_turn_budget
-from ai.orchestrator.governance.admission import is_blocking_clarification
+from ai.orchestrator.context.budget import resolve_turn_budget
+from ai.orchestrator.context.resolve import latest_user_query
+from ai.orchestrator.governance.pipeline import DEFAULT_GOVERNANCE_PIPELINE
 from ai.orchestrator.pipeline.execution.runners.model_invoker import OverflowResilientInvoker
 from ai.orchestrator.pipeline.execution.runners.tools import (
     MAX_tool_roundS,
@@ -208,7 +208,11 @@ class AnswerRunner:
         question = (
             classification.constraints.clarification_question if classification is not None else None
         )
-        if question and is_blocking_clarification(classification) and not prior_tool_msgs:
+        if (
+            question
+            and DEFAULT_GOVERNANCE_PIPELINE.blocks_clarification(classification)
+            and not prior_tool_msgs
+        ):
             return {
                 "final_response": question.strip(),
                 "tool_messages": [],

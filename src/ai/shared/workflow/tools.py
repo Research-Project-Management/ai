@@ -17,6 +17,7 @@ from ai.shared.contracts.interaction import (
     validate_todo_list,
 )
 from ai.shared.contracts.memory import SpaceMemory
+from ai.shared.contracts.space_identity import read_space_identity
 from ai.shared.contracts.tools import ToolScope
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.workflow.events import TODO_UPDATED, LangGraphToolEvents
@@ -87,15 +88,15 @@ def read_spill_tool(store: SpillStore) -> SharedToolSpec:
 
     async def _handle(raw_args: BaseModel, config: RunnableConfig) -> SharedToolResult:
         args = ReadSpillArgs.model_validate(raw_args.model_dump())
-        space_id = str((config.get("configurable") or {}).get("space_id") or "").strip()
-        if not space_id:
+        identity = read_space_identity(config.get("configurable"))
+        if identity is None:
             return SharedToolResult(
                 tool="read_spill",
                 status="error",
                 error="Missing space_id in run configuration.",
             )
         chunk = await store.read_slice(
-            space_id=space_id,
+            space_id=identity.space_id,
             spill_id=args.spill_id,
             offset=args.offset,
             limit=args.limit + 1,
@@ -178,15 +179,17 @@ def remember_preference_tool(memory: SpaceMemory) -> SharedToolSpec:
 
     async def _handle(raw_args: BaseModel, config: RunnableConfig) -> SharedToolResult:
         args = RememberPreferenceArgs.model_validate(raw_args.model_dump())
-        space_id = str((config.get("configurable") or {}).get("space_id") or "").strip()
-        if not space_id:
+        identity = read_space_identity(config.get("configurable"))
+        if identity is None:
             return SharedToolResult(
                 tool="remember_preference",
                 status="error",
                 error="Missing space_id in run configuration.",
             )
         try:
-            saved = await memory.put(space_id, key=args.key, value=args.value, source="agent")
+            saved = await memory.put(
+                identity.space_id, key=args.key, value=args.value, source="agent"
+            )
         except ValueError as exc:
             # Return validation or cap errors as a tool observation so the planner can adjust.
             return SharedToolResult(

@@ -51,11 +51,9 @@ class ExperimentScope(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
-    space_id: str = ""
-    effective_space_id: str = "personal"
-    space_type: ExperimentScopeType = "personal"
+    space_id: str = Field(..., min_length=1)
+    space_type: ExperimentScopeType
     user_id: str = ""
-
 
 class ActiveExperimentsUIContext(BaseModel):
     """Sanitized frontend `context.experiments` snapshot attached by the Experiments view."""

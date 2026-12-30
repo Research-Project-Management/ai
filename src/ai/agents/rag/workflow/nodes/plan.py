@@ -6,7 +6,6 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.workflow.contracts import QueryPreparationResult, RagAgentConfig
-from ai.agents.rag.workflow.policies.complexity import classify_complexity
 from ai.agents.rag.workflow.prompts import build_query_preparation_prompt
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.contracts.run_control import RunUsage
@@ -46,14 +45,11 @@ def build_plan_node(*, llm: ChatRunnable, agent_config: RagAgentConfig):
                 "follow_up_queries": [],
             }
 
-        scoped_ids = state.get("source_ids") or ()
         if (
             attempt == 1
             and agent_config.enable_adaptive_routing
             and bool(state.get("query_prepared"))
             and query.strip()
-            and query.isascii()
-            and classify_complexity(query=query, source_ids=scoped_ids) == "simple"
         ):
             clean_query = query.strip()
             return {

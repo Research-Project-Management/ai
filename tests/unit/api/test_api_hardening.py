@@ -332,8 +332,8 @@ async def test_detached_run_entrypoint_attaches_chat_deadline(
     from ai.api.domains import runs
     from ai.api.kernel.lifecycle.execution import PreparedRun
     from ai.shared.config.chat import ChatConfig
-    from ai.shared.contracts.context import SpaceContext
     from ai.shared.contracts.rate_limit import RateLimitResult
+    from ai.shared.contracts.space_identity import SpaceContext
     from ai.shared.resilience.deadline import deadline_from_config
 
     prepared = PreparedRun(

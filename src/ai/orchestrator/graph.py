@@ -12,9 +12,9 @@ from langgraph.store.base import BaseStore
 
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.composition import OrchestratorExtensions
-from ai.orchestrator.context.compaction import NullCompactor
-from ai.orchestrator.context.context_planner import ContextPlanner, LLMContextPlanner
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.budget import SlidingWindowContextPolicy
+from ai.orchestrator.context.history.compact import NullCompactor
+from ai.orchestrator.context.planner import ContextPlanner, LLMContextPlanner
 from ai.orchestrator.pipeline.classifier.semantic import (
     LLMSemanticClassifier,
     SemanticClassifier,

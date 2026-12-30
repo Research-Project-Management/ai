@@ -219,7 +219,7 @@ async def test_get_member_contributions_tool_fetches_canonical_breakdown_route()
     )
     runtime = ProjectToolRuntime(
         gateway=gw,
-        scope=ProjectScope(space_id="p-lab", user_id="u-lead"),
+        scope=ProjectScope(space_id="p-lab", space_type="project", user_id="u-lead"),
     )
     runtime.members_by_space["p-lab"] = [
         ProjectMember(user_id="u-ha", name="Le Thu Ha", email="ha@lab.edu")

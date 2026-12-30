@@ -5,11 +5,10 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.harness.governance.governor import format_round_signature
-from ai.harness.governance.policy import PolicyContext
-from ai.orchestrator.context.builder import latest_user_query
-from ai.orchestrator.governance.admission import apply_classification_to_routing
-from ai.orchestrator.governance.route_eligibility import enforce_route_eligibility
+from ai.orchestrator.context.resolve import latest_user_query
+from ai.orchestrator.governance.control.round import format_round_signature
+from ai.orchestrator.governance.routing import PolicyContext
+from ai.orchestrator.governance.run import DEFAULT_GOVERNANCE_RUN, GovernanceRun
 from ai.orchestrator.pipeline.supervisor.delegation import build_delegation_plan
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -137,6 +136,7 @@ async def supervise(
     config: RunnableConfig,
     *,
     skip_pre_route: bool = False,
+    governance: GovernanceRun = DEFAULT_GOVERNANCE_RUN,
 ) -> dict[str, Any]:
     """Plan round routing via zero-LLM pre-router or Supervisor `RoutePlanner`."""
     profile = owner._active_profile(state, config)
@@ -219,9 +219,12 @@ async def supervise(
         config=config,
     )
     classification = state.get("classification_result")
-    decision = apply_classification_to_routing(
+    decision = governance.authorize_route(
         decision,
-        classification.constraints if classification else None,
+        execution=classification.constraints if classification else None,
+        request_context=req_ctx,
+        classification=classification,
+        registry=authorized_registry,
     )
     decision = _enforce_classified_stage_plan(
         decision,
@@ -229,12 +232,6 @@ async def supervise(
         registry=authorized_registry,
         prior_outputs=prior_outputs,
         remaining_stages=state.get("remaining_stages"),
-    )
-    decision = enforce_route_eligibility(
-        decision,
-        request_context=req_ctx,
-        classification=classification,
-        registry=authorized_registry,
     )
     if was_adjusted:
         policy_adjusted = 1

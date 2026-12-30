@@ -20,16 +20,6 @@ from ai.harness.budget.governor import (
     evaluate_budget,
 )
 from ai.harness.budget.tracker import RunCostTracker, TokenUsage
-from ai.harness.governance.governor import (
-    is_duplicate_delegation_round,
-    should_reactively_replan,
-)
-from ai.harness.governance.policy import (
-    DEFAULT_POLICIES,
-    PolicyChain,
-    PolicyContext,
-    pre_route_turn,
-)
 from ai.harness.governance.signals import ControlSignal, RunControlBus
 from ai.harness.security.airgap import (
     filter_authorized_registry,
@@ -56,7 +46,13 @@ from ai.shared.contracts.harness import (
 from ai.shared.contracts.output import DraftOutput
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary
+from ai.shared.contracts.session import (
+    CompactionReason,
+    CompactionResult,
+    ContextBudget,
+    ContextCompactor,
+    SessionSummary,
+)
 
 
 class MultiAgentHarness:
@@ -66,12 +62,28 @@ class MultiAgentHarness:
         self,
         *,
         default_profile: HarnessProfile | None = None,
-        policies: PolicyChain = DEFAULT_POLICIES,
+        policies: Any | None = None,
+        pre_router: Any | None = None,
+        round_governance: Any | None = None,
         budget_policy: BudgetPolicy | None = None,
     ) -> None:
         self._default_profile = default_profile or HarnessProfile.full()
         self._policies = policies
+        self._pre_router = pre_router
+        self._round_governance = round_governance
         self._budget_policy = budget_policy
+
+    def configure_routing(
+        self,
+        *,
+        policies: Any,
+        pre_router: Any,
+        round_governance: Any,
+    ) -> None:
+        """Inject orchestration-owned routing without coupling the harness to business modules."""
+        self._policies = policies
+        self._pre_router = pre_router
+        self._round_governance = round_governance
 
     @property
     def default_profile(self) -> HarnessProfile:
@@ -146,15 +158,17 @@ class MultiAgentHarness:
         existing: SessionSummary | None,
         config: RunnableConfig,
         budget: ContextBudget | None = None,
-    ) -> SessionSummary | None:
+        reason: CompactionReason = "threshold",
+    ) -> CompactionResult:
         """Compact older messages when execution/context governance is active."""
         if not messages or not self.resolve_profile(config).execution_governor:
-            return None
+            return CompactionResult(reason=reason)
         return await compactor.compact(
             messages,
             existing=existing,
             config=config,
             budget=budget,
+            reason=reason,
         )
 
     def prepare_planner_registry(
@@ -176,23 +190,27 @@ class MultiAgentHarness:
 
     def pre_route(
         self,
-        ctx: PolicyContext,
+        ctx: Any,
         *,
         config: RunnableConfig | Mapping[str, Any] | None = None,
     ) -> RouteDecision | None:
         """Resolve deterministic turns in 0ms without invoking the Supervisor LLM."""
         profile = self.resolve_profile(config)
-        return pre_route_turn(ctx, scope_enabled=profile.scope_airgap)
+        if self._pre_router is None:
+            return None
+        return self._pre_router(ctx, scope_enabled=profile.scope_airgap)
 
     def intercept_plan(
         self,
         decision: RouteDecision,
-        ctx: PolicyContext,
+        ctx: Any,
         *,
         config: RunnableConfig | Mapping[str, Any] | None = None,
     ) -> tuple[RouteDecision, bool]:
         """Enforce scope policies over a planner decision; return `(adjusted_decision, changed)`."""
         if not self.resolve_profile(config).scope_airgap:
+            return decision, False
+        if self._policies is None:
             return decision, False
         adjusted = self._policies.apply(decision, ctx)
         return adjusted, (adjusted != decision)
@@ -298,7 +316,9 @@ class MultiAgentHarness:
         """Return True when execution governance detects an identical repeated delegation round."""
         if not self.resolve_profile(config).execution_governor:
             return False
-        return is_duplicate_delegation_round(
+        if self._round_governance is None:
+            return False
+        return self._round_governance.is_duplicate_delegation_round(
             decision,
             previous_decision,
             remaining_stages=remaining_stages,
@@ -316,7 +336,9 @@ class MultiAgentHarness:
         governor_enabled: bool,
     ) -> bool:
         """Check whether completed worker outputs require reactive replanning."""
-        return should_reactively_replan(
+        if self._round_governance is None:
+            return False
+        return self._round_governance.should_reactively_replan(
             prior_outputs=prior_outputs,
             executed_rounds=executed_rounds,
             request_context=request_context,

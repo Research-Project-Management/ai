@@ -103,7 +103,7 @@ async def test_http_editor_gateway_clsi_compile_word_count_and_presence() -> Non
     def _handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode()) if request.content else None
         seen_requests.append((request.method, request.url.path, body))
-        if request.url.path == "/api/v1/pages/clsi/compile":
+        if request.url.path == "/api/v1/spaces/space-1/pages/compile":
             return httpx.Response(
                 200,
                 json={
@@ -130,7 +130,7 @@ async def test_http_editor_gateway_clsi_compile_word_count_and_presence() -> Non
                     "logs": "! Undefined control sequence.\nl.5 $\\mathbb{R}$",
                 },
             )
-        if request.url.path == "/api/v1/pages/clsi/word-count":
+        if request.url.path == "/api/v1/spaces/space-1/pages/word-count":
             return httpx.Response(
                 200,
                 json={
@@ -143,7 +143,7 @@ async def test_http_editor_gateway_clsi_compile_word_count_and_presence() -> Non
                     }
                 },
             )
-        if request.url.path == "/api/v1/pages/docs/page-1/presence":
+        if request.url.path == "/api/v1/spaces/space-1/pages/docs/page-1/presence":
             return httpx.Response(
                 200,
                 json={
@@ -186,7 +186,7 @@ async def test_http_editor_gateway_clsi_compile_word_count_and_presence() -> Non
         assert users[0].name == "Minh"
         assert users[0].line == 5
 
-    assert seen_requests[0][0:2] == ("POST", "/api/v1/pages/clsi/compile")
+    assert seen_requests[0][0:2] == ("POST", "/api/v1/spaces/space-1/pages/compile")
     assert seen_requests[0][2] is not None and seen_requests[0][2]["syntaxOnly"] is True
 
 

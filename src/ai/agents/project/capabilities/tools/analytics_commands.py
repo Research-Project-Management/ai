@@ -161,6 +161,7 @@ async def handle_audit_project_health(
         items,
         analytics,
         space_id=pid,
+        space_type=runtime.scope.space_type,
         cpm=cpm_data,
         milestones=milestones,
     )

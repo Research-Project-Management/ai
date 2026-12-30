@@ -51,7 +51,7 @@ class ExperimentToolRuntime:
 
     @property
     def space_id(self) -> str:
-        return self.scope.effective_space_id
+        return self.scope.space_id
 
     async def get_experiments(self, *, refresh: bool = False) -> list[ExperimentSummary]:
         if refresh or not self.experiments:
@@ -230,9 +230,9 @@ class ExperimentToolRuntime:
         raw_ctx = state.get("raw_context")
         ctx_map = raw_ctx if isinstance(raw_ctx, Mapping) else {}
         scope = resolve_effective_space(
-            space_id=state.get("effective_space_id") or state.get("space_id"),
+            space_id=state.get("space_id"),
             user_id=state.get("user_id"),
-            raw_context=ctx_map,
+            raw_context={**ctx_map, "space_type": state.get("space_type")},
         )
         ui_ctx = parse_active_ui_context(ctx_map)
         raw_sel_group = state.get("selected_group_id")
@@ -272,9 +272,8 @@ class ExperimentToolRuntime:
     def to_state_updates(self) -> dict[str, Any]:
         """Serialize mutable runtime caches, active entity IDs, and exported assets to state."""
         return {
-            "effective_space_id": self.scope.effective_space_id,
-            "space_type": self.scope.space_type,
             "space_id": self.scope.space_id,
+            "space_type": self.scope.space_type,
             "selected_group_id": self.ui_context.selected_group_id,
             "active_experiment_id": self.active_experiment_id,
             "active_run_id": self.active_run_id,

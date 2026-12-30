@@ -28,7 +28,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at=datetime.now(UTC),
         channel="chat",
         stateless=True,
-        space=EnvelopeSpace(space_id="live-eval"),
+        space=EnvelopeSpace(space_id="live-eval", space_type="personal"),
         raw_messages=(message,),
         messages=(message,),
     )

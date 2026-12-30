@@ -22,6 +22,7 @@ from ai.shared.contracts.interaction import (
 )
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.llm.factory import ChatRunnable
@@ -90,9 +91,15 @@ DEFAULT_DIRECT_TOOL_REDUCERS: Mapping[str, DirectToolStateReducer] = {
 def resolve_space_id(state: WorkflowState, config: RunnableConfig) -> str:
     """Resolve active space ID from RunnableConfig or workflow context."""
     configurable = config.get("configurable") or {}
-    ctx = state.get("context") or {}
-    raw = configurable.get("space_id") or (ctx.get("space_id") if isinstance(ctx, dict) else "")
-    return str(raw or "").strip()
+    context = state.get("context") or {}
+    if not any(
+        str(source.get(field) or "").strip()
+        for source in (configurable, context)
+        for field in ("space_id", "space_type")
+    ):
+        return ""
+    identity = resolve_agent_space_scope(configurable, context)
+    return identity.space_id
 
 
 def build_toolset(

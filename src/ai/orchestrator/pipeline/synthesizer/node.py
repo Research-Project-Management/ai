@@ -4,7 +4,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.context.policy import resolve_turn_budget
+from ai.orchestrator.context.budget import resolve_turn_budget
 from ai.orchestrator.pipeline.synthesizer.synthesis import (
     find_output_conflicts,
     merge_specialist_artifacts,

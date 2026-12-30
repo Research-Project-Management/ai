@@ -1,15 +1,14 @@
 """Initializer node implementation for the orchestration pipeline."""
 
-import logging
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.context.builder import build_workflow_context
-from ai.orchestrator.context.planning import plan_request_context
-from ai.orchestrator.context.policy import resolve_turn_budget
-from ai.orchestrator.pipeline.execution.runners.tools import resolve_space_id
-from ai.shared.contracts.memory import memory_to_prompt_dict
+from ai.orchestrator.context.budget import resolve_turn_budget
+from ai.orchestrator.context.memory import enrich_context_memory
+from ai.orchestrator.context.plan import plan_request_context
+from ai.orchestrator.context.resolve import resolve_business_context
+from ai.shared.contracts.space_identity import read_space_identity
 from ai.shared.contracts.workflow.state import (
     RESET_AGENT_OUTPUTS,
     RESET_BLACKBOARD,
@@ -20,8 +19,6 @@ from ai.shared.contracts.workflow.state import (
 )
 from ai.shared.contracts.workflow.state_defaults import workflow_state_defaults
 from ai.shared.workflow.lifecycle import advance_runtime
-
-logger = logging.getLogger(__name__)
 
 
 async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
@@ -72,22 +69,17 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
     )
     updates["runtime_snapshot"] = snapshot
     updates["runtime_events"] = [event]
-    raw_req_ctx = build_workflow_context(
+    resolved_context = resolve_business_context(
         state.get("input_envelope"),
         existing=state.get("context"),
     )
-    updates["context"] = raw_req_ctx
-    space_id = resolve_space_id(state, config)
-    if space_id and owner._space_memory is not None:
-        raw_ctx = dict(raw_req_ctx)
-        if "space_memory" not in raw_ctx:
-            try:
-                entries = await owner._space_memory.list(space_id, limit=12)
-                if entries:
-                    raw_ctx["space_memory"] = memory_to_prompt_dict(entries)
-                    updates["context"] = raw_ctx
-            except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
-                logger.debug("Long-term store preference lookup skipped: %s", exc)
+    identity = read_space_identity(resolved_context)
+    scope_id = identity.space_id if identity is not None else ""
+    updates["context"] = await enrich_context_memory(
+        resolved_context,
+        space_memory=owner._space_memory,
+        space_id=scope_id,
+    )
 
     # Context planning is request preflight. It must be available to every route,
     # but it must not be coupled to input classification or rerun during replans.
@@ -108,8 +100,10 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
             config=config,
             budget=resolve_turn_budget(state),
         )
-        if next_summary is not None:
-            updates["session_summary"] = next_summary
+        if next_summary.summary is not None:
+            updates["session_summary"] = next_summary.summary
+        if next_summary.usage.total_tokens:
+            updates["usage"] = updates["usage"].merge(next_summary.usage)
     return updates
 
 

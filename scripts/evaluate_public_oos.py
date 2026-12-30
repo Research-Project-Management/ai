@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from ai.orchestrator.pipeline.classifier.classifier import classify_input
+
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
@@ -18,7 +19,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at="2026-12-12T00:00:00Z",
         channel="chat",
         stateless=True,
-        space=EnvelopeSpace(space_id="public-oos"),
+        space=EnvelopeSpace(space_id="public-oos", space_type="personal"),
         raw_messages=(message,),
         messages=(message,),
     )

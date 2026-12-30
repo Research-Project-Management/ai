@@ -10,14 +10,15 @@ from langgraph.store.base import BaseStore
 from langgraph.types import Send
 
 from ai.harness.engine import MultiAgentHarness
-from ai.harness.governance.policy import (
+from ai.orchestrator.composition import OrchestratorExtensions
+from ai.orchestrator.context.history.compact import NullCompactor
+from ai.orchestrator.context.planner import ContextPlanner
+from ai.orchestrator.governance.routing import (
     DEFAULT_POLICIES,
     PolicyChain,
+    pre_route_turn,
 )
-from ai.orchestrator.composition import OrchestratorExtensions
-from ai.orchestrator.context.compaction import NullCompactor
-from ai.orchestrator.context.context_planner import ContextPlanner
-from ai.orchestrator.governance.lifecycle import execution_event
+from ai.orchestrator.governance.run import GovernanceRun
 from ai.orchestrator.pipeline.classifier.classify_node import (
     classify as classify_pipeline,
 )
@@ -103,6 +104,7 @@ class RootGraphNodes:
         coordinator_mode: CoordinatorMode = "validated",
         fanout_mode: FanoutMode = "planned",
         replan_mode: ReplanMode = "enabled",
+        governance: GovernanceRun | None = None,
     ) -> None:
         active_llm = execution_llm
         if active_llm is None:
@@ -120,12 +122,18 @@ class RootGraphNodes:
         self._max_rounds = max_rounds
         self._max_turn_tokens = max_turn_tokens
         self._policies = policies
+        self._governance = governance or GovernanceRun()
         self._compactor: ContextCompactor = (
             (compactor or NullCompactor())
             if context_compaction_mode == "enabled"
             else NullCompactor()
         )
-        self._harness: MultiAgentHarness = harness or MultiAgentHarness(policies=policies)
+        self._harness: MultiAgentHarness = harness or MultiAgentHarness()
+        self._harness.configure_routing(
+            policies=policies,
+            pre_router=pre_route_turn,
+            round_governance=self._governance.round_governance,
+        )
         self._invoker = OverflowResilientInvoker(
             llm=active_llm,
             context_policy=context_policy,
@@ -177,6 +185,7 @@ class RootGraphNodes:
             config,
             self._classification_metrics,
             self._semantic_classifier,
+            self._governance,
         )
         return classify_updates
 
@@ -204,6 +213,7 @@ class RootGraphNodes:
                 harness=self._harness,
                 registry=self._registry,
                 profile=profile,
+                governance=self._governance,
             )
             prior_gov_events = list(select_updates.get("governance_events") or ())
             selected_state = cast(WorkflowState, {**state, **select_updates})
@@ -216,7 +226,10 @@ class RootGraphNodes:
                     **select_updates,
                     **materialized,
                     **coord_updates,
-                    "governance_events": [*prior_gov_events, execution_event(final_state)],
+                    "governance_events": [
+                        *prior_gov_events,
+                        self._governance.execution_event(final_state),
+                    ],
                 }
             plan_input_state = selected_state
 
@@ -229,6 +242,7 @@ class RootGraphNodes:
             plan_input_state,
             config,
             skip_pre_route=pre_route_already_ran,
+            governance=self._governance,
         )
         planned_state = cast(WorkflowState, {**plan_input_state, **plan_updates})
         coord_updates = coordinate(planned_state, mode=self._coordinator_mode)
@@ -240,7 +254,7 @@ class RootGraphNodes:
             "governance_events": [
                 *prior_gov_events,
                 *(plan_updates.get("governance_events") or ()),
-                execution_event(final_state),
+                self._governance.execution_event(final_state),
             ],
         }
         return combined

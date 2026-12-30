@@ -11,8 +11,8 @@ from typing import Any, cast
 
 import httpx
 
-from ai.shared.contracts.context import safe_reset_contextvar
 from ai.shared.contracts.errors import BackendGatewayError
+from ai.shared.contracts.space_identity import safe_reset_contextvar
 from ai.shared.resilience.backoff import retry_delay_seconds
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
 from ai.shared.resilience.contracts import ToolCache

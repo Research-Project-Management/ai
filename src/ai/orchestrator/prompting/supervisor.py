@@ -8,8 +8,8 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from ai.orchestrator.governance.context_policy import render_context_policy
-from ai.orchestrator.governance.supervisor_policy import SUPERVISOR_POLICY_RULES
+from ai.orchestrator.context.ownership import render_ownership_policy
+from ai.orchestrator.governance.policies.supervisor import SUPERVISOR_POLICY_RULES
 from ai.orchestrator.prompting.sections import render_request_context
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
@@ -95,7 +95,7 @@ def build_supervisor_prompt(
     context_block = render_request_context(request_context).strip()
     if context_block:
         volatile_parts.append(context_block)
-    policy_block = render_context_policy(request_context).strip()
+    policy_block = render_ownership_policy(request_context).strip()
     if policy_block:
         volatile_parts.append(policy_block)
 

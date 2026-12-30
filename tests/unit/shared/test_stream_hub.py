@@ -305,7 +305,13 @@ async def test_background_run_runner_streams_to_hub_and_releases_lease() -> None
         hub=hub,
         graph=graph,
         graph_input={"messages": [HumanMessage(content="hi")], "intent_hint": "answer"},
-        run_config={"configurable": {"thread_id": "chat-detached", "space_id": "space-1"}},
+        run_config={
+            "configurable": {
+                "thread_id": "chat-detached",
+                "space_id": "space-1",
+                "space_type": "personal",
+            }
+        },
         specialist_names=frozenset(),
         trace_id="trace-detached",
         space_id="space-1",

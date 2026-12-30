@@ -33,6 +33,12 @@ local run_id_json = ARGV[3]
 local event_type_json = ARGV[4]
 local data_json = ARGV[5]
 
+local raw_meta = redis.call('GET', meta_key)
+if raw_meta then
+  if string.find(raw_meta, '"run_id":' .. run_id_json, 1, true) == nil then
+    return 0
+  end
+end
 local seq = redis.call('INCR', seq_key)
 redis.call('EXPIRE', seq_key, ttl)
 local env_json = '{"seq":' .. seq .. ',"run_id":' .. run_id_json .. ',"type":' .. event_type_json .. ',"data":' .. data_json .. '}'
@@ -199,6 +205,10 @@ class RedisStreamHub:
                     )
                 )
                 seq = int(raw_seq)
+                if seq <= 0:
+                    raise StreamUnavailableError(
+                        "Event stream rejected a stale run publisher."
+                    )
                 return StreamEnvelope(seq=seq, run_id=run_id, type=event_type, data=data)
 
             seq = int(await await_redis(self._redis.incr(seq_key)))
@@ -428,6 +438,29 @@ class RedisStreamHub:
             )
         except (RedisError, OSError, TimeoutError) as exc:
             logger.warning("Redis stream bind_request_run failed: %s", type(exc).__name__)
+
+    async def claim_request_run(
+        self,
+        space_id: str,
+        chat_id: str,
+        request_id: str,
+        run_id: str,
+    ) -> bool:
+        try:
+            result = await await_redis(
+                self._redis.set(
+                    self._req_key(space_id, chat_id, request_id),
+                    run_id,
+                    ex=self._ttl,
+                    nx=True,
+                )
+            )
+            return bool(result)
+        except (RedisError, OSError, TimeoutError) as exc:
+            logger.warning("Redis stream claim_request_run failed: %s", type(exc).__name__)
+            raise StreamUnavailableError(
+                "Idempotency store is temporarily unavailable."
+            ) from exc
 
 
 __all__ = ["RedisStreamHub"]

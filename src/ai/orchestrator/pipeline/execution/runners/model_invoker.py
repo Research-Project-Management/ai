@@ -10,7 +10,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
 
-from ai.orchestrator.context.compaction import is_context_overflow_error
+from ai.orchestrator.context.history.compact import is_context_overflow_error
 from ai.orchestrator.pipeline.execution.runners.tools import invoke_model
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.run_control import RunUsage
@@ -95,11 +95,12 @@ class OverflowResilientInvoker:
                 config=config,
                 budget=budget,
                 force=True,
+                reason="overflow",
             )
-            if forced is None:
+            if forced.summary is None:
                 raise
             retry_windowed = self._context_policy.select_messages(
-                messages, summary=forced, budget=budget
+                messages, summary=forced.summary, budget=budget
             )
             retry_prompt: list[BaseMessage] = [
                 build_prompt_message(system_prompt),
@@ -112,7 +113,7 @@ class OverflowResilientInvoker:
                 prompt_messages=retry_prompt,
                 config=call_cfg,
             )
-            return response, usage, forced
+            return response, usage.merge(forced.usage), forced.summary
 
 
 __all__ = ["OverflowResilientInvoker"]

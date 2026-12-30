@@ -13,6 +13,7 @@ from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.contracts.sources import parse_attached_sources
+from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import ToolEventPublisher
@@ -51,12 +52,8 @@ def build_library_agent_definition(
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
-        raw_space_type = (
-            str(context.get("space_type") or configurable.get("space_type") or "")
-            .strip()
-            .lower()
-        )
-        space_type = _parse_space_type(raw_space_type)
+        scope = resolve_agent_space_scope(configurable, context)
+        space_type = _parse_space_type(scope.space_type)
         attached = parse_attached_sources(context.get("attached_sources"))
         attached_items = [
             {
@@ -86,7 +83,8 @@ def build_library_agent_definition(
                 request_id=request_id,
                 operation_id=operation_id,
                 user_id=str(context.get("user_id") or configurable.get("user_id") or ""),
-                space_id=str(configurable.get("space_id") or context.get("space_id") or ""),
+                space_id=scope.space_id,
+                space_type=scope.space_type,
             ),
             "lifecycle_events": [],
             "verification": {},

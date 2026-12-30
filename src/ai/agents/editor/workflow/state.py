@@ -1,6 +1,6 @@
 """Internal LangGraph state definition for the `editor_agent` subgraph."""
 
-from typing import Any
+from typing import Any, Literal
 
 from typing_extensions import TypedDict
 
@@ -16,6 +16,7 @@ class EditorState(TypedDict, total=False):
     peer_findings: list[dict[str, Any]]
     page_id: str
     space_id: str
+    space_type: Literal["personal", "project"]
     user_id: str
     raw_editor_context: dict[str, Any]
     context_snapshot_text: str

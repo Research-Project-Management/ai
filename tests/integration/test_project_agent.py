@@ -798,6 +798,7 @@ def test_project_health_audit_rules_extensibility_and_widget_builders() -> None:
         items,
         analytics,
         space_id="p1",
+        space_type="project",
         rules=(*DEFAULT_HEALTH_RULES, _NoDescriptionUrgentRule()),
     )
     categories = {f.category for f in report.findings}

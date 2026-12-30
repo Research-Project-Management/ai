@@ -280,7 +280,7 @@ async def test_insert_results_table_page_vfs_and_multi_seed_pooling() -> None:
     def handler(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/api/v1/integrations/github/pages/p-1":
             return httpx.Response(200, json={"isConnected": False, "link": None})
-        if req.url.path == "/api/v1/pages/docs/p-1/files":
+        if req.url.path == "/api/v1/spaces/sp-1/pages/docs/p-1/files":
             return httpx.Response(
                 200,
                 json={
@@ -290,7 +290,7 @@ async def test_insert_results_table_page_vfs_and_multi_seed_pooling() -> None:
                     ]
                 },
             )
-        if req.url.path == "/api/v1/pages/docs/d-csv":
+        if req.url.path == "/api/v1/spaces/sp-1/pages/docs/d-csv":
             return httpx.Response(
                 200,
                 json={

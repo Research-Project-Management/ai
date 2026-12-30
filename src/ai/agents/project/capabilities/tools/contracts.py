@@ -30,6 +30,7 @@ from ai.agents.project.domain.resolution.resolver import (
     resolve_workflow_state,
 )
 from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.workflow.registry import ToolRegistry
 
 ProjectRiskTier = Literal["read", "write", "destructive"]
@@ -135,11 +136,8 @@ class ProjectToolRuntime:
     async def get_members(self, space_id: str) -> list[ProjectMember]:
         clean_space = space_id.strip()
         if clean_space not in self.members_by_space:
-            project_id, error = await self.resolve_project_id(clean_space)
-            if error or not project_id:
-                return []
             self.members_by_space[clean_space] = await self.gateway.projects.list_members(
-                project_id, limit=100
+                clean_space, limit=100
             )
         return self.members_by_space[clean_space]
 
@@ -153,13 +151,10 @@ class ProjectToolRuntime:
         """Hydrate a turn-scoped runtime from LangGraph state caches."""
         raw_context = state.get("raw_context")
         raw_ctx: Mapping[str, Any] = raw_context if isinstance(raw_context, Mapping) else {}
-        raw_space_type = str(state.get("space_type") or raw_ctx.get("space_type") or "").strip().lower()
-        space_type: Literal["personal", "project", ""] = (
-            raw_space_type if raw_space_type in ("personal", "project") else ""
-        )
+        verified = resolve_agent_space_scope(state, raw_ctx)
         scope = ProjectScope(
-            space_id=str(state.get("space_id") or raw_ctx.get("space_id") or ""),
-            space_type=space_type,
+            space_id=verified.space_id,
+            space_type=verified.space_type,
             user_id=str(state.get("user_id") or raw_ctx.get("user_id") or ""),
         )
         return cls(

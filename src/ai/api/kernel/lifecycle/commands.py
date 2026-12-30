@@ -12,8 +12,8 @@ from ai.api.kernel.admission.context import bind_run_context
 from ai.api.kernel.admission.errors import translate_upstream_errors
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.schemas import ChatRequest
-from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.run_control import RunUsage, ThreadLease
+from ai.shared.contracts.space_identity import SpaceContext
 from ai.shared.llm.override import LLMOverride
 
 
@@ -96,9 +96,13 @@ async def execute_slash_command(
                         existing=values.get("session_summary"),
                         config=run_config,
                         force=True,
+                        reason="overflow",
                     )
-                if summary is not None:
-                    await graph.aupdate_state(run_config, {"session_summary": summary})
+                if summary.summary is not None:
+                    await graph.aupdate_state(
+                        run_config,
+                        {"session_summary": summary.summary, "usage": summary.usage},
+                    )
 
         if dispatch.handled:
             return dispatch.reply, payload

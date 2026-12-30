@@ -11,6 +11,7 @@ from ai.agents.project.workflow.graph import build_project_subgraph
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
+from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.plan import ToolAgentConfig
@@ -36,17 +37,13 @@ def build_project_agent_definition(
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
-        # The graph configurable scope is authoritative. Request context may
-        # contain a legacy project_id and must never overwrite canonical space_id.
-        raw_space = configurable.get("space_id") or context.get("space_id")
-        space_id = (
-            str(raw_space).strip() if isinstance(raw_space, str) and raw_space.strip() else None
-        )
+        scope = resolve_agent_space_scope(configurable, context)
         return {
             "peer_findings": extract_peer_findings(
                 state, exclude_agent="project_agent", include_citations=True
             ),
-            "space_id": space_id,
+            "space_id": scope.space_id,
+            "space_type": scope.space_type,
             "raw_context": context,
             "widgets": [],
         }

@@ -82,14 +82,14 @@ async def test_spill_hook_spills_and_falls_back_on_error() -> None:
         _BrokenStore(),
         config=SpillConfig(threshold_chars=1000, head_chars=300, tail_chars=200),
     )
-    broken_patch = await broken_hook(
-        HookContext(
-            tool="read_file",
-            args={},
-            result=None,
-            observation=obs,
-            prior_observations=(),
-            config={},
+    with pytest.raises(ValueError, match="canonical space_id"):
+        await broken_hook(
+            HookContext(
+                tool="read_file",
+                args={},
+                result=None,
+                observation=obs,
+                prior_observations=(),
+                config={},
+            )
         )
-    )
-    assert broken_patch is None

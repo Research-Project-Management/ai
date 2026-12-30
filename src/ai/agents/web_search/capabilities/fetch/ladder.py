@@ -34,6 +34,8 @@ from ai.agents.web_search.capabilities.search.scope import (
     is_url_in_scope,
 )
 from ai.shared.config.web_search import WebSearchConfig
+from ai.shared.resilience.complexity import WEB_SEARCH_CONTRACT
+from ai.shared.resilience.concurrency import bounded_gather
 
 logger = logging.getLogger(__name__)
 
@@ -165,23 +167,17 @@ class UrlFetchLadder:
     ) -> tuple[FetchResult, ...]:
         if not requests:
             return ()
-        sem = asyncio.Semaphore(max(1, concurrency))
-
         async def _guarded(req: FetchRequest) -> FetchResult:
-            async with sem:
-                merged_ids = (
-                    req.identifiers
-                    if req.identifiers.has_any
-                    else extract_academic_identifiers(req.url)
-                )
-                normalized = (
-                    req
-                    if merged_ids == req.identifiers
-                    else req.model_copy(update={"identifiers": merged_ids})
-                )
-                return await self._fetch_with_timeout(normalized)
+            merged_ids = (
+                req.identifiers if req.identifiers.has_any else extract_academic_identifiers(req.url)
+            )
+            normalized = (
+                req if merged_ids == req.identifiers else req.model_copy(update={"identifiers": merged_ids})
+            )
+            return await self._fetch_with_timeout(normalized)
 
-        return tuple(await asyncio.gather(*(_guarded(req) for req in requests)))
+        bounded = min(max(1, concurrency), WEB_SEARCH_CONTRACT.max_concurrency)
+        return tuple(await bounded_gather(requests, _guarded, limit=bounded))
 
 
 def build_default_fetch_ladder(

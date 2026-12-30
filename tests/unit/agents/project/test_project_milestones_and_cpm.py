@@ -103,6 +103,7 @@ def test_health_audit_evaluates_cpm_cycles_violations_overdue_milestones_and_ana
         items=[WorkItemSummary(id="wi-1", title="Active task", completed=False, is_overdue=False)],
         analytics=ProjectAnalytics(space_id="proj-1", total_items=12, overdue_items=4),
         space_id="proj-1",
+            space_type="project",
         cpm={
             "has_cycles": True,
             "cycles": [["wi-1", "wi-2"]],
@@ -150,7 +151,7 @@ async def test_weekly_report_hits_canonical_space_route() -> None:
         )
         runtime = ProjectToolRuntime(
             gateway=gw,
-            scope=ProjectScope(space_id="p-lab", user_id="u-1"),
+            scope=ProjectScope(space_id="p-lab", space_type="project", user_id="u-1"),
         )
         weekly = await handle_get_weekly_report(runtime, WeeklyReportArgs(days=14))
         assert weekly.status == "ok"
@@ -208,7 +209,7 @@ async def test_work_item_lists_stay_under_7000_chars_at_limit_100_and_attach_wid
         )
         runtime = ProjectToolRuntime(
             gateway=gw,
-            scope=ProjectScope(space_id="p-100", user_id="u-1"),
+            scope=ProjectScope(space_id="p-100", space_type="project", user_id="u-1"),
         )
 
         res_list = await handle_list_work_items(runtime, ListWorkItemsArgs(limit=100))

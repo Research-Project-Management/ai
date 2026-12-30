@@ -9,6 +9,7 @@ from typing import Any
 from ai.orchestrator.prompting.sections import (
     render_space_memory,
 )
+from ai.shared.contracts.space_identity import read_space_identity
 from ai.shared.prompting.composer import PromptComposer, versioned_text
 from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,
@@ -143,15 +144,14 @@ def format_active_space_line(request_context: Mapping[str, Any] | None) -> str:
     """Format the verified active Space for answer-response grounding."""
     if not isinstance(request_context, Mapping):
         return ""
-    space_id = str(request_context.get("space_id") or "").strip()
-    space_type = str(request_context.get("space_type") or "").strip().lower()
+    identity = read_space_identity(request_context)
     project_name = str(request_context.get("project_name") or "").strip()
-    if space_type == "personal":
-        return "Active Flux space: Personal."
-    if space_type == "project" and space_id:
-        label = f"{project_name} ({space_id})" if project_name else space_id
+    if identity is not None:
+        if identity.space_type == "personal":
+            return f"Active Flux space: Personal ({identity.space_id})."
+        label = f"{project_name} ({identity.space_id})" if project_name else identity.space_id
         return f"Active Flux space: Project — {label}."
-    return ""
+    return "Active Flux space: unavailable (verified space_id and space_type required)."
 
 
 def build_fast_answer_system_prompt(

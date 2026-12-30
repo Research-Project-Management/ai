@@ -202,10 +202,7 @@ async def handle_add_member(runtime: ProjectToolRuntime, args: AddMemberArgs) ->
     space_id, err = await runtime.resolve_space_id(args.space_id)
     if err or not space_id:
         return ProjectToolResult(tool="add_project_member", status="error", error=err)
-    project_id, project_err = await runtime.resolve_project_id(space_id)
-    if project_err or not project_id:
-        return ProjectToolResult(tool="add_project_member", status="error", error=project_err)
-    member = await runtime.gateway.projects.add_member(project_id, user_id=args.user_id, role=args.role)
+    member = await runtime.gateway.projects.add_member(space_id, user_id=args.user_id, role=args.role)
     runtime.members_by_space.pop(space_id, None)
     record_turn_mutation(
         MutationRecord(
@@ -217,7 +214,7 @@ async def handle_add_member(runtime: ProjectToolRuntime, args: AddMemberArgs) ->
             label=member.name or args.user_id,
             undo_method="DELETE",
             undo_path=(
-                f"/api/v1/projects/{encode_seg(project_id)}/members/"
+                f"/api/v1/spaces/{encode_seg(space_id)}/members/"
                 f"{encode_seg(member.user_id or args.user_id)}"
             ),
         )
@@ -235,10 +232,6 @@ async def handle_update_member_role(
     space_id, err = await runtime.resolve_space_id(args.space_id)
     if err or not space_id:
         return ProjectToolResult(tool="update_member_role", status="error", error=err)
-    project_id, project_err = await runtime.resolve_project_id(space_id)
-    if project_err or not project_id:
-        return ProjectToolResult(tool="update_member_role", status="error", error=project_err)
-
     member_id, mem_err = await runtime.resolve_member_id(space_id, args.member)
     if mem_err or not member_id:
         return ProjectToolResult(tool="update_member_role", status="error", error=mem_err)
@@ -249,7 +242,7 @@ async def handle_update_member_role(
             (member for member in await runtime.get_members(space_id) if member.user_id == member_id),
             None,
         )
-    updated = await runtime.gateway.projects.update_member_role(project_id, member_id, role=args.role)
+    updated = await runtime.gateway.projects.update_member_role(space_id, member_id, role=args.role)
     runtime.members_by_space.pop(space_id, None)
     if before_member is not None:
         record_patch_undo(
@@ -257,7 +250,7 @@ async def handle_update_member_role(
             entity_type="project_member",
             entity_id=member_id,
             label=before_member.name or member_id,
-            path=f"/api/v1/projects/{encode_seg(project_id)}/members/{encode_seg(member_id)}",
+            path=f"/api/v1/spaces/{encode_seg(space_id)}/members/{encode_seg(member_id)}",
             before_state={"role": before_member.role},
             method="PUT",
         )
@@ -282,10 +275,6 @@ async def handle_remove_member(
     space_id, err = await runtime.resolve_space_id(args.space_id)
     if err or not space_id:
         return ProjectToolResult(tool="remove_project_member", status="error", error=err)
-    project_id, project_err = await runtime.resolve_project_id(space_id)
-    if project_err or not project_id:
-        return ProjectToolResult(tool="remove_project_member", status="error", error=project_err)
-
     mem_res = await runtime.resolve_member(space_id, args.member)
     if not mem_res.ok or mem_res.match is None:
         return ProjectToolResult(tool="remove_project_member", status="error", error=mem_res.error)
@@ -294,7 +283,7 @@ async def handle_remove_member(
         (member for member in await runtime.get_members(space_id) if member.user_id == mem_res.match.id),
         None,
     )
-    res = await runtime.gateway.projects.remove_member(project_id, mem_res.match.id)
+    res = await runtime.gateway.projects.remove_member(space_id, mem_res.match.id)
     runtime.members_by_space.pop(space_id, None)
     record_turn_mutation(
         MutationRecord(
@@ -305,7 +294,7 @@ async def handle_remove_member(
             entity_id=mem_res.match.id,
             label=mem_res.match.label,
             undo_method="POST",
-            undo_path=f"/api/v1/projects/{encode_seg(project_id)}/members",
+            undo_path=f"/api/v1/spaces/{encode_seg(space_id)}/members",
             undo_body={
                 "userId": mem_res.match.id,
                 "role": member_before.role if member_before is not None else "contributor",

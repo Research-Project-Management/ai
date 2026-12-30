@@ -360,7 +360,10 @@ async def test_reader_context_hydrates_offline_pages_and_grounds_viewport_highli
             "messages": [HumanMessage(content="Trang đang mở và chỗ highlight nói gì?")],
             "context": client_ctx,
         }
-        out = await rag_mod.agent_definition.handler(state, {"configurable": {"space_id": "sp-vp"}})
+        out = await rag_mod.agent_definition.handler(
+            state,
+            {"configurable": {"space_id": "sp-vp", "space_type": "personal"}},
+        )
         assert out.status == "ok"
         assert "0.85" in out.content
         assert any("Equation (4)" in p and "Chú ý hệ số này" in p for p in prompts_seen)

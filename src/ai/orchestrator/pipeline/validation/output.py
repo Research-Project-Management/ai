@@ -6,7 +6,6 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.governance.guards import CitationIntegrityGuard
-from ai.orchestrator.governance.lifecycle import output_event
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.output import DraftOutput
 from ai.shared.contracts.workflow.state import WorkflowState
@@ -21,6 +20,12 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         artifacts=dict(state.get("artifacts") or {}),
         agent_outputs=tuple(state.get("agent_outputs") or ()),
     )
+    for guard in owner._output_guards:
+        if isinstance(guard, CitationIntegrityGuard):
+            continue
+        draft = await guard.validate(draft, state, config)
+    # Verify the final draft. A transforming guard must not invalidate the
+    # groundedness/citation verdict that was computed for an earlier draft.
     draft, verdict, stripped_citations = owner._harness.guard_and_verify_output(
         draft,
         state,
@@ -28,10 +33,6 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         max_rounds=owner._max_rounds,
         config=config,
     )
-    for guard in owner._output_guards:
-        if isinstance(guard, CitationIntegrityGuard):
-            continue
-        draft = await guard.validate(draft, state, config)
 
     if verdict.should_replan and not owner._registry.is_empty:
         out_updates: dict[str, Any] = {
@@ -40,7 +41,7 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
             "artifacts": dict(draft.artifacts),
             "harness_telemetry": HarnessTelemetry(verifier_replans=1),
             "governance_events": [
-                output_event(
+                owner._governance.output_event(
                     state,
                     status="modify",
                     reason="output validation requested a corrective round",
@@ -78,7 +79,7 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         "artifacts": dict(draft.artifacts),
         "verification_feedback": "",
         "governance_events": [
-            output_event(
+            owner._governance.output_event(
                 state,
                 status="allow",
                 reason="output passed validation",

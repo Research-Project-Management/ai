@@ -50,7 +50,7 @@ class EditorAuthoringClient:
             params["query"] = clean_query
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/pages/spaces/{encoded_space}/citations",
+            f"/api/v1/spaces/{encoded_space}/pages/citations",
             params=params,
         )
         return project_citation_entries(raw, limit=capped)
@@ -71,7 +71,7 @@ class EditorAuthoringClient:
             payload["pageId"] = scope.page_id.strip()
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/pages/spaces/{encoded_space}/citations/{suffix}",
+            f"/api/v1/spaces/{encoded_space}/pages/citations/{suffix}",
             json_body=payload,
         )
         return raw if isinstance(raw, dict) else {"result": raw}
@@ -133,7 +133,7 @@ class EditorAuthoringClient:
 
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/pages/docs/{encoded_id}/comments",
+            f"/api/v1/spaces/{encoded_space_id(scope)}/pages/docs/{encoded_id}/comments",
             params=params or None,
         )
         return project_review_comments(raw)
@@ -152,7 +152,7 @@ class EditorAuthoringClient:
 
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/pages/docs/{encoded_id}/suggestions",
+            f"/api/v1/spaces/{encoded_space_id(scope)}/pages/docs/{encoded_id}/suggestions",
             params=params or None,
         )
         return project_review_suggestions(raw)
@@ -184,7 +184,7 @@ class EditorAuthoringClient:
             body["spaceId"] = scope.space_id.strip()
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/pages/docs/{encoded_id}/suggestions",
+            f"/api/v1/spaces/{encoded_space_id(scope)}/pages/docs/{encoded_id}/suggestions",
             json_body=body,
         )
         return raw if isinstance(raw, dict) else {"result": raw}
@@ -213,7 +213,11 @@ class EditorAuthoringClient:
             body["engine"] = engine
         if timeout_ms is not None:
             body["timeoutMs"] = max(5000, min(timeout_ms, 120_000))
-        raw = await self._transport.request("POST", "/api/v1/pages/clsi/compile", json_body=body)
+        raw = await self._transport.request(
+            "POST",
+            f"/api/v1/spaces/{encoded_space_id(scope)}/pages/compile",
+            json_body=body,
+        )
         return project_compile_result(raw)
 
     async def get_word_count(
@@ -229,7 +233,11 @@ class EditorAuthoringClient:
             body["pageId"] = scope.page_id.strip()
         if main_file and main_file.strip():
             body["mainFile"] = main_file.strip().lstrip("/")
-        raw = await self._transport.request("POST", "/api/v1/pages/clsi/word-count", json_body=body)
+        raw = await self._transport.request(
+            "POST",
+            f"/api/v1/spaces/{encoded_space_id(scope)}/pages/word-count",
+            json_body=body,
+        )
         return project_word_count(raw)
 
 

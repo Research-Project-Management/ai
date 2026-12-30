@@ -71,7 +71,7 @@ async def handle_create_page(
                 entity_id=page_id,
                 label=args.title,
                 undo_method="DELETE",
-                undo_path=editor_page_route(page_id),
+                undo_path=editor_page_route(runtime.scope.space_id, page_id),
             )
         )
     return EditorToolResult(tool="create_page", status="ok", data=created)

@@ -119,6 +119,16 @@ class RunStreamHub(Protocol):
         """Return the existing `run_id` bound to `request_id`, or None if unseen."""
         ...
 
+    async def claim_request_run(
+        self,
+        space_id: str,
+        chat_id: str,
+        request_id: str,
+        run_id: str,
+    ) -> bool:
+        """Atomically claim an unseen idempotency key for one run."""
+        ...
+
     async def bind_request_run(
         self,
         space_id: str,

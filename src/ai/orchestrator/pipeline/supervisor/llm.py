@@ -6,12 +6,12 @@ from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphBubbleUp
 
-from ai.orchestrator.context.builder import latest_user_query
-from ai.orchestrator.context.compaction import is_context_overflow_error
-from ai.orchestrator.context.policy import (
+from ai.orchestrator.context.budget import (
     SlidingWindowContextPolicy,
     resolve_turn_budget,
 )
+from ai.orchestrator.context.history.compact import is_context_overflow_error
+from ai.orchestrator.context.resolve import latest_user_query
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
 from ai.shared.contracts.agents.registry import AgentRegistry

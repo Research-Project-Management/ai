@@ -7,7 +7,7 @@ from typing import Any
 from langgraph.types import Send
 
 from ai.harness.engine import MultiAgentHarness
-from ai.orchestrator.context.selector import scope_agent_context
+from ai.orchestrator.context.select import scope_agent_context
 from ai.orchestrator.pipeline.execution.round import (
     planned_targets,
     record_round_updates,

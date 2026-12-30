@@ -33,7 +33,6 @@ from ai.api.kernel.lifecycle.message_diff import (
 from ai.api.kernel.lifecycle.reception import build_input_envelope
 from ai.api.kernel.schemas import ChatRequest, ResumeRequest
 from ai.shared.config.server import AppEnvironment
-from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.input import InputGuard, InputGuardViolation
 from ai.shared.contracts.model_binding import ResolvedModelBinding
@@ -41,6 +40,7 @@ from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
 from ai.shared.contracts.session import estimate_tokens
+from ai.shared.contracts.space_identity import SpaceContext, read_space_identity
 from ai.shared.llm.catalog import resolve_catalog_override, resolve_user_model
 from ai.shared.llm.override import LLMOverride, parse_llm_override
 from ai.shared.llm.selection import resolve_model_binding
@@ -51,7 +51,10 @@ from ai.shared.resilience.token_budget import TokenBudget
 def build_run_config(space: SpaceContext) -> RunnableConfig:
     return {
         "configurable": space.to_configurable(),
-        "metadata": {"space_id": space.space_id},
+        "metadata": {
+            "space_id": space.space_id,
+            "space_type": space.space_type,
+        },
         # Four control-plane nodes can surround each specialist round; leave room for
         # the configured four rounds plus validation/replanning without truncating a valid run.
         "recursion_limit": 64,
@@ -84,13 +87,12 @@ def build_chat_graph_input(
     merged_context = dict(payload.context)
     merged_context.pop("llm_override", None)
     merged_context.pop("harness_profile", None)
-    # Scope comes from verified SpaceContext/configurable state. A body field
-    # named `space_id` may be a legacy project_id and is not trusted here.
+    # Scope comes only from the verified SpaceContext/configurable state.
     merged_context.pop("space_id", None)
     merged_context.pop("space_type", None)
-    if space.page_id is not None and "page_id" not in merged_context:
+    if space.page_id is not None:
         merged_context["page_id"] = space.page_id
-    if space.document_ids and "document_ids" not in merged_context:
+    if space.document_ids:
         merged_context["document_ids"] = list(space.document_ids)
     return {
         "messages": messages,
@@ -257,10 +259,15 @@ async def require_pending_interrupt(
                 "message": "This thread has no pending interrupt to resume.",
             },
         )
-    req_space = (run_config.get("metadata") or {}).get("space_id")
+    run_metadata = run_config.get("metadata") or {}
+    req_identity = read_space_identity(run_metadata)
     snap_meta = getattr(snapshot, "metadata", None)
-    snap_space = snap_meta.get("space_id") if isinstance(snap_meta, dict) else None
-    if req_space and snap_space and snap_space != req_space:
+    snap_identity = read_space_identity(snap_meta)
+    if (
+        req_identity is None
+        or snap_identity is None
+        or snap_identity != req_identity
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={

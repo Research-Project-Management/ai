@@ -26,7 +26,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
-from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
+from ai.orchestrator.context.history.compact import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
 from ai.shared.contracts.agents.definition import AgentDefinition

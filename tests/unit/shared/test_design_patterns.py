@@ -18,12 +18,12 @@ from ai.agents.editor.domain.context.audit_models import (
 from ai.agents.editor.domain.context.audit_rules import DEFAULT_AUDIT_RULES
 from ai.agents.editor.domain.context.structure_audit import StructureAuditor
 from ai.api.kernel.streaming.translator import SseTranslator
-from ai.harness.governance.policy import (
+from ai.orchestrator.context.budget import SlidingWindowContextPolicy
+from ai.orchestrator.governance.routing import (
     AttachedSourcePolicy,
     PolicyChain,
     PolicyContext,
 )
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.orchestrator.prompting.sections import (
     DEFAULT_CONTEXT_SECTIONS,
@@ -223,11 +223,11 @@ def test_render_request_context_composes_custom_section() -> None:
 
     sections = (*DEFAULT_CONTEXT_SECTIONS, _render_venue)
     rendered = render_request_context(
-        {"space_id": "proj-1", "venue": "NeurIPS 2026"},
+        {"space_id": "proj-1", "space_type": "project", "venue": "NeurIPS 2026"},
         sections=sections,
     )
     assert "## Active Request Context" in rendered
-    assert "- Active space_id: proj-1" in rendered
+    assert "- Active project space_id: proj-1" in rendered
     assert "- Target venue: NeurIPS 2026" in rendered
     assert render_request_context(None, sections=sections) == ""
 

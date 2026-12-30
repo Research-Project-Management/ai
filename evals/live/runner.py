@@ -52,6 +52,27 @@ _HEADERS = {"X-Internal-Key": _INTERNAL_KEY}
 _ENVIRONMENT_BLOCKED_PREFIX = "environment_blocked:"
 
 
+def _chat_request_payload(
+    *,
+    space_id: str,
+    chat_id: str,
+    messages: list[dict[str, str]],
+    context: dict[str, Any],
+    intent_hint: str | None = None,
+) -> dict[str, Any]:
+    """Build the canonical chat request used by every live benchmark turn."""
+    payload: dict[str, Any] = {
+        "space_id": space_id,
+        "chat_id": chat_id,
+        "space_type": "project",
+        "messages": messages,
+        "context": context,
+    }
+    if intent_hint:
+        payload["intent_hint"] = intent_hint
+    return payload
+
+
 def _chat_view(body: Any) -> dict[str, Any]:
     """Flatten the canonical ChatResponse envelope for task checkers."""
     if not isinstance(body, dict):
@@ -183,25 +204,25 @@ def run_benchmark(
                     client.post(
                         "/chat/sync",
                         headers=_HEADERS,
-                        json={
-                            "space_id": space_id,
-                            "chat_id": chat_id,
-                            "messages": [{"role": "user", "content": setup_msg}],
-                            "context": {"harness_profile": harness_profile},
-                        },
+                        json=_chat_request_payload(
+                            space_id=space_id,
+                            chat_id=chat_id,
+                            messages=[{"role": "user", "content": setup_msg}],
+                            context={"harness_profile": harness_profile},
+                        ),
                     )
 
                 started = time.perf_counter()
                 resp = client.post(
                     "/chat/sync",
                     headers=_HEADERS,
-                    json={
-                        "space_id": space_id,
-                        "chat_id": chat_id,
-                        "messages": [{"role": "user", "content": task.prompt}],
-                        "context": req_context,
-                        **({"intent_hint": task.intent_hint} if task.intent_hint else {}),
-                    },
+                    json=_chat_request_payload(
+                        space_id=space_id,
+                        chat_id=chat_id,
+                        messages=[{"role": "user", "content": task.prompt}],
+                        context=req_context,
+                        intent_hint=task.intent_hint,
+                    ),
                 )
                 elapsed_ms = (time.perf_counter() - started) * 1000.0
                 body = _chat_view(resp.json()) if resp.status_code == 200 else {}

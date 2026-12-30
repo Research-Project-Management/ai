@@ -8,7 +8,7 @@ import logging
 import os
 import sys
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 from typing import Any, Literal, Protocol, Self
 
@@ -17,6 +17,33 @@ from redis.exceptions import RedisError
 from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
+
+
+async def bounded_gather(
+    items: Iterable[Any],
+    worker: Callable[[Any], Awaitable[Any]],
+    *,
+    limit: int,
+    return_exceptions: bool = False,
+) -> list[Any]:
+    """Run an input-sized fan-out with an explicit concurrency ceiling."""
+    if limit < 1:
+        raise ValueError("bounded_gather limit must be >= 1")
+    values = list(items)
+    if not values:
+        return []
+    semaphore = asyncio.Semaphore(limit)
+
+    async def _run(value: Any) -> Any:
+        async with semaphore:
+            return await worker(value)
+
+    return list(
+        await asyncio.gather(
+            *(_run(value) for value in values),
+            return_exceptions=return_exceptions,
+        )
+    )
 
 _ACQUIRE_LUA = """
 local gkey = KEYS[1]
@@ -51,6 +78,19 @@ local skey = KEYS[2]
 local member = ARGV[1]
 redis.call('ZREM', gkey, member)
 redis.call('ZREM', skey, member)
+return 1
+"""
+
+_RENEW_LUA = """
+local gkey = KEYS[1]
+local skey = KEYS[2]
+local member = ARGV[1]
+local expires_at = tonumber(ARGV[2])
+if redis.call('ZSCORE', gkey, member) == false or redis.call('ZSCORE', skey, member) == false then
+  return 0
+end
+redis.call('ZADD', gkey, expires_at, member)
+redis.call('ZADD', skey, expires_at, member)
 return 1
 """
 
@@ -198,17 +238,53 @@ class ConcurrencyLimitError(RuntimeError):
         super().__init__(f"Concurrency limit reached for {scope} ({active}/{limit}).")
 
 
+class ConcurrencyBackendUnavailableError(RuntimeError):
+    """Raised when distributed concurrency cannot be checked safely."""
+
+
 class ConcurrencyPermit:
     """Idempotent async handle releasing an acquired concurrency slot exactly once."""
 
-    def __init__(self, release_fn: Callable[[], Awaitable[None]]) -> None:
+    def __init__(
+        self,
+        release_fn: Callable[[], Awaitable[None]],
+        *,
+        renew_fn: Callable[[], Awaitable[bool]] | None = None,
+        renew_interval_seconds: float | None = None,
+    ) -> None:
         self._release_fn = release_fn
         self._released = False
+        self._heartbeat: asyncio.Task[None] | None = None
+        if renew_fn is not None and renew_interval_seconds is not None:
+            self._heartbeat = asyncio.create_task(
+                self._run_heartbeat(renew_fn, renew_interval_seconds)
+            )
+
+    async def _run_heartbeat(
+        self, renew_fn: Callable[[], Awaitable[bool]], interval: float
+    ) -> None:
+        try:
+            while not self._released:
+                await asyncio.sleep(interval)
+                if not await renew_fn():
+                    return
+        except asyncio.CancelledError:
+            raise
+        except (RedisError, OSError, TimeoutError, RuntimeError) as exc:
+            logger.warning("Concurrency lease heartbeat failed: %s", type(exc).__name__)
 
     async def release(self) -> None:
         if self._released:
             return
         self._released = True
+        if self._heartbeat is not None:
+            self._heartbeat.cancel()
+            try:
+                await self._heartbeat
+            except asyncio.CancelledError:
+                # Cancellation is the normal shutdown path for the lease heartbeat.
+                pass
+            self._heartbeat = None
         await self._release_fn()
 
     async def __aenter__(self) -> Self:
@@ -250,7 +326,9 @@ class RunConcurrencyGate:
 
     async def acquire(self, space_id: str) -> ConcurrencyPermit:
         """Atomically reserve 1 global + 1 per-space slot, or raise `ConcurrencyLimitError`."""
-        clean_space = space_id.strip() or "_default"
+        clean_space = space_id.strip()
+        if not clean_space:
+            raise ValueError("Concurrency gate requires a canonical space_id")
         async with self._lock:
             if self._active_global >= self._max_global:
                 raise ConcurrencyLimitError(
@@ -316,7 +394,9 @@ class RedisRunConcurrencyGate:
         )
 
     async def acquire(self, space_id: str) -> ConcurrencyPermit:
-        clean_space = space_id.strip() or "_default"
+        clean_space = space_id.strip()
+        if not clean_space:
+            raise ValueError("Concurrency gate requires a canonical space_id")
         gkey = f"{self._prefix}:z:global"
         skey = f"{self._prefix}:z:space:{clean_space}"
         member = uuid.uuid4().hex
@@ -334,8 +414,10 @@ class RedisRunConcurrencyGate:
                 )
             )
         except (RedisError, OSError, TimeoutError, RuntimeError) as exc:
-            logger.warning("Redis concurrency acquire failed (%s); falling back locally", exc)
-            return await self._fallback.acquire(clean_space)
+            logger.error("Redis concurrency acquire failed; refusing unsafe local fallback: %s", exc)
+            raise ConcurrencyBackendUnavailableError(
+                "Distributed concurrency control is temporarily unavailable."
+            ) from exc
 
         allowed = int(res[0]) == 1
         if not allowed:
@@ -354,7 +436,26 @@ class RedisRunConcurrencyGate:
             except (RedisError, OSError, TimeoutError, RuntimeError) as exc:
                 logger.warning("Redis concurrency release failed (%s)", exc)
 
-        return ConcurrencyPermit(_release)
+        async def _renew() -> bool:
+            now = await await_redis(self._redis.time())
+            now_seconds = float(now[0]) + float(now[1]) / 1_000_000.0
+            result = await await_redis(
+                self._redis.eval(
+                    _RENEW_LUA,
+                    2,
+                    gkey,
+                    skey,
+                    member,
+                    now_seconds + self._lease_ttl_seconds,
+                )
+            )
+            return int(result) == 1
+
+        return ConcurrencyPermit(
+            _release,
+            renew_fn=_renew,
+            renew_interval_seconds=max(1.0, self._lease_ttl_seconds / 3.0),
+        )
 
 
 def build_concurrency_gate(

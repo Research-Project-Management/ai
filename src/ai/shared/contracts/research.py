@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ai.shared.contracts.space_identity import validate_canonical_space_id
 from ai.shared.contracts.versioning import (
     CURRENT_CONTRACT_SCHEMA_VERSION,
     ContractSchemaVersion,
@@ -30,8 +31,14 @@ class ResearchRequest(BaseModel):
     request_id: str = Field(..., min_length=1)
     question: str = Field(..., min_length=1)
     space_id: str = Field(..., min_length=1)
+    space_type: Literal["personal", "project"]
     output_kind: Literal["answer", "brief", "finding", "draft"] = "answer"
     source_scope: Literal["internal", "external", "hybrid"] = "hybrid"
+
+    @field_validator("space_id")
+    @classmethod
+    def _require_canonical_space_id(cls, value: str) -> str:
+        return validate_canonical_space_id(value)
 
 
 class ResearchTask(BaseModel):

@@ -5,7 +5,7 @@ from langchain_core.messages import HumanMessage
 from ai.api.kernel.lifecycle.preparation import build_chat_graph_input
 from ai.api.kernel.lifecycle.reception import build_input_envelope
 from ai.api.kernel.schemas import ChatRequest
-from ai.shared.contracts.context import SpaceContext
+from ai.shared.contracts.space_identity import SpaceContext
 
 
 def test_reception_envelope_preserves_raw_and_normalized_request_context() -> None:

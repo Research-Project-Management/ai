@@ -9,8 +9,8 @@ from uuid import uuid4
 from langchain_core.messages import BaseMessage
 
 from ai.api.kernel.schemas import ChatRequest, ResumeRequest
-from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
+from ai.shared.contracts.space_identity import SpaceContext
 
 
 def _message_content(message: BaseMessage) -> str:

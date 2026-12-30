@@ -38,16 +38,16 @@ def test_resolve_effective_space_scope_resolution() -> None:
         raw_context={"space_type": "personal"},
     )
     assert personal_by_flag.space_type == "personal"
-    assert personal_by_flag.effective_space_id == "personal"
+    assert personal_by_flag.space_id == "user-42"
     assert personal_by_flag.space_id == "user-42"
 
     personal_by_uid = resolve_effective_space(
         space_id="user-42",
         user_id="user-42",
-        raw_context={},
+        raw_context={"space_type": "personal"},
     )
     assert personal_by_uid.space_type == "personal"
-    assert personal_by_uid.effective_space_id == "personal"
+    assert personal_by_uid.space_id == "user-42"
     assert personal_by_uid.space_id == "user-42"
 
     project_scope = resolve_effective_space(
@@ -56,7 +56,7 @@ def test_resolve_effective_space_scope_resolution() -> None:
         raw_context={"space_type": "project"},
     )
     assert project_scope.space_type == "project"
-    assert project_scope.effective_space_id == "proj-uuid-99"
+    assert project_scope.space_id == "proj-uuid-99"
     assert project_scope.space_id == "proj-uuid-99"
 
 
@@ -105,7 +105,9 @@ def test_entity_resolution_by_uuid_code_name_substring_and_ambiguity() -> None:
 
 
 def test_snapshot_formatter_respects_token_ceiling_and_encodes_uris() -> None:
-    scope = resolve_effective_space(space_id="proj-1", user_id="u-1", raw_context={})
+    scope = resolve_effective_space(
+        space_id="proj-1", user_id="u-1", raw_context={"space_type": "project"}
+    )
     exps = tuple(
         ExperimentSummary(
             id=f"exp-{i}",
@@ -202,27 +204,27 @@ async def test_http_experiment_gateway_unwraps_envelope_and_translates_errors() 
             token_provider=lambda: "jwt-user-token",
             internal_api_key="internal-secret",
         )
-        exps = await gw.groups.list_experiments("personal")
+        exps = await gw.groups.list_experiments("personal-space-1")
         assert len(exps) == 1
         assert exps[0].code == "EXP-10"
         assert exps[0].conclusion_status == "validated"
 
-        cmp_res = await gw.analytics.compare_runs("personal", {"runIds": ["r1", "r2"]})
+        cmp_res = await gw.analytics.compare_runs("personal-space-1", {"runIds": ["r1", "r2"]})
         assert cmp_res["paretoFrontier"] == ["r1"]
 
         syncs = await gw.analytics.list_page_syncs(
-            "personal", page_id="pg-1", experiment_id="exp-1"
+            "personal-space-1", page_id="pg-1", experiment_id="exp-1"
         )
         assert syncs == [{"runId": "r1", "status": "synced"}]
 
         with pytest.raises(ExperimentGatewayError) as exc_info:
-            await gw.runs.freeze_run("personal", "r1")
+            await gw.runs.freeze_run("personal-space-1", "r1")
         assert exc_info.value.status_code == 403
         assert "Viewer role" in exc_info.value.detail
 
-    assert seen[0] == ("GET", "/api/v1/spaces/personal/experiments", "Bearer jwt-user-token")
+    assert seen[0] == ("GET", "/api/v1/spaces/personal-space-1/experiments", "Bearer jwt-user-token")
     assert seen[2] == (
         "GET",
-        "/api/v1/spaces/personal/experiment-runs/page-syncs",
+        "/api/v1/spaces/personal-space-1/experiment-runs/page-syncs",
         "Bearer jwt-user-token",
     )

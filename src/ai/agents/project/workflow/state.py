@@ -1,6 +1,6 @@
 """Internal LangGraph JSON/msgpack-safe state definition for `project_agent`."""
 
-from typing import Any
+from typing import Any, Literal
 
 from typing_extensions import TypedDict
 
@@ -15,6 +15,7 @@ class ProjectState(TypedDict, total=False):
     conversation_tail: list[str]
     peer_findings: list[dict[str, Any]]
     space_id: str
+    space_type: Literal["personal", "project"]
     user_id: str
     raw_context: dict[str, Any]
     context_snapshot_text: str

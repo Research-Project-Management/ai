@@ -112,7 +112,7 @@ def project_review_suggestions(raw: Any, *, limit: int = 80) -> list[EditorRevie
 
 
 def project_compile_result(raw: Any) -> EditorCompileResult:
-    """Map `/api/v1/pages/clsi/compile` JSON into a compact, LLM-safe EditorCompileResult."""
+    """Map scoped Pages compile JSON into a compact, LLM-safe EditorCompileResult."""
     if not isinstance(raw, dict):
         return EditorCompileResult(success=False, status="failure", error="Invalid CLSI response")
 
@@ -167,7 +167,7 @@ def project_compile_result(raw: Any) -> EditorCompileResult:
 
 
 def project_word_count(raw: Any) -> EditorWordCount:
-    """Map `/api/v1/pages/clsi/word-count` JSON into EditorWordCount."""
+    """Map scoped Pages word-count JSON into EditorWordCount."""
     if not isinstance(raw, dict):
         return EditorWordCount()
     raw_counts = raw.get("counts")

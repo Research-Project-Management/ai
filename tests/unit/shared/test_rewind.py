@@ -99,8 +99,12 @@ async def test_threads_checkpoints_and_rewind_endpoints_with_saga_undo() -> None
     graph, saver = _build_test_graph()
 
     cfg: RunnableConfig = {
-        "configurable": {"thread_id": "th-ep"},
-        "metadata": {"space_id": "sp-ep"},
+        "configurable": {
+            "thread_id": "th-ep",
+            "space_id": "sp-ep",
+            "space_type": "personal",
+        },
+        "metadata": {"space_id": "sp-ep", "space_type": "personal"},
     }
 
     await graph.ainvoke({"messages": [HumanMessage(content="first question")]}, config=cfg)

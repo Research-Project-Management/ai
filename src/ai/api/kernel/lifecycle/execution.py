@@ -12,7 +12,6 @@ from langgraph.graph.state import CompiledStateGraph
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
 from ai.api.kernel.streaming.sse import RunSpec
-from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult
 from ai.shared.contracts.reception import InputEnvelope
@@ -23,6 +22,7 @@ from ai.shared.contracts.run_control import (
     ThreadBusyError,
     ThreadLease,
 )
+from ai.shared.contracts.space_identity import SpaceContext
 from ai.shared.llm.override import LLMOverride
 from ai.shared.resilience.concurrency import ConcurrencyLimitError, ConcurrencyPermit
 from ai.shared.resilience.mutations import JournalStore

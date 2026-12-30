@@ -706,15 +706,17 @@ async def test_http_editor_gateway_unwraps_envelope_and_forwards_auth() -> None:
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         gw = HttpEditorGateway(base_url="http://backend.local", http_client=client)
-        scope = EditorScope(page_id="page-99", active_file_path="main.tex")
+        scope = EditorScope(
+            page_id="page-99", space_id="space-1", active_file_path="main.tex"
+        )
         with bind_delegation_token("Bearer editor-jwt"):
             files = await gw.list_files(scope)
             hits = await gw.search_pages(scope, query="Intro")
 
     assert files[0].path == "main.tex"
     assert files[0].is_root is True
-    assert seen_headers[0][1] == "/api/v1/pages/docs/page-99/files"
-    assert seen_headers[1][1] == "/api/v1/pages/spaces/personal/search"
+    assert seen_headers[0][1] == "/api/v1/spaces/space-1/pages/docs/page-99/files"
+    assert seen_headers[1][1] == "/api/v1/spaces/space-1/pages/search"
     assert seen_headers[1][2] == {
         "pageId": "page-99",
         "query": "Intro",
@@ -991,7 +993,7 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
             body = json.loads(request.content.decode("utf-8"))
         seen.append((request.method, str(request.url), body))
         path = request.url.path
-        if path == "/api/v1/pages/docs/doc-method/comments" and request.method == "GET":
+        if path == "/api/v1/spaces/space-9/pages/docs/doc-method/comments" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -1010,7 +1012,7 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
                     },
                 },
             )
-        if path == "/api/v1/pages/docs/doc-method/suggestions" and request.method == "GET":
+        if path == "/api/v1/spaces/space-9/pages/docs/doc-method/suggestions" and request.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -1031,25 +1033,25 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
                     },
                 },
             )
-        if path == "/api/v1/pages/spaces/space-9/citations/entries" and request.method == "POST":
+        if path == "/api/v1/spaces/space-9/pages/citations/entries" and request.method == "POST":
             return httpx.Response(
                 200,
                 json={"success": True, "data": {"entries": [{"key": "dao2022"}]}},
             )
-        if path == "/api/v1/pages/spaces/space-9/citations/resolve" and request.method == "POST":
+        if path == "/api/v1/spaces/space-9/pages/citations/resolve" and request.method == "POST":
             return httpx.Response(
                 200,
                 json={"success": True, "data": {"entry": {"key": "arxiv1706"}}},
             )
         if (
-            path == "/api/v1/pages/spaces/space-9/citations/sync-library"
+            path == "/api/v1/spaces/space-9/pages/citations/sync-library"
             and request.method == "POST"
         ):
             return httpx.Response(
                 200,
                 json={"success": True, "data": {"synced": 3, "entries": [{"key": "lib1"}]}},
             )
-        if path == "/api/v1/pages/docs/doc-method/suggestions" and request.method == "POST":
+        if path == "/api/v1/spaces/space-9/pages/docs/doc-method/suggestions" and request.method == "POST":
             return httpx.Response(
                 201,
                 json={"success": True, "data": {"suggestion": {"id": "s-new"}}},
@@ -1106,15 +1108,15 @@ async def test_http_editor_gateway_phase2_review_and_citation_routes() -> None:
         assert sug_res["suggestion"]["id"] == "s-new"
 
     post_bodies = {
-        url.split("/api/v1/pages")[1]: body
+            url.split("/api/v1", 1)[1]: body
         for m, url, body in seen
         if m == "POST" and body is not None
     }
-    assert post_bodies["/spaces/space-9/citations/entries"]["targetBibFile"] == "refs.bib"
-    assert post_bodies["/spaces/space-9/citations/entries"]["pageId"] == "page-1"
-    assert post_bodies["/spaces/space-9/citations/resolve"]["identifier"] == "1706.03762"
-    assert post_bodies["/spaces/space-9/citations/sync-library"]["collectionId"] == "col-42"
-    sug_body = post_bodies["/docs/doc-method/suggestions"]
+    assert post_bodies["/spaces/space-9/pages/citations/entries"]["targetBibFile"] == "refs.bib"
+    assert post_bodies["/spaces/space-9/pages/citations/entries"]["pageId"] == "page-1"
+    assert post_bodies["/spaces/space-9/pages/citations/resolve"]["identifier"] == "1706.03762"
+    assert post_bodies["/spaces/space-9/pages/citations/sync-library"]["collectionId"] == "col-42"
+    sug_body = post_bodies["/spaces/space-9/pages/docs/doc-method/suggestions"]
     assert sug_body["fromLine"] == 3 and sug_body["fromColumn"] == 41
     assert sug_body["spaceId"] == "space-9"
 
@@ -1623,6 +1625,8 @@ async def test_editor_design_patterns_extensibility() -> None:
     res_exec = await nodes["execute_and_verify"](
         {
             "page_id": "page-1",
+            "space_id": "space-editor-1",
+            "space_type": "project",
             "approved_calls": [{"tool": "list_files", "args": {"include_content": False}}],
             "observations": [],
         },
@@ -1685,7 +1689,7 @@ async def test_http_editor_gateway_create_page_and_tool_without_open_page() -> N
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode()) if request.content else None
         captured.append((request.method, request.url.path, body))
-        if request.url.path == "/api/v1/pages/spaces/space-1/docs" and request.method == "POST":
+        if request.url.path == "/api/v1/spaces/space-1/pages/docs" and request.method == "POST":
             return httpx.Response(
                 201,
                 json={
@@ -1720,7 +1724,7 @@ async def test_http_editor_gateway_create_page_and_tool_without_open_page() -> N
     assert captured == [
         (
             "POST",
-            "/api/v1/pages/spaces/space-1/docs",
+            "/api/v1/spaces/space-1/pages/docs",
             {
                 "title": "FFA",
                 "description": "Flux for Academic article",

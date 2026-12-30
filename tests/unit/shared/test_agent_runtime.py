@@ -21,7 +21,10 @@ class _WorkflowStub:
 
 
 def _state() -> dict[str, Any]:
-    return {"messages": [HumanMessage(content="find the answer")], "context": {}}
+    return {
+        "messages": [HumanMessage(content="find the answer")],
+        "context": {"space_id": "space-1", "space_type": "personal"},
+    }
 
 
 @pytest.mark.asyncio
@@ -82,7 +85,9 @@ async def test_runtime_marks_empty_query_as_internal_error() -> None:
         empty_query_message="missing query",
     )
 
-    result = await definition.handler({"context": {}}, {})
+    result = await definition.handler(
+        {"context": {"space_id": "space-1", "space_type": "personal"}}, {}
+    )
 
     assert result.status == "error"
     assert result.stop_reason == "error"

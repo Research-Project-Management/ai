@@ -11,7 +11,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
 from pydantic import SecretStr
 
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.budget import SlidingWindowContextPolicy
 from ai.orchestrator.pipeline.execution.runners.tools import execute_tool_calls
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision

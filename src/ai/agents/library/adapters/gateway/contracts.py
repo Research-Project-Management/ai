@@ -3,31 +3,24 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal, Protocol, Self
+from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from ai.shared.contracts.errors import BackendGatewayError
+from ai.shared.contracts.space_identity import SpaceIdentity
 
 
 class LibraryGatewayError(BackendGatewayError):
     """Typed HTTP/gateway error mapped for agent consumption without leaking secrets."""
 
 
-class LibraryScope(BaseModel):
+class LibraryScope(SpaceIdentity):
     """Space scope routed to personal or project library Backend endpoints."""
 
     model_config = ConfigDict(frozen=True)
 
-    space_id: str = ""
     user_id: str = ""
-    space_type: Literal["personal", "project"]
-
-    @model_validator(mode="after")
-    def _validate_project_space_id(self) -> Self:
-        if self.space_type == "project" and not self.space_id.strip():
-            raise ValueError("Project LibraryScope requires a non-empty space_id")
-        return self
 
 
 class ItemSummary(BaseModel):

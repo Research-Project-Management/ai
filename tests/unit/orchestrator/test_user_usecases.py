@@ -20,7 +20,7 @@ from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
     handle_insert_results_table,
 )
-from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
+from ai.orchestrator.governance.routing import DEFAULT_POLICIES, PolicyContext
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry

@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import re
 
+from ai.orchestrator.governance.authorization import apply_classification_to_routing
 from ai.shared.contracts.classification import (
     ClassificationContext,
     ClassificationResult,
-    ExecutionConstraints,
 )
-from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.topology import resolve_admission
 
 _DOCUMENT_SLOT_TOKENS = frozenset((
@@ -45,7 +44,12 @@ def _is_satisfied_by_context(slot: str, context: ClassificationContext) -> bool:
     words = tuple(re.findall(r"[^\W_]+", slot.lower(), flags=re.UNICODE))
     terms = frozenset(words)
     has_document = bool(context.attached_sources or context.document_ids)
-    has_space = context.space_id is not None or context.project_name is not None
+    has_space = bool(
+        context.space_id is not None
+        and context.space_id.value.strip()
+        and context.space_type is not None
+        and context.space_type.value in {"personal", "project"}
+    )
     if has_document and (
         terms.intersection(_DOCUMENT_SLOT_TOKENS)
         or _contains_phrase(words, _DOCUMENT_SLOT_PHRASES)
@@ -136,23 +140,6 @@ def is_blocking_clarification(classification: ClassificationResult | None) -> bo
         task.confidence < 0.5
         or execution.risk_level in {"write", "destructive"}
         or (task.missing_slots and execution.requires_evidence)
-    )
-
-
-def apply_classification_to_routing(
-    route: RouteDecision,
-    execution: ExecutionConstraints | None,
-) -> RouteDecision:
-    """Carry input risk and approval requirements into the executable route."""
-    if execution is None:
-        return route
-    return route.model_copy(
-        update={
-            "risk_level": execution.risk_level,
-            "requires_approval": execution.requires_approval,
-            "disposition": execution.disposition,
-            "topology": execution.topology,
-        }
     )
 
 

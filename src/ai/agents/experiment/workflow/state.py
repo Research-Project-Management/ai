@@ -1,6 +1,6 @@
 """Internal LangGraph JSON/msgpack-safe state definition for `experiment_agent` (Ring 2a)."""
 
-from typing import Any
+from typing import Any, Literal
 
 from typing_extensions import TypedDict
 
@@ -15,8 +15,7 @@ class ExperimentState(TypedDict, total=False):
     conversation_tail: list[str]
     peer_findings: list[dict[str, Any]]
     space_id: str
-    effective_space_id: str
-    space_type: str
+    space_type: Literal["personal", "project"]
     user_id: str
     selected_group_id: str | None
     active_experiment_id: str | None

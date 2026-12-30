@@ -18,16 +18,16 @@ from ai.api.domains.conversation.chat import _invoke_prepared_sync
 from ai.api.domains.knowledge import delete_knowledge_source, delete_space_knowledge
 from ai.api.kernel.lifecycle.execution import PreparedRun, build_run_spec
 from ai.api.kernel.streaming.sse import iter_graph_events
-from ai.orchestrator.context.compaction import NullCompactor
+from ai.orchestrator.context.history.compact import NullCompactor
 from ai.shared.config.database import (
     DatabaseConfig,
     PostgresConfig,
     QdrantConfig,
     RedisConfig,
 )
-from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult
+from ai.shared.contracts.space_identity import SpaceContext
 from ai.shared.persistence.audit import MemoryAuditStore
 from ai.shared.persistence.health import build_infrastructure_probes
 from ai.shared.persistence.lease import MemoryLeaseStore
@@ -87,7 +87,7 @@ class _FakeGraph:
                 entity_type="note",
                 entity_id="n-1",
                 undo_method="DELETE",
-                undo_path="/api/v1/spaces/personal/library/notes/n-1",
+                undo_path="/api/v1/spaces/personal-space-1/library/notes/n-1",
             ),
         )
         return {"messages": [AIMessage(content="saved")]}
@@ -105,7 +105,7 @@ class _FakeGraph:
                 entity_type="note",
                 entity_id="n-2",
                 undo_method="DELETE",
-                undo_path="/api/v1/spaces/personal/library/notes/n-2",
+                undo_path="/api/v1/spaces/personal-space-1/library/notes/n-2",
             ),
         )
         yield {"event": "on_chat_model_stream", "data": {"chunk": AIMessage(content="ok")}}

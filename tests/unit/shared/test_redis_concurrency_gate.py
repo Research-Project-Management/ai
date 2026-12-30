@@ -73,15 +73,13 @@ async def test_redis_concurrency_gate_enforces_space_and_global_limits() -> None
     await p4.release()
 
 
-async def test_redis_concurrency_gate_falls_back_locally_on_redis_error() -> None:
+async def test_redis_concurrency_gate_fails_closed_on_redis_error() -> None:
     local_gate = build_concurrency_gate(None, max_global=2, max_per_space=1)
     assert isinstance(local_gate, RunConcurrencyGate)
 
     failing_gate = RedisRunConcurrencyGate(_FakeRedisEval(fail=True), max_global=2, max_per_space=1)
-    p1 = await failing_gate.acquire("sp-x")
-    with pytest.raises(ConcurrencyLimitError):
+    with pytest.raises(RuntimeError, match="Distributed concurrency control"):
         await failing_gate.acquire("sp-x")
-    await p1.release()
 
 
 async def test_redis_concurrency_gate_reaps_expired_crashed_slots() -> None:

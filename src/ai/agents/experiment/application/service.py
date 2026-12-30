@@ -37,7 +37,7 @@ async def hydrate_experiment_space(
     scope = resolve_effective_space(
         space_id=state.get("space_id"),
         user_id=state.get("user_id"),
-        raw_context=ctx_map,
+        raw_context={**ctx_map, "space_type": state.get("space_type")},
     )
     ui_ctx = parse_active_ui_context(ctx_map)
     runtime = ExperimentToolRuntime.from_state(state, gateway)
@@ -47,7 +47,7 @@ async def hydrate_experiment_space(
     experiments = runtime.experiments
     if not experiments:
         try:
-            experiments = await gateway.groups.list_experiments(scope.effective_space_id)
+            experiments = await gateway.groups.list_experiments(scope.space_id)
         except (ExperimentGatewayError, TimeoutError, OSError) as exc:
             logger.warning("experiment_agent hydration failed to list experiments: %s", exc)
             experiments = []
@@ -62,7 +62,7 @@ async def hydrate_experiment_space(
         else:
             try:
                 active_exp = await gateway.groups.get_experiment(
-                    scope.effective_space_id, target_group_id
+                    scope.space_id, target_group_id
                 )
                 runtime.upsert_experiment(active_exp)
             except (ExperimentGatewayError, TimeoutError, OSError) as exc:
@@ -85,12 +85,12 @@ async def hydrate_experiment_space(
         if active_exp is not None:
             tasks.append(
                 gateway.runs.list_runs(
-                    scope.effective_space_id,
+                    scope.space_id,
                     filters={"experimentId": active_exp.id, "limit": 20},
                 )
             )
         if ui_ctx.active_run_id:
-            tasks.append(gateway.runs.get_run(scope.effective_space_id, ui_ctx.active_run_id))
+            tasks.append(gateway.runs.get_run(scope.space_id, ui_ctx.active_run_id))
         if tasks:
             outcomes = await asyncio.gather(*tasks, return_exceptions=True)
             for item in outcomes:

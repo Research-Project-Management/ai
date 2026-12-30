@@ -41,7 +41,6 @@ from ai.shared.config.rag import IngestionConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
-from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.knowledge_ports import (
     IngestDocumentRequest,
     IngestionJobRecord,
@@ -50,6 +49,7 @@ from ai.shared.contracts.knowledge_ports import (
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult
 from ai.shared.contracts.run_control import ThreadBusyError
+from ai.shared.contracts.space_identity import SpaceContext
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.persistence.run_control import InMemoryRunCancellationRegistry
 from ai.shared.persistence.stream_memory import MemoryStreamHub
@@ -99,8 +99,12 @@ async def test_delete_and_rewind_thread_return_409_when_thread_busy_and_use_get_
         checkpointer=saver,
     )
     cfg: RunnableConfig = {
-        "configurable": {"thread_id": "th-busy"},
-        "metadata": {"space_id": "sp-busy"},
+        "configurable": {
+            "thread_id": "th-busy",
+            "space_id": "sp-busy",
+            "space_type": "project",
+        },
+        "metadata": {"space_id": "sp-busy", "space_type": "project"},
     }
     await graph.ainvoke({"messages": [HumanMessage(content="turn 1")]}, config=cfg)
     head = await graph.aget_state({"configurable": {"thread_id": "th-busy"}})

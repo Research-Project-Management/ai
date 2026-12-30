@@ -37,6 +37,7 @@ from ai.api.kernel.schemas import (
 )
 from ai.shared.contracts.audit import ModelCallRecord
 from ai.shared.contracts.run_control import RunCancellationRegistry
+from ai.shared.contracts.space_identity import read_space_identity
 from ai.shared.gateway.transport import BackendTransport
 from ai.shared.resilience.mutations import (
     JournalStore,
@@ -54,8 +55,8 @@ router = APIRouter(tags=["threads"], dependencies=[Depends(verify_internal_key)]
 
 
 def _assert_thread_in_space(metadata: Mapping[str, Any] | None, space_id: str) -> None:
-    owner_space = (metadata or {}).get("space_id")
-    if owner_space != space_id:
+    owner_identity = read_space_identity(metadata)
+    if owner_identity is None or owner_identity.space_id != space_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Thread not found in space",

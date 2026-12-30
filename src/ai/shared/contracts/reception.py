@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.contracts.space_identity import SpaceIdentity
 from ai.shared.contracts.versioning import (
     CURRENT_CONTRACT_SCHEMA_VERSION,
     ContractSchemaVersion,
@@ -23,13 +24,9 @@ class EnvelopeMessage(BaseModel):
     sequence: int = Field(..., ge=0)
 
 
-class EnvelopeSpace(BaseModel):
-    """Space scope attached to an inbound AI request."""
+class EnvelopeSpace(SpaceIdentity):
+    """Transport projection of the canonical SpaceIdentity."""
 
-    model_config = ConfigDict(frozen=True)
-
-    space_id: str = Field(..., min_length=1)
-    space_type: Literal["personal", "project"]
     page_id: str | None = None
     document_ids: tuple[str, ...] = ()
 

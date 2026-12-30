@@ -27,6 +27,7 @@ from ai.agents.web_search.capabilities.search.scholar import (
     OpenAlexSearchProvider,
 )
 from ai.shared.config.web_search import WebSearchConfig
+from ai.shared.resilience.complexity import WEB_SEARCH_CONTRACT
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ class SearchProviderRegistry:
         provider_concurrency: int = 4,
     ) -> None:
         self._providers: dict[str, SearchProvider] = {}
-        self._provider_concurrency = max(1, provider_concurrency)
+        self._provider_concurrency = min(max(1, provider_concurrency), WEB_SEARCH_CONTRACT.max_concurrency)
         self._provider_sems: dict[str, asyncio.Semaphore] = {}
         for provider in providers:
             self.register(provider, replace=False)

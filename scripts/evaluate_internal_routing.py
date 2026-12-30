@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ai.orchestrator.governance.admission import apply_input_policy
 from ai.orchestrator.pipeline.classifier.classifier import classify_input
+
+from ai.orchestrator.governance.admission import apply_input_policy
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 _EXECUTION_EXPECTATIONS = {
@@ -37,7 +38,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at="2026-12-11T00:00:00Z",
         channel="chat",
         stateless=True,
-        space=EnvelopeSpace(space_id="internal-eval"),
+        space=EnvelopeSpace(space_id="internal-eval", space_type="personal"),
         raw_messages=(message,),
         messages=(message,),
     )

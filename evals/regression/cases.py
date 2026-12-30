@@ -8,9 +8,9 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
-from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
-from ai.orchestrator.context.compaction import RollingSummaryCompactor
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.budget import SlidingWindowContextPolicy
+from ai.orchestrator.context.history.compact import RollingSummaryCompactor
+from ai.orchestrator.governance.routing import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.shared.citations.markers import select_indexed_citations
 from ai.shared.contracts.agents.definition import AgentDefinition
@@ -111,7 +111,9 @@ async def _eval_compaction_preserves_turn1_constraint() -> bool:
     class _StubSummarizer:
         async def ainvoke(self, messages: list[BaseMessage], config: Any = None) -> AIMessage:
             del messages, config
-            return AIMessage(content="- Constraint: Use IEEE citation format.\n- Topic: Flux AI.")
+            return AIMessage(
+                content='{"text":"Use IEEE citation format for the Flux AI topic.","goals":[],"decisions":[],"constraints":["Use IEEE citation format"],"completed_actions":[],"pending_actions":[],"open_questions":[],"source_refs":[],"entities":[]}'
+            )
 
     msgs: list[BaseMessage] = [HumanMessage(content="Always use IEEE citation format.")]
     for i in range(1, 10):
@@ -122,11 +124,11 @@ async def _eval_compaction_preserves_turn1_constraint() -> bool:
         _StubSummarizer(),
         config=CompactionConfig(trigger_messages=10, keep_recent_messages=4),
     )
-    summary = await compactor.compact(msgs, existing=None, config={})
-    if summary is None:
+    result = await compactor.compact(msgs, existing=None, config={})
+    if result.summary is None:
         return False
     projected = SlidingWindowContextPolicy(max_messages=6, max_chars=12_000).select_messages(
-        msgs, summary=summary
+        msgs, summary=result.summary
     )
     has_constraint = any("IEEE citation format" in str(m.content) for m in projected)
     return has_constraint and len(msgs) == 19
@@ -154,7 +156,7 @@ async def _eval_tool_repeat_guard_and_spill_roundtrip() -> bool:
             result=None,
             observation={"tool": "read_file", "status": "ok", "data": big_text},
             prior_observations=(),
-            config={"configurable": {"space_id": "eval-space"}},
+            config={"configurable": {"space_id": "eval-space", "space_type": "personal"}},
         )
     )
     if patch is None or patch.spilled is None:
@@ -163,11 +165,11 @@ async def _eval_tool_repeat_guard_and_spill_roundtrip() -> bool:
     reader = read_spill_tool(store)
     res = await reader.handler(
         reader.args_schema(spill_id=patch.spilled.spill_id, offset=0, limit=5),
-        {"configurable": {"space_id": "eval-space"}},
+        {"configurable": {"space_id": "eval-space", "space_type": "personal"}},
     )
     denied = await reader.handler(
         reader.args_schema(spill_id=patch.spilled.spill_id, offset=0, limit=5),
-        {"configurable": {"space_id": "other-space"}},
+        {"configurable": {"space_id": "other-space", "space_type": "personal"}},
     )
     return res.status == "ok" and res.data["content"] == "HEAD_" and denied.status == "error"
 

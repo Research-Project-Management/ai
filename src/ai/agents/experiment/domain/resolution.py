@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote
 
 from ai.agents.experiment.domain.models import (
@@ -36,7 +36,10 @@ class EntityMatchResult[T]:
 
 def build_space_resource_path(space_id: str, resource: str, *segments: str) -> str:
     """Build a canonical Backend REST URI path under `/api/v1/spaces/{space_id}/{resource}`."""
-    enc_space = quote(space_id.strip() or "personal", safe="")
+    clean_space = space_id.strip()
+    if not clean_space:
+        raise ValueError("A canonical space_id is required to build a Backend URI.")
+    enc_space = quote(clean_space, safe="")
     enc_res = resource.strip().strip("/")
     base = f"/api/v1/spaces/{enc_space}/{enc_res}"
     if not segments:
@@ -61,50 +64,22 @@ def resolve_effective_space(
     user_id: str | None,
     raw_context: Mapping[str, Any] | None = None,
 ) -> ExperimentScope:
-    """Resolve dual-space targeting (`personal` vs `project`) matching Backend `resolveSpaceAccess`."""
+    """Resolve the already-verified dual-space scope without inference or aliases."""
     ctx = raw_context if isinstance(raw_context, Mapping) else {}
-    exp_ctx = ctx.get("experiments")
-    exp_map = exp_ctx if isinstance(exp_ctx, Mapping) else {}
 
     clean_user = str(user_id or ctx.get("user_id") or "").strip()
     clean_space = str(space_id or ctx.get("space_id") or "").strip()
-
-    explicit_space_type = str(exp_map.get("space_type") or ctx.get("space_type") or "").strip().lower()
-    if explicit_space_type == "personal":
-        return ExperimentScope(
-            space_id=clean_space or "personal",
-            effective_space_id="personal",
-            space_type="personal",
-            user_id=clean_user,
-        )
-
-    if (
-        not clean_space
-        or clean_space.lower() == "personal"
-        or (clean_user and clean_space == clean_user and explicit_space_type != "project")
-    ):
-        return ExperimentScope(
-            space_id=clean_space or "personal",
-            effective_space_id="personal",
-            space_type="personal",
-            user_id=clean_user,
-        )
-
-    if clean_space:
-        return ExperimentScope(
-            space_id=clean_space,
-            effective_space_id=clean_space,
-            space_type="project",
-            user_id=clean_user,
-        )
-
-    inferred_type: ExperimentScopeType = (
-        "project" if explicit_space_type == "project" or clean_space else "personal"
-    )
+    explicit_space_type = str(ctx.get("space_type") or "").strip()
+    if not clean_space:
+        raise ValueError("A canonical space_id is required for experiment scope")
+    if clean_space.lower() in {"personal", "me", "user"}:
+        raise ValueError("Experiment scope must use the canonical Space.id, not an alias")
+    if explicit_space_type not in {"personal", "project"}:
+        raise ValueError("A verified space_type is required for experiment scope")
+    scope_type = cast(ExperimentScopeType, explicit_space_type)
     return ExperimentScope(
         space_id=clean_space,
-        effective_space_id=clean_space,
-        space_type=inferred_type,
+        space_type=scope_type,
         user_id=clean_user,
     )
 
@@ -239,7 +214,7 @@ def format_experiment_context_snapshot(snapshot: ExperimentContextSnapshot) -> s
     scope = snapshot.scope
     ui = snapshot.ui_context
     lines: list[str] = [
-        f"Space: `{scope.effective_space_id}` (type: `{scope.space_type}`)",
+        f"Space: `{scope.space_id}` (type: `{scope.space_type}`)",
     ]
     ui_bits: list[str] = []
     if ui.active_view:

@@ -13,6 +13,7 @@ from langgraph.graph.state import CompiledStateGraph
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.run_control import (
     LeaseUnavailableError,
+    RunUsage,
     ThreadBusyError,
     ThreadLease,
     ThreadLeaseStore,
@@ -85,9 +86,18 @@ async def _run_background_compaction(
             existing=existing,
             config=run_config,
             budget=budget,
+            reason="post_turn",
         )
-        if next_summary is not None:
-            await graph.aupdate_state(run_config, {"session_summary": next_summary})
+        if next_summary.summary is not None:
+            existing_usage = values.get("usage")
+            base_usage = existing_usage if isinstance(existing_usage, RunUsage) else RunUsage()
+            await graph.aupdate_state(
+                run_config,
+                {
+                    "session_summary": next_summary.summary,
+                    "usage": base_usage.merge(next_summary.usage),
+                },
+            )
     except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
         logger.debug("Post-turn background compaction skipped: %s", exc)
     finally:

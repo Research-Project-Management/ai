@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from ai.agents.library.adapters.gateway.contracts import (
     LibraryGateway,
@@ -21,15 +21,8 @@ from ai.agents.library.domain.lifecycle import (
     LibraryItemState,
     advance_item_state,
 )
+from ai.shared.contracts.space_identity import read_space_identity
 from ai.shared.resilience.mutations import ensure_turn_mutation_recorded
-
-
-def _coerce_space_type(raw_space_type: Any) -> Literal["personal", "project"]:
-    if raw_space_type == "personal":
-        return "personal"
-    if raw_space_type == "project":
-        return "project"
-    raise ValueError("AI Library requires a verified space_type")
 
 
 class LibraryApplication:
@@ -48,10 +41,13 @@ class LibraryApplication:
 
     def build_scope(self, state: Mapping[str, Any]) -> LibraryScope:
         """Project workflow state into an immutable `LibraryScope`."""
+        identity = read_space_identity(state)
+        if identity is None:
+            raise ValueError("AI Library requires a verified SpaceIdentity")
         return LibraryScope(
-            space_id=str(state.get("space_id") or ""),
+            space_id=identity.space_id,
+            space_type=identity.space_type,
             user_id=str(state.get("user_id") or ""),
-            space_type=_coerce_space_type(state.get("space_type")),
         )
 
     async def invoke_tool(

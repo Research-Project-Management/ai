@@ -249,7 +249,7 @@ class ProjectsClient:
 
     async def list_members(
         self,
-        project_id: str,
+        space_id: str,
         *,
         role: str | None = None,
         search: str = "",
@@ -257,7 +257,7 @@ class ProjectsClient:
     ) -> list[ProjectMember]:
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/projects/{encode_seg(project_id)}/members",
+            f"/api/v1/spaces/{encode_seg(space_id)}/members",
             params={
                 "role": role.strip().lower() if role else None,
                 "search": search.strip() or None,
@@ -271,36 +271,36 @@ class ProjectsClient:
 
     async def add_member(
         self,
-        project_id: str,
+        space_id: str,
         *,
         user_id: str,
         role: str = "contributor",
     ) -> ProjectMember:
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/projects/{encode_seg(project_id)}/members",
+            f"/api/v1/spaces/{encode_seg(space_id)}/members",
             json_body={"userId": user_id.strip(), "role": role.strip().lower()},
         )
         return _parse_member(unwrap_nested_dict(raw, "member", {"userId": user_id, "role": role}))
 
     async def update_member_role(
         self,
-        project_id: str,
+        space_id: str,
         user_id: str,
         *,
         role: str,
     ) -> ProjectMember:
         raw = await self._transport.request(
             "PUT",
-            f"/api/v1/projects/{encode_seg(project_id)}/members/{encode_seg(user_id)}",
+            f"/api/v1/spaces/{encode_seg(space_id)}/members/{encode_seg(user_id)}",
             json_body={"role": role.strip().lower()},
         )
         return _parse_member(unwrap_nested_dict(raw, "member", {"userId": user_id, "role": role}))
 
-    async def remove_member(self, project_id: str, user_id: str) -> dict[str, Any]:
+    async def remove_member(self, space_id: str, user_id: str) -> dict[str, Any]:
         raw = await self._transport.request(
             "DELETE",
-            f"/api/v1/projects/{encode_seg(project_id)}/members/{encode_seg(user_id)}",
+            f"/api/v1/spaces/{encode_seg(space_id)}/members/{encode_seg(user_id)}",
         )
         return raw if isinstance(raw, dict) else {"message": "Member removed"}
 

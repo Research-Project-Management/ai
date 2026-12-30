@@ -380,7 +380,7 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
             },
         }
         out = await rag_mod.agent_definition.handler(
-            state, {"configurable": {"space_id": "sp-e2e"}}
+            state, {"configurable": {"space_id": "sp-e2e", "space_type": "personal"}}
         )
         assert out.status == "ok"
         assert "94.2%" in out.content
@@ -406,7 +406,7 @@ async def test_rag_agent_lazy_indexes_library_pdf_and_abstains_metadata_only() -
         }
         meta_out = await rag_mod.agent_definition.handler(
             meta_state,
-            {"configurable": {"space_id": "sp-e2e"}},
+            {"configurable": {"space_id": "sp-e2e", "space_type": "personal"}},
         )
         assert meta_out.artifacts.get("abstained") is True
         assert meta_out.artifacts.get("answer_outcome") == "insufficient"

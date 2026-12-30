@@ -13,6 +13,9 @@ x-security: &default-security
 services:
   ai-api:
     container_name: ai-api
+    # Development runs ai-api on the host for fast iteration. Enable this
+    # service explicitly for image validation/deployment, never accidentally.
+    profiles: ["container-api"]
     <<: *default-security
     image: ${AI_IMAGE:-ghcr.io/research-project-management/ai}:${AI_IMAGE_TAG:-latest}
     build: {context: ., dockerfile: Dockerfile}

@@ -32,7 +32,7 @@ async def test_rag_fails_fast_when_authoritative_corpus_is_empty() -> None:
             "messages": [HumanMessage(content="Phương pháp đánh giá là gì?")],
             "context": {"corpus_ready": False},
         },
-        {"configurable": {"space_id": "empty-space"}},
+        {"configurable": {"space_id": "empty-space", "space_type": "personal"}},
     )
 
     assert result.content == ABSTENTION_RESPONSE
@@ -64,7 +64,7 @@ async def test_rag_propagates_bounded_workflow_deadline_to_graph(
             "messages": [HumanMessage(content="What is in the corpus?")],
             "context": {"corpus_ready": True},
         },
-        {"configurable": {"space_id": "deadline-space"}},
+        {"configurable": {"space_id": "deadline-space", "space_type": "personal"}},
     )
 
     assert result.content == "ok"

@@ -11,6 +11,7 @@ from ai.shared.contracts.classification import (
     ContextScope,
     ContextSource,
 )
+from ai.shared.contracts.space_identity import read_space_identity
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.output import extract_text
 
@@ -127,12 +128,8 @@ def build_classification_context(state: WorkflowState) -> ClassificationContext:
     summary = state.get("session_summary")
     envelope = state.get("input_envelope")
     updated_at = envelope.received_at.isoformat() if envelope is not None else None
-    raw_space_id = request_context.get("space_id") or (
-        envelope.space.space_id if envelope is not None else None
-    )
-    raw_document_ids = request_context.get("document_ids") or (
-        envelope.space.document_ids if envelope is not None else ()
-    )
+    identity = read_space_identity(request_context)
+    raw_document_ids = request_context.get("document_ids") or ()
     attached_source_values = _attached_source_items(
         request_context.get("attached_sources"), limit=10
     )
@@ -172,7 +169,13 @@ def build_classification_context(state: WorkflowState) -> ClassificationContext:
             updated_at=updated_at,
         ),
         space_id=_fact(
-            raw_space_id,
+            identity.space_id if identity is not None else None,
+            source="space",
+            scope="space",
+            updated_at=updated_at,
+        ),
+        space_type=_fact(
+            identity.space_type if identity is not None else None,
             source="space",
             scope="space",
             updated_at=updated_at,

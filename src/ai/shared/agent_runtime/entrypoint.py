@@ -12,6 +12,7 @@ from ai.shared.agent_runtime.observations import harvest_tool_observations
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.turn import build_turn_tail, latest_query
 
@@ -46,12 +47,14 @@ def build_tool_agent_entrypoint(
                 error="empty query",
             )
 
-        space_id = str(configurable.get("space_id") or context.get("space_id") or "").strip()
+        scope = resolve_agent_space_scope(configurable, context)
+        space_id = scope.space_id
         user_id = str(context.get("user_id") or configurable.get("user_id") or "").strip()
         workflow_input: dict[str, Any] = {
             "query": query,
             "conversation_tail": build_turn_tail(state, exclude_query=query),
             "space_id": space_id,
+            "space_type": scope.space_type,
             "user_id": user_id,
             "step": 0,
             "pending_calls": [],

@@ -6,8 +6,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.governance.admission import apply_input_policy
-from ai.orchestrator.governance.lifecycle import admission_event
+from ai.orchestrator.governance.run import DEFAULT_GOVERNANCE_RUN, GovernanceRun
 from ai.orchestrator.pipeline.classifier.context import build_classification_context
 from ai.orchestrator.pipeline.classifier.semantic import SemanticClassifier
 from ai.orchestrator.pipeline.classifier.service import classify_input
@@ -23,6 +22,7 @@ async def classify(
     config: RunnableConfig,
     metrics: ClassificationMetrics | None = None,
     semantic_classifier: SemanticClassifier | None = None,
+    governance: GovernanceRun = DEFAULT_GOVERNANCE_RUN,
 ) -> dict[str, Any]:
     """Classify the received envelope and apply its admission policy."""
     envelope = state.get("input_envelope")
@@ -41,9 +41,9 @@ async def classify(
         semantic_classifier=semantic_classifier,
         classification_context=classification_context,
     )
-    classification = apply_input_policy(
+    classification = governance.admit(
         classification,
-        classification_context=classification_context,
+        context=classification_context,
     )
     observation = build_classification_observation(envelope, classification, classification_context)
     if metrics is not None:
@@ -62,7 +62,7 @@ async def classify(
         "classification_context": classification_context,
         "classification_result": classification,
         "classification_observation": observation,
-        "governance_events": [admission_event(state, classification)],
+        "governance_events": [governance.admission_event(state, classification)],
     }
 
 

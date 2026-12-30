@@ -144,14 +144,14 @@ async def _execute_single_call[R: ToolResult](
     call_id: str,
     config: RunnableConfig,
 ) -> R:
-    args = spec.args_schema.model_validate(args_mapping)
-    await runtime.events.emit_tool_started(
-        spec.name,
-        config,
-        call_id=call_id,
-        tool_input=summarize_tool_input(args_mapping) or None,
-    )
     try:
+        args = spec.args_schema.model_validate(args_mapping)
+        await runtime.events.emit_tool_started(
+            spec.name,
+            config,
+            call_id=call_id,
+            tool_input=summarize_tool_input(args_mapping) or None,
+        )
         return await _invoke_spec(runtime, spec, args, config)
     except GraphBubbleUp:
         raise

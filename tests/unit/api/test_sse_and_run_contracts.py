@@ -178,8 +178,12 @@ def test_runs_slash_command_acquires_thread_lease_and_threads_503_on_lease_outag
             app_503.state.container.root_graph.ainvoke(
                 {"messages": [{"role": "user", "content": "hi"}]},
                 config={
-                    "configurable": {"thread_id": "chat-u"},
-                    "metadata": {"space_id": "sp-1"},
+                    "configurable": {
+                        "thread_id": "chat-u",
+                        "space_id": "sp-1",
+                        "space_type": "project",
+                    },
+                    "metadata": {"space_id": "sp-1", "space_type": "project"},
                 },
             )
         )

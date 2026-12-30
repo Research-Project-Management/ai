@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal, cast
 
 from ai.agents.project.adapters.gateway.contracts import (
     ProjectGateway,
@@ -26,6 +26,7 @@ from ai.agents.project.capabilities.tools.registry import (
 )
 from ai.agents.project.domain.resolution.context_builder import format_project_context
 from ai.agents.project.domain.resolution.contracts import ProjectContextSnapshot
+from ai.shared.contracts.space_identity import read_space_identity
 
 logger = logging.getLogger(__name__)
 
@@ -59,12 +60,18 @@ class ProjectApplication:
     async def hydrate(self, state: Mapping[str, Any]) -> dict[str, Any]:
         """Hydrate active project metadata, workflow states, members, and labels into state updates."""
         raw_ctx = dict(state.get("raw_context") or {})
-        space_id = str(state.get("space_id") or raw_ctx.get("space_id") or "").strip()
-        space_type = str(state.get("space_type") or raw_ctx.get("space_type") or "").strip().lower()
+        identity = read_space_identity(state) or read_space_identity(raw_ctx)
+        space_id = identity.space_id if identity is not None else ""
+        space_type = cast(
+            Literal["personal", "project"], identity.space_type if identity is not None else ""
+        )
         user_id = str(state.get("user_id") or raw_ctx.get("user_id") or "").strip()
 
         runtime = self.build_runtime(state)
-        space_id = space_id or None
+        if space_type not in {"personal", "project"}:
+            raise ValueError("project_agent requires a verified space_type")
+        if not space_id:
+            raise ValueError("project_agent requires a canonical space_id")
 
         projects = runtime.projects
         if not projects:
@@ -75,48 +82,24 @@ class ProjectApplication:
                 projects = []
             runtime.projects = projects
 
-        if space_id and not projects:
-            logger.warning(
-                "project_agent cannot verify Space '%s' without project mapping; failing closed",
-                space_id,
-            )
-            space_id = None
-
-        if space_id:
-            legacy_project = next((p for p in projects if p.id == space_id), None)
-            if legacy_project is not None:
-                if legacy_project.space_id.strip():
-                    space_id = legacy_project.space_id.strip()
-                else:
-                    logger.warning(
-                        "project_agent project %s has no canonical space_id mapping",
-                        space_id,
-                    )
-                    space_id = None
-
         active_project: ProjectSummary | None = None
         states: list[WorkflowState] = []
         members: list[ProjectMember] = []
         labels: list[ProjectLabel] = []
 
-        if space_id and space_type != "personal":
+        if space_type == "project":
             active_project = next(
                 (p for p in projects if p.space_id == space_id),
                 None,
             )
+            if active_project is None:
+                raise ValueError(f"No project is associated with canonical Space '{space_id}'")
             try:
-                if active_project is None:
-                    logger.warning(
-                        "project_agent hydration: no project is associated with Space '%s'",
-                        space_id,
-                    )
-                else:
-                    space_id = active_project.space_id or space_id
-                    states, members, labels = await asyncio.gather(
-                        self.gateway.projects.list_workflow_states(space_id),
-                        self.gateway.projects.list_members(active_project.id, limit=100),
-                        self.gateway.projects.list_labels(space_id),
-                    )
+                states, members, labels = await asyncio.gather(
+                    self.gateway.projects.list_workflow_states(space_id),
+                    self.gateway.projects.list_members(space_id, limit=100),
+                    self.gateway.projects.list_labels(space_id),
+                )
             except (ProjectGatewayError, TimeoutError, OSError) as exc:
                 logger.warning("project_agent hydration failed for project %s: %s", space_id, exc)
 
@@ -128,6 +111,7 @@ class ProjectApplication:
             labels=tuple(labels),
             user_id=user_id,
             space_id=space_id or "",
+            space_type=space_type,
         )
         snapshot_text = format_project_context(snapshot)
 
@@ -143,6 +127,7 @@ class ProjectApplication:
         cache_updates.pop("widgets", None)
         return {
             "space_id": space_id,
+            "space_type": space_type,
             "context_snapshot_text": snapshot_text,
             **cache_updates,
         }

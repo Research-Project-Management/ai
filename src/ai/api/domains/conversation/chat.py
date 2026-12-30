@@ -344,16 +344,34 @@ async def _invoke_prepared_sync(
                     prepared.space.space_id,
                     container.settings.chat.timeout_seconds,
                 )
+                if mutation_journal is not None:
+                    await mutation_journal.aflush()
+                await invalidate_corpus_on_mutations(
+                    container.cache_redis_client,
+                    mutation_journal,
+                    space_id=prepared.space.space_id,
+                    trace_id=prepared.space.trace_id,
+                )
+                timeout_artifacts: dict[str, Any] = {}
+                revert_art = build_revert_artifact(
+                    mutation_journal,
+                    space_id=prepared.space.space_id,
+                    trace_id=prepared.space.trace_id,
+                    turn_artifacts=timeout_artifacts,
+                )
+                if revert_art is not None:
+                    timeout_artifacts["revertible_turn"] = revert_art
+                timeout_response = assemble_error_response(
+                    code="tool_timeout",
+                    message="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
+                    trace_id=prepared.space.trace_id,
+                    retryable=True,
+                    action="retry",
+                    route="orchestrator_timeout",
+                    outcome="operational_error",
+                ).model_copy(update={"artifacts": timeout_artifacts})
                 return ChatResponse(
-                    response=assemble_error_response(
-                        code="tool_timeout",
-                        message="Yêu cầu vượt quá thời gian xử lý; vui lòng thử lại với phạm vi ngắn hơn.",
-                        trace_id=prepared.space.trace_id,
-                        retryable=True,
-                        action="retry",
-                        route="orchestrator_timeout",
-                        outcome="operational_error",
-                    ),
+                    response=timeout_response,
                 )
         sync_resp = await _build_sync_response(
             prepared=prepared,

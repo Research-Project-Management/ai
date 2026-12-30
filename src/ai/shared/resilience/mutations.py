@@ -10,7 +10,7 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict
 
-from ai.shared.contracts.context import safe_reset_contextvar
+from ai.shared.contracts.space_identity import safe_reset_contextvar
 from ai.shared.resilience.contracts import CompensatingTransport
 from ai.shared.resilience.journal_store import (
     JournalStore,
@@ -77,9 +77,11 @@ def record_turn_mutation(mutation: MutationRecord) -> None:
     if bound is None:
         return
     journal, space_id, trace_id = bound
+    if mutation.space_id and mutation.space_id != space_id:
+        raise ValueError("Mutation space_id conflicts with the bound canonical Space.id")
     enriched = mutation.model_copy(
         update={
-            "space_id": mutation.space_id or space_id,
+            "space_id": space_id,
             "trace_id": mutation.trace_id or trace_id,
         }
     )

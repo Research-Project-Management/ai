@@ -24,6 +24,7 @@ from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.research import Evidence, EvidenceSet, Finding
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
+from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.grounding.policy import (
     GroundingStatus,
@@ -98,9 +99,8 @@ def build_rag_agent_definition(
     async def run_rag_agent(state: WorkflowState, run_config: RunnableConfig) -> AgentResult:
         configurable: dict[str, Any] = dict(run_config.get("configurable") or {})
         context: dict[str, Any] = dict(state.get("context") or {})
-        space_id = str(configurable.get("space_id") or context.get("space_id") or "").strip()
-        if not space_id:
-            raise ValueError("rag_agent requires a non-empty space_id")
+        scope = resolve_agent_space_scope(configurable, context)
+        space_id = scope.space_id
 
         query = latest_query(state)
         if not query:
@@ -207,6 +207,7 @@ def build_rag_agent_definition(
             "query": query,
             "conversation_tail": tail,
             "space_id": space_id,
+            "space_type": scope.space_type,
             "source_ids": source_ids,
             "source_types": source_types,
             "scoped_source_titles": scoped_source_titles,

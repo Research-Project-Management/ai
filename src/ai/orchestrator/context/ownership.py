@@ -1,4 +1,4 @@
-"""Routing policy derived from the normalized request-context projection."""
+"""Business ownership rules derived from the canonical turn context."""
 
 from __future__ import annotations
 
@@ -6,15 +6,23 @@ from collections.abc import Mapping
 from typing import Any
 
 from ai.shared.contracts.sources import parse_attached_sources
+from ai.shared.contracts.space_identity import read_space_identity
 
 
-def render_context_policy(request_context: Mapping[str, Any] | None) -> str:
-    """Render policy guidance separately from factual context rendering."""
-    if not request_context:
+def render_ownership_policy(context: Mapping[str, Any] | None) -> str:
+    """Render the single business ownership policy used by the Supervisor.
+
+    This module owns the mapping from active business scope/capability to the
+    responsible specialist. Prompting only renders the result; it does not
+    decide ownership.
+    """
+
+    if not context:
         return ""
+
     rules: list[str] = []
-    attached = parse_attached_sources(request_context.get("attached_sources"))
-    document_ids = request_context.get("document_ids")
+    attached = parse_attached_sources(context.get("attached_sources"))
+    document_ids = context.get("document_ids")
     has_documents = bool(attached or (isinstance(document_ids, (list, tuple)) and document_ids))
     if has_documents:
         rules.append(
@@ -22,31 +30,37 @@ def render_context_policy(request_context: Mapping[str, Any] | None) -> str:
             "`library_agent` for metadata, citations, notes, or tags. Resolve deictic references "
             "only against the currently attached sources."
         )
-    space_id = str(request_context.get("space_id") or "").strip()
-    if space_id:
+
+    identity = read_space_identity(context)
+    if identity is not None and identity.space_type == "project":
         rules.append(
             "Active project ownership: route Kanban, members, milestones, and analytics to "
             "`project_agent`; route Pages, articles, and files to `editor_agent`."
         )
-    else:
+    elif identity is not None and identity.space_type == "personal":
         rules.append(
-            "Personal scope ownership: route work-item and project operations to `project_agent`; "
+            "Personal Space ownership: route work-item and project operations to `project_agent`; "
             "do not create project work in answer mode."
         )
-    if request_context.get("page_id") or request_context.get("active_file_path"):
+    else:
+        rules.append("No verified Space scope is available; do not execute scoped mutations.")
+
+    if context.get("page_id") or context.get("active_file_path"):
         rules.append(
             "Editor ownership: route LaTeX, document, citation, compile, and file operations to "
             "`editor_agent`; use prerequisite evidence agents before dependent edits."
         )
-    experiments = request_context.get("experiments")
-    active_module = str(request_context.get("active_module") or "").strip().lower()
+
+    experiments = context.get("experiments")
+    active_module = str(context.get("active_module") or "").strip().lower()
     if active_module in {"experiment", "experiments"} or isinstance(experiments, Mapping):
         rules.append(
             "Experiment ownership: route runs, metrics, statistical analysis, reproducibility, "
             "and experiment assets to `experiment_agent`."
         )
+
     external = any(
-        request_context.get(key)
+        context.get(key)
         for key in (
             "allowed_domains",
             "blocked_domains",
@@ -61,10 +75,9 @@ def render_context_policy(request_context: Mapping[str, Any] | None) -> str:
             "or multi-hop questions so internal and external evidence are cross-checked."
         )
     elif external:
-        rules.append(
-            "External evidence scope: use `web_search_agent` for factual or entity lookup."
-        )
-    return "## Context Policy\n" + "\n".join(f"- {rule}" for rule in rules)
+        rules.append("External evidence scope: use `web_search_agent` for factual or entity lookup.")
+
+    return "## Business Ownership\n" + "\n".join(f"- {rule}" for rule in rules)
 
 
-__all__ = ["render_context_policy"]
+__all__ = ["render_ownership_policy"]

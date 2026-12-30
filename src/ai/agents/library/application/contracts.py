@@ -43,7 +43,8 @@ class LibraryOperation(BaseModel):
     request_id: str = Field(..., min_length=1)
     operation_id: str = Field(..., min_length=1)
     user_id: str = ""
-    space_id: str = ""
+    space_id: str = Field(..., min_length=1)
+    space_type: Literal["personal", "project"]
     kind: LibraryOperationKind = "search"
     status: LibraryOperationStatus = "received"
     verified: bool = False

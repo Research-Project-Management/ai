@@ -67,7 +67,7 @@ def _build_runtime(
     )
     runtime = ProjectToolRuntime(
         gateway=gateway,
-        scope=ProjectScope(space_id=space_id, user_id="u-lead"),
+        scope=ProjectScope(space_id=space_id, space_type="project", user_id="u-lead"),
     )
     if members is not None:
         runtime.members_by_space[space_id] = members

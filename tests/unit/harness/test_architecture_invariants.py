@@ -80,6 +80,12 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
     src_root = Path("src/ai")
     assert sorted(p.as_posix() for p in src_root.rglob("__init__.py")) == sorted([
         "src/ai/__init__.py",
+        "src/ai/orchestrator/context/__init__.py",
+        "src/ai/orchestrator/governance/__init__.py",
+        "src/ai/orchestrator/governance/control/__init__.py",
+        "src/ai/orchestrator/governance/guards/__init__.py",
+        "src/ai/orchestrator/governance/policies/__init__.py",
+        "src/ai/orchestrator/context/history/__init__.py",
         "src/ai/shared/contracts/workflow/runtime/__init__.py",
         "src/ai/orchestrator/pipeline/execution/__init__.py",
         "src/ai/orchestrator/pipeline/validation/__init__.py",

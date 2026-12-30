@@ -151,6 +151,38 @@ async def test_run_tool_batch_applies_hooks_and_repeat_guard() -> None:
     assert outcome.observations[1]["data"] == {"q": "hello"}
 
 
+@pytest.mark.asyncio
+async def test_run_tool_batch_isolates_invalid_args_from_valid_calls() -> None:
+    spec = _DummySpec(name="search")
+    invoked: list[str] = []
+
+    async def invoke(s: Any, args: BaseModel) -> _DummyResult:
+        invoked.append(args.query)
+        return _DummyResult(tool=s.name, status="ok", data={"q": args.query})
+
+    outcome = await run_tool_batch(
+        approved=[
+            {"tool": "search", "args": {"limit": 5}},
+            {"tool": "search", "args": {"query": "valid"}},
+        ],
+        get_spec=lambda n: spec if n == "search" else None,
+        invoke=invoke,
+        failure=lambda t, m: _DummyResult(tool=t, status="error", error=m),
+        gateway_error=RuntimeError,
+        events=NullToolEvents(),
+        config={},
+        timeout_seconds=5.0,
+        observations=[],
+        citations=[],
+    )
+
+    assert invoked == ["valid"]
+    assert len(outcome.observations) == 2
+    assert outcome.observations[0]["status"] == "error"
+    assert "ValidationError" in outcome.observations[0]["error"]
+    assert outcome.observations[1]["status"] == "ok"
+
+
 def test_sse_translator_emits_agent_finished_stop_fields() -> None:
     translator = SseTranslator(specialist_names=frozenset({"editor"}))
     out = AgentResult(

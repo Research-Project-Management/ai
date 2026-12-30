@@ -19,6 +19,7 @@ from ai.agents.rag.capabilities.retrieval.structure_reader import (
 )
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.state import RagState
+from ai.shared.contracts.space_identity import validate_canonical_space_id
 from ai.shared.workflow.turn import dedupe_str_list
 
 
@@ -74,9 +75,13 @@ def build_retrieve_node(*, retrieval_engine: RetrievalEngine, agent_config: RagA
                 "seen_passages": ranked,
                 "total_candidates": len(ranked),
             }
+        raw_space_id = str(state.get("space_id") or "").strip()
+        if not raw_space_id:
+            return {"passages": [], "ranked_desc": [], "seen_passages": [], "total_candidates": 0}
+        space_id = validate_canonical_space_id(raw_space_id)
         batch = await retrieval_engine.retrieve(
             RetrievalQuery(
-                space_id=str(state.get("space_id") or ""),
+                space_id=space_id,
                 primary_query=primary_query,
                 expanded_queries=tuple(search_queries),
                 source_types=tuple(state.get("source_types") or ()),

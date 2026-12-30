@@ -31,8 +31,8 @@ from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
 from ai.composition.builder import InfraBundle, build_agents, build_models, enter_infra
-from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.budget import SlidingWindowContextPolicy
+from ai.orchestrator.context.history.compact import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.governance.guards import (
     CitationIntegrityGuard,
     DefaultInputGuard,

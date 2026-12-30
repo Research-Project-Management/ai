@@ -27,6 +27,7 @@ from ai.agents.editor.adapters.gateway.scope_routes import (
     encoded_page_id,
     encoded_space_id,
     require_page_id,
+    require_space_id,
 )
 from ai.shared.gateway.transport import BackendTransport, encode_seg
 
@@ -45,7 +46,7 @@ def _normalize_template_type(template_type: str | None) -> Literal["blank", "exa
 
 
 class EditorDocsClient:
-    """Client handling `/api/v1/pages/docs/...`, `/search`, and `/structure/symbols` endpoints."""
+    """Client handling scoped Pages VFS, search, and structure endpoints."""
 
     def __init__(self, transport: BackendTransport) -> None:
         self._transport = transport
@@ -57,18 +58,20 @@ class EditorDocsClient:
         include_content: bool = False,
     ) -> list[EditorFileInfo]:
         page_id = encoded_page_id(scope)
+        space_id = encoded_space_id(scope)
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/pages/docs/{page_id}/files",
+            f"/api/v1/spaces/{space_id}/pages/docs/{page_id}/files",
             params={"includeContent": "true" if include_content else "false"},
         )
         return project_file_list(raw, include_content=include_content)
 
     async def read_file(self, scope: EditorScope, doc_id: str) -> EditorDocument:
-        del scope
         if not doc_id.strip():
             raise EditorGatewayError(400, "read_file requires a non-empty document ID")
-        raw = await self._transport.request("GET", editor_page_route(doc_id))
+        raw = await self._transport.request(
+            "GET", editor_page_route(require_space_id(scope), doc_id)
+        )
         if not isinstance(raw, dict):
             raise EditorGatewayError(502, "Unexpected document payload format from Backend")
         return project_document(raw, doc_id=doc_id)
@@ -78,7 +81,7 @@ class EditorDocsClient:
         space_id = encoded_space_id(scope)
         raw = await self._transport.request(
             "GET",
-            f"/api/v1/pages/spaces/{space_id}/structure/symbols",
+            f"/api/v1/spaces/{space_id}/pages/structure/symbols",
             params={"pageId": raw_page_id},
         )
         return project_symbol_catalog(raw)
@@ -98,12 +101,7 @@ class EditorDocsClient:
         if not clean_query:
             return []
         raw_page_id = require_page_id(scope)
-        clean_space = scope.space_id.strip()
-        space_segment = (
-            "personal"
-            if not clean_space or clean_space.lower() in {"personal", "me", "user"}
-            else encode_seg(clean_space)
-        )
+        space_segment = encode_seg(require_space_id(scope))
         capped = max(1, min(max_results, 100))
         body: dict[str, Any] = {
             "pageId": raw_page_id,
@@ -118,7 +116,7 @@ class EditorDocsClient:
             body["fileIds"] = clean_ids
 
         raw = await self._transport.request(
-            "POST", f"/api/v1/pages/spaces/{space_segment}/search", json_body=body
+            "POST", f"/api/v1/spaces/{space_segment}/pages/search", json_body=body
         )
         return project_search_hits(raw, max_results=capped)
 
@@ -142,7 +140,7 @@ class EditorDocsClient:
             body["templateType"] = normalized_tpl
         raw = await self._transport.request(
             "POST",
-            f"/api/v1/pages/spaces/{space_id}/docs",
+            f"/api/v1/spaces/{space_id}/pages/docs",
             json_body=body,
         )
         if not isinstance(raw, dict):
@@ -160,7 +158,10 @@ class EditorDocsClient:
 
     async def get_presence(self, scope: EditorScope) -> list[EditorPresenceUser]:
         page_id = encoded_page_id(scope)
-        raw = await self._transport.request("GET", f"/api/v1/pages/docs/{page_id}/presence")
+        space_id = encoded_space_id(scope)
+        raw = await self._transport.request(
+            "GET", f"/api/v1/spaces/{space_id}/pages/docs/{page_id}/presence"
+        )
         return project_presence_users(raw)
 
 

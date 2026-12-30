@@ -17,6 +17,7 @@ def test_research_contracts_form_one_typed_handoff() -> None:
         request_id="req-1",
         question="Which method is supported by the project sources?",
         space_id="space-1",
+        space_type="project",
     )
     task = ResearchTask(
         task_id="task-1",

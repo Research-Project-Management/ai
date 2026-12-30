@@ -75,6 +75,7 @@ class ClassificationContext(BaseModel):
 
     active_topic: ContextFact | None = None
     space_id: ContextFact | None = None
+    space_type: ContextFact | None = None
     project_name: ContextFact | None = None
     document_ids: tuple[ContextFact, ...] = Field(default=(), max_length=10)
     attached_sources: tuple[ContextFact, ...] = Field(default=(), max_length=10)
@@ -91,6 +92,7 @@ class ClassificationContext(BaseModel):
         fields = (
             "active_topic",
             "space_id",
+            "space_type",
             "project_name",
             "attached_sources",
             "document_ids",

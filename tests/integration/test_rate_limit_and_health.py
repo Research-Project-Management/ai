@@ -20,8 +20,8 @@ from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
-from ai.shared.contracts.context import SpaceContext
 from ai.shared.contracts.health import ComponentStatus
+from ai.shared.contracts.space_identity import SpaceContext
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.persistence.health import (

@@ -273,7 +273,7 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
         # Standalone RAG execution without web scope: retries to Attempt 2, discards distractor, and abstains!
         direct_out = await rag_spec.handler(
             {"messages": [HumanMessage(content="Công thức nấu phở bò truyền thống?")]},
-            {"configurable": {"space_id": "sp-offtopic"}},
+            {"configurable": {"space_id": "sp-offtopic", "space_type": "personal"}},
         )
         assert direct_out.artifacts["attempts"] == 2
         assert direct_out.artifacts["abstained"] is True
@@ -358,7 +358,9 @@ async def test_off_topic_distractor_triggers_crag_retry_abstains_and_escalates_t
                     "messages": [HumanMessage(content="Công thức nấu phở bò truyền thống?")],
                     "context": {"space_id": "sp-offtopic", "search_mode": "web"},
                 },
-                config={"configurable": {"space_id": "sp-offtopic"}},
+                config={
+                    "configurable": {"space_id": "sp-offtopic", "space_type": "personal"}
+                },
             )
         assert router_calls == 1
         assert res["route"] == "rag_agent->web_search_agent"

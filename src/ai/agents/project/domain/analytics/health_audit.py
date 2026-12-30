@@ -70,6 +70,7 @@ class ProjectHealthReport(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     space_id: str
+    space_type: Literal["personal", "project"]
     score: int
     status: Literal["healthy", "at_risk", "critical"]
     total_items: int
@@ -83,6 +84,7 @@ class HealthAuditContext:
     """Immutable inputs evaluated by each `ProjectHealthRule`."""
 
     space_id: str
+    space_type: Literal["personal", "project"]
     items: tuple[WorkItemSummary, ...]
     analytics: ProjectAnalytics | None = None
     overdue_items: tuple[WorkItemSummary, ...] | None = None
@@ -96,6 +98,7 @@ class HealthAuditContext:
     def from_items(
         cls,
         space_id: str,
+        space_type: Literal["personal", "project"],
         items: Sequence[WorkItemSummary],
         analytics: ProjectAnalytics | None = None,
         *,
@@ -122,6 +125,7 @@ class HealthAuditContext:
 
         return cls(
             space_id=space_id,
+            space_type=space_type,
             items=items_tuple,
             analytics=analytics,
             overdue_items=tuple(overdue),
@@ -404,12 +408,15 @@ def audit_project_health(
     analytics: ProjectAnalytics | None = None,
     *,
     space_id: str = "",
+    space_type: Literal["personal", "project"],
     cpm: Mapping[str, Any] | None = None,
     milestones: Sequence[Mapping[str, Any]] = (),
     rules: Sequence[ProjectHealthRule] = DEFAULT_HEALTH_RULES,
 ) -> ProjectHealthReport:
     """Evaluate all `ProjectHealthRule` checks and synthesize a normalized health score."""
-    ctx = HealthAuditContext.from_items(space_id, items, analytics, cpm=cpm, milestones=milestones)
+    ctx = HealthAuditContext.from_items(
+        space_id, space_type, items, analytics, cpm=cpm, milestones=milestones
+    )
     findings = tuple(f for rule in rules for f in rule.evaluate(ctx))
     score = max(
         0,
@@ -423,6 +430,7 @@ def audit_project_health(
     )
     return ProjectHealthReport(
         space_id=space_id,
+        space_type=space_type,
         score=score,
         status=status,
         total_items=analytics.total_items

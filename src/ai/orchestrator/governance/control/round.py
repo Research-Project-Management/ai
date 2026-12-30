@@ -1,11 +1,11 @@
-"""Execution governor: round-signature deduplication and reactive failure/escalation replanning."""
+"""Round-level execution control for Governance."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.harness.governance.policy import should_fallback_rag_to_web
+from ai.orchestrator.governance.routing import should_fallback_rag_to_web
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
@@ -17,7 +17,7 @@ TargetSignature = tuple[str, str, tuple[str, ...], tuple[str, ...]]
 def build_delegation_signature(
     targets: Sequence[AgentTaskAssignment],
 ) -> tuple[TargetSignature, ...]:
-    """Build a normalized structural signature for one round's delegated targets."""
+    """Build a normalized structural signature for one delegation round."""
     return tuple(
         (t.agent, " ".join(t.instruction.lower().split()), t.source_ids, t.target_urls)
         for t in targets
@@ -25,7 +25,7 @@ def build_delegation_signature(
 
 
 def format_round_signature(targets: Sequence[AgentTaskAssignment]) -> str:
-    """Format human-readable round trace token (e.g. `rag_agent,web_search_agent`)."""
+    """Format the human-readable round trace token."""
     return ",".join(f"{t.agent}[{t.task_id}]" if t.task_id else t.agent for t in targets)
 
 
@@ -36,7 +36,7 @@ def is_duplicate_delegation_round(
     remaining_stages: Sequence[Any] = (),
     verification_feedback: str = "",
 ) -> bool:
-    """Return True when `decision` repeats the exact prior delegation with no pending stages or feedback."""
+    """Return whether the exact delegation repeats without pending work."""
     if (
         decision.mode != "agent"
         or not decision.targets
@@ -61,7 +61,7 @@ def should_reactively_replan(
     airgap_enabled: bool = True,
     governor_enabled: bool = True,
 ) -> bool:
-    """Detect whether the completed round warrants returning to `supervisor` for recovery/escalation."""
+    """Detect whether a completed round warrants recovery or escalation."""
     if not prior_outputs:
         return False
     if airgap_enabled and should_fallback_rag_to_web(prior_outputs, request_context, registry):
@@ -78,9 +78,17 @@ def should_reactively_replan(
         return True
 
     all_errored = all(
-        out.status == "error" or bool(out.artifacts.get("all_tools_failed")) for out in latest_batch
+        out.status == "error" or bool(out.artifacts.get("all_tools_failed"))
+        for out in latest_batch
     )
     return bool(all_errored and len(executed_rounds) == 1 and len(registry.names) > 1)
+
+
+class RoundGovernance:
+    """Adapter consumed by the runtime harness for round decisions."""
+
+    is_duplicate_delegation_round = staticmethod(is_duplicate_delegation_round)
+    should_reactively_replan = staticmethod(should_reactively_replan)
 
 
 __all__ = [
@@ -89,4 +97,5 @@ __all__ = [
     "format_round_signature",
     "is_duplicate_delegation_round",
     "should_reactively_replan",
+    "RoundGovernance",
 ]

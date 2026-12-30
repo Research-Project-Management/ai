@@ -2,37 +2,29 @@
 
 from __future__ import annotations
 
-from typing import Final, assert_never
 from urllib.parse import quote
 
 from ai.agents.library.adapters.gateway.contracts import LibraryScope
-
-_PERSONAL_SENTINELS: Final[frozenset[str]] = frozenset({"personal", "me", "user"})
 
 
 def _is_personal_scope(scope: LibraryScope) -> bool:
     match scope.space_type:
         case "personal":
+            if not scope.space_id.strip():
+                raise ValueError("Personal scope requires a canonical space_id")
             return True
         case "project":
             if not scope.space_id.strip():
                 raise ValueError("Project scope requires a non-empty space_id")
             return False
-        case "auto":
-            space = scope.space_id.strip()
-            if not space or space.lower() in _PERSONAL_SENTINELS:
-                return True
-            user_id = scope.user_id.strip()
-            return bool(user_id and space == user_id)
         case _:
-            assert_never(scope.space_type)
+            raise ValueError("Library scope type must be personal or project")
 
 
 def library_route(scope: LibraryScope, suffix: str) -> str:
-    """Build personal (`spaces/personal`) or space-scoped Library API path."""
+    """Build a Library API path under the canonical Space.id."""
     clean_suffix = suffix.lstrip("/")
-    if _is_personal_scope(scope):
-        return f"/api/v1/spaces/personal/library/{clean_suffix}"
+    _is_personal_scope(scope)
     encoded_space = quote(scope.space_id.strip(), safe="")
     return f"/api/v1/spaces/{encoded_space}/library/{clean_suffix}"
 

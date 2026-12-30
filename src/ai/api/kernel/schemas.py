@@ -2,12 +2,13 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ai.shared.contracts.health import ComponentStatus
 from ai.shared.contracts.knowledge import KnowledgeHit
 from ai.shared.contracts.knowledge_ports import IngestionJobStatus, TimelineEventInput
 from ai.shared.contracts.output import AIResponse
+from ai.shared.contracts.space_identity import validate_canonical_space_id
 from ai.shared.llm.catalog import ModelCatalogEntry
 from ai.shared.resilience.mutations import RevertStepResult
 from ai.shared.workflow.rewind import CheckpointSummary
@@ -36,6 +37,11 @@ class ChatRequest(BaseModel):
     model_id: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("space_id")
+    @classmethod
+    def _require_canonical_space_id(cls, value: str) -> str:
+        return validate_canonical_space_id(value)
+
 
 class ResumeRequest(BaseModel):
     """HITL resume payload scoped by `space_id` and `chat_id`."""
@@ -52,6 +58,11 @@ class ResumeRequest(BaseModel):
     grounding_required: bool = False
     evidence_scope: Literal["space", "web", "any"] | None = None
     context: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("space_id")
+    @classmethod
+    def _require_canonical_space_id(cls, value: str) -> str:
+        return validate_canonical_space_id(value)
 
 
 class ChatResponse(BaseModel):
@@ -146,6 +157,11 @@ class KnowledgeUpsertRequest(BaseModel):
     chunks: list[KnowledgeChunkRequest] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("space_id")
+    @classmethod
+    def _require_canonical_space_id(cls, value: str) -> str:
+        return validate_canonical_space_id(value)
+
 
 class KnowledgeUpsertResponse(BaseModel):
     space_id: str
@@ -173,6 +189,11 @@ class KnowledgeSearchRequest(BaseModel):
     source_types: list[str] = Field(default_factory=list)
     source_ids: list[str] = Field(default_factory=list)
 
+    @field_validator("space_id")
+    @classmethod
+    def _require_canonical_space_id(cls, value: str) -> str:
+        return validate_canonical_space_id(value)
+
 
 class KnowledgeSearchResponse(BaseModel):
     hits: list[KnowledgeHit] = Field(default_factory=list)
@@ -192,6 +213,11 @@ class KnowledgeTimelineDigestRequest(BaseModel):
     digest_source_id: str = Field(..., min_length=1)
     period_label: str = Field(..., min_length=1)
     events: list[TimelineEventInput] = Field(..., min_length=1)
+
+    @field_validator("space_id")
+    @classmethod
+    def _require_canonical_space_id(cls, value: str) -> str:
+        return validate_canonical_space_id(value)
 
 
 class KnowledgeTimelineDigestResponse(BaseModel):

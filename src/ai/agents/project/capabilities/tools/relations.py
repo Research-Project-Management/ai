@@ -57,7 +57,7 @@ class RemoveWorkItemRelationArgs(BaseModel):
 
 class ListProjectStatesArgs(BaseModel):
     space_id: str | None = Field(
-        default=None, description="Target project ID (defaults to active project)."
+        default=None, description="Target canonical Space ID (defaults to active Space)."
     )
 
 

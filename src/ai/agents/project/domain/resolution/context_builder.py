@@ -12,7 +12,7 @@ def format_project_context(snapshot: ProjectContextSnapshot) -> str:
     if snapshot.user_id:
         lines.append(f"- Current User ID: {snapshot.user_id}")
     if snapshot.space_id:
-        lines.append(f"- Space ID: {snapshot.space_id}")
+        lines.append(f"- Space: {snapshot.space_type} ({snapshot.space_id})")
 
     if snapshot.active_project is not None:
         p = snapshot.active_project

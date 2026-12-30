@@ -15,7 +15,7 @@ from ai.agents.project.adapters.gateway.contracts import (
 from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
 from ai.api.kernel.lifecycle.preparation import build_chat_graph_input
 from ai.api.kernel.schemas import ChatRequest
-from ai.shared.contracts.context import SpaceContext
+from ai.shared.contracts.space_identity import SpaceContext
 
 
 class _Projects:
@@ -44,7 +44,9 @@ def _runtime(rows: list[ProjectSummary]) -> tuple[ProjectToolRuntime, _Projects]
     projects = _Projects(rows)
     gateway = SimpleNamespace(projects=projects)
     return (
-        ProjectToolRuntime(gateway=gateway, scope=ProjectScope(space_id="space-1")),
+        ProjectToolRuntime(
+            gateway=gateway, scope=ProjectScope(space_id="space-1", space_type="project")
+        ),
         projects,
     )
 
@@ -69,13 +71,13 @@ async def test_project_id_is_not_accepted_where_space_id_is_required() -> None:
 
 
 @pytest.mark.asyncio
-async def test_member_reads_translate_space_id_to_project_id_at_gateway_seam() -> None:
+async def test_member_reads_use_canonical_space_id_at_gateway_seam() -> None:
     runtime, projects = _runtime([ProjectSummary(id="project-1", name="Flux", space_id="space-1")])
 
     members = await runtime.get_members("space-1")
 
     assert [member.user_id for member in members] == ["u1"]
-    assert projects.member_args == ["project-1"]
+    assert projects.member_args == ["space-1"]
 
 
 @pytest.mark.asyncio
@@ -93,7 +95,7 @@ def test_request_context_cannot_override_verified_space_scope() -> None:
         space_id="space-1",
         space_type="project",
         messages=[{"role": "user", "content": "hello"}],
-        context={"space_id": "project-1"},
+        context={"space_id": "project-1", "space_type": "project"},
     )
     context = SpaceContext(space_id="space-1", space_type="project", chat_id="chat-1")
 

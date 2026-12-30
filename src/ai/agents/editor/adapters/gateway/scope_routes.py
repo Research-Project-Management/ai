@@ -8,9 +8,9 @@ from ai.agents.editor.adapters.gateway.contracts import EditorGatewayError, Edit
 from ai.shared.gateway.transport import encode_seg
 
 
-def editor_page_route(page_id: str) -> str:
-    """Return the REST path for a single page/document resource."""
-    return f"/api/v1/pages/docs/{encode_seg(page_id)}"
+def editor_page_route(space_id: str, page_id: str) -> str:
+    """Return the scoped REST path for a single page/document resource."""
+    return f"/api/v1/spaces/{encode_seg(space_id)}/pages/docs/{encode_seg(page_id)}"
 
 
 def require_page_id(scope: EditorScope) -> str:

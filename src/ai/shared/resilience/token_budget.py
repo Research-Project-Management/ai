@@ -28,6 +28,13 @@ from ai.shared.resilience.token_budget_contracts import (
 
 logger = logging.getLogger(__name__)
 
+
+def _require_scope(scope: str) -> str:
+    clean_scope = scope.strip()
+    if not clean_scope:
+        raise ValueError("Token budget requires a canonical space_id")
+    return clean_scope
+
 _DEFAULT_MAX_IN_MEMORY_SCOPES = 1024
 _MAX_REDIS_SNAPSHOT_SCOPES = 500
 _DEFAULT_MAX_TOKENS_PER_WINDOW = 500_000
@@ -126,7 +133,7 @@ class InMemoryTokenBudget:
         return bucket, reservations
 
     async def check(self, scope: str) -> TokenQuotaStatus:
-        clean_scope = scope.strip() or "default"
+        clean_scope = _require_scope(scope)
         now = time.monotonic()
         async with self._lock:
             bucket, reservations = self._prune_scope(clean_scope, now)
@@ -137,7 +144,7 @@ class InMemoryTokenBudget:
     async def reserve(
         self, scope: str, estimated_usage: RunUsage
     ) -> tuple[TokenReservation | None, TokenQuotaStatus]:
-        clean_scope = scope.strip() or "default"
+        clean_scope = _require_scope(scope)
         now = time.monotonic()
         tokens, cost_usd = compute_usage_cost(
             estimated_usage, self._cost_in_per_1k, self._cost_out_per_1k
@@ -176,7 +183,7 @@ class InMemoryTokenBudget:
     async def settle(
         self, scope: str, reservation: TokenReservation, usage: RunUsage
     ) -> TokenQuotaStatus:
-        clean_scope = scope.strip() or "default"
+        clean_scope = _require_scope(scope)
         now = time.monotonic()
         tokens, cost_usd = compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
         async with self._lock:
@@ -191,7 +198,7 @@ class InMemoryTokenBudget:
             return self._status(bucket, reservations.values(), now=now)
 
     async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus:
-        clean_scope = scope.strip() or "default"
+        clean_scope = _require_scope(scope)
         now = time.monotonic()
         tokens, cost_usd = compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
         if tokens <= 0 and cost_usd <= 0.0:
@@ -314,8 +321,20 @@ class RedisTokenBudget:
             reset_after_seconds=self._window_seconds,
         )
 
+    def _fail_closed_status(self) -> TokenQuotaStatus:
+        return TokenQuotaStatus(
+            allowed=False,
+            used_tokens=0,
+            limit_tokens=self._max_tokens,
+            remaining_tokens=0,
+            estimated_cost_usd=0.0,
+            max_cost_usd=self._max_cost_usd,
+            remaining_cost_usd=0.0 if self._max_cost_usd is not None else None,
+            reset_after_seconds=1,
+        )
+
     async def check(self, scope: str) -> TokenQuotaStatus:
-        clean_scope = scope.strip() or "default"
+        clean_scope = _require_scope(scope)
         try:
             tok_key = self._tokens_key(clean_scope)
             cost_key = self._cost_key(clean_scope)
@@ -346,31 +365,15 @@ class RedisTokenBudget:
     async def reserve(
         self, scope: str, estimated_usage: RunUsage
     ) -> tuple[TokenReservation | None, TokenQuotaStatus]:
-        clean_scope = scope.strip() or "default"
+        clean_scope = _require_scope(scope)
         tokens, cost_usd = compute_usage_cost(
             estimated_usage, self._cost_in_per_1k, self._cost_out_per_1k
         )
         cost_micros = max(0, round(cost_usd * 1_000_000))
         eval_fn = getattr(self._redis, "eval", None)
         if not callable(eval_fn):
-            # Minimal adapters used in tests may not expose EVAL. Production Redis
-            # always uses the atomic Lua path; this fallback keeps the port usable.
-            status = await self.check(clean_scope)
-            if not status.allowed:
-                return None, status
-            reservation = TokenReservation(
-                reservation_id=uuid.uuid4().hex,
-                reserved_tokens=tokens,
-                reserved_cost_usd=cost_usd,
-            )
-            return reservation, status.model_copy(
-                update={
-                    "used_tokens": status.used_tokens + tokens,
-                    "remaining_tokens": max(0, status.remaining_tokens - tokens),
-                    "reserved_tokens": tokens,
-                    "reserved_cost_usd": round(cost_usd, 6),
-                }
-            )
+            logger.error("RedisTokenBudget.reserve requires atomic EVAL for %s", clean_scope)
+            return None, self._fail_closed_status()
         try:
             reservation = TokenReservation(
                 reservation_id=uuid.uuid4().hex,
@@ -410,12 +413,13 @@ class RedisTokenBudget:
     async def settle(
         self, scope: str, reservation: TokenReservation, usage: RunUsage
     ) -> TokenQuotaStatus:
-        clean_scope = scope.strip() or "default"
+        clean_scope = _require_scope(scope)
         tokens, cost_usd = compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
         cost_micros = max(0, round(cost_usd * 1_000_000))
         eval_fn = getattr(self._redis, "eval", None)
         if not callable(eval_fn):
-            return await self.record(clean_scope, usage)
+            logger.error("RedisTokenBudget.settle requires atomic EVAL for %s", clean_scope)
+            return self._fail_closed_status()
         try:
             raw = await await_redis(
                 eval_fn(
@@ -440,7 +444,7 @@ class RedisTokenBudget:
             return self._fail_open_status()
 
     async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus:
-        clean_scope = scope.strip() or "default"
+        clean_scope = _require_scope(scope)
         tokens, cost_usd = compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
         cost_micros = max(0, round(cost_usd * 1_000_000))
         if tokens <= 0 and cost_micros <= 0:

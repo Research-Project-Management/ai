@@ -3,9 +3,10 @@
 from datetime import UTC, datetime
 
 from ai.harness.security.airgap import scrub_airgap_context
-from ai.orchestrator.context.builder import build_workflow_context
-from ai.orchestrator.context.selector import scope_agent_context, select_agent_context
-from ai.orchestrator.context.updates import apply_context_updates
+from ai.orchestrator.context.resolve import resolve_business_context
+from ai.orchestrator.context.select import scope_agent_context, select_agent_context
+from ai.orchestrator.context.update import apply_context_updates
+from ai.shared.contracts.business_context import BusinessContext
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
@@ -28,7 +29,7 @@ def _envelope() -> InputEnvelope:
 
 
 def test_builder_uses_envelope_scope_as_authoritative() -> None:
-    context = build_workflow_context(
+    context = resolve_business_context(
         _envelope(),
         existing={"space_id": "spoofed", "active_topic": "methods"},
     )
@@ -37,6 +38,19 @@ def test_builder_uses_envelope_scope_as_authoritative() -> None:
     assert context["page_id"] == "page-1"
     assert context["active_file_path"] == "main.tex"
     assert context["locale"] == "vi"
+
+
+def test_business_context_resolver_has_one_authoritative_scope() -> None:
+    resolved = BusinessContext.resolve(
+        _envelope(),
+        existing={"space_id": "spoofed", "space_type": "personal", "active_topic": "methods"},
+    )
+
+    assert resolved.scope.space_id == "space-1"
+    assert resolved.scope.space_type == "project"
+    assert resolved.facts["active_topic"] == "methods"
+    assert "space_id" not in resolved.facts
+    assert "space_type" not in resolved.facts
 
 
 def test_builder_preserves_context_page_when_space_scope_is_empty() -> None:
@@ -52,7 +66,7 @@ def test_builder_preserves_context_page_when_space_scope_is_empty() -> None:
         }
     )
 
-    context = build_workflow_context(envelope)
+    context = resolve_business_context(envelope)
 
     assert context["page_id"] == "page-from-context"
 

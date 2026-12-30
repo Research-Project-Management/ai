@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TypedDict, cast
+from typing import Any, Literal, TypedDict, cast
 
 from evals.bench.metrics import TrialRecord
 from evals.datasets.core import (
@@ -29,7 +29,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import BaseModel, Field
 
-from ai.orchestrator.context.compaction import NullCompactor, RollingSummaryCompactor
+from ai.orchestrator.context.history.compact import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
@@ -74,6 +74,7 @@ class _BenchSubgraphState(TypedDict, total=False):
     query: str
     conversation_tail: list[str]
     space_id: str
+    space_type: Literal["personal", "project"]
     user_id: str
     step: int
     pending_calls: list[dict[str, Any]]
@@ -1090,7 +1091,11 @@ async def run_stateful_api_trial(
         harness_profile=harness_profile,
     )
     run_cfg: RunnableConfig = {
-        "configurable": {"harness_profile": harness_profile, "space_id": "bench-sp"}
+        "configurable": {
+            "harness_profile": harness_profile,
+            "space_id": "bench-sp",
+            "space_type": "project",
+        }
     }
 
     def _input_envelope(messages: list[HumanMessage | AIMessage]) -> InputEnvelope:
@@ -1109,7 +1114,7 @@ async def run_stateful_api_trial(
             received_at=datetime.now(UTC).isoformat(),
             channel="chat",
             stateless=False,
-            space=EnvelopeSpace(space_id="bench-sp"),
+            space=EnvelopeSpace(space_id="bench-sp", space_type="project"),
             raw_messages=envelope_messages,
             messages=envelope_messages,
         )

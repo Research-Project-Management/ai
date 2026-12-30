@@ -21,6 +21,7 @@ class RagState(TypedDict, total=False):
     standalone_query: str
     conversation_tail: list[str]
     space_id: str
+    space_type: Literal["personal", "project"]
     source_ids: tuple[str, ...]
     source_types: tuple[str, ...]
     scoped_source_titles: tuple[str, ...]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 
 from ai.agents.project.adapters.gateway.contracts import (
@@ -55,3 +57,4 @@ class ProjectContextSnapshot(BaseModel):
     labels: tuple[ProjectLabel, ...] = ()
     user_id: str = ""
     space_id: str = ""
+    space_type: Literal["personal", "project"]

@@ -1,7 +1,7 @@
 """Typed context contract shared by the orchestration workflow and agents."""
 
 from collections.abc import Mapping
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from typing_extensions import TypedDict
 
@@ -59,7 +59,7 @@ class WorkflowContext(TypedDict, total=False):
     dialogue_slots: dict[str, Any]
     intent_hint: str
     search_mode: str
-    space_type: str
+    space_type: Literal["personal", "project"]
     source_types: list[str] | tuple[str, ...]
     experiments: dict[str, Any]
     reader_context: dict[str, Any]

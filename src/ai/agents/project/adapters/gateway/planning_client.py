@@ -203,7 +203,7 @@ class PlanningClient:
 
     async def list_project_states(self, space_id: str) -> list[dict[str, Any]]:
         pid = encode_seg(space_id)
-        raw = await self._transport.request("GET", f"/api/v1/projects/{pid}/settings/states")
+        raw = await self._transport.request("GET", f"/api/v1/spaces/{pid}/settings/states")
         return _unwrap_list(raw, "states")
 
     async def get_work_item_history(

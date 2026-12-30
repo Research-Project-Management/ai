@@ -9,14 +9,9 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 
 from ai.harness.engine import MultiAgentHarness
-from ai.harness.governance.policy import PolicyContext
-from ai.orchestrator.context.builder import latest_user_query
-from ai.orchestrator.governance.admission import (
-    apply_classification_to_routing,
-    is_blocking_clarification,
-)
-from ai.orchestrator.governance.lifecycle import routing_event
-from ai.orchestrator.governance.route_eligibility import enforce_route_eligibility
+from ai.orchestrator.context.resolve import latest_user_query
+from ai.orchestrator.governance.routing import PolicyContext
+from ai.orchestrator.governance.run import DEFAULT_GOVERNANCE_RUN, GovernanceRun
 from ai.orchestrator.pipeline.supervisor.delegation import build_delegation_plan
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -37,6 +32,7 @@ class _RouteContext:
     request_context: Any
     classification: ClassificationResult | None
     policy_context: PolicyContext
+    governance: GovernanceRun
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +49,9 @@ _RouteRule = Callable[[_RouteContext], _RouteMatch | None]
 
 
 def _route_blocking_clarification(ctx: _RouteContext) -> _RouteMatch | None:
-    if ctx.classification is None or not is_blocking_clarification(ctx.classification):
+    if ctx.classification is None or not ctx.governance.blocks_clarification(
+        ctx.classification
+    ):
         return None
     decision = RouteDecision(
         mode="answer",
@@ -166,19 +164,16 @@ def _finalize_route(
         return {
             "harness_profile": profile,
             "selector_delegated": False,
-            "governance_events": [routing_event(ctx.state, None, deferred=True)],
+            "governance_events": [ctx.governance.routing_event(ctx.state, None, deferred=True)],
         }
-    decision = apply_classification_to_routing(
+    decision = ctx.governance.authorize_route(
         match.decision,
-        ctx.classification.constraints if ctx.classification else None,
+        execution=ctx.classification.constraints if ctx.classification else None,
+        request_context=ctx.request_context,
+        classification=ctx.classification,
+        registry=ctx.registry,
+        check_eligibility=match.enforce_eligibility,
     )
-    if match.enforce_eligibility:
-        decision = enforce_route_eligibility(
-            decision,
-            request_context=ctx.request_context,
-            classification=ctx.classification,
-            registry=ctx.registry,
-        )
     decision = decision.model_copy(
         update={
             "topology": infer_topology(
@@ -200,7 +195,9 @@ def _finalize_route(
             pre_route_bypasses=1,
             policy_adjustments=int(match.was_adjusted),
         ),
-        "governance_events": [routing_event(ctx.state, decision, policy_ids=match.policy_ids)],
+        "governance_events": [
+            ctx.governance.routing_event(ctx.state, decision, policy_ids=match.policy_ids)
+        ],
     }
 
 
@@ -211,6 +208,7 @@ def fast_route(
     harness: MultiAgentHarness,
     registry: AgentRegistry,
     profile: HarnessProfile,
+    governance: GovernanceRun = DEFAULT_GOVERNANCE_RUN,
 ) -> dict[str, Any]:
     """Return a route when policy can decide without an LLM; otherwise fall through."""
     request_context = state.get("context")
@@ -239,6 +237,7 @@ def fast_route(
         request_context=request_context,
         classification=state.get("classification_result"),
         policy_context=policy_context,
+        governance=governance,
     )
     for rule in _ROUTE_CHAIN:
         match = rule(ctx)

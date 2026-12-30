@@ -12,8 +12,8 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.constants import TAG_NOSTREAM
 
-from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.governance.guards import DefaultInputGuard
+from ai.orchestrator.governance.routing import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.synthesizer.synthesis import (
     merge_specialist_artifacts,
@@ -313,7 +313,7 @@ def _make_rag_web_registry() -> AgentRegistry:
 
 
 def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
-    from ai.harness.governance.policy import (
+    from ai.orchestrator.governance.routing import (
         DEFAULT_POLICIES,
         PolicyContext,
         should_fallback_rag_to_web,
@@ -351,7 +351,7 @@ def test_web_fallback_routes_once_when_rag_abstains_and_web_enabled() -> None:
 
 
 def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
-    from ai.harness.governance.policy import (
+    from ai.orchestrator.governance.routing import (
         DEFAULT_POLICIES,
         PolicyContext,
         should_fallback_rag_to_web,
@@ -381,7 +381,7 @@ def test_web_fallback_stays_closed_box_when_web_disabled() -> None:
 
 
 def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
-    from ai.harness.governance.policy import should_fallback_rag_to_web
+    from ai.orchestrator.governance.routing import should_fallback_rag_to_web
     from ai.shared.contracts.agents.result import AgentResult
 
     registry = _make_rag_web_registry()
@@ -394,7 +394,7 @@ def test_web_fallback_skips_when_rag_has_grounded_evidence() -> None:
 
 
 def test_explicit_web_scope_policy_upgrades_round1_direct_to_web_search() -> None:
-    from ai.harness.governance.policy import DEFAULT_POLICIES, PolicyContext
+    from ai.orchestrator.governance.routing import DEFAULT_POLICIES, PolicyContext
     from ai.shared.contracts.agents.assignment import AgentTaskAssignment
     from ai.shared.contracts.routing.decision import RouteDecision
 

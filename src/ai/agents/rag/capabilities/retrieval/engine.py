@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Sequence
 
@@ -60,6 +59,8 @@ from ai.shared.contracts.knowledge import (
     SourceDocumentReader,
 )
 from ai.shared.contracts.session import estimate_tokens
+from ai.shared.resilience.complexity import RAG_RETRIEVAL_CONTRACT
+from ai.shared.resilience.concurrency import bounded_gather
 from ai.shared.resilience.contracts import CircuitOpenError
 from ai.shared.resilience.tool_runner import execute_tool_safely
 from ai.shared.retrieval.ordering import (
@@ -290,7 +291,13 @@ class RetrievalEngine:
                     )
                     return []
 
-            raw_batches = list(await asyncio.gather(*(search_one(q_text) for q_text in queries)))
+            raw_batches = list(
+                await bounded_gather(
+                    queries,
+                    search_one,
+                    limit=RAG_RETRIEVAL_CONTRACT.max_concurrency,
+                )
+            )
             if is_multi_source and any(len(b) >= search_limit for b in raw_batches):
                 raw_batches = await self._supplement_starved_sources(
                     raw_batches,
@@ -389,18 +396,24 @@ class RetrievalEngine:
         starved = [src for src, count in counts.items() if count < self._min_chunks_per_scoped_doc]
         if not starved:
             return raw_batches
-        supplement_coros = [
-            execute_tool_safely(
+        async def _search_supplement(source_id: str) -> list[KnowledgeHit]:
+            return await execute_tool_safely(
                 self._knowledge_store.search,
                 space_id=query.space_id,
                 query=primary_q,
                 limit=max(4, self._min_chunks_per_scoped_doc * 2),
                 source_types=query.source_types,
-                source_ids=(src,),
+                source_ids=(source_id,),
+                timeout_seconds=self._search_timeout_seconds,
+                max_retries=0,
+                tool_name="knowledge_search_supplement",
             )
-            for src in starved
-        ]
-        supplements = await asyncio.gather(*supplement_coros)
+
+        supplements = await bounded_gather(
+            starved,
+            _search_supplement,
+            limit=RAG_RETRIEVAL_CONTRACT.max_concurrency,
+        )
         augmented = list(raw_batches[0]) if raw_batches else []
         for extra in supplements:
             augmented.extend(extra)

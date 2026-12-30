@@ -11,8 +11,8 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableLambda
 
-from ai.orchestrator.context.compaction import RollingSummaryCompactor
-from ai.orchestrator.context.policy import SlidingWindowContextPolicy
+from ai.orchestrator.context.budget import SlidingWindowContextPolicy
+from ai.orchestrator.context.history.compact import RollingSummaryCompactor
 from ai.shared.contracts.session import CompactionConfig, ContextBudget, estimate_tokens
 
 
@@ -60,7 +60,7 @@ async def _run_mode(
     if mode == "enabled":
         summarizer = RunnableLambda(
             lambda _: AIMessage(
-                content="Compacted verified research history with preserved tool evidence."
+                content='{"text":"Compacted verified research history with preserved tool evidence.","goals":[],"decisions":[],"constraints":[],"completed_actions":[],"pending_actions":[],"open_questions":[],"source_refs":[],"entities":[]}'
             )
         )
         compactor = RollingSummaryCompactor(
@@ -73,7 +73,8 @@ async def _run_mode(
                 max_summary_chars=1_000,
             ),
         )
-        summary = await compactor.compact(messages, existing=None, config={})
+        result = await compactor.compact(messages, existing=None, config={})
+        summary = result.summary
 
     policy = SlidingWindowContextPolicy.from_budget(budget)
     selected = policy.select_messages(messages, summary=summary, budget=budget)

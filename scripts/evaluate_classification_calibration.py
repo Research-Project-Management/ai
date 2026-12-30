@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ai.orchestrator.pipeline.classifier.classifier import classify_input
+
 from ai.orchestrator.governance.admission import apply_input_policy
 from ai.orchestrator.pipeline.classifier.calibration import measure_calibration
-from ai.orchestrator.pipeline.classifier.classifier import classify_input
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
@@ -20,7 +21,7 @@ def _envelope(text: str, index: int) -> InputEnvelope:
         received_at="2026-12-11T00:00:00Z",
         channel="chat",
         stateless=True,
-        space=EnvelopeSpace(space_id="calibration"),
+        space=EnvelopeSpace(space_id="calibration", space_type="personal"),
         raw_messages=(message,),
         messages=(message,),
     )

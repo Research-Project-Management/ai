@@ -126,9 +126,19 @@ async def rewind_thread_state(
     snap_cfg["checkpoint_id"] = checkpoint_id
     if space_id:
         snap_cfg["space_id"] = space_id
+    space_type = (
+        str(snapshot.metadata.get("space_type") or "").strip()
+        if isinstance(snapshot.metadata, Mapping)
+        else ""
+    )
+    if space_type:
+        snap_cfg["space_type"] = space_type
 
+    metadata = {"space_id": space_id}
+    if space_type:
+        metadata["space_type"] = space_type
     update_cfg: RunnableConfig = (
-        {"configurable": snap_cfg, "metadata": {"space_id": space_id}}
+        {"configurable": snap_cfg, "metadata": metadata}
         if space_id
         else {"configurable": snap_cfg}
     )

@@ -285,7 +285,7 @@ async def test_20_paper_literature_comparison_matrix_fits_under_spill_threshold_
             result=obs,
             observation=obs,
             prior_observations=(),
-            config={"configurable": {"space_id": "sp-1"}},
+            config={"configurable": {"space_id": "sp-1", "space_type": "personal"}},
         )
     )
     assert patch is None

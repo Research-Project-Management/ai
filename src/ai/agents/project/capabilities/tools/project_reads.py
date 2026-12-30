@@ -115,11 +115,8 @@ async def handle_list_members(
     space_id, err = await runtime.resolve_space_id(args.space_id)
     if err or not space_id:
         return ProjectToolResult(tool="list_members", status="error", error=err)
-    project_id, project_err = await runtime.resolve_project_id(space_id)
-    if project_err or not project_id:
-        return ProjectToolResult(tool="list_members", status="error", error=project_err)
     members = await runtime.gateway.projects.list_members(
-        project_id,
+        space_id,
         role=args.role,
         search=args.search,
         limit=100,

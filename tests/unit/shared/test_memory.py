@@ -75,7 +75,7 @@ async def test_remember_preference_shared_tool_persists_per_space() -> None:
         failure=lambda t, m: SharedToolResult(tool=t, status="error", error=m),
         gateway_error=RuntimeError,
         events=NullToolEvents(),
-        config={"configurable": {"space_id": "space-9"}},
+        config={"configurable": {"space_id": "space-9", "space_type": "personal"}},
         timeout_seconds=5.0,
         observations=[],
         citations=[],

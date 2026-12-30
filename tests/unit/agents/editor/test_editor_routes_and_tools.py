@@ -55,7 +55,7 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
         body = json.loads(req.content.decode("utf-8")) if req.content else None
         seen.append((req.method, req.url.path, dict(req.url.params), body))
 
-        if req.url.path == "/api/v1/pages/spaces/space-1/citations" and req.method == "GET":
+        if req.url.path == "/api/v1/spaces/space-1/pages/citations" and req.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -73,33 +73,33 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
                 },
             )
         if (
-            req.url.path == "/api/v1/pages/spaces/space-1/citations/entries"
+            req.url.path == "/api/v1/spaces/space-1/pages/citations/entries"
             and req.method == "POST"
         ):
             return httpx.Response(200, json={"entries": [{"key": "dao2022"}], "conflicts": []})
         if (
-            req.url.path == "/api/v1/pages/spaces/space-1/citations/resolve"
+            req.url.path == "/api/v1/spaces/space-1/pages/citations/resolve"
             and req.method == "POST"
         ):
             return httpx.Response(200, json={"entries": [{"key": "vaswani2017"}], "conflicts": []})
         if (
-            req.url.path == "/api/v1/pages/spaces/space-1/citations/sync-library"
+            req.url.path == "/api/v1/spaces/space-1/pages/citations/sync-library"
             and req.method == "POST"
         ):
             return httpx.Response(200, json={"entries": [{"key": "lib1"}], "conflicts": []})
-        if req.url.path == "/api/v1/pages/docs/doc-42/comments" and req.method == "GET":
+        if req.url.path == "/api/v1/spaces/space-1/pages/docs/doc-42/comments" and req.method == "GET":
             return httpx.Response(
                 200,
                 json={"comments": [{"id": "c1", "content": "Check eq 2", "status": "open"}]},
             )
-        if req.url.path == "/api/v1/pages/docs/doc-42/suggestions" and req.method == "GET":
+        if req.url.path == "/api/v1/spaces/space-1/pages/docs/doc-42/suggestions" and req.method == "GET":
             return httpx.Response(
                 200,
                 json={"suggestions": [{"id": "s1", "type": "insert", "suggestedText": "x"}]},
             )
-        if req.url.path == "/api/v1/pages/docs/doc-42/suggestions" and req.method == "POST":
+        if req.url.path == "/api/v1/spaces/space-1/pages/docs/doc-42/suggestions" and req.method == "POST":
             return httpx.Response(201, json={"suggestion": {"id": "s2"}})
-        if req.url.path == "/api/v1/pages/spaces/space-1/docs" and req.method == "POST":
+        if req.url.path == "/api/v1/spaces/space-1/pages/docs" and req.method == "POST":
             return httpx.Response(
                 201,
                 json={
@@ -110,8 +110,8 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
         if (
             req.url.path
             in {
-                "/api/v1/pages/spaces/space-1/search",
-                "/api/v1/pages/spaces/personal/search",
+                "/api/v1/spaces/space-1/pages/search",
+                "/api/v1/spaces/personal-space-1/pages/search",
             }
             and req.method == "POST"
         ):
@@ -127,7 +127,7 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
                     ]
                 },
             )
-        if req.url.path == "/api/v1/pages/docs/page-1/files" and req.method == "GET":
+        if req.url.path == "/api/v1/spaces/space-1/pages/docs/page-1/files" and req.method == "GET":
             return httpx.Response(
                 200,
                 json={
@@ -231,8 +231,10 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
         assert len(records) == 1
         assert records[0].entity_id == "page-created-1"
         assert records[0].undo_method == "DELETE"
-        assert records[0].undo_path == "/api/v1/pages/docs/page-created-1"
-        assert editor_page_route("page-created-1") == "/api/v1/pages/docs/page-created-1"
+        assert records[0].undo_path == "/api/v1/spaces/space-1/pages/docs/page-created-1"
+        assert editor_page_route("space-1", "page-created-1") == (
+            "/api/v1/spaces/space-1/pages/docs/page-created-1"
+        )
 
         tool_val = await handle_validate_citations(runtime, EmptyArgs())
         assert tool_val.status == "ok"
@@ -244,11 +246,11 @@ async def test_http_editor_gateway_canonical_backend_routes() -> None:
         assert any("Undefined control sequence" in e["message"] for e in tool_lint.data["errors"])
 
     called_paths = [p for _, p, _, _ in seen]
-    assert "/api/v1/pages/spaces/space-1/citations" in called_paths
+    assert "/api/v1/spaces/space-1/pages/citations" in called_paths
     assert not any("/citations/search" in p for p in called_paths)
     assert not any("/citations/validate" in p for p in called_paths)
     assert not any("/diagnostics/" in p for p in called_paths)
-    assert ("POST", "/api/v1/pages/spaces/space-1/docs") in [(m, p) for m, p, _, _ in seen]
+    assert ("POST", "/api/v1/spaces/space-1/pages/docs") in [(m, p) for m, p, _, _ in seen]
 
 
 @pytest.mark.asyncio
@@ -274,12 +276,12 @@ async def test_http_editor_gateway_get_symbols_requires_space_id() -> None:
             await gw.get_symbols(EditorScope(page_id="page-1", space_id=""))
 
     assert seen == [
-        ("GET", "/api/v1/pages/spaces/space-1/structure/symbols", {"pageId": "page-1"}),
+        ("GET", "/api/v1/spaces/space-1/pages/structure/symbols", {"pageId": "page-1"}),
     ]
 
 
 @pytest.mark.asyncio
-async def test_http_editor_gateway_search_pages_routes_space_and_personal_sentinel() -> None:
+async def test_http_editor_gateway_search_pages_requires_canonical_space_id() -> None:
     seen: list[tuple[str, str, dict[str, Any]]] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -309,15 +311,11 @@ async def test_http_editor_gateway_search_pages_routes_space_and_personal_sentin
             query="Intro",
             file_ids=("doc-1",),
         )
-        hits_personal = await gw.search_pages(
-            EditorScope(page_id="page-99", space_id=""),
-            query="Intro",
-        )
+        with pytest.raises(EditorGatewayError, match="canonical|space_id"):
+            await gw.search_pages(EditorScope(page_id="page-99", space_id=""), query="Intro")
 
     assert len(hits_space) == 1 and hits_space[0].line == 2
-    assert len(hits_personal) == 1 and hits_personal[0].file_path == "main.tex"
-    assert seen[0][0:2] == ("POST", "/api/v1/pages/spaces/space-1/search")
+    assert seen[0][0:2] == ("POST", "/api/v1/spaces/space-1/pages/search")
     assert seen[0][2]["pageId"] == "page-1"
     assert seen[0][2]["fileIds"] == ["doc-1"]
-    assert seen[1][0:2] == ("POST", "/api/v1/pages/spaces/personal/search")
-    assert seen[1][2]["pageId"] == "page-99"
+    assert len(seen) == 1

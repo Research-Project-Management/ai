@@ -9,14 +9,14 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 from langgraph.checkpoint.memory import MemorySaver
 from pydantic import SecretStr, ValidationError
 
-from ai.orchestrator.context.compaction import (
+from ai.orchestrator.context.budget import (
+    SlidingWindowContextPolicy,
+    resolve_turn_budget,
+)
+from ai.orchestrator.context.history.compact import (
     RollingSummaryCompactor,
     find_safe_cut_index,
     is_context_overflow_error,
-)
-from ai.orchestrator.context.policy import (
-    SlidingWindowContextPolicy,
-    resolve_turn_budget,
 )
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -35,7 +35,10 @@ from ai.shared.workflow.turn import build_turn_tail
 
 class _FakeLLM:
     def __init__(
-        self, reply: str = "Summary: user wants LaTeX intro.", *, fail: bool = False
+        self,
+        reply: str = '{"text":"User wants a LaTeX introduction.","goals":["write intro"],"decisions":[],"constraints":[],"completed_actions":[],"pending_actions":[],"open_questions":[],"source_refs":[],"entities":[]}',
+        *,
+        fail: bool = False,
     ) -> None:
         self._reply = reply
         self._fail = fail
@@ -104,16 +107,18 @@ async def test_compactor_shadows_old_turns_and_fails_soft_on_error() -> None:
     ]
     cfg = CompactionConfig(trigger_messages=6, keep_recent_messages=2)
 
-    ok_llm = _FakeLLM("- Goal: benchmark Flux compaction.")
+    ok_llm = _FakeLLM(
+        '{"text":"Goal: benchmark Flux compaction.","goals":["benchmark Flux compaction"],"decisions":[],"constraints":[],"completed_actions":[],"pending_actions":[],"open_questions":[],"source_refs":[],"entities":[]}'
+    )
     compactor = RollingSummaryCompactor(ok_llm, config=cfg)
-    summary = await compactor.compact(msgs, existing=None, config={})
-    assert summary is not None
-    assert summary.compacted_count == 6
-    assert "benchmark Flux compaction" in summary.text
+    result = await compactor.compact(msgs, existing=None, config={})
+    assert result.summary is not None
+    assert result.summary.compacted_count == 6
+    assert "benchmark Flux compaction" in result.summary.text
 
     # Context policy projects summary + unshadowed tail without mutating original messages
     policy = SlidingWindowContextPolicy(max_messages=6, max_chars=12_000)
-    projected = policy.select_messages(msgs, summary=summary)
+    projected = policy.select_messages(msgs, summary=result.summary)
     assert len(projected) == 3  # 1 summary SystemMessage + 2 recent messages
     assert "benchmark Flux compaction" in str(projected[0].content)
     assert projected[1].content == "user turn 6"
@@ -122,7 +127,26 @@ async def test_compactor_shadows_old_turns_and_fails_soft_on_error() -> None:
 
     # Summarizer failure is fail-soft
     broken = RollingSummaryCompactor(_FakeLLM(fail=True), config=cfg)
-    assert await broken.compact(msgs, existing=None, config={}) is None
+    assert (await broken.compact(msgs, existing=None, config={})).summary is None
+
+
+@pytest.mark.asyncio
+async def test_compactor_rejects_unstructured_summary_output() -> None:
+    msgs: list[BaseMessage] = [
+        HumanMessage(content="goal"),
+        AIMessage(content="answer"),
+        HumanMessage(content="follow up"),
+        AIMessage(content="response"),
+    ]
+    compactor = RollingSummaryCompactor(
+        _FakeLLM("free-form prose is not the summary contract"),
+        config=CompactionConfig(trigger_messages=4, keep_recent_messages=2),
+    )
+
+    result = await compactor.compact(msgs, existing=None, config={})
+
+    assert result.summary is None
+    assert result.compacted is False
 
 
 def test_build_turn_tail_includes_session_summary_for_specialists() -> None:
@@ -142,7 +166,9 @@ def test_build_turn_tail_includes_session_summary_for_specialists() -> None:
 @pytest.mark.asyncio
 async def test_multi_turn_graph_compacts_and_rewinds_cleanly() -> None:
     chat_llm = _FakeLLM("assistant reply")
-    summary_llm = _FakeLLM("- User asked about Flux session design.")
+    summary_llm = _FakeLLM(
+        '{"text":"User asked about Flux session design.","goals":["design Flux session"],"decisions":[],"constraints":[],"completed_actions":[],"pending_actions":[],"open_questions":[],"source_refs":[],"entities":[]}'
+    )
     compactor = RollingSummaryCompactor(
         summary_llm,
         config=CompactionConfig(trigger_messages=5, keep_recent_messages=2),
@@ -153,7 +179,13 @@ async def test_multi_turn_graph_compacts_and_rewinds_cleanly() -> None:
         compactor=compactor,
         checkpointer=MemorySaver(),
     )
-    cfg = {"configurable": {"thread_id": "chat-compact-1", "space_id": "space-1"}}
+    cfg = {
+        "configurable": {
+            "thread_id": "chat-compact-1",
+            "space_id": "space-1",
+            "space_type": "personal",
+        }
+    }
 
     # Turns 1 & 2 -> below compaction threshold (4 messages total after turn 2)
     await graph.ainvoke(
@@ -217,7 +249,9 @@ async def test_token_trigger_compaction_and_overflow_recovery_retry() -> None:
     assert not is_context_overflow_error(RuntimeError("rate limit exceeded"))
 
     # Token-triggered compaction fires before message/char thresholds
-    summary_llm = _FakeLLM("- Condensed earlier discussion.")
+    summary_llm = _FakeLLM(
+        '{"text":"Condensed earlier discussion.","goals":[],"decisions":[],"constraints":[],"completed_actions":[],"pending_actions":[],"open_questions":[],"source_refs":[],"entities":[]}'
+    )
     compactor = RollingSummaryCompactor(
         summary_llm,
         config=CompactionConfig(
@@ -234,8 +268,8 @@ async def test_token_trigger_compaction_and_overflow_recovery_retry() -> None:
         AIMessage(content="d" * 350),
     ]
     tok_summary = await compactor.compact(long_msgs, existing=None, config={})
-    assert tok_summary is not None
-    assert tok_summary.compacted_count == 2
+    assert tok_summary.summary is not None
+    assert tok_summary.summary.compacted_count == 2
 
     # End-to-end overflow recovery in direct_respond: fails once with context_length_exceeded,
     # forces compaction, retries once with compacted summary, and succeeds.
@@ -252,7 +286,9 @@ async def test_token_trigger_compaction_and_overflow_recovery_retry() -> None:
 
     overflow_llm = _OverflowOnceLLM()
     high_threshold_compactor = RollingSummaryCompactor(
-        _FakeLLM("- Forced recovery summary."),
+        _FakeLLM(
+            '{"text":"Forced recovery summary.","goals":[],"decisions":[],"constraints":[],"completed_actions":[],"pending_actions":[],"open_questions":[],"source_refs":[],"entities":[]}'
+        ),
         config=CompactionConfig(trigger_messages=50, trigger_chars=100_000, keep_recent_messages=4),
     )
     graph = build_root_graph(
@@ -261,7 +297,13 @@ async def test_token_trigger_compaction_and_overflow_recovery_retry() -> None:
         compactor=high_threshold_compactor,
         checkpointer=MemorySaver(),
     )
-    cfg = {"configurable": {"thread_id": "chat-overflow-1", "space_id": "space-1"}}
+    cfg = {
+        "configurable": {
+            "thread_id": "chat-overflow-1",
+            "space_id": "space-1",
+            "space_type": "personal",
+        }
+    }
     result = await graph.ainvoke(
         {
             "messages": [

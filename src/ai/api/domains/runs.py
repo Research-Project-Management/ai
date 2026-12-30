@@ -56,6 +56,7 @@ class RunAcceptedResponse(BaseModel):
     run_id: str
     chat_id: str
     space_id: str
+    space_type: str
     trace_id: str
     status: str = "running"
 
@@ -96,6 +97,7 @@ async def _dedup_or_launch(
                 run_id=existing_run_id,
                 chat_id=chat_id,
                 space_id=space_id,
+                space_type=payload.space_type,
                 trace_id=(x_trace_id or "").strip(),
                 status=run_status,
             )
@@ -118,10 +120,48 @@ async def _dedup_or_launch(
         response.headers[k] = v
 
     space = prepared.space
+    run_id = uuid4().hex
+    if req_key is not None:
+        try:
+            claimed = await container.stream_hub.claim_request_run(
+                space.space_id, space.chat_id, req_key, run_id
+            )
+        except StreamUnavailableError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "error": "idempotency_unavailable",
+                    "message": "Idempotency store is temporarily unavailable. Please retry.",
+                },
+            ) from exc
+        if not claimed:
+            existing_run_id = await container.stream_hub.get_request_run(
+                space.space_id, space.chat_id, req_key
+            )
+            if existing_run_id is None:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail={
+                        "error": "idempotency_race",
+                        "message": "Could not resolve the idempotent run claim. Please retry.",
+                    },
+                )
+            existing_state = await container.stream_hub.status(space.space_id, space.chat_id)
+            return RunAcceptedResponse(
+                run_id=existing_run_id,
+                chat_id=space.chat_id,
+                space_id=space.space_id,
+                space_type=space.space_type,
+                trace_id=space.trace_id,
+                status=(
+                    existing_state.status
+                    if existing_state is not None and existing_state.run_id == existing_run_id
+                    else "running"
+                ),
+            )
     if prepared.command_reply is not None:
         lease = await acquire_thread_lease(container, space, stateless=prepared.stateless)
         try:
-            run_id = uuid4().hex
             try:
                 await container.stream_hub.start_run(space.space_id, space.chat_id, run_id)
             except StreamUnavailableError as exc:
@@ -139,14 +179,11 @@ async def _dedup_or_launch(
             await container.stream_hub.close(
                 space.space_id, space.chat_id, run_id, status="completed"
             )
-            if req_key is not None:
-                await container.stream_hub.bind_request_run(
-                    space.space_id, space.chat_id, req_key, run_id
-                )
             return RunAcceptedResponse(
                 run_id=run_id,
                 chat_id=space.chat_id,
                 space_id=space.space_id,
+                space_type=space.space_type,
                 trace_id=space.trace_id,
                 status="completed",
             )
@@ -161,12 +198,11 @@ async def _dedup_or_launch(
         token_budget=token_budget,
         mutation_journal=mutation_journal,
     )
-    if req_key is not None:
-        await container.stream_hub.bind_request_run(space.space_id, space.chat_id, req_key, run_id)
     return RunAcceptedResponse(
         run_id=run_id,
         chat_id=space.chat_id,
         space_id=space.space_id,
+        space_type=space.space_type,
         trace_id=space.trace_id,
     )
 

@@ -8,7 +8,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai.orchestrator.context.context_planner import ContextPlanner, default_context_plan
+from ai.orchestrator.context.planner import ContextPlanner, default_context_plan
 from ai.shared.contracts.control_plane import ContextPlanningMode
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.workflow.context_plan import ContextPlan
@@ -46,7 +46,7 @@ async def plan_request_context(
         return None
 
     available_keys: Sequence[str] = tuple((context or {}).keys())
-    intent_hint = envelope.request_context.get("intent_hint")
+    intent_hint = (context or {}).get("intent_hint")
     if isinstance(intent_hint, str) and intent_hint.strip().lower() in _DIRECT_INTENTS:
         return default_context_plan(available_keys=available_keys)
     if mode == "default" or planner is None:
