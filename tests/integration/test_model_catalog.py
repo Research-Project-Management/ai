@@ -29,6 +29,7 @@ from ai.shared.llm.catalog import (
 )
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.override import parse_llm_override
+from ai.shared.llm.pool_router import clear_unhealthy_models, mark_model_unhealthy
 
 
 def _stub_llm() -> ChatRunnable:
@@ -134,6 +135,20 @@ def test_catalog_env_override_caches_per_raw_value_and_fails_open(
 
     monkeypatch.setenv("LLM_MODEL_CATALOG_JSON", "{invalid json")
     assert [m.id for m in list_model_catalog()] == [entry.id for entry in DEFAULT_CATALOG]
+
+
+def test_models_endpoint_keeps_only_auto_when_all_selectable_models_are_unhealthy() -> None:
+    app = create_app(settings=_test_settings(), default_llm=_stub_llm())
+    try:
+        for entry in DEFAULT_CATALOG:
+            if entry.id != "auto":
+                mark_model_unhealthy(entry.id, ttl_seconds=60.0)
+        with TestClient(app) as client:
+            res = client.get("/models", headers={"X-Internal-Key": "catalog-test-key"})
+        assert res.status_code == 200
+        assert [model["id"] for model in res.json()["models"]] == ["auto"]
+    finally:
+        clear_unhealthy_models()
 
 
 def test_catalog_pricing_estimate_requires_explicit_prices(monkeypatch: pytest.MonkeyPatch) -> None:

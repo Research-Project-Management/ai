@@ -1,0 +1,91 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/rag_grounded_v1.jsonl",
+    "corpus": "evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "space_id": "rag-eval-afefe2ab9947",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 45158.84,
+    "indexed": [
+      {
+        "space_id": "rag-eval-afefe2ab9947",
+        "source_type": "paper",
+        "source_id": "paper-attention",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-afefe2ab9947",
+        "source_type": "paper",
+        "source_id": "paper-resnet",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-afefe2ab9947",
+        "source_type": "paper",
+        "source_id": "paper-rag",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-afefe2ab9947",
+        "source_type": "policy",
+        "source_id": "policy-research",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-afefe2ab9947",
+        "source_type": "report",
+        "source_id": "report-evaluation",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-afefe2ab9947",
+        "source_type": "note",
+        "source_id": "note-conflict",
+        "chunks_indexed": 1
+      }
+    ]
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "grounded_007",
+      "suite": "grounded_answer",
+      "passed": false,
+      "reasons": [
+        "missing_evidence:report-evaluation"
+      ],
+      "http_status": 200,
+      "latency_ms": 45158.84,
+      "content": "Theo tài liệu, note nội bộ chỉ là ghi chú thử nghiệm sơ bộ, không có mã định danh tập dữ liệu và chưa được xác minh, nên không được tự động ghi đè báo cáo đánh giá đã có phiên bản [[cite:1]].",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "note-conflict",
+          "evidence_id": "note-conflict@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:cd39edb1eca64bca47d90fcd602c82cb2c7d557b8994d3c3123a5aaa8fa26493",
+          "ingestion_version": "94c04a0ab2024906bf9a739789ef9930",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Conflicting Experimental Note",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Conflicting Experimental Note]\nAn internal pilot note reports that the prototype used 12 layers and achieved 91 percent accuracy. The note is preliminary, has no dataset identifier, and must not override the versioned evaluation report without verification."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3153,
+        "output_tokens": 2870,
+        "total_tokens": 6023,
+        "cached_tokens": 0,
+        "latency_ms": 45056.74
+      },
+      "error": null
+    }
+  ]
+}

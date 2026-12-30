@@ -172,6 +172,13 @@ def build_grounded_answer_prompt() -> str:
                 "citations; if a fact is absent, state clearly what is supported and what is missing."
             ),
             (
+                "Multi-source comparison and conflict: when the question compares, reconciles, "
+                "or asks why one source must not override another, explicitly distinguish every "
+                "relevant source present in Evidence and cite each source immediately after the "
+                "claim it supports. Do not answer such a question from only the strongest-ranked "
+                "passage when another supplied source is part of the comparison."
+            ),
+            (
                 "Grounded Planning & Breakdown: When asked to plan, divide work, or design "
                 "milestones from papers, do NOT refuse merely for lacking a literal task table. "
                 "Extract concrete modules, methods, datasets, and experiments (citing [[cite:K]]), "

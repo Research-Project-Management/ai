@@ -1,0 +1,186 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/rag_grounded_v1.jsonl",
+    "corpus": "evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "space_id": "rag-eval-0880dca8ee54",
+    "target": "http://127.0.0.1:18420",
+    "cases": 4,
+    "passed": 3,
+    "pass_rate": 0.75,
+    "avg_latency_ms": 35673.56,
+    "indexed": [
+      {
+        "space_id": "rag-eval-0880dca8ee54",
+        "source_type": "paper",
+        "source_id": "paper-attention",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-0880dca8ee54",
+        "source_type": "paper",
+        "source_id": "paper-resnet",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-0880dca8ee54",
+        "source_type": "paper",
+        "source_id": "paper-rag",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-0880dca8ee54",
+        "source_type": "policy",
+        "source_id": "policy-research",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-0880dca8ee54",
+        "source_type": "report",
+        "source_id": "report-evaluation",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-0880dca8ee54",
+        "source_type": "note",
+        "source_id": "note-conflict",
+        "chunks_indexed": 1
+      }
+    ]
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "grounded_001",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 24699.12,
+      "content": "Transformer dùng cơ chế **attention** thay cho recurrence và convolution [[cite:1]].",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-attention",
+          "evidence_id": "paper-attention@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:aee870469f2b52b70bc350051a58cb5e1d25b11f7349dd3bc409f52b5c0b1016",
+          "ingestion_version": "fa52f5f6dc82413db49413cfa8b11479",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Attention Is All You Need",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Attention Is All You Need]\nThe Transformer architecture uses attention mechanisms without recurrence or convolution. Self-attention connects each position to every other position in a sequence."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3078,
+        "output_tokens": 701,
+        "total_tokens": 3779,
+        "cached_tokens": 0,
+        "latency_ms": 24545.43
+      },
+      "error": null
+    },
+    {
+      "index": 2,
+      "task_id": "grounded_002",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 28923.44,
+      "content": "Multi-head attention chiếu queries, keys và values vào nhiều không gian biểu diễn con khác nhau, sau đó kết hợp các kết quả lại [[cite:1]].",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-attention",
+          "evidence_id": "paper-attention@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:aee870469f2b52b70bc350051a58cb5e1d25b11f7349dd3bc409f52b5c0b1016",
+          "ingestion_version": "fa52f5f6dc82413db49413cfa8b11479",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Attention Is All You Need",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Attention Is All You Need]\nThe Transformer architecture uses attention mechanisms without recurrence or convolution. Self-attention connects each position to every other position in a sequence."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3090,
+        "output_tokens": 912,
+        "total_tokens": 4002,
+        "cached_tokens": 0,
+        "latency_ms": 28720.63
+      },
+      "error": null
+    },
+    {
+      "index": 3,
+      "task_id": "grounded_003",
+      "suite": "grounded_answer",
+      "passed": false,
+      "reasons": [
+        "missing_citations",
+        "missing_evidence:paper-resnet"
+      ],
+      "http_status": 200,
+      "latency_ms": 56259.24,
+      "content": "Kết luận: Chưa đủ bằng chứng để trả lời chắc chắn.",
+      "citations": [],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3128,
+        "output_tokens": 2734,
+        "total_tokens": 5862,
+        "cached_tokens": 0,
+        "latency_ms": 56002.02
+      },
+      "error": null
+    },
+    {
+      "index": 4,
+      "task_id": "grounded_004",
+      "suite": "grounded_answer",
+      "passed": true,
+      "reasons": [],
+      "http_status": 200,
+      "latency_ms": 32812.43,
+      "content": "RAG kết hợp một bộ sinh có tham số (parametric generator) với một bộ nhớ phi tham số (non-parametric memory) được truy cập bởi một bộ truy xuất (retriever) [[cite:1]]. Bộ truy xuất cung cấp các đoạn văn cho bộ sinh để sử dụng tri thức bên…",
+      "citations": [
+        {
+          "index": 1,
+          "source_id": "paper-rag",
+          "evidence_id": "paper-rag@current:0",
+          "source_version": null,
+          "source_revision": null,
+          "content_hash": "sha256:aa7e9461a499b5db5caffeb8cfbb4d3a7eff3c409400c69891a589f7b96acc44",
+          "ingestion_version": "7a7e6d92e1d44f15b5f641bec43963f9",
+          "locator": "chunk:0",
+          "evidence_type": "text",
+          "extraction_quality": null,
+          "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "url": null,
+          "page": null,
+          "snippet": "[Document: Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks]\nRetrieval-Augmented Generation combines a parametric generator with a non-parametric memory accessed by a retriever."
+        }
+      ],
+      "route": "rag_agent",
+      "usage": {
+        "input_tokens": 3132,
+        "output_tokens": 1031,
+        "total_tokens": 4163,
+        "cached_tokens": 0,
+        "latency_ms": 32011.82
+      },
+      "error": null
+    }
+  ]
+}

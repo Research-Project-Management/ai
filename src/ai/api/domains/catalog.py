@@ -40,5 +40,12 @@ async def list_agents(
 async def list_models() -> ModelListResponse:
     """Return the platform-approved LLM Model Catalog whitelist, hiding unhealthy models."""
     catalog = list_model_catalog()
-    healthy = [m for m in catalog if m.id == "auto" or not is_model_unhealthy(m.id)]
-    return ModelListResponse(models=healthy or catalog)
+    healthy = [
+        model
+        for model in catalog
+        if model.user_selectable and (model.id == "auto" or not is_model_unhealthy(model.id))
+    ]
+    # Never re-expose a known unhealthy provider just because every selectable
+    # model is degraded. Auto is the only safe public fallback.
+    auto = next((model for model in catalog if model.id == "auto"), None)
+    return ModelListResponse(models=healthy or ([auto] if auto else []))

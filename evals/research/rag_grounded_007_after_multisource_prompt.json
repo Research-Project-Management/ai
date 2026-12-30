@@ -1,0 +1,68 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/rag_grounded_v1.jsonl",
+    "corpus": "evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "space_id": "rag-eval-f440a3cf44bb",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 180006.2,
+    "indexed": [
+      {
+        "space_id": "rag-eval-f440a3cf44bb",
+        "source_type": "paper",
+        "source_id": "paper-attention",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-f440a3cf44bb",
+        "source_type": "paper",
+        "source_id": "paper-resnet",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-f440a3cf44bb",
+        "source_type": "paper",
+        "source_id": "paper-rag",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-f440a3cf44bb",
+        "source_type": "policy",
+        "source_id": "policy-research",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-f440a3cf44bb",
+        "source_type": "report",
+        "source_id": "report-evaluation",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-f440a3cf44bb",
+        "source_type": "note",
+        "source_id": "note-conflict",
+        "chunks_indexed": 1
+      }
+    ]
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "grounded_007",
+      "suite": "grounded_answer",
+      "passed": false,
+      "reasons": [
+        "ReadTimeout: "
+      ],
+      "http_status": null,
+      "latency_ms": 180006.2,
+      "content": "",
+      "citations": [],
+      "route": null,
+      "usage": {},
+      "error": "ReadTimeout: "
+    }
+  ]
+}

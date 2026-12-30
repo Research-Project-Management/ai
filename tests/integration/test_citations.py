@@ -169,6 +169,9 @@ def test_all_synthesis_prompts_enforce_canonical_cites_and_no_leak() -> None:
         assert "[[cite:N]]" in prompt
         assert "Never mention internal passage, chunk, or reference numbers" in prompt
 
+    assert "Multi-source comparison and conflict" in rag_prompt
+    assert "cite each source immediately" in rag_prompt
+
     evidence = format_evidence_block(
         query="Summarize",
         passages_repacked=[

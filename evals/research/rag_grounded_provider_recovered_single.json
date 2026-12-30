@@ -1,0 +1,68 @@
+{
+  "summary": {
+    "dataset": "evals/datasets/fixtures/rag_grounded_v1.jsonl",
+    "corpus": "evals/datasets/fixtures/rag_grounded_corpus_v1.jsonl",
+    "space_id": "rag-eval-49bdad111473",
+    "target": "http://127.0.0.1:18420",
+    "cases": 1,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "avg_latency_ms": 6451.06,
+    "indexed": [
+      {
+        "space_id": "rag-eval-49bdad111473",
+        "source_type": "paper",
+        "source_id": "paper-attention",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-49bdad111473",
+        "source_type": "paper",
+        "source_id": "paper-resnet",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-49bdad111473",
+        "source_type": "paper",
+        "source_id": "paper-rag",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-49bdad111473",
+        "source_type": "policy",
+        "source_id": "policy-research",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-49bdad111473",
+        "source_type": "report",
+        "source_id": "report-evaluation",
+        "chunks_indexed": 1
+      },
+      {
+        "space_id": "rag-eval-49bdad111473",
+        "source_type": "note",
+        "source_id": "note-conflict",
+        "chunks_indexed": 1
+      }
+    ]
+  },
+  "results": [
+    {
+      "index": 1,
+      "task_id": "grounded_001",
+      "suite": "grounded_answer",
+      "passed": false,
+      "reasons": [
+        "{'error': 'lease_unavailable', 'message': 'Thread coordination store is temporarily unavailable. Please retry.'}"
+      ],
+      "http_status": 503,
+      "latency_ms": 6451.06,
+      "content": "",
+      "citations": [],
+      "route": null,
+      "usage": {},
+      "error": "{'error': 'lease_unavailable', 'message': 'Thread coordination store is temporarily unavailable. Please retry.'}"
+    }
+  ]
+}
