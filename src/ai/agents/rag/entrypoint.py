@@ -215,8 +215,8 @@ def build_rag_agent_definition(
             "query_prepared": bool(state.get("planner_delegated")),
             "attempt": 0,
         }
+        workflow_timeout = cfg.timeout_seconds
         try:
-            workflow_timeout = cfg.timeout_seconds
             parent_remaining = remaining_seconds(run_config)
             if parent_remaining is not None:
                 workflow_timeout = min(workflow_timeout, parent_remaining)
