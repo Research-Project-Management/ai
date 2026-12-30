@@ -62,9 +62,10 @@ class ProjectApplication:
         space_id = str(state.get("space_id") or raw_ctx.get("space_id") or "").strip()
         space_type = str(state.get("space_type") or raw_ctx.get("space_type") or "").strip().lower()
         user_id = str(state.get("user_id") or raw_ctx.get("user_id") or "").strip()
-        space_id = space_id or None
 
         runtime = self.build_runtime(state)
+        space_id = space_id or None
+
         projects = runtime.projects
         if not projects:
             try:
@@ -73,6 +74,25 @@ class ProjectApplication:
                 logger.warning("project_agent hydration failed to list projects: %s", exc)
                 projects = []
             runtime.projects = projects
+
+        if space_id and not projects:
+            logger.warning(
+                "project_agent cannot verify Space '%s' without project mapping; failing closed",
+                space_id,
+            )
+            space_id = None
+
+        if space_id:
+            legacy_project = next((p for p in projects if p.id == space_id), None)
+            if legacy_project is not None:
+                if legacy_project.space_id.strip():
+                    space_id = legacy_project.space_id.strip()
+                else:
+                    logger.warning(
+                        "project_agent project %s has no canonical space_id mapping",
+                        space_id,
+                    )
+                    space_id = None
 
         active_project: ProjectSummary | None = None
         states: list[WorkflowState] = []

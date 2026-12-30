@@ -15,6 +15,7 @@ from ai.shared.contracts.stream import (
     RunStreamState,
     StreamCursorExpiredError,
     StreamEnvelope,
+    StreamUnavailableError,
 )
 
 
@@ -39,9 +40,21 @@ class MemoryStreamHub:
         self._channels: OrderedDict[tuple[str, str], _MemoryChannel] = OrderedDict()
         self._request_runs: OrderedDict[tuple[str, str, str], str] = OrderedDict()
 
-    def _evict_if_needed(self) -> None:
+    async def _evict_if_needed(self) -> None:
+        """Evict only settled channels and wake their subscribers before removal."""
         while len(self._channels) > self._max_channels:
-            self._channels.popitem(last=False)
+            victim_key = next(
+                (key for key, channel in self._channels.items() if channel.closed),
+                None,
+            )
+            if victim_key is None:
+                # Active channels are bounded by the run bulkhead; retaining them is
+                # safer than orphaning a live SSE subscriber.
+                return
+            victim = self._channels.pop(victim_key)
+            async with victim.cond:
+                victim.closed = True
+                victim.cond.notify_all()
 
     async def start_run(self, space_id: str, chat_id: str, run_id: str) -> None:
         key = (space_id, chat_id)
@@ -52,7 +65,7 @@ class MemoryStreamHub:
                 prev.cond.notify_all()
         self._channels[key] = _MemoryChannel(run_id=run_id, events=deque(maxlen=self._max_events))
         self._channels.move_to_end(key)
-        self._evict_if_needed()
+        await self._evict_if_needed()
 
     async def publish(
         self,
@@ -64,11 +77,17 @@ class MemoryStreamHub:
     ) -> StreamEnvelope:
         key = (space_id, chat_id)
         ch = self._channels.get(key)
-        if ch is None or ch.run_id != run_id:
+        if ch is not None and ch.run_id != run_id:
+            raise StreamUnavailableError(
+                f"Run '{run_id}' no longer owns stream ({space_id}, {chat_id})."
+            )
+        if ch is not None and ch.closed:
+            raise StreamUnavailableError(f"Run '{run_id}' stream is already closed.")
+        if ch is None:
             ch = _MemoryChannel(run_id=run_id, events=deque(maxlen=self._max_events))
             self._channels[key] = ch
             self._channels.move_to_end(key)
-            self._evict_if_needed()
+            await self._evict_if_needed()
 
         async with ch.cond:
             next_seq = (ch.events[-1].seq + 1) if ch.events else 1

@@ -83,7 +83,20 @@ async def handle_delete_work_item(
     runtime: ProjectToolRuntime, args: DeleteWorkItemArgs
 ) -> ProjectToolResult:
     if args.mode == "archive":
-        item = await runtime.gateway.work_items.archive_work_item(args.work_item_id)
+        item_before = await runtime.gateway.work_items.get_work_item(args.work_item_id)
+        space_id = item_before.space_id.strip()
+        if not space_id:
+            return ProjectToolResult(
+                tool="delete_work_item",
+                status="error",
+                error=f"Work item '{args.work_item_id}' has no canonical space_id.",
+            )
+        project_id, project_err = await runtime.resolve_project_id(space_id)
+        if project_err or not project_id:
+            return ProjectToolResult(tool="delete_work_item", status="error", error=project_err)
+        item = await runtime.gateway.work_items.archive_work_item(
+            args.work_item_id, project_id=project_id
+        )
         if item.space_id.strip():
             record_turn_mutation(
                 MutationRecord(
@@ -95,7 +108,7 @@ async def handle_delete_work_item(
                     space_id=item.space_id,
                     label=item.title or args.work_item_id,
                     undo_method="POST",
-                    undo_path=(f"/api/v1/projects/{encode_seg(item.space_id)}/archives/restore"),
+                    undo_path=(f"/api/v1/projects/{encode_seg(project_id)}/archives/restore"),
                     undo_body={"workItemIds": [args.work_item_id]},
                 )
             )

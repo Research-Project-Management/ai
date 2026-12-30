@@ -100,7 +100,8 @@ def _parse_work_item(item: dict[str, Any]) -> WorkItemSummary:
         identifier=str(item.get("identifier") or "").strip(),
         title=str(item.get("title") or "").strip(),
         description=str(item.get("description") or item.get("content") or "").strip()[:1000],
-        space_id=str(item.get("spaceId") or project_obj.get("id") or ""),
+        # `project.id` is a CRUD identifier, never a fallback Space scope.
+        space_id=str(item.get("spaceId") or ""),
         project_name=str(project_obj.get("name") or "").strip(),
         column_id=col_id,
         state_name=str(state_obj.get("name") or item.get("stateName") or "").strip(),
@@ -335,18 +336,18 @@ class WorkItemsClient:
         self,
         work_item_id: str,
         *,
-        space_id: str | None = None,
+        project_id: str | None = None,
     ) -> WorkItemSummary:
         existing = await self.get_work_item(work_item_id)
-        target_space_id = (space_id or existing.space_id).strip()
-        if not target_space_id:
+        target_project_id = (project_id or "").strip()
+        if not target_project_id:
             raise ProjectGatewayError(
                 400,
-                f"Cannot archive work item '{work_item_id}' without a resolved space_id",
+                f"Cannot archive work item '{work_item_id}' without a resolved project_id",
             )
         await self._transport.request(
             "POST",
-            f"/api/v1/projects/{encode_seg(target_space_id)}/archives",
+            f"/api/v1/projects/{encode_seg(target_project_id)}/archives",
             json_body={"workItemIds": [work_item_id]},
         )
         return existing

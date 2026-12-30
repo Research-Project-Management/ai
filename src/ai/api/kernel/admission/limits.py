@@ -3,7 +3,8 @@
 from fastapi import HTTPException, status
 
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
-from ai.shared.resilience.token_budget import TokenBudget, TokenQuotaStatus
+from ai.shared.contracts.run_control import RunUsage
+from ai.shared.resilience.token_budget import TokenBudget, TokenQuotaStatus, TokenReservation
 
 
 def rate_limit_headers(result: RateLimitResult) -> dict[str, str]:
@@ -99,3 +100,33 @@ async def enforce_space_token_budget(
             headers={"Retry-After": str(retry_after)},
         )
     return quota
+
+
+async def reserve_space_token_budget(
+    scope: str,
+    budget: TokenBudget,
+    estimated_usage: RunUsage,
+    *,
+    scope_label: str = "Space",
+) -> tuple[TokenReservation, TokenQuotaStatus]:
+    """Atomically reserve estimated run usage before admitting an LLM execution."""
+    reservation, quota = await budget.reserve(scope, estimated_usage)
+    if reservation is None or not quota.allowed:
+        retry_after = max(1, quota.reset_after_seconds)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "error": "token_budget_exceeded",
+                "message": f"{scope_label} AI token quota exhausted for this window. Please try again later.",
+                "space_id": scope,
+                "used_tokens": quota.used_tokens,
+                "limit_tokens": quota.limit_tokens,
+                "remaining_tokens": quota.remaining_tokens,
+                "reset_after_seconds": retry_after,
+                "estimated_cost_usd": quota.estimated_cost_usd,
+                "max_cost_usd": quota.max_cost_usd,
+                "remaining_cost_usd": quota.remaining_cost_usd,
+            },
+            headers={"Retry-After": str(retry_after)},
+        )
+    return reservation, quota

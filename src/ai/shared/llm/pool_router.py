@@ -151,7 +151,9 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
             if config.max_concurrent_requests > 0
             else None
         )
-        self._cooldown_until: dict[int, float] = {}
+        # Cooldown identity includes the pool. Slot 0 in the platform pool is
+        # unrelated to slot 0 in a catalog override pool.
+        self._cooldown_until: dict[tuple[str, int], float] = {}
         self._platform_pool: tuple[ChatRunnable, ...] = self._build_rotated_pool(
             platform_runnable,
             explicit_pool=platform_pool,
@@ -169,12 +171,12 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         deadline = time.monotonic() + cooldown_seconds
         for idx, candidate in enumerate(self._platform_pool):
             if candidate is target:
-                self._cooldown_until[idx] = deadline
+                self._cooldown_until[("pool", idx)] = deadline
                 return
-        for pool in self._catalog_pools.values():
+        for catalog_model, pool in self._catalog_pools.items():
             for idx, candidate in enumerate(pool):
                 if candidate is target:
-                    self._cooldown_until[idx] = deadline
+                    self._cooldown_until[(f"catalog:{catalog_model}", idx)] = deadline
                     return
 
     def _on_upstream_error(self, target: ChatRunnable, *, is_rate_limit: bool) -> None:
@@ -295,9 +297,12 @@ class ContextAwareChatRunnable(_MeteredProxyRunnable):
         start_idx = next(self._rr_counter) % pool_size
         for offset in range(pool_size):
             idx = (start_idx + offset) % pool_size
-            if self._cooldown_until.get(idx, 0.0) <= now:
+            if self._cooldown_until.get((pool_tag, idx), 0.0) <= now:
                 return (pool_tag, idx), pool[idx]
-        best_idx = min(range(pool_size), key=lambda i: self._cooldown_until.get(i, 0.0))
+        best_idx = min(
+            range(pool_size),
+            key=lambda i: self._cooldown_until.get((pool_tag, i), 0.0),
+        )
         return (pool_tag, best_idx), pool[best_idx]
 
     @property

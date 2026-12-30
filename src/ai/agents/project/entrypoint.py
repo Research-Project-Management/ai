@@ -36,7 +36,9 @@ def build_project_agent_definition(
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
-        raw_space = context.get("space_id") or configurable.get("space_id")
+        # The graph configurable scope is authoritative. Request context may
+        # contain a legacy project_id and must never overwrite canonical space_id.
+        raw_space = configurable.get("space_id") or context.get("space_id")
         space_id = (
             str(raw_space).strip() if isinstance(raw_space, str) and raw_space.strip() else None
         )

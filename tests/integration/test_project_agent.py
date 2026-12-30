@@ -159,6 +159,7 @@ class InMemoryFakeProjectGateway:
             ProjectSummary(
                 id="proj-1",
                 name="Flux Core",
+                space_id="space-p1",
                 identifier="FLUX",
                 description="Main research workspace",
                 priority="high",
@@ -189,7 +190,7 @@ class InMemoryFakeProjectGateway:
                 id="wi-1",
                 identifier="FLUX-1",
                 title="Fix LaTeX diff anchor edge case",
-                space_id="proj-1",
+                space_id="space-p1",
                 project_name="Flux Core",
                 column_id="st-prog",
                 state_name="In Progress",
@@ -205,7 +206,7 @@ class InMemoryFakeProjectGateway:
                 id="wi-2",
                 identifier="FLUX-2",
                 title="Write Phase 1 benchmarks",
-                space_id="proj-1",
+                space_id="space-p1",
                 project_name="Flux Core",
                 column_id="st-done",
                 state_name="Done",
@@ -559,9 +560,9 @@ class InMemoryFakeProjectGateway:
         return {"message": "Work item deleted"}
 
     async def archive_work_item(
-        self, work_item_id: str, *, space_id: str | None = None
+        self, work_item_id: str, *, project_id: str | None = None
     ) -> WorkItemSummary:
-        self._record("archive_work_item", work_item_id=work_item_id, space_id=space_id)
+        self._record("archive_work_item", work_item_id=work_item_id, project_id=project_id)
         existing = await self.get_work_item(work_item_id)
         self.archived_ids.append(existing.id)
         archived = existing.model_copy(update={"is_archived": True})
@@ -1030,7 +1031,7 @@ async def test_http_project_gateway_exact_nestjs_routes_and_activity_prefix() ->
         kpis = await gw.analytics.get_project_analytics("p1")
         assert kpis.total_items == 10 and kpis.completion_rate == 0.7
 
-        archived = await gw.work_items.archive_work_item("wi-9")
+        archived = await gw.work_items.archive_work_item("wi-9", project_id="p1")
         assert archived.id == "wi-9" and archived.identifier == "FLUX-9"
 
     paths_seen = [(m, p) for m, p, _ in seen]

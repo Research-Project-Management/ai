@@ -301,7 +301,11 @@ class RedisStreamHub:
                 return None
             state = RunStreamState.model_validate(json.loads(_decode_str(raw)))
             entries = (
-                await await_redis(self._redis.xrange(self._stream_key(space_id, chat_id), "-", "+"))
+                await await_redis(
+                    self._redis.xrange(
+                        self._stream_key(space_id, chat_id), "-", "+", count=1
+                    )
+                )
                 or []
             )
             oldest = next(

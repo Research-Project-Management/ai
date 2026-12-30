@@ -36,6 +36,7 @@ from ai.api.kernel.lifecycle.execution import (
     acquire_run_slots,
     build_run_spec,
     effective_token_budget,
+    release_budget_reservation,
     start_background_run,
 )
 from ai.api.kernel.lifecycle.preparation import prepare_run_input
@@ -119,11 +120,18 @@ async def _build_sync_response(
     result: dict[str, Any],
     started: float,
     token_budget: TokenBudget | None,
+    byok_budget: TokenBudget | None = None,
     mutation_journal: JournalStore | None = None,
     redis_client: Any | None = None,
 ) -> ChatResponse:
     usage = _extract_response_usage(result, started)
-    if token_budget is not None:
+    if token_budget is not None and prepared.budget_reservation is not None:
+        active_budget = effective_token_budget(
+            token_budget, prepared.llm_override, byok_budget
+        )
+        if active_budget is not None:
+            await active_budget.settle(prepared.budget_scope, prepared.budget_reservation, usage)
+    elif token_budget is not None:
         await token_budget.record(prepared.budget_scope, usage)
     artifacts = serialize_artifacts(result.get("artifacts"))
     route = str(result.get("route") or "direct")
@@ -241,7 +249,11 @@ async def _stream_prepared_run(
             headers=_sse_headers(prepared.limit_result),
         )
 
-    lease, permit = await acquire_run_slots(container, prepared.space, stateless=prepared.stateless)
+    try:
+        lease, permit = await acquire_run_slots(container, prepared.space, stateless=prepared.stateless)
+    except BaseException:
+        await release_budget_reservation(prepared, token_budget, container.byok_budget)
+        raise
     try:
         spec = build_run_spec(
             container,
@@ -258,6 +270,7 @@ async def _stream_prepared_run(
         finally:
             if lease is not None:
                 await lease.release()
+        await release_budget_reservation(prepared, token_budget, container.byok_budget)
         raise
 
     async def _ensure_slots_released() -> None:
@@ -267,6 +280,7 @@ async def _stream_prepared_run(
         finally:
             if lease is not None:
                 await lease.release()
+        await release_budget_reservation(prepared, token_budget, container.byok_budget)
 
     return StreamingResponse(
         stream_graph_events(spec),
@@ -298,7 +312,11 @@ async def _invoke_prepared_sync(
             ),
         )
 
-    lease, permit = await acquire_run_slots(container, prepared.space, stateless=prepared.stateless)
+    try:
+        lease, permit = await acquire_run_slots(container, prepared.space, stateless=prepared.stateless)
+    except BaseException:
+        await release_budget_reservation(prepared, token_budget, container.byok_budget)
+        raise
     _apply_headers(response, rate_limit_headers(prepared.limit_result))
     sync_resp: ChatResponse | None = None
     try:
@@ -347,9 +365,8 @@ async def _invoke_prepared_sync(
             prepared=prepared,
             result=result,
             started=started,
-            token_budget=effective_token_budget(
-                token_budget, prepared.llm_override, container.byok_budget
-            ),
+            token_budget=token_budget,
+            byok_budget=container.byok_budget,
             mutation_journal=mutation_journal,
             redis_client=container.cache_redis_client,
         )
@@ -360,6 +377,8 @@ async def _invoke_prepared_sync(
         finally:
             if lease is not None:
                 await lease.release()
+            if sync_resp is None:
+                await release_budget_reservation(prepared, token_budget, container.byok_budget)
         if sync_resp is not None and sync_resp.response.status == "completed":
             schedule_post_turn_compaction(
                 tasks=container.background_tasks,

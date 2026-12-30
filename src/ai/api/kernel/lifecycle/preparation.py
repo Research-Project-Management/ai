@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Literal
 
 from fastapi import HTTPException, Request, status
@@ -15,7 +16,7 @@ from ai.api.kernel.admission.context import (
 )
 from ai.api.kernel.admission.limits import (
     enforce_space_rate_limit,
-    enforce_space_token_budget,
+    reserve_space_token_budget,
 )
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.lifecycle.commands import execute_slash_command
@@ -23,6 +24,7 @@ from ai.api.kernel.lifecycle.execution import (
     PreparedRun,
     acquire_thread_lease,
     budget_scope,
+    effective_token_budget,
 )
 from ai.api.kernel.lifecycle.message_diff import (
     resolve_graph_messages,
@@ -37,7 +39,8 @@ from ai.shared.contracts.input import InputGuard, InputGuardViolation
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.reception import InputEnvelope
-from ai.shared.contracts.run_control import RunCancellationRegistry
+from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
+from ai.shared.contracts.session import estimate_tokens
 from ai.shared.llm.catalog import resolve_catalog_override, resolve_user_model
 from ai.shared.llm.override import LLMOverride, parse_llm_override
 from ai.shared.llm.selection import resolve_model_binding
@@ -81,6 +84,9 @@ def build_chat_graph_input(
     merged_context = dict(payload.context)
     merged_context.pop("llm_override", None)
     merged_context.pop("harness_profile", None)
+    # Scope comes from verified SpaceContext/configurable state. A body field
+    # named `space_id` may be a legacy project_id and is not trusted here.
+    merged_context.pop("space_id", None)
     if space.page_id is not None and "page_id" not in merged_context:
         merged_context["page_id"] = space.page_id
     if space.document_ids and "document_ids" not in merged_context:
@@ -113,6 +119,44 @@ def _is_stateless_chat(payload: ChatRequest) -> bool:
 
 def _select_graph(container: RuntimeContainerPort, *, stateless: bool) -> CompiledStateGraph:
     return container.stateless_root_graph if stateless else container.root_graph
+
+
+def _estimate_run_usage(payload: ChatRequest | ResumeRequest, container: RuntimeContainerPort) -> RunUsage:
+    """Reserve a conservative request envelope before an LLM run starts."""
+    raw_messages = getattr(payload, "messages", ())
+    input_tokens = sum(
+        estimate_tokens(str(getattr(message, "content", ""))) for message in raw_messages
+    )
+    if isinstance(payload, ResumeRequest):
+        input_tokens += estimate_tokens(payload.decision)
+    output_cap = max(
+        256,
+        container.settings.llm.max_tokens,
+        container.settings.llm.reasoning_max_tokens,
+    )
+    return RunUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_cap,
+        total_tokens=input_tokens + output_cap,
+    )
+
+
+async def _reserve_prepared_budget(
+    prepared: PreparedRun,
+    payload: ChatRequest | ResumeRequest,
+    container: RuntimeContainerPort,
+    token_budget: TokenBudget,
+) -> PreparedRun:
+    budget = effective_token_budget(token_budget, prepared.llm_override, container.byok_budget)
+    if budget is None:
+        return prepared
+    reservation, _ = await reserve_space_token_budget(
+        prepared.budget_scope,
+        budget,
+        _estimate_run_usage(payload, container),
+        scope_label="BYOK credential" if prepared.llm_override is not None else "Workspace",
+    )
+    return replace(prepared, budget_reservation=reservation)
 
 
 async def prepare_run_request(
@@ -150,12 +194,6 @@ async def prepare_run_request(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"error": "unsafe_llm_base_url", "message": str(exc)},
         ) from exc
-    active_budget = container.byok_budget if byok_override is not None else token_budget
-    await enforce_space_token_budget(
-        budget_scope(space.space_id, byok_override),
-        active_budget,
-        scope_label="BYOK credential" if byok_override is not None else "Workspace",
-    )
     try:
         resolve_user_model(payload.model_id, role="default")
     except ValueError as exc:
@@ -307,7 +345,7 @@ async def prepare_run_input(
                 # Unknown readiness is fail-closed: RAG must never execute without
                 # an authoritative positive corpus check.
                 graph_input["context"]["corpus_ready"] = None
-        return PreparedRun(
+        prepared = PreparedRun(
             space=space,
             limit_result=limit_result,
             run_config=run_config,
@@ -319,10 +357,11 @@ async def prepare_run_input(
             stateless=is_stateless,
             input_envelope=input_envelope,
         )
+        return await _reserve_prepared_budget(prepared, effective_payload, container, token_budget)
 
     graph = container.root_graph
     await require_pending_interrupt(graph, run_config)
-    return PreparedRun(
+    prepared = PreparedRun(
         space=space,
         limit_result=limit_result,
         run_config=run_config,
@@ -333,6 +372,7 @@ async def prepare_run_input(
         graph_input=Command(resume=payload.decision),
         stateless=False,
     )
+    return await _reserve_prepared_budget(prepared, payload, container, token_budget)
 
 
 __all__ = [

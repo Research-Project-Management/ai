@@ -584,7 +584,7 @@ def test_library_agent_safe_write_runs_directly_under_destructive_policy() -> No
     )
     app = create_app(
         settings=_test_settings(hitl_policy="destructive"),
-        llm=llm,
+        default_llm=llm,
         registry=AgentRegistry([mod.agent_definition]),
     )
     with TestClient(app) as client:
@@ -946,7 +946,7 @@ def test_library_agent_sse_streams_incremental_tokens_and_hides_planner_json() -
     assert res.status_code == 200
     parsed = _parse_sse(res.text)
     deltas = [data["delta"] for name, data in parsed if name == "text.delta"]
-    assert deltas == ["Tìm ", "thấy ", "1 bài."]
+    assert deltas == ["Tìm thấy 1 bài."]
     combined = "".join(deltas)
     assert plan_search_json not in combined
     assert plan_done_json not in combined

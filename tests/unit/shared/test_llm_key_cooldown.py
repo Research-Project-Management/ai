@@ -40,3 +40,20 @@ async def test_key_pool_skips_rate_limited_slot_during_cooldown() -> None:
     assert res2.content == "ok-from-slot1"
     assert res3.content == "ok-from-slot1"
     assert calls == ["slot0", "slot1", "slot1"]
+
+
+def test_catalog_pool_cooldown_does_not_poison_platform_slot() -> None:
+    platform = (RunnableLambda(lambda value: value), RunnableLambda(lambda value: value))
+    catalog = (RunnableLambda(lambda value: value), RunnableLambda(lambda value: value))
+    proxy = ContextAwareChatRunnable(
+        platform[0],
+        config=LLMConfig(),
+        role="execution",
+        platform_pool=platform,
+    )
+    proxy._catalog_pools["model-x"] = catalog
+
+    proxy._on_rate_limit(catalog[0], cooldown_seconds=60)
+
+    _, selected = proxy._select_from_pool(platform, pool_tag="pool")
+    assert selected is platform[0]

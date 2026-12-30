@@ -19,13 +19,14 @@ from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.run_control import (
     LeaseUnavailableError,
     RunCancellationRegistry,
+    RunUsage,
     ThreadBusyError,
     ThreadLease,
 )
 from ai.shared.llm.override import LLMOverride
 from ai.shared.resilience.concurrency import ConcurrencyLimitError, ConcurrencyPermit
 from ai.shared.resilience.mutations import JournalStore
-from ai.shared.resilience.token_budget import TokenBudget
+from ai.shared.resilience.token_budget import TokenBudget, TokenReservation
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +44,7 @@ class PreparedRun:
     stateless: bool
     input_envelope: InputEnvelope | None = None
     command_reply: str | None = None
+    budget_reservation: TokenReservation | None = None
 
 
 def effective_token_budget(
@@ -59,6 +61,23 @@ def budget_scope(space_id: str, override: LLMOverride | None) -> str:
     if override is not None and override.is_byok:
         return f"byok:{override.key_fingerprint()}"
     return space_id
+
+
+async def release_budget_reservation(
+    prepared: PreparedRun,
+    token_budget: TokenBudget,
+    byok_budget: TokenBudget | None,
+) -> None:
+    """Release an admission reservation when a run never reaches graph execution."""
+    if prepared.budget_reservation is None:
+        return
+    budget = effective_token_budget(token_budget, prepared.llm_override, byok_budget)
+    if budget is not None:
+        await budget.settle(
+            prepared.budget_scope,
+            prepared.budget_reservation,
+            RunUsage(),
+        )
 
 
 async def acquire_thread_lease(
@@ -173,6 +192,7 @@ def build_run_spec(
         token_budget=effective_token_budget(
             token_budget, prepared.llm_override, container.byok_budget
         ),
+        budget_reservation=prepared.budget_reservation,
         llm_override=prepared.llm_override,
         model_binding=prepared.model_binding,
         budget_scope=prepared.budget_scope,
@@ -227,6 +247,9 @@ async def start_background_run(
         finally:
             if lease is not None:
                 await lease.release()
+        await release_budget_reservation(
+            prepared, token_budget, getattr(container, "byok_budget", None)
+        )
         raise
     # Ownership of (permit, lease) transfers atomically to BackgroundRunRunner.start().
     run_id = await runner.start(hub=container.stream_hub, spec=spec)
@@ -241,5 +264,6 @@ __all__ = [
     "budget_scope",
     "build_run_spec",
     "effective_token_budget",
+    "release_budget_reservation",
     "start_background_run",
 ]

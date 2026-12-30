@@ -13,7 +13,7 @@ from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
 from ai.api.kernel.streaming.translator import SseTranslator
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.agents.registry import AgentRegistry
-from ai.shared.contracts.stream import StreamUnavailableError
+from ai.shared.contracts.stream import StreamEnvelope, StreamUnavailableError
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.persistence.stream_memory import MemoryStreamHub
 from ai.shared.persistence.stream_redis import RedisStreamHub
@@ -46,6 +46,37 @@ async def test_memory_stream_hub_replays_after_seq_and_fans_out_live() -> None:
     assert state.last_seq == 3
     # Space isolation
     assert await hub.status("space-2", "chat-1") is None
+
+
+@pytest.mark.asyncio
+async def test_memory_stream_hub_rejects_stale_publish_after_run_replacement() -> None:
+    hub = MemoryStreamHub()
+    await hub.start_run("space-1", "chat-1", "run-1")
+    await hub.start_run("space-1", "chat-1", "run-2")
+
+    with pytest.raises(StreamUnavailableError):
+        await hub.publish("space-1", "chat-1", "run-1", "text.delta", {"delta": "stale"})
+
+    state = await hub.status("space-1", "chat-1")
+    assert state is not None
+    assert state.run_id == "run-2"
+
+
+@pytest.mark.asyncio
+async def test_memory_stream_hub_wakes_subscriber_when_settled_channel_is_evicted() -> None:
+    hub = MemoryStreamHub(max_channels=1)
+    await hub.start_run("space-1", "chat-1", "run-1")
+    await hub.publish("space-1", "chat-1", "run-1", "text.delta", {"delta": "A"})
+    await hub.close("space-1", "chat-1", "run-1")
+
+    async def _consume() -> list[StreamEnvelope]:
+        return [env async for env in hub.subscribe("space-1", "chat-1", after_seq=1)]
+
+    consumer = asyncio.create_task(_consume())
+    await asyncio.sleep(0)
+    await hub.start_run("space-1", "chat-2", "run-2")
+
+    assert await asyncio.wait_for(consumer, timeout=0.2) == []
 
 
 class _FakeRedisStream:
@@ -99,10 +130,15 @@ class _FakeRedisStream:
         return True
 
     async def xrange(
-        self, key: str, min_id: str = "-", max_id: str = "+"
+        self,
+        key: str,
+        min_id: str = "-",
+        max_id: str = "+",
+        count: int | None = None,
     ) -> list[tuple[str, dict[str, str]]]:
         del min_id, max_id
-        return list(self.streams.get(key, []))
+        entries = list(self.streams.get(key, []))
+        return entries[:count] if count is not None else entries
 
     async def xread(
         self,

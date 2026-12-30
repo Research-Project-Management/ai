@@ -99,12 +99,11 @@ class AgentRunner:
             else []
         )
         dispatched: list[Send] = []
-        allow_streaming = (
-            len(targets) == 1
-            and not state.get("agent_outputs")
-            and not state.get("remaining_stages")
-            and not decision.needs_followup
-        )
+        # The root orchestrator owns the user-visible answer stream.  A specialist
+        # may still call its model with the normal graph config, but its synthesis
+        # must stay out of the SSE channel because the root synthesizer can run
+        # immediately afterwards (and would otherwise duplicate the answer).
+        allow_streaming = False
         for target in targets:
             spec = self._registry.get(target.agent)
             is_air_gapped = bool(spec is not None and spec.air_gapped)

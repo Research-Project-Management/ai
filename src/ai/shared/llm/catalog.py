@@ -196,10 +196,14 @@ def resolve_catalog_override(
     resolved_id = _resolve_selectable_id(model_id or "")
     if resolved_id is None:
         return None
-    if not config.api_key_pool:
+    # Catalog selection executes through the default role. Production uses the
+    # role-specific key as the source of truth; the shared pool remains a test
+    # and legacy fallback handled by `role_api_key_pool`.
+    key_pool = config.role_api_key_pool("default")
+    if not key_pool:
         return None
     return LLMOverride(
-        api_key=config.api_key_pool[0],
+        api_key=key_pool[0],
         model=resolved_id,
         base_url=config.base_url.strip(),
         is_byok=False,

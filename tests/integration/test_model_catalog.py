@@ -118,6 +118,26 @@ def test_resolve_catalog_override_enforces_whitelist_and_byok_precedence() -> No
     assert chosen.model == "custom-model"
 
 
+def test_catalog_override_uses_default_role_key_when_shared_pool_is_empty() -> None:
+    cfg = LLMConfig(
+        base_url="https://api.platform.example/v1",
+        default_api_key=SecretStr("sk-default-role"),
+        model="gemini-2.5-flash",
+        model_catalog_json=json.dumps(
+            [{
+                "id": "gemini-2.5-pro",
+                "label": "Gemini Pro",
+                "provider": "Google",
+                "tier": "pro",
+            }]
+        ),
+    )
+
+    selected = resolve_catalog_override("gemini-2.5-pro", cfg)
+    assert selected is not None
+    assert selected.api_key.get_secret_value() == "sk-default-role"
+
+
 def test_catalog_env_override_caches_per_raw_value_and_fails_open(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

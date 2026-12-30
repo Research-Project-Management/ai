@@ -5,17 +5,26 @@ from __future__ import annotations
 import logging
 import math
 import time
+import uuid
+from asyncio import Lock
 from collections import OrderedDict, deque
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.resilience.contracts import await_redis
+from ai.shared.resilience.token_budget_contracts import (
+    _RESERVE_LUA,
+    _SETTLE_LUA,
+    TokenBudget,
+    TokenQuotaStatus,
+    TokenReservation,
+    compute_usage_cost,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,46 +34,6 @@ _DEFAULT_MAX_TOKENS_PER_WINDOW = 500_000
 _DEFAULT_WINDOW_SECONDS = 86_400
 _DEFAULT_COST_PER_1K_INPUT_USD = 0.0005
 _DEFAULT_COST_PER_1K_OUTPUT_USD = 0.0015
-
-
-class TokenQuotaStatus(BaseModel):
-    """Immutable token budget and estimated USD spend snapshot for one scope."""
-
-    model_config = ConfigDict(frozen=True)
-
-    allowed: bool
-    used_tokens: int = Field(ge=0)
-    limit_tokens: int = Field(ge=0)
-    remaining_tokens: int = Field(ge=0)
-    estimated_cost_usd: float = Field(ge=0.0)
-    max_cost_usd: float | None = Field(default=None, ge=0.0)
-    remaining_cost_usd: float | None = Field(default=None, ge=0.0)
-    reset_after_seconds: int = Field(default=60, ge=0)
-
-
-@runtime_checkable
-class TokenBudget(Protocol):
-    """Port defining async token quota checks and consumption accounting."""
-
-    async def check(self, scope: str) -> TokenQuotaStatus: ...
-
-    async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus: ...
-
-    async def snapshot(self) -> dict[str, Any]: ...
-
-
-def _compute_usage_cost(
-    usage: RunUsage,
-    cost_in_per_1k: float,
-    cost_out_per_1k: float,
-) -> tuple[int, float]:
-    """Compute effective total tokens and estimated USD cost for one `RunUsage`."""
-    tokens = max(usage.total_tokens, usage.input_tokens + usage.output_tokens)
-    cost_usd = (usage.input_tokens / 1000.0) * cost_in_per_1k + (
-        usage.output_tokens / 1000.0
-    ) * cost_out_per_1k
-    return tokens, cost_usd
-
 
 @dataclass(frozen=True)
 class _UsageEvent:
@@ -95,6 +64,8 @@ class InMemoryTokenBudget:
         self._max_cost_usd = max(0.0, max_cost_usd) if max_cost_usd is not None else None
         self._max_scopes = max(1, max_scopes)
         self._events: OrderedDict[str, deque[_UsageEvent]] = OrderedDict()
+        self._reservations: OrderedDict[str, dict[str, TokenReservation]] = OrderedDict()
+        self._lock = Lock()
 
     def _prune_bucket(self, bucket: deque[_UsageEvent], now: float) -> None:
         cutoff = now - self._window_seconds
@@ -102,10 +73,19 @@ class InMemoryTokenBudget:
             bucket.popleft()
 
     def _status(
-        self, bucket: Iterable[_UsageEvent], *, now: float | None = None
+        self,
+        bucket: Iterable[_UsageEvent],
+        reservations: Iterable[TokenReservation] = (),
+        *,
+        now: float | None = None,
     ) -> TokenQuotaStatus:
         events = list(bucket)
         used = sum(ev.total_tokens for ev in events)
+        active_reservations = list(reservations)
+        reserved_tokens = sum(item.reserved_tokens for item in active_reservations)
+        reserved_cost = sum(item.reserved_cost_usd for item in active_reservations)
+        total_tokens = used + reserved_tokens
+        total_cost = sum(ev.cost_usd for ev in events) + reserved_cost
         if events and now is not None:
             reset_after = max(1, math.ceil(self._window_seconds - (now - events[0].timestamp)))
         else:
@@ -113,70 +93,135 @@ class InMemoryTokenBudget:
         return TokenQuotaStatus(
             allowed=(not self._enabled)
             or (
-                used < self._max_tokens
+                total_tokens < self._max_tokens
                 and (
                     self._max_cost_usd is None
-                    or sum(ev.cost_usd for ev in events) < self._max_cost_usd
+                    or total_cost < self._max_cost_usd
                 )
             ),
-            used_tokens=used,
+            used_tokens=total_tokens,
             limit_tokens=self._max_tokens,
-            remaining_tokens=max(0, self._max_tokens - used),
-            estimated_cost_usd=round(sum(ev.cost_usd for ev in events), 6),
+            remaining_tokens=max(0, self._max_tokens - total_tokens),
+            estimated_cost_usd=round(total_cost, 6),
             max_cost_usd=self._max_cost_usd,
             remaining_cost_usd=(
-                round(max(0.0, self._max_cost_usd - sum(ev.cost_usd for ev in events)), 6)
+                round(max(0.0, self._max_cost_usd - total_cost), 6)
                 if self._max_cost_usd is not None
                 else None
             ),
+            reserved_tokens=reserved_tokens,
+            reserved_cost_usd=round(reserved_cost, 6),
             reset_after_seconds=reset_after,
         )
+
+    def _prune_scope(self, clean_scope: str, now: float) -> tuple[deque[_UsageEvent], dict[str, TokenReservation]]:
+        bucket = self._events.get(clean_scope)
+        if bucket is None:
+            bucket = deque()
+        self._prune_bucket(bucket, now)
+        reservations = self._reservations.get(clean_scope, {})
+        if not bucket and not reservations:
+            self._events.pop(clean_scope, None)
+            self._reservations.pop(clean_scope, None)
+        return bucket, reservations
 
     async def check(self, scope: str) -> TokenQuotaStatus:
         clean_scope = scope.strip() or "default"
         now = time.monotonic()
-        bucket = self._events.get(clean_scope)
-        if bucket is None:
-            return self._status((), now=now)
-        self._prune_bucket(bucket, now)
-        if not bucket:
-            del self._events[clean_scope]
-            return self._status((), now=now)
-        self._events.move_to_end(clean_scope)
-        return self._status(bucket, now=now)
+        async with self._lock:
+            bucket, reservations = self._prune_scope(clean_scope, now)
+            if bucket or reservations:
+                self._events.move_to_end(clean_scope, last=True)
+            return self._status(bucket, reservations.values(), now=now)
+
+    async def reserve(
+        self, scope: str, estimated_usage: RunUsage
+    ) -> tuple[TokenReservation | None, TokenQuotaStatus]:
+        clean_scope = scope.strip() or "default"
+        now = time.monotonic()
+        tokens, cost_usd = compute_usage_cost(
+            estimated_usage, self._cost_in_per_1k, self._cost_out_per_1k
+        )
+        async with self._lock:
+            bucket, reservations = self._prune_scope(clean_scope, now)
+            current = self._status(bucket, reservations.values(), now=now)
+            can_reserve = (
+                not self._enabled
+                or (
+                    current.used_tokens + tokens <= self._max_tokens
+                    and (
+                        self._max_cost_usd is None
+                        or current.estimated_cost_usd + cost_usd <= self._max_cost_usd
+                    )
+                )
+            )
+            if not can_reserve:
+                return None, current.model_copy(update={"allowed": False})
+            reservation = TokenReservation(
+                reservation_id=uuid.uuid4().hex,
+                reserved_tokens=tokens,
+                reserved_cost_usd=cost_usd,
+            )
+            if clean_scope not in self._events and len(self._events) >= self._max_scopes:
+                self._events.popitem(last=False)
+            self._events[clean_scope] = bucket
+            self._reservations[clean_scope] = {**reservations, reservation.reservation_id: reservation}
+            self._events.move_to_end(clean_scope)
+            return reservation, self._status(
+                bucket,
+                self._reservations[clean_scope].values(),
+                now=now,
+            )
+
+    async def settle(
+        self, scope: str, reservation: TokenReservation, usage: RunUsage
+    ) -> TokenQuotaStatus:
+        clean_scope = scope.strip() or "default"
+        now = time.monotonic()
+        tokens, cost_usd = compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
+        async with self._lock:
+            bucket, reservations = self._prune_scope(clean_scope, now)
+            active = reservations.pop(reservation.reservation_id, None)
+            if active is not None and (tokens > 0 or cost_usd > 0.0):
+                bucket.append(_UsageEvent(timestamp=now, total_tokens=tokens, cost_usd=cost_usd))
+            if reservations:
+                self._reservations[clean_scope] = reservations
+            else:
+                self._reservations.pop(clean_scope, None)
+            return self._status(bucket, reservations.values(), now=now)
 
     async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus:
         clean_scope = scope.strip() or "default"
         now = time.monotonic()
-        tokens, cost_usd = _compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
+        tokens, cost_usd = compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
         if tokens <= 0 and cost_usd <= 0.0:
             return await self.check(clean_scope)
-        bucket = self._events.get(clean_scope)
-        if bucket is None:
-            while len(self._events) >= self._max_scopes:
+        async with self._lock:
+            bucket, reservations = self._prune_scope(clean_scope, now)
+            if clean_scope not in self._events and len(self._events) >= self._max_scopes:
                 self._events.popitem(last=False)
-            bucket = deque()
             self._events[clean_scope] = bucket
-        else:
-            self._prune_bucket(bucket, now)
             self._events.move_to_end(clean_scope)
-        bucket.append(_UsageEvent(timestamp=now, total_tokens=tokens, cost_usd=cost_usd))
-        return self._status(bucket, now=now)
+            bucket.append(_UsageEvent(timestamp=now, total_tokens=tokens, cost_usd=cost_usd))
+            return self._status(bucket, reservations.values(), now=now)
 
     async def snapshot(self) -> dict[str, Any]:
         now = time.monotonic()
         active_scopes = 0
         total_tokens = 0
         total_cost = 0.0
-        for scope in list(self._events):
-            bucket = self._events[scope]
-            self._prune_bucket(bucket, now)
-            if not bucket:
-                del self._events[scope]
-                continue
-            active_scopes += 1
-            total_tokens += sum(ev.total_tokens for ev in bucket)
-            total_cost += sum(ev.cost_usd for ev in bucket)
+        async with self._lock:
+            for scope in list(self._events):
+                bucket, reservations = self._prune_scope(scope, now)
+                if not bucket and not reservations:
+                    continue
+                active_scopes += 1
+                total_tokens += sum(ev.total_tokens for ev in bucket) + sum(
+                    item.reserved_tokens for item in reservations.values()
+                )
+                total_cost += sum(ev.cost_usd for ev in bucket) + sum(
+                    item.reserved_cost_usd for item in reservations.values()
+                )
         return {
             "active_scopes": active_scopes,
             "total_tokens": total_tokens,
@@ -217,9 +262,25 @@ class RedisTokenBudget:
     def _cost_key(self, scope: str) -> str:
         return f"{self._prefix}cost:{scope}"
 
-    def _status(self, used_tokens: int, cost_micros: int) -> TokenQuotaStatus:
+    def _reserved_tokens_key(self, scope: str) -> str:
+        return f"{self._prefix}reserved_tokens:{scope}"
+
+    def _reserved_cost_key(self, scope: str) -> str:
+        return f"{self._prefix}reserved_cost:{scope}"
+
+    def _reservations_key(self, scope: str) -> str:
+        return f"{self._prefix}reservations:{scope}"
+
+    def _status(
+        self,
+        used_tokens: int,
+        cost_micros: int,
+        reserved_tokens: int = 0,
+        reserved_cost_micros: int = 0,
+    ) -> TokenQuotaStatus:
         remaining = max(0, self._max_tokens - used_tokens)
         estimated_cost = cost_micros / 1_000_000.0
+        reserved_cost = reserved_cost_micros / 1_000_000.0
         return TokenQuotaStatus(
             allowed=(not self._enabled)
             or (
@@ -236,6 +297,8 @@ class RedisTokenBudget:
                 if self._max_cost_usd is not None
                 else None
             ),
+            reserved_tokens=reserved_tokens,
+            reserved_cost_usd=round(reserved_cost, 6),
             reset_after_seconds=self._window_seconds,
         )
 
@@ -256,20 +319,129 @@ class RedisTokenBudget:
         try:
             tok_key = self._tokens_key(clean_scope)
             cost_key = self._cost_key(clean_scope)
+            reserved_tok_key = self._reserved_tokens_key(clean_scope)
+            reserved_cost_key = self._reserved_cost_key(clean_scope)
             async with self._redis.pipeline(transaction=False) as pipe:
                 pipe.get(tok_key)
                 pipe.get(cost_key)
-                raw_tok, raw_cost = await await_redis(pipe.execute())
+                pipe.get(reserved_tok_key)
+                pipe.get(reserved_cost_key)
+                raw_tok, raw_cost, raw_reserved_tok, raw_reserved_cost = await await_redis(
+                    pipe.execute()
+                )
             used = int(raw_tok) if raw_tok is not None else 0
             cost_micros = int(raw_cost) if raw_cost is not None else 0
-            return self._status(used, cost_micros)
+            reserved_tokens = int(raw_reserved_tok) if raw_reserved_tok is not None else 0
+            reserved_cost = int(raw_reserved_cost) if raw_reserved_cost is not None else 0
+            return self._status(
+                used + reserved_tokens,
+                cost_micros + reserved_cost,
+                reserved_tokens,
+                reserved_cost,
+            )
         except (RedisError, OSError, TimeoutError, ValueError) as exc:
             logger.warning("RedisTokenBudget.check failed (fail-open) for %s: %s", clean_scope, exc)
             return self._fail_open_status()
 
+    async def reserve(
+        self, scope: str, estimated_usage: RunUsage
+    ) -> tuple[TokenReservation | None, TokenQuotaStatus]:
+        clean_scope = scope.strip() or "default"
+        tokens, cost_usd = compute_usage_cost(
+            estimated_usage, self._cost_in_per_1k, self._cost_out_per_1k
+        )
+        cost_micros = max(0, round(cost_usd * 1_000_000))
+        eval_fn = getattr(self._redis, "eval", None)
+        if not callable(eval_fn):
+            # Minimal adapters used in tests may not expose EVAL. Production Redis
+            # always uses the atomic Lua path; this fallback keeps the port usable.
+            status = await self.check(clean_scope)
+            if not status.allowed:
+                return None, status
+            reservation = TokenReservation(
+                reservation_id=uuid.uuid4().hex,
+                reserved_tokens=tokens,
+                reserved_cost_usd=cost_usd,
+            )
+            return reservation, status.model_copy(
+                update={
+                    "used_tokens": status.used_tokens + tokens,
+                    "remaining_tokens": max(0, status.remaining_tokens - tokens),
+                    "reserved_tokens": tokens,
+                    "reserved_cost_usd": round(cost_usd, 6),
+                }
+            )
+        try:
+            reservation = TokenReservation(
+                reservation_id=uuid.uuid4().hex,
+                reserved_tokens=tokens,
+                reserved_cost_usd=cost_usd,
+            )
+            max_cost_micros = (
+                -1 if self._max_cost_usd is None else round(self._max_cost_usd * 1_000_000)
+            )
+            raw = await await_redis(
+                eval_fn(
+                    _RESERVE_LUA,
+                    5,
+                    self._tokens_key(clean_scope),
+                    self._cost_key(clean_scope),
+                    self._reserved_tokens_key(clean_scope),
+                    self._reserved_cost_key(clean_scope),
+                    self._reservations_key(clean_scope),
+                    tokens,
+                    cost_micros,
+                    self._max_tokens,
+                    max_cost_micros,
+                    int(self._enabled),
+                    reservation.reservation_id,
+                    self._window_seconds,
+                )
+            )
+            if not isinstance(raw, (list, tuple)) or len(raw) < 5:
+                raise ValueError(f"Unexpected Redis reserve Lua response: {raw!r}")
+            allowed = int(raw[0]) == 1
+            status = self._status(int(raw[1]), int(raw[2]), int(raw[3]), int(raw[4]))
+            return (reservation if allowed else None), status.model_copy(update={"allowed": allowed})
+        except (RedisError, OSError, TimeoutError, ValueError) as exc:
+            logger.warning("RedisTokenBudget.reserve failed (fail-open) for %s: %s", clean_scope, exc)
+            return None, self._fail_open_status()
+
+    async def settle(
+        self, scope: str, reservation: TokenReservation, usage: RunUsage
+    ) -> TokenQuotaStatus:
+        clean_scope = scope.strip() or "default"
+        tokens, cost_usd = compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
+        cost_micros = max(0, round(cost_usd * 1_000_000))
+        eval_fn = getattr(self._redis, "eval", None)
+        if not callable(eval_fn):
+            return await self.record(clean_scope, usage)
+        try:
+            raw = await await_redis(
+                eval_fn(
+                    _SETTLE_LUA,
+                    5,
+                    self._tokens_key(clean_scope),
+                    self._cost_key(clean_scope),
+                    self._reserved_tokens_key(clean_scope),
+                    self._reserved_cost_key(clean_scope),
+                    self._reservations_key(clean_scope),
+                    tokens,
+                    cost_micros,
+                    reservation.reservation_id,
+                    self._window_seconds,
+                )
+            )
+            if not isinstance(raw, (list, tuple)) or len(raw) < 4:
+                raise ValueError(f"Unexpected Redis settle Lua response: {raw!r}")
+            return self._status(int(raw[0]), int(raw[1]), int(raw[2]), int(raw[3]))
+        except (RedisError, OSError, TimeoutError, ValueError) as exc:
+            logger.warning("RedisTokenBudget.settle failed (fail-open) for %s: %s", clean_scope, exc)
+            return self._fail_open_status()
+
     async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus:
         clean_scope = scope.strip() or "default"
-        tokens, cost_usd = _compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
+        tokens, cost_usd = compute_usage_cost(usage, self._cost_in_per_1k, self._cost_out_per_1k)
         cost_micros = max(0, round(cost_usd * 1_000_000))
         if tokens <= 0 and cost_micros <= 0:
             return await self.check(clean_scope)

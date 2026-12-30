@@ -437,8 +437,19 @@ async def test_chat_enforces_and_records_token_budget() -> None:
             usage_metadata={"input_tokens": 120, "output_tokens": 80, "total_tokens": 200},
         )
 
+    base_settings = _test_settings()
+    settings = base_settings.model_copy(
+        update={
+            "llm": LLMConfig(
+                _env_file=None,
+                api_keys=SecretStr("test-llm-key"),
+                max_tokens=256,
+                reasoning_max_tokens=256,
+            )
+        }
+    )
     app = create_app(
-        settings=_test_settings(),
+        settings=settings,
         default_llm=RunnableLambda(_dummy_llm),
     )
     headers = {"X-Internal-Key": "obs-test-key"}
@@ -446,7 +457,7 @@ async def test_chat_enforces_and_records_token_budget() -> None:
         # Each turn runs supervisor router (200 tok) + direct response (200 tok) = 400 tokens.
         app.state.container = replace(
             app.state.container,
-            token_budget=InMemoryTokenBudget(max_tokens_per_window=500),
+            token_budget=InMemoryTokenBudget(max_tokens_per_window=700),
         )
 
         # 1. First sync chat consumes 400 tokens (< 500 limit) and records usage

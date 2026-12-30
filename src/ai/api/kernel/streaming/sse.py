@@ -45,7 +45,7 @@ from ai.shared.resilience.deadline import remaining_seconds
 from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
-from ai.shared.resilience.token_budget import TokenBudget
+from ai.shared.resilience.token_budget import TokenBudget, TokenReservation
 from ai.shared.workflow.lifecycle import advance_runtime
 
 logger = logging.getLogger(__name__)
@@ -103,6 +103,7 @@ class RunSpec:
     space_id: str = ""
     cancel_registry: RunCancellationRegistry | None = None
     token_budget: TokenBudget | None = None
+    budget_reservation: TokenReservation | None = None
     llm_override: LLMOverride | None = None
     model_binding: ResolvedModelBinding | None = None
     budget_scope: str = ""
@@ -372,7 +373,18 @@ async def iter_graph_events(spec: RunSpec) -> AsyncIterator[tuple[str, dict[str,
         if usage_finalized:
             return usage
         usage_finalized = True
-        if spec.token_budget is not None and spec.space_id:
+        if spec.token_budget is not None and spec.budget_reservation is not None:
+            try:
+                await asyncio.shield(
+                    spec.token_budget.settle(
+                        spec.budget_scope or spec.space_id,
+                        spec.budget_reservation,
+                        usage,
+                    )
+                )
+            except (OSError, RuntimeError, TimeoutError) as exc:
+                logger.warning("Token budget record skipped for %s: %s", spec.trace_id, exc)
+        elif spec.token_budget is not None and spec.space_id:
             try:
                 await asyncio.shield(
                     spec.token_budget.record(spec.budget_scope or spec.space_id, usage)

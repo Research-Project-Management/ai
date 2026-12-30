@@ -100,6 +100,37 @@ def _route_delegate_to_planner(ctx: _RouteContext) -> _RouteMatch | None:
     return None
 
 
+def _route_explicit_intent_hint(ctx: _RouteContext) -> _RouteMatch | None:
+    """Honor an API-provided specialist hint before invoking planner inference."""
+    request_context = ctx.request_context
+    raw_hint = request_context.get("intent_hint") if isinstance(request_context, dict) else None
+    hint = str(raw_hint or ctx.state.get("intent_hint") or "").strip().lower()
+    if hint in {"", "answer"}:
+        return None
+    if hint not in ctx.registry.names:
+        return None
+    assignment = AgentTaskAssignment(
+        agent=hint,
+        instruction=latest_user_query(ctx.state.get("messages", [])),
+        task_id="explicit-intent-hint",
+        source_ids=tuple(request_context.get("document_ids") or ())
+        if isinstance(request_context, dict)
+        else (),
+    )
+    return _RouteMatch(
+        decision=RouteDecision(
+            mode="agent",
+            disposition="workflow",
+            topology="single",
+            response_tier="standard",
+            targets=(assignment,),
+            plan_summary=f"explicit_intent:{hint}",
+            reasoning="API intent_hint selects the requested specialist",
+        ),
+        policy_ids=("explicit_intent_hint",),
+    )
+
+
 def _route_harness_pre_route(ctx: _RouteContext) -> _RouteMatch | None:
     decision = ctx.harness.pre_route(ctx.policy_context, config=ctx.config)
     if decision is None:
@@ -119,6 +150,7 @@ def _route_harness_pre_route(ctx: _RouteContext) -> _RouteMatch | None:
 _ROUTE_CHAIN: tuple[_RouteRule, ...] = (
     _route_blocking_clarification,
     _route_grounding_required,
+    _route_explicit_intent_hint,
     _route_delegate_to_planner,
     _route_harness_pre_route,
 )

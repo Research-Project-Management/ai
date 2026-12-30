@@ -66,24 +66,35 @@ class ProjectToolRuntime:
         return self.projects
 
     async def resolve_space_id(self, explicit: str | None = None) -> tuple[str | None, str | None]:
+        """Resolve a user reference to the canonical Space ID, never a Project ID."""
         raw = (explicit or "").strip()
         if raw:
             if self.scope.space_id and raw == self.scope.space_id.strip():
                 return self.scope.space_id.strip(), None
             projects = await self.get_projects()
+            if any(p.space_id.strip() == raw for p in projects):
+                return raw, None
             res = resolve_project(raw, projects)
             if res.ok and res.match is not None:
                 matched = next((p for p in projects if p.id == res.match.id), None)
-                if matched is not None and matched.space_id:
-                    return matched.space_id, None
-                return res.match.id, None
+                if matched is not None and matched.space_id.strip():
+                    return matched.space_id.strip(), None
+                return None, (
+                    f"Project '{raw}' has no canonical space_id mapping. "
+                    "The Project ID cannot be used as a Space ID."
+                )
             if res.ambiguous:
                 return None, res.error
             try:
                 fetched = await self.gateway.projects.get_project(raw)
                 if fetched.id and all(p.id != fetched.id for p in self.projects):
                     self.projects.append(fetched)
-                return fetched.space_id, None
+                if fetched.space_id.strip():
+                    return fetched.space_id.strip(), None
+                return None, (
+                    f"Project '{raw}' has no canonical space_id mapping. "
+                    "The Project ID cannot be used as a Space ID."
+                )
             except ProjectGatewayError:
                 # Direct backend lookup failed; surface the entity-resolver diagnostic.
                 return None, res.error or f"Project '{raw}' was not found."
@@ -95,12 +106,24 @@ class ProjectToolRuntime:
 
     async def resolve_project_id(self, space_id: str) -> tuple[str | None, str | None]:
         """Resolve a canonical Space scope to the Project CRUD identifier."""
-        if self.scope.is_personal_space and space_id == self.scope.space_id:
-            return None, f"Space '{space_id}' is a personal space and has no associated project."
-        project = next((p for p in await self.get_projects() if p.space_id == space_id), None)
+        clean_space = space_id.strip()
+        if not clean_space:
+            return None, "A canonical space_id is required to resolve a project_id."
+        if self.scope.is_personal_space and clean_space == self.scope.space_id.strip():
+            return None, f"Space '{clean_space}' is a personal space and has no associated project."
+        projects = await self.get_projects()
+        project = next((p for p in projects if p.space_id.strip() == clean_space), None)
         if project is None:
-            return None, f"No project is associated with Space '{space_id}'."
-        return project.id, None
+            legacy_match = next((p for p in projects if p.id.strip() == clean_space), None)
+            if legacy_match is not None:
+                return None, (
+                    f"'{clean_space}' is a project_id, not a space_id. "
+                    "Use the project's canonical space_id."
+                )
+            return None, f"No project is associated with Space '{clean_space}'."
+        if not project.id.strip():
+            return None, f"Space '{clean_space}' maps to a project without a project_id."
+        return project.id.strip(), None
 
     async def get_states(self, space_id: str) -> list[WorkflowState]:
         if space_id not in self.states_by_space:
@@ -110,11 +133,15 @@ class ProjectToolRuntime:
         return self.states_by_space[space_id]
 
     async def get_members(self, space_id: str) -> list[ProjectMember]:
-        if space_id not in self.members_by_space:
-            self.members_by_space[space_id] = await self.gateway.projects.list_members(
-                space_id, limit=100
+        clean_space = space_id.strip()
+        if clean_space not in self.members_by_space:
+            project_id, error = await self.resolve_project_id(clean_space)
+            if error or not project_id:
+                return []
+            self.members_by_space[clean_space] = await self.gateway.projects.list_members(
+                project_id, limit=100
             )
-        return self.members_by_space[space_id]
+        return self.members_by_space[clean_space]
 
     async def get_labels(self, space_id: str) -> list[ProjectLabel]:
         if space_id not in self.labels_by_space:
