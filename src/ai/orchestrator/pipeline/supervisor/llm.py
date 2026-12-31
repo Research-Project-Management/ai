@@ -12,6 +12,7 @@ from ai.orchestrator.context.budget import (
 )
 from ai.orchestrator.context.history.compact import is_context_overflow_error
 from ai.orchestrator.context.resolve import latest_user_query
+from ai.orchestrator.pipeline.supervisor.delegation import intake_handoff_requests
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -68,6 +69,10 @@ class LLMSupervisorPlanner:
             budget=resolve_turn_budget(state),
         )
         profile = HarnessProfile.from_config(config)
+        handoff_requests = intake_handoff_requests(
+            state.get("blackboard") or (),
+            registry=registry,
+        )
         skill_catalog, _ = self._skill_registry.render_catalog_if_changed(None)
         system_prompt = build_supervisor_prompt(
             registry.format_catalog(),
@@ -84,6 +89,7 @@ class LLMSupervisorPlanner:
             blackboard_enabled=profile.handoff_blackboard,
             classification_result=state.get("classification_result"),
             classification_context=state.get("classification_context"),
+            handoff_requests=handoff_requests,
         )
         call_cfg = with_nostream(config)
         prompt_messages: list[BaseMessage] = [build_prompt_message(system_prompt), *recent]

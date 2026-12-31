@@ -7,7 +7,7 @@ from typing import Protocol
 
 from langchain_core.messages import BaseMessage
 
-from ai.shared.contracts.session import ContextBudget, SessionSummary
+from ai.shared.contracts.history.session import ContextBudget, SessionSummary
 
 
 class ContextWindowPolicy(Protocol):

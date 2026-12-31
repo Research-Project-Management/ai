@@ -26,7 +26,7 @@ from ai.agents.project.capabilities.tools.registry import (
 )
 from ai.agents.project.domain.resolution.context_builder import format_project_context
 from ai.agents.project.domain.resolution.contracts import ProjectContextSnapshot
-from ai.shared.contracts.space_identity import read_space_identity
+from ai.shared.contracts.identity.space import read_space_identity
 
 logger = logging.getLogger(__name__)
 

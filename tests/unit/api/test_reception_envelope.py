@@ -5,7 +5,7 @@ from langchain_core.messages import HumanMessage
 from ai.api.kernel.lifecycle.preparation import build_chat_graph_input
 from ai.api.kernel.lifecycle.reception import build_input_envelope
 from ai.api.kernel.schemas import ChatRequest
-from ai.shared.contracts.space_identity import SpaceContext
+from ai.shared.contracts.identity.space import SpaceContext
 
 
 def test_reception_envelope_preserves_raw_and_normalized_request_context() -> None:
@@ -76,3 +76,20 @@ def test_graph_input_carries_reception_envelope() -> None:
     )
 
     assert graph_input["input_envelope"] == envelope
+
+
+def test_reception_normalizes_specialist_intent_aliases() -> None:
+    payload = ChatRequest(
+        messages=[{"role": "user", "content": "Read my library"}],
+        space_id="space-1",
+        space_type="personal",
+        intent_hint="library",
+    )
+    envelope = build_input_envelope(
+        payload,
+        SpaceContext(space_id="space-1", space_type="personal", chat_id="chat-1"),
+        [HumanMessage(content="Read my library")],
+        channel="chat_sync",
+    )
+
+    assert envelope.request_context["intent_hint"] == "library_agent"

@@ -10,8 +10,8 @@ from typing import Any
 
 from redis.exceptions import RedisError
 
-from ai.shared.contracts.audit import ModelCallRecord, RunAuditStore
-from ai.shared.persistence.redis import await_redis
+from ai.audit.contracts import ModelCallRecord, RunAuditStore
+from ai.shared.resilience.contracts import await_redis
 
 logger = logging.getLogger(__name__)
 

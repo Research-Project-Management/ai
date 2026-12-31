@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from ai.observability.metrics import LLMCallMetrics
 from ai.shared.config.llm import LLMConfig, supports_reasoning_effort
 from ai.shared.llm.factory import ModelRole, resolve_role_model
-from ai.shared.resilience.metrics import LLMCallMetrics
 
 LifecyclePhase = Literal["ready", "degraded", "draining", "closed"]
 

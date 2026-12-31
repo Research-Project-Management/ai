@@ -26,6 +26,7 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
+from ai.shared.workflow.handoff import handoff_text
 from ai.shared.workflow.plan import run_plan_step
 from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
@@ -76,7 +77,7 @@ class EditorWorkflowNodes:
                 context_snapshot_text=str(state.get("context_snapshot_text") or ""),
                 observations=state.get("observations") or (),
                 patches=state.get("patches") or (),
-                peer_findings=state.get("peer_findings") or (),
+                handoff_text=handoff_text(state),
                 for_synthesis=False,
             ),
             config=config,
@@ -188,7 +189,7 @@ class EditorWorkflowNodes:
                 context_snapshot_text=str(state.get("context_snapshot_text") or ""),
                 observations=state.get("observations") or (),
                 patches=patches,
-                peer_findings=state.get("peer_findings") or (),
+                handoff_text=handoff_text(state),
                 for_synthesis=True,
             ),
             conversation_tail=state.get("conversation_tail"),

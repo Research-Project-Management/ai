@@ -41,7 +41,7 @@ def resolve_business_context(
     if envelope is None:
         return base
     resolved = BusinessContext.resolve(envelope, existing=base)
-    return cast(WorkflowContext, resolved.to_workflow_context())
+    return cast(WorkflowContext, resolved.to_context())
 
 
 __all__ = ["resolve_business_context", "latest_user_query"]

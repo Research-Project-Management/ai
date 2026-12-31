@@ -1,4 +1,4 @@
-"""Session summary memento and compaction strategy contracts."""
+"""Conversation summary, history budget, and compaction contracts."""
 
 from __future__ import annotations
 
@@ -12,8 +12,18 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ai.shared.contracts.run_control import RunUsage
 
 
+class SummaryEntity(BaseModel):
+    """Stable entity reference preserved across compacted conversation turns."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: str = Field(..., min_length=1, max_length=64)
+    identifier: str = Field(..., min_length=1, max_length=256)
+    label: str = Field(default="", max_length=256)
+
+
 class SessionSummary(BaseModel):
-    """Structured conversation memory persisted beside the full message history."""
+    """Structured conversation memory persisted beside full message history."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -30,21 +40,11 @@ class SessionSummary(BaseModel):
     version: int = Field(default=1, ge=1)
 
 
-class SummaryEntity(BaseModel):
-    """Stable entity reference preserved across compacted conversation turns."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: str = Field(..., min_length=1, max_length=64)
-    identifier: str = Field(..., min_length=1, max_length=256)
-    label: str = Field(default="", max_length=256)
-
-
 CompactionReason = Literal["threshold", "overflow", "post_turn"]
 
 
 class CompactionResult(BaseModel):
-    """One auditable history-compaction outcome, including summary and LLM usage."""
+    """One auditable history-compaction outcome."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -55,7 +55,7 @@ class CompactionResult(BaseModel):
 
 
 class CompactionConfig(BaseModel):
-    """Thresholds controlling when older messages are shadowed by a rolling summary."""
+    """Thresholds controlling rolling conversation summaries."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -73,14 +73,14 @@ class CompactionConfig(BaseModel):
 
 
 def estimate_tokens(text: str) -> int:
-    """Fast model-agnostic token estimate (~3.5 chars/token, conservative for Vietnamese/CJK)."""
+    """Fast model-agnostic token estimate."""
     if not text:
         return 0
     return max(1, (len(text) * 2 + 6) // 7)
 
 
 class ContextBudget(BaseModel):
-    """Single source of truth deriving history, compaction, spill, and tail budgets from a model window."""
+    """Single history/spill/compaction budget derived from model context window."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -95,7 +95,6 @@ class ContextBudget(BaseModel):
 
     @classmethod
     def for_context_window(cls, context_window_tokens: int) -> ContextBudget:
-        """Derive balanced budgets scaled safely for small (32K), standard (128K), and large (200K+) models."""
         window = max(8_000, min(context_window_tokens, 2_000_000))
         if window <= 32_000:
             return cls(
@@ -150,7 +149,7 @@ class ContextBudget(BaseModel):
 
 
 class ContextCompactor(Protocol):
-    """Strategy contract for bounded, usage-accounted conversation compaction."""
+    """Strategy contract for bounded, usage-accounted compaction."""
 
     async def compact(
         self,

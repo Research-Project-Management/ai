@@ -1,4 +1,4 @@
-from ai.orchestrator.governance.lifecycle import (
+from ai.orchestrator.governance.audit import (
     admission_event,
     execution_event,
     output_event,

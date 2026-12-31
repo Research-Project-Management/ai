@@ -28,12 +28,13 @@ from ai.agents.rag.module import RagModule, build_rag_module
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
 from ai.agents.web_search.module import build_web_search_module
+from ai.observability.metrics import LLMCallMetrics
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.history.session import ContextBudget
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
 from ai.shared.contracts.memory import SpaceMemory
-from ai.shared.contracts.session import ContextBudget
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable
@@ -47,7 +48,6 @@ from ai.shared.persistence.spill import create_spill_store
 from ai.shared.persistence.store import create_memory_store
 from ai.shared.resilience.cache import create_tool_cache
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
-from ai.shared.resilience.metrics import LLMCallMetrics
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.workflow.spill import SpillConfig, spill_hook
 from ai.shared.workflow.tools import (

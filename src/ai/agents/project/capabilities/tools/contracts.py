@@ -30,7 +30,7 @@ from ai.agents.project.domain.resolution.resolver import (
     resolve_workflow_state,
 )
 from ai.shared.contracts.citation import CitationItem
-from ai.shared.contracts.space_identity import resolve_agent_space_scope
+from ai.shared.contracts.identity.space import resolve_agent_space
 from ai.shared.workflow.registry import ToolRegistry
 
 ProjectRiskTier = Literal["read", "write", "destructive"]
@@ -115,8 +115,8 @@ class ProjectToolRuntime:
         projects = await self.get_projects()
         project = next((p for p in projects if p.space_id.strip() == clean_space), None)
         if project is None:
-            legacy_match = next((p for p in projects if p.id.strip() == clean_space), None)
-            if legacy_match is not None:
+            project_id_match = next((p for p in projects if p.id.strip() == clean_space), None)
+            if project_id_match is not None:
                 return None, (
                     f"'{clean_space}' is a project_id, not a space_id. "
                     "Use the project's canonical space_id."
@@ -151,7 +151,7 @@ class ProjectToolRuntime:
         """Hydrate a turn-scoped runtime from LangGraph state caches."""
         raw_context = state.get("raw_context")
         raw_ctx: Mapping[str, Any] = raw_context if isinstance(raw_context, Mapping) else {}
-        verified = resolve_agent_space_scope(state, raw_ctx)
+        verified = resolve_agent_space(state, raw_ctx)
         scope = ProjectScope(
             space_id=verified.space_id,
             space_type=verified.space_type,

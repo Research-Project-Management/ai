@@ -108,10 +108,13 @@ async def reserve_space_token_budget(
     estimated_usage: RunUsage,
     *,
     scope_label: str = "Space",
-) -> tuple[TokenReservation, TokenQuotaStatus]:
+) -> tuple[TokenReservation | None, TokenQuotaStatus]:
     """Atomically reserve estimated run usage before admitting an LLM execution."""
     reservation, quota = await budget.reserve(scope, estimated_usage)
-    if reservation is None or not quota.allowed:
+    # A distributed budget may fail open when Redis is unavailable. In that
+    # mode no durable reservation exists, but the request is still admitted;
+    # finalization records usage when the backend becomes available again.
+    if not quota.allowed:
         retry_after = max(1, quota.reset_after_seconds)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

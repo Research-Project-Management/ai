@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ai.shared.contracts.harness import BlackboardEntry
+from ai.shared.contracts.agents.handoff import BlackboardEntry
 from ai.shared.contracts.memory import MemoryEntry, SpaceMemory, memory_to_prompt_dict
 from ai.shared.contracts.workflow.context import WorkflowContext, normalize_workflow_context
 

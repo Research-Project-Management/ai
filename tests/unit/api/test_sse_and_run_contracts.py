@@ -26,9 +26,13 @@ from ai.api.kernel.admission.limits import (
     enforce_space_rate_limit,
     enforce_space_token_budget,
 )
-from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
-from ai.api.kernel.streaming.sse import RunSpec
+from ai.api.kernel.streaming.sse import iter_graph_events
 from ai.main import create_app
+from ai.orchestrator.runtime import (
+    BackgroundRunRunner,
+    RunSpec,
+    RuntimeStreamUnavailableError,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.settings import Settings
@@ -114,10 +118,9 @@ async def test_redis_stream_start_run_failure_returns_503_and_releases_slots() -
         lease=lease,
         concurrency_permit=permit,
     )
-    runner = BackgroundRunRunner()
-    with pytest.raises(HTTPException) as exc_info:
+    runner = BackgroundRunRunner(iter_graph_events)
+    with pytest.raises(RuntimeStreamUnavailableError):
         await runner.start(hub=hub, spec=spec)
-    assert exc_info.value.status_code == 503
     assert gate.active_global == 0
     reacquired = await leases.acquire("sp-503", "ch-503")
     await reacquired.release()

@@ -8,8 +8,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-from ai.shared.contracts.audit import AuditMessage, ModelCallRecord, RunAuditStore
-from ai.shared.contracts.space_identity import safe_reset_contextvar
+from ai.audit.contracts import AuditMessage, ModelCallRecord, RunAuditStore
+from ai.shared.contracts.identity.space import safe_reset_contextvar
 
 logger = logging.getLogger(__name__)
 

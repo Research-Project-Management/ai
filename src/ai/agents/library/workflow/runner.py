@@ -25,10 +25,10 @@ from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import LangGraphToolEvents, ToolEventPublisher
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import extract_known_entity_ids, run_policy_gate
+from ai.shared.workflow.handoff import handoff_text
 from ai.shared.workflow.plan import ToolAgentConfig, bind_planner_tools, run_plan_step
 from ai.shared.workflow.synthesize import (
     format_conversation_tail,
-    format_peer_findings,
     run_synthesize_step,
 )
 
@@ -78,7 +78,7 @@ class LibraryWorkflowRunner:
     async def plan_and_act(self, state: LibraryState, config: RunnableConfig) -> dict[str, Any]:
         query = str(state.get("query") or "")
         next_step = int(state.get("step", 0)) + 1
-        peer_block = format_peer_findings(state.get("peer_findings") or ())
+        handoff_block = handoff_text(state)
         result = await run_plan_step(
             self._planner_llm,
             system_prompt=build_planner_prompt(
@@ -87,7 +87,7 @@ class LibraryWorkflowRunner:
                 max_steps=self._agent_config.max_steps,
             ),
             user_content=format_conversation_tail(state.get("conversation_tail"))
-            + peer_block
+            + (handoff_block + "\n\n" if handoff_block else "")
             + format_observations_block(
                 query=query,
                 observations=state.get("observations") or [],
@@ -190,16 +190,17 @@ class LibraryWorkflowRunner:
     async def synthesize_response(
         self, state: LibraryState, config: RunnableConfig
     ) -> dict[str, Any]:
-        peer_block = format_peer_findings(state.get("peer_findings") or ())
+        handoff_block = handoff_text(state)
         return await run_synthesize_step(
             self._llm,
             draft_answer=state.get("draft_answer"),
             system_prompt=build_synthesizer_prompt(),
-            user_content=peer_block
+            user_content=(handoff_block + "\n\n" if handoff_block else "")
             + format_observations_block(
                 query=str(state.get("query") or ""),
                 observations=state.get("observations") or [],
                 attached_items=state.get("attached_items") or (),
+                handoff_text="",
             ),
             conversation_tail=state.get("conversation_tail"),
             prior_usage=state.get("usage"),

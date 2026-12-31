@@ -1,4 +1,4 @@
-from ai.shared.resilience.metrics import (
+from ai.observability.metrics import (
     ClassificationMetrics,
     compare_classification_drift,
     jensen_shannon_divergence,

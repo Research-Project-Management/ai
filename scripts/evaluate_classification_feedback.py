@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from ai.shared.resilience.metrics import compare_classification_drift
+from ai.observability.metrics import compare_classification_drift
 
 
 def _load_rows(path: Path) -> list[dict[str, object]]:

@@ -10,14 +10,16 @@ from ai.orchestrator.pipeline.synthesizer.synthesis import (
     merge_specialist_artifacts,
     prepare_synthesis_bundle,
 )
+from ai.orchestrator.runtime import RuntimeController
 from ai.shared.citations.markers import select_indexed_citations
 from ai.shared.contracts.harness import HarnessTelemetry
+from ai.shared.contracts.history.session import SessionSummary
 from ai.shared.contracts.output import DraftOutput
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.session import SessionSummary
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.output import extract_text, strip_reasoning, with_nostream
-from ai.shared.workflow.lifecycle import advance_runtime
+
+runtime_controller = RuntimeController()
 
 
 async def synthesize(owner: Any, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
@@ -96,7 +98,7 @@ async def synthesize(owner: Any, state: WorkflowState, config: RunnableConfig) -
     }
     runtime_snapshot = state.get("runtime_snapshot")
     if runtime_snapshot is not None:
-        snapshot, event = advance_runtime(
+        snapshot, event = runtime_controller.advance(
             runtime_snapshot,
             run_id=runtime_snapshot.run_id,
             phase="synthesizing",

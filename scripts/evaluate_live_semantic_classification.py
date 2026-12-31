@@ -67,7 +67,7 @@ async def _run(limit: int, output: Path) -> int:
             if "domains" in case:
                 row["domain_match"] = set(result.task.domains) == set(case["domains"])
             if "mode" in case:
-                row["mode_match"] = result.execution.execution_mode == case["mode"]
+                row["mode_match"] = ("agent" if result.requires_agent else "answer") == case["mode"]
             rows.append(row)
         except (APIError, OSError, RuntimeError, TypeError, ValueError) as exc:
             # Provider errors are part of the evaluation result.

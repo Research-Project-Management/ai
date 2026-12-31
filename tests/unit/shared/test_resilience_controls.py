@@ -12,6 +12,7 @@ from langchain_core.runnables import RunnableLambda, RunnableWithFallbacks
 from pydantic import SecretStr
 
 from ai.agents.rag.cache.service import RagResponseCache
+from ai.observability.logging import JsonLogFormatter, bind_log_context
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.llm.pool_router import (
@@ -19,7 +20,6 @@ from ai.shared.llm.pool_router import (
     _schedule_close_chat_runnable,
 )
 from ai.shared.persistence.retention import prune_expired_checkpoints
-from ai.shared.resilience.logging import JsonLogFormatter, bind_log_context
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
 

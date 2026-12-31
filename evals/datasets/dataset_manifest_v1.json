@@ -79,6 +79,25 @@
       "requires_real_llm": true,
       "requires_backend_tools": true,
       "source": "Flux synthetic business contracts; deterministic seed 20261215"
+    },
+    {
+      "id": "ai_system_health_v1",
+      "path": "evals/datasets/fixtures/ai_system_health_v1.jsonl",
+      "kind": "general_health_diagnostic",
+      "status": "ready_for_validation_and_runner",
+      "cases": 36,
+      "tiers": ["smoke", "core", "extended"],
+      "covers": [
+        "reception", "routing", "context", "summary", "compaction",
+        "editor", "experiment", "library", "project", "rag", "web_search",
+        "handoff", "delegation", "mutation", "tenant_isolation", "audit",
+        "observability", "streaming", "cancellation", "budget", "resilience",
+        "prompt_injection"
+      ],
+      "requires_real_llm": false,
+      "requires_backend_tools": false,
+      "adaptive_follow_up": true,
+      "source": "Flux synthetic system-health contracts; deterministic identifiers"
     }
   ]
 }

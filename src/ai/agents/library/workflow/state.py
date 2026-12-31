@@ -21,7 +21,7 @@ class LibraryState(TypedDict, total=False):
     user_id: str
     space_type: Literal["personal", "project"]
     attached_items: list[dict[str, Any]]
-    peer_findings: list[dict[str, Any]]
+    handoff: Any
     step: int
     pending_calls: list[dict[str, Any]]
     approved_calls: list[dict[str, Any]]

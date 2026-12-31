@@ -1,6 +1,5 @@
 """Chat and HITL resume endpoints (SSE streaming, synchronous, stateful & stateless)."""
 
-import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -32,24 +31,27 @@ from ai.api.kernel.admission.security import (
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.lifecycle.commands import build_command_events
 from ai.api.kernel.lifecycle.execution import (
-    PreparedRun,
     acquire_run_slots,
     build_run_spec,
-    effective_token_budget,
-    release_budget_reservation,
     start_background_run,
 )
 from ai.api.kernel.lifecycle.preparation import prepare_run_input
-from ai.api.kernel.post_turn import (
-    invalidate_corpus_on_mutations,
-    schedule_post_turn_compaction,
-)
 from ai.api.kernel.schemas import ChatRequest, ChatResponse, ResumeRequest
 from ai.api.kernel.streaming.sse import (
     format_sse,
     serialize_artifacts,
     serialize_citations,
     stream_graph_events,
+)
+from ai.orchestrator.context.history.post_turn import (
+    invalidate_corpus_on_mutations,
+    schedule_post_turn_compaction,
+)
+from ai.orchestrator.runtime import (
+    PreparedRun,
+    RuntimePipeline,
+    effective_token_budget,
+    release_budget_reservation,
 )
 from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
@@ -65,6 +67,7 @@ from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
 from ai.shared.resilience.token_budget import TokenBudget
 
 logger = logging.getLogger(__name__)
+runtime_pipeline = RuntimePipeline()
 
 
 router = APIRouter(tags=["chat"], dependencies=[Depends(verify_internal_key)])
@@ -334,9 +337,12 @@ async def _invoke_prepared_sync(
                 run_config = with_deadline(
                     prepared.run_config, container.settings.chat.timeout_seconds
                 )
-                result = await asyncio.wait_for(
-                    prepared.graph.ainvoke(prepared.graph_input, config=run_config),
-                    timeout=container.settings.chat.timeout_seconds,
+                result = await runtime_pipeline.invoke(
+                    prepared.graph,
+                    prepared.graph_input,
+                    run_config,
+                    timeout_seconds=container.settings.chat.timeout_seconds,
+                    run_id=prepared.space.trace_id,
                 )
             except TimeoutError:
                 logging.getLogger(__name__).warning(

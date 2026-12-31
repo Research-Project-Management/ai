@@ -10,7 +10,7 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict
 
-from ai.shared.contracts.space_identity import safe_reset_contextvar
+from ai.shared.contracts.identity.space import safe_reset_contextvar
 from ai.shared.resilience.contracts import CompensatingTransport
 from ai.shared.resilience.journal_store import (
     JournalStore,

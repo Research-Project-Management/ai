@@ -91,7 +91,7 @@ class _ControlledPlanner:
         remaining = tuple(tuple(stage) for stage in (state.get("remaining_stages") or ()))
         if not remaining:
             remaining = tuple((agent,) for agent in _agents_for(classification.task.domains, registry))
-        head = remaining[0] if classification.execution.topology == "sequential" else tuple(
+        head = remaining[0] if classification.constraints.topology == "sequential" else tuple(
             agent for stage in remaining for agent in stage
         )
         targets = tuple(
@@ -101,8 +101,8 @@ class _ControlledPlanner:
         return (
             RouteDecision(
                 mode="agent",
-                disposition=classification.execution.disposition,
-                topology=classification.execution.topology,
+                disposition=classification.constraints.disposition,
+                topology=classification.constraints.topology,
                 targets=targets,
                 needs_followup=True,
                 planned_stages=remaining,
@@ -167,7 +167,7 @@ async def _run_case(graph, case: SpecialistCase) -> dict[str, object]:
     rounds = tuple(result.get("executed_rounds") or ())
     checks = {
         "all_specialists_invoked": expected <= observed,
-        "topology_preserved": result["classification_result"].execution.topology == case.topology,
+        "topology_preserved": result["classification_result"].constraints.topology == case.topology,
         "fanout_shape_correct": (
             any("," in round_signature for round_signature in rounds)
             if case.topology == "parallel"

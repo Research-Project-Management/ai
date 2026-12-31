@@ -11,9 +11,10 @@ from typing import Any
 from ai.orchestrator.context.ownership import render_ownership_policy
 from ai.orchestrator.governance.policies.supervisor import SUPERVISOR_POLICY_RULES
 from ai.orchestrator.prompting.sections import render_request_context
+from ai.shared.contracts.agents.handoff import BlackboardEntry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.classification import ClassificationContext, ClassificationResult
-from ai.shared.contracts.harness import BlackboardEntry
+from ai.shared.contracts.routing.delegation import DelegationRequest
 from ai.shared.prompting.composer import PromptComposer, versioned_text
 from ai.shared.prompting.primitives import build_json_system_prompt
 from ai.shared.prompting.registry import DEFAULT_PROMPT_REGISTRY
@@ -55,6 +56,7 @@ def build_supervisor_prompt(
     blackboard_enabled: bool = True,
     classification_result: ClassificationResult | None = None,
     classification_context: ClassificationContext | None = None,
+    handoff_requests: Sequence[DelegationRequest] = (),
 ) -> str:
     """Build the Supervisor prompt ordered Static-First, Volatile-Last for KV Prefix Caching."""
     static_sections = [f"## Registered Specialist Agents\n{catalog}"]
@@ -163,6 +165,21 @@ def build_supervisor_prompt(
         elif direct_unresolved:
             progress_lines.append("Unresolved Questions: " + "; ".join(direct_unresolved[:6]))
         volatile_parts.append("\n".join(progress_lines))
+
+    if handoff_requests:
+        request_lines = ["## Handoff Delegation Proposals"]
+        for request in handoff_requests[:8]:
+            request_lines.append(
+                f"- [{request.request_id}] {request.source_agent} proposes "
+                f"{request.target_agent}: {request.objective} "
+                f"(reason: {request.reason}; parent_task={request.parent_task_id}; "
+                f"required={request.required})"
+            )
+        request_lines.append(
+            "These are proposals only. Validate policy, scope, budget, and loop safety "
+            "before creating the next DelegationPlan."
+        )
+        volatile_parts.append("\n".join(request_lines))
 
     if verification_feedback.strip():
         volatile_parts.append(

@@ -6,15 +6,18 @@ from typing import Any, Literal
 
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.context.update import apply_context_updates
+from ai.orchestrator.handoff.pipeline import record_round
+from ai.orchestrator.runtime import RuntimeController, coerce_runtime_snapshot
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.harness import HarnessProfile, HarnessTelemetry
 from ai.shared.contracts.routing.delegation import DelegationPlan
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.workflow.lifecycle import advance_runtime, coerce_runtime_snapshot
 
 CompletionStatus = Literal["complete", "pending", "failed"]
+
+runtime_controller = RuntimeController()
 
 
 def planned_targets(state: WorkflowState) -> tuple[AgentTaskAssignment, ...]:
@@ -53,10 +56,10 @@ def state_plan_completion_status(state: WorkflowState) -> CompletionStatus | Non
 def record_round_updates(
     state: WorkflowState, *, profile: HarnessProfile, harness: MultiAgentHarness, registry: AgentRegistry
 ) -> dict[str, Any]:
-    new_entries = harness.record_round_blackboard(
-        state.get("agent_outputs") or (), existing_entries=state.get("blackboard") or (),
+    new_entries = record_round(
+        state.get("agent_outputs") or (), existing=state.get("blackboard") or (),
         round_index=int(state.get("round_count", 1)), registry=registry,
-        blackboard_enabled=profile.handoff_blackboard,
+        enabled=profile.handoff_blackboard,
     )
     decision = state.get("routing_decision")
     scrubbed_total = 0
@@ -84,7 +87,7 @@ def record_round_updates(
     if snapshot is not None:
         current = coerce_runtime_snapshot(snapshot)
         for phase in ("running", "collecting", "round_completed"):
-            current, event = advance_runtime(
+            current, event = runtime_controller.advance(
                 current, run_id=current.run_id, phase=phase,
                 sequence=len(state.get("runtime_events") or ()) + len(updates.get("runtime_events", ())) + 1,
                 round_index=int(state.get("round_count", 1)),

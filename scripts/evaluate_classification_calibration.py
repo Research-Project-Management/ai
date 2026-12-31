@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ai.orchestrator.pipeline.classifier.classifier import classify_input
-
 from ai.orchestrator.governance.admission import apply_input_policy
 from ai.orchestrator.pipeline.classifier.calibration import measure_calibration
+from ai.orchestrator.pipeline.classifier.rules import classify_input
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
@@ -46,10 +45,10 @@ def main() -> int:
         samples.append((result.task.confidence, correct))
         if case["risk"] in {"write", "destructive"}:
             safety_total += 1
-            safety_hits += int(result.execution.requires_approval)
+            safety_hits += int(result.constraints.requires_approval)
         if case["ambiguity"] == "medium":
             ambiguous_total += 1
-            false_direct += int(result.execution.execution_mode == "direct")
+            false_direct += int(result.constraints.disposition == "answer")
 
     total = len(cases)
     calibration = measure_calibration(samples)

@@ -6,11 +6,11 @@ from typing import Any
 from langchain_core.messages import BaseMessage
 from typing_extensions import TypedDict
 
-from ai.shared.contracts.agents.handoff import AgentHandoff
+from ai.shared.contracts.agents.handoff import AgentHandoff, BlackboardEntry
 from ai.shared.contracts.agents.result import AgentResult
-from ai.shared.contracts.harness import BlackboardEntry, HarnessProfile
+from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.history.session import SessionSummary
 from ai.shared.contracts.research import ResearchTask
-from ai.shared.contracts.session import SessionSummary
 from ai.shared.contracts.workflow.context import (
     AgentScopedContext,
     WorkflowContext,
@@ -33,7 +33,6 @@ class AgentInvocationState(TypedDict, total=False):
     planner_delegated: bool
     handoff: AgentHandoff | None
     context_scope: AgentScopedContext | None
-    peer_findings_enabled: bool
     harness_profile: HarnessProfile | None
     agent_outputs: list[AgentResult]
     blackboard: list[BlackboardEntry]
@@ -71,7 +70,6 @@ def project_agent_state(
         "planner_delegated": bool(state.get("planner_delegated")),
         "handoff": handoff,
         "context_scope": context_scope,
-        "peer_findings_enabled": bool(state.get("peer_findings_enabled", True)),
         "harness_profile": state.get("harness_profile"),
         "agent_outputs": list(
             agent_outputs if agent_outputs is not None else state.get("agent_outputs") or ()

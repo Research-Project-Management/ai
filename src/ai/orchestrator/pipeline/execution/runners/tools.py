@@ -15,6 +15,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
 
+from ai.shared.contracts.identity.space import resolve_agent_space
 from ai.shared.contracts.interaction import (
     TodoItem,
     coerce_todo_items,
@@ -22,7 +23,6 @@ from ai.shared.contracts.interaction import (
 )
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.llm.factory import ChatRunnable
@@ -98,7 +98,7 @@ def resolve_space_id(state: WorkflowState, config: RunnableConfig) -> str:
         for field in ("space_id", "space_type")
     ):
         return ""
-    identity = resolve_agent_space_scope(configurable, context)
+    identity = resolve_agent_space(configurable, context)
     return identity.space_id
 
 

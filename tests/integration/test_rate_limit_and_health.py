@@ -21,7 +21,7 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.health import ComponentStatus
-from ai.shared.contracts.space_identity import SpaceContext
+from ai.shared.contracts.identity.space import SpaceContext
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.persistence.health import (
@@ -116,7 +116,7 @@ class _FakePostgresSaver:
         self.conn = conn
 
 
-def test_space_context_masks_secret_and_ignores_legacy_wire_fields() -> None:
+def test_space_context_masks_secret_and_excludes_unowned_wire_fields() -> None:
     ctx = SpaceContext(
         space_id="space-1",
         space_type="project",

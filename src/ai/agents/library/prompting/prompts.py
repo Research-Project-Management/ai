@@ -84,11 +84,14 @@ def format_observations_block(
     query: str,
     observations: Sequence[dict[str, Any]],
     attached_items: Sequence[dict[str, Any]] = (),
+    handoff_text: str = "",
 ) -> str:
     """Serialize attached items and compact tool observations alongside the user query."""
     sections: list[str] = [f"Current request: {query}"]
     if attached_items:
         rendered_items = json.dumps(list(attached_items), ensure_ascii=False, indent=2)
         sections.append(f"Attached library items:\n{rendered_items}")
+    if handoff_text.strip():
+        sections.append(handoff_text.strip())
     sections.append(format_tool_observations(observations))
     return "\n\n".join(sections)

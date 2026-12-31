@@ -60,7 +60,7 @@ async def run_case(*, mode: str, profile: str) -> dict[str, Any]:
         )
 
     async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
-        instruction = str(state.get("active_instruction") or "")
+        instruction = str(getattr(state.get("handoff"), "output", "") or "")
         exact = "page_id=page-uuid-88" in instruction and "source_id=src-scifact-1" in instruction
         return AgentResult(
             agent="editor_agent",

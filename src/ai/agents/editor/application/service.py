@@ -27,7 +27,7 @@ from ai.agents.editor.domain.context.builder import (
 )
 from ai.agents.editor.domain.context.latex_scanner import normalize_newlines
 from ai.agents.editor.domain.patching.contracts import EditorPatchProposal
-from ai.shared.contracts.space_identity import resolve_agent_space_scope
+from ai.shared.contracts.identity.space import resolve_agent_space
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ class EditorApplication:
         """Project workflow state into an immutable `EditorScope`."""
         # The gateway only needs the Space.id, but the agent boundary must never
         # construct a scope from an untyped or inferred space.
-        verified = resolve_agent_space_scope(state, state.get("raw_editor_context") or {})
+        verified = resolve_agent_space(state, state.get("raw_editor_context") or {})
         return EditorScope(
             page_id=str(state.get("page_id") or ""),
             space_id=verified.space_id,
@@ -181,7 +181,7 @@ class EditorApplication:
     ) -> dict[str, Any]:
         """Hydrate active LaTeX file viewport, preamble, and compile diagnostics into state updates."""
         raw_ctx = dict(state.get("raw_editor_context") or {})
-        verified = resolve_agent_space_scope(state, raw_ctx)
+        verified = resolve_agent_space(state, raw_ctx)
         page_id = str(state.get("page_id") or raw_ctx.get("page_id") or "").strip()
         space_id = verified.space_id
         user_id = str(state.get("user_id") or raw_ctx.get("user_id") or "").strip()

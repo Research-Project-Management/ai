@@ -8,6 +8,11 @@ from langgraph.types import Send
 
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.context.select import scope_agent_context
+from ai.orchestrator.handoff.pipeline import (
+    build_cross_turn_handoff,
+    build_delegation_requests,
+    build_worker_handoff,
+)
 from ai.orchestrator.pipeline.execution.round import (
     planned_targets,
     record_round_updates,
@@ -107,18 +112,18 @@ class AgentRunner:
         for target in targets:
             spec = self._registry.get(target.agent)
             is_air_gapped = bool(spec is not None and spec.air_gapped)
-            handoff, _ = self._harness.build_worker_handoff(
+            handoff, _ = build_worker_handoff(
                 entries,
                 target_is_air_gapped=is_air_gapped,
                 include_prose=(target.agent not in _PEER_FINDINGS_AGENTS),
-                blackboard_enabled=profile.handoff_blackboard,
+                enabled=profile.handoff_blackboard,
                 airgap_enabled=profile.scope_airgap,
             )
             if not handoff and ledger:
-                handoff = self._harness.build_cross_turn_handoff(
+                handoff = build_cross_turn_handoff(
                     ledger,
                     target_is_air_gapped=is_air_gapped,
-                    blackboard_enabled=profile.handoff_blackboard,
+                    enabled=profile.handoff_blackboard,
                     airgap_enabled=profile.scope_airgap,
                 )
             handoff_contract = (
@@ -129,6 +134,11 @@ class AgentRunner:
                     status="in_progress",
                     output=handoff,
                     confidence=1.0,
+                    delegation_requests=build_delegation_requests(
+                        entries,
+                        target_is_air_gapped=is_air_gapped,
+                        airgap_enabled=profile.scope_airgap,
+                    ),
                 )
                 if handoff
                 else None
@@ -159,9 +169,7 @@ class AgentRunner:
                 active_task_id=target.task_id,
                 active_source_ids=target.source_ids,
                 active_target_urls=target.target_urls,
-                active_instruction=(
-                    f"{target.instruction}\n\n{handoff}" if handoff else target.instruction
-                ),
+                active_instruction=target.instruction,
                 research_task=research_task,
                 handoff=handoff_contract,
                 context_scope=context_scope,

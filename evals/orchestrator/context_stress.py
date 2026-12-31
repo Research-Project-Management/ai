@@ -13,7 +13,7 @@ from langchain_core.runnables import RunnableLambda
 
 from ai.orchestrator.context.budget import SlidingWindowContextPolicy
 from ai.orchestrator.context.history.compact import RollingSummaryCompactor
-from ai.shared.contracts.session import CompactionConfig, ContextBudget, estimate_tokens
+from ai.shared.contracts.history.session import CompactionConfig, ContextBudget, estimate_tokens
 
 
 def _build_long_conversation(turns: int) -> list[HumanMessage | AIMessage | ToolMessage]:

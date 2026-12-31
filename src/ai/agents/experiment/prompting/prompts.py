@@ -14,7 +14,7 @@ from ai.shared.prompting.primitives import (
     build_synthesis_system_prompt,
     build_tool_planner_prompt,
 )
-from ai.shared.workflow.synthesize import format_peer_findings, format_tool_observations
+from ai.shared.workflow.synthesize import format_tool_observations
 
 _EXPERIMENT_PLANNER_ROLE = (
     "You are an expert Flux Scientific Experiment Tracking, Statistical Rigor & Reproducibility "
@@ -115,14 +115,13 @@ def format_observations_block(
     query: str,
     context_snapshot_text: str,
     observations: Sequence[dict[str, Any]],
-    peer_findings: Sequence[dict[str, Any]] = (),
+    handoff_text: str = "",
 ) -> str:
     """Assemble user query, hydrated space snapshot, peer Blackboard findings, and tool runs."""
     sections: list[str] = [f"User request: {query}"]
     if context_snapshot_text.strip():
         sections.append(context_snapshot_text.strip())
-    peer_block = format_peer_findings(peer_findings)
-    if peer_block:
-        sections.append(peer_block)
+    if handoff_text.strip():
+        sections.append(handoff_text.strip())
     sections.append(format_tool_observations(observations))
     return "\n\n".join(sections)

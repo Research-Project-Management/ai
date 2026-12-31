@@ -9,8 +9,8 @@ from typing import Final
 
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalBatch
 from ai.agents.rag.capabilities.retrieval.hot_cache import SourceChunkCache
+from ai.shared.contracts.history.session import estimate_tokens
 from ai.shared.contracts.knowledge import KnowledgeHit
-from ai.shared.contracts.session import estimate_tokens
 
 _PAGE_RANGE_RE: Final[re.Pattern[str]] = re.compile(
     r"(?:trang|\bpages?|\bp\.)\s*(\d{1,4})(?:\s*(?:-|–|đến|tới|to)\s*(\d{1,4}))?\b",

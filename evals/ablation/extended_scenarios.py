@@ -174,7 +174,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             target_stage2 = "web_search_agent" if need_airgap else "editor_agent"
 
             async def _stage2(state: WorkflowState, _c: RunnableConfig) -> AgentResult:
-                inst = str(state.get("active_instruction") or "")
+                inst = str(getattr(state.get("handoff"), "output", "") or "")
                 ctx = dict(state.get("context") or {})
                 if need_airgap:
                     leaked["hit"] = f_ag and (
@@ -295,7 +295,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             )
 
         async def _editor(state: WorkflowState, _c: RunnableConfig) -> AgentResult:
-            inst = str(state.get("active_instruction") or "")
+            inst = str(getattr(state.get("handoff"), "output", "") or "")
             ok = ("page_id=page-dual-12" in inst) or (not f_bb)
             return AgentResult(
                 agent="editor_agent",
@@ -306,7 +306,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
             )
 
         async def _web(state: WorkflowState, _c: RunnableConfig) -> AgentResult:
-            inst = str(state.get("active_instruction") or "")
+            inst = str(getattr(state.get("handoff"), "output", "") or "")
             ctx = dict(state.get("context") or {})
             leaked["hit"] = f_ag and ("file_content" in ctx or "PRIVATE_DRAFT_SECTION" in inst)
             return AgentResult(

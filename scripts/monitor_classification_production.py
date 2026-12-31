@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from ai.shared.resilience.metrics import compare_classification_drift
+from ai.observability.metrics import compare_classification_drift
 
 
 def _now() -> datetime:

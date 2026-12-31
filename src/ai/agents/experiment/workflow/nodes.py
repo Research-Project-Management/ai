@@ -20,6 +20,7 @@ from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import LangGraphToolEvents, ToolEventPublisher
 from ai.shared.workflow.execute import run_tool_batch
 from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
+from ai.shared.workflow.handoff import handoff_text
 from ai.shared.workflow.plan import ToolAgentConfig, bind_planner_tools, run_plan_step
 from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
@@ -69,7 +70,7 @@ class ExperimentWorkflowNodes:
                 query=query,
                 context_snapshot_text=str(state.get("context_snapshot_text") or ""),
                 observations=state.get("observations") or (),
-                peer_findings=state.get("peer_findings") or (),
+                handoff_text=handoff_text(state),
             ),
             config=config,
             step=next_step,
@@ -134,7 +135,7 @@ class ExperimentWorkflowNodes:
                 query=str(state.get("query") or ""),
                 context_snapshot_text=str(state.get("context_snapshot_text") or ""),
                 observations=state.get("observations") or (),
-                peer_findings=state.get("peer_findings") or (),
+                handoff_text=handoff_text(state),
             ),
             conversation_tail=state.get("conversation_tail"),
             prior_usage=state.get("usage"),

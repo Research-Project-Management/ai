@@ -11,6 +11,11 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.base import BaseStore
 
 from ai.harness.engine import MultiAgentHarness
+from ai.observability.metrics import (
+    ClassificationMetrics,
+    StageExecutionMetrics,
+    measure_stage,
+)
 from ai.orchestrator.composition import OrchestratorExtensions
 from ai.orchestrator.context.budget import SlidingWindowContextPolicy
 from ai.orchestrator.context.history.compact import NullCompactor
@@ -33,19 +38,14 @@ from ai.shared.contracts.control_plane import (
     ReplanMode,
 )
 from ai.shared.contracts.harness import HarnessTelemetry
+from ai.shared.contracts.history.session import ContextCompactor
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.resilience.metrics import (
-    ClassificationMetrics,
-    StageExecutionMetrics,
-    measure_stage,
-)
 
 _EXECUTION_APPEND_FIELDS = frozenset(
     {"messages", "agent_outputs", "blackboard", "runtime_events", "governance_events"}

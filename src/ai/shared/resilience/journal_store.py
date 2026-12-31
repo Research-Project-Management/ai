@@ -81,7 +81,7 @@ def _infer_mutation_agent(
 
 
 class MutationRecord(MutationContract):
-    """Persisted mutation contract with agent inference for legacy call sites."""
+    """Persisted mutation contract with deterministic ownership enrichment."""
 
     @model_validator(mode="after")
     def _normalize_metadata(self) -> Self:

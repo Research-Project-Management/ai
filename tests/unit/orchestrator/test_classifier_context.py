@@ -9,8 +9,8 @@ from langchain_core.runnables import RunnableLambda
 from ai.orchestrator.pipeline.classifier.context import build_classification_context
 from ai.orchestrator.pipeline.classifier.semantic import LLMSemanticClassifier
 from ai.shared.contracts.classification import ClassificationContext, ContextFact
+from ai.shared.contracts.history.session import SessionSummary
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
-from ai.shared.contracts.session import SessionSummary
 
 
 def test_classification_context_is_bounded_and_relevant() -> None:

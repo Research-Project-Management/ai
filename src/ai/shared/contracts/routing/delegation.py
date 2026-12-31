@@ -13,6 +13,23 @@ from ai.shared.contracts.versioning import (
 DelegationTopology = ExecutionTopology
 
 
+class DelegationRequest(BaseModel):
+    """Structured follow-up proposal emitted through an agent handoff."""
+
+    model_config = ConfigDict(frozen=True)
+    schema_version: ContractSchemaVersion = CURRENT_CONTRACT_SCHEMA_VERSION
+    request_id: str = Field(..., min_length=1)
+    source_agent: str = Field(..., min_length=1)
+    target_agent: str = Field(..., min_length=1)
+    objective: str = Field(..., min_length=1)
+    reason: str = Field(..., min_length=1)
+    parent_task_id: str = Field(..., min_length=1)
+    read_scopes: tuple[str, ...] = ()
+    write_scopes: tuple[str, ...] = ()
+    priority: int = Field(default=50, ge=0, le=100)
+    required: bool = False
+
+
 class DelegationTask(BaseModel):
     """Bounded unit of work assigned to one business department."""
 
@@ -55,4 +72,9 @@ class DelegationPlan(BaseModel):
         return self
 
 
-__all__ = ["DelegationPlan", "DelegationTask", "DelegationTopology"]
+__all__ = [
+    "DelegationPlan",
+    "DelegationRequest",
+    "DelegationTask",
+    "DelegationTopology",
+]

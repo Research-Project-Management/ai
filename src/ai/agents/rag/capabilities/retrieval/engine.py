@@ -53,12 +53,12 @@ from ai.agents.rag.capabilities.retrieval.temporal import (
 from ai.agents.rag.capabilities.retrieval.window_expansion import (
     expand_neighbor_windows,
 )
+from ai.shared.contracts.history.session import estimate_tokens
 from ai.shared.contracts.knowledge import (
     KnowledgeHit,
     KnowledgeStore,
     SourceDocumentReader,
 )
-from ai.shared.contracts.session import estimate_tokens
 from ai.shared.resilience.complexity import RAG_RETRIEVAL_CONTRACT
 from ai.shared.resilience.concurrency import bounded_gather
 from ai.shared.resilience.contracts import CircuitOpenError

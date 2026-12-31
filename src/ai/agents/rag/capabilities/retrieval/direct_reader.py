@@ -18,8 +18,8 @@ from ai.agents.rag.capabilities.retrieval.structure_reader import (
     pack_ordered_hits_within_budget,
 )
 from ai.agents.rag.capabilities.retrieval.temporal import _is_overview_query
+from ai.shared.contracts.history.session import estimate_tokens
 from ai.shared.contracts.knowledge import KnowledgeHit
-from ai.shared.contracts.session import estimate_tokens
 
 
 def try_structured_or_escalated(

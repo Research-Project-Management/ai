@@ -21,10 +21,10 @@ from ai.agents.rag.workflow.policies.verification import AnswerVerifier
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.result import AgentResult
+from ai.shared.contracts.identity.space import resolve_agent_space
 from ai.shared.contracts.research import Evidence, EvidenceSet, Finding
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
-from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.grounding.policy import (
     GroundingStatus,
@@ -99,7 +99,7 @@ def build_rag_agent_definition(
     async def run_rag_agent(state: WorkflowState, run_config: RunnableConfig) -> AgentResult:
         configurable: dict[str, Any] = dict(run_config.get("configurable") or {})
         context: dict[str, Any] = dict(state.get("context") or {})
-        scope = resolve_agent_space_scope(configurable, context)
+        scope = resolve_agent_space(configurable, context)
         space_id = scope.space_id
 
         query = latest_query(state)

@@ -83,7 +83,8 @@ async def run_case(*, architecture: str, profile_name: str) -> dict[str, Any]:
             )
 
         async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
-            instruction = str(state.get("active_instruction") or "")
+            handoff = state.get("handoff")
+            instruction = str(getattr(handoff, "output", "") or "")
             has_id = "page_id=page-uuid-88" in instruction and "source_id=src-scifact-1" in instruction
             exact_update["value"] = has_id
             return AgentResult(
@@ -251,7 +252,8 @@ async def run_airgap_case(*, architecture: str, profile_name: str) -> dict[str, 
 
         async def web_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
             context = dict(state.get("context") or {})
-            instruction = str(state.get("active_instruction") or "")
+            handoff = state.get("handoff")
+            instruction = str(getattr(handoff, "output", "") or "")
             prior_outputs = state.get("agent_outputs") or ()
             leaked["value"] = (
                 "file_content" in context

@@ -5,8 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ai.orchestrator.pipeline.classifier.classifier import classify_input
-
+from ai.orchestrator.pipeline.classifier.rules import classify_input
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 

@@ -13,7 +13,7 @@ class EditorState(TypedDict, total=False):
 
     query: str
     conversation_tail: list[str]
-    peer_findings: list[dict[str, Any]]
+    handoff: Any
     page_id: str
     space_id: str
     space_type: Literal["personal", "project"]

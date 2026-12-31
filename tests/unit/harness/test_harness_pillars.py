@@ -25,7 +25,6 @@ from ai.shared.contracts.output import DraftOutput
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.workflow.gate import run_policy_gate
 from ai.shared.workflow.spill import SpillConfig, spill_hook
-from ai.shared.workflow.turn import extract_peer_findings
 
 
 class _MemSpillStore:
@@ -163,8 +162,8 @@ async def test_blackboard_preserves_verified_ids_when_enabled_vs_ablated() -> No
     async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         profile_obj = state.get("harness_profile")
         pname = profile_obj.name if isinstance(profile_obj, HarnessProfile) else "unknown"
-        editor_instructions[pname] = str(state.get("active_instruction") or "")
-        peer_counts[pname] = len(extract_peer_findings(state, exclude_agent="editor_agent"))
+        editor_instructions[pname] = str(getattr(state.get("handoff"), "output", "") or "")
+        peer_counts[pname] = int("page_id=page-uuid-42" in editor_instructions[pname])
         return AgentResult(agent="editor_agent", content="Updated target page.", is_final=True)
 
     plans = [
@@ -314,7 +313,7 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
         prof = state.get("harness_profile")
         pname = prof.name if isinstance(prof, HarnessProfile) else "unknown"
         seen_web_ctx[pname] = dict(state.get("context") or {})
-        seen_web_inst[pname] = str(state.get("active_instruction") or "")
+        seen_web_inst[pname] = str(getattr(state.get("handoff"), "output", "") or "")
         seen_web_outputs[pname] = " ".join(
             str(output.content) for output in (state.get("agent_outputs") or ())
         )

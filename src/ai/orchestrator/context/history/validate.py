@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from ai.shared.contracts.session import SessionSummary
+from ai.shared.contracts.history.session import SessionSummary
 
 
 def validate_summary(summary: SessionSummary, *, max_chars: int) -> SessionSummary:

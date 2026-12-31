@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ai.shared.config.server import ServerConfig
-from ai.shared.contracts.space_identity import safe_reset_contextvar
+from ai.shared.contracts.identity.space import safe_reset_contextvar
 
 _TRACE_ID_CTX: ContextVar[str] = ContextVar("ai_log_trace_id", default="")
 _SPACE_ID_CTX: ContextVar[str] = ContextVar("ai_log_space_id", default="")

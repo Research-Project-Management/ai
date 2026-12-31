@@ -6,9 +6,9 @@ import logging
 
 import uvicorn
 
+from ai.observability.logging import configure_logging
 from ai.shared.config.server import ServerConfig
 from ai.shared.resilience.concurrency import detect_ram_gb
-from ai.shared.resilience.logging import configure_logging
 from ai.shared.resilience.resource_profile import compute_worker_count, detect_cpu_count
 
 logger = logging.getLogger(__name__)

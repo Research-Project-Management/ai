@@ -1,4 +1,4 @@
-"""Post-turn lifecycle hooks: cross-agent corpus cache invalidation & leased background compaction."""
+"""Post-turn context maintenance and mutation-driven corpus invalidation."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
 from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.history.session import ContextBudget, ContextCompactor, SessionSummary
 from ai.shared.contracts.run_control import (
     LeaseUnavailableError,
     RunUsage,
@@ -18,7 +19,6 @@ from ai.shared.contracts.run_control import (
     ThreadLease,
     ThreadLeaseStore,
 )
-from ai.shared.contracts.session import ContextBudget, ContextCompactor, SessionSummary
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.resilience.corpus import bump_corpus_version
 from ai.shared.resilience.mutations import JournalStore
@@ -37,12 +37,13 @@ async def invalidate_corpus_on_mutations(
     space_id: str,
     trace_id: str,
 ) -> bool:
-    """Bump the space RAG corpus epoch when Library/Editor/Page-sync mutations occurred in a turn."""
+    """Bump the space corpus epoch when a turn changed indexed content."""
     if redis_client is None or journal is None or not space_id.strip() or not trace_id.strip():
         return False
     mutations = journal.list_mutations(space_id, trace_id)
     if not any(
-        m.agent in _CORPUS_MUTATION_AGENTS or m.tool in _CORPUS_MUTATION_TOOLS for m in mutations
+        mutation.agent in _CORPUS_MUTATION_AGENTS or mutation.tool in _CORPUS_MUTATION_TOOLS
+        for mutation in mutations
     ):
         return False
     return await bump_corpus_version(redis_client, space_id)
@@ -64,17 +65,17 @@ async def _run_background_compaction(
             try:
                 lease = await thread_leases.acquire(space_id, chat_id)
             except (ThreadBusyError, LeaseUnavailableError):
-                # Next turn already acquired the thread; its initializer will compact safely.
+                # The next turn holds the lease and will compact safely in its initializer.
                 return
 
         snapshot = await graph.aget_state(run_config)
         if snapshot.interrupts:
             return
         values = snapshot.values if isinstance(snapshot.values, dict) else {}
-        raw_msgs = values.get("messages")
-        if not isinstance(raw_msgs, list) or not raw_msgs:
+        raw_messages = values.get("messages")
+        if not isinstance(raw_messages, list) or not raw_messages:
             return
-        messages = [m for m in raw_msgs if isinstance(m, BaseMessage)]
+        messages = [message for message in raw_messages if isinstance(message, BaseMessage)]
         if not messages:
             return
         raw_existing = values.get("session_summary")
@@ -117,7 +118,7 @@ def schedule_post_turn_compaction(
     space_id: str = "",
     chat_id: str = "",
 ) -> None:
-    """Spawn a tracked, lease-protected off-critical-path session compaction job after turn end."""
+    """Schedule non-critical session compaction after a completed turn."""
     if stateless or compactor is None or graph.checkpointer is None:
         return
     if not HarnessProfile.from_config(run_config).execution_governor:
@@ -140,7 +141,4 @@ def schedule_post_turn_compaction(
         tasks.track(task)
 
 
-__all__ = [
-    "invalidate_corpus_on_mutations",
-    "schedule_post_turn_compaction",
-]
+__all__ = ["invalidate_corpus_on_mutations", "schedule_post_turn_compaction"]

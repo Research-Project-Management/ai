@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from ai.shared.contracts.identity.space import read_space_identity
 from ai.shared.contracts.sources import parse_attached_sources
-from ai.shared.contracts.space_identity import read_space_identity
 
 
 def render_ownership_policy(context: Mapping[str, Any] | None) -> str:

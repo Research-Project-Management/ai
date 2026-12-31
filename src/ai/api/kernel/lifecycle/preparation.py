@@ -20,27 +20,24 @@ from ai.api.kernel.admission.limits import (
 )
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.lifecycle.commands import execute_slash_command
-from ai.api.kernel.lifecycle.execution import (
-    PreparedRun,
-    acquire_thread_lease,
-    budget_scope,
-    effective_token_budget,
-)
+from ai.api.kernel.lifecycle.execution import acquire_thread_lease
 from ai.api.kernel.lifecycle.message_diff import (
     resolve_graph_messages,
     to_langchain_messages,
 )
 from ai.api.kernel.lifecycle.reception import build_input_envelope
 from ai.api.kernel.schemas import ChatRequest, ResumeRequest
+from ai.orchestrator.runtime import PreparedRun, budget_scope, effective_token_budget
 from ai.shared.config.server import AppEnvironment
+from ai.shared.contracts.agents.registry import normalize_intent_hint
 from ai.shared.contracts.harness import HarnessProfile
+from ai.shared.contracts.history.session import estimate_tokens
+from ai.shared.contracts.identity.space import SpaceContext, read_space_identity
 from ai.shared.contracts.input import InputGuard, InputGuardViolation
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimiter, RateLimitResult
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.run_control import RunCancellationRegistry, RunUsage
-from ai.shared.contracts.session import estimate_tokens
-from ai.shared.contracts.space_identity import SpaceContext, read_space_identity
 from ai.shared.llm.catalog import resolve_catalog_override, resolve_user_model
 from ai.shared.llm.override import LLMOverride, parse_llm_override
 from ai.shared.llm.selection import resolve_model_binding
@@ -96,7 +93,7 @@ def build_chat_graph_input(
         merged_context["document_ids"] = list(space.document_ids)
     return {
         "messages": messages,
-        "intent_hint": payload.intent_hint,
+        "intent_hint": normalize_intent_hint(payload.intent_hint) or payload.intent_hint,
         "model_id": payload.model_id,
         "grounding_required": payload.grounding_required,
         "evidence_scope": payload.evidence_scope,

@@ -6,10 +6,13 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.orchestrator.governance.guards import CitationIntegrityGuard
+from ai.orchestrator.handoff.pipeline import consolidate_ledger
+from ai.orchestrator.runtime import RuntimeController
 from ai.shared.contracts.harness import HarnessTelemetry
 from ai.shared.contracts.output import DraftOutput
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.workflow.lifecycle import advance_runtime
+
+runtime_controller = RuntimeController()
 
 
 async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
@@ -24,6 +27,32 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         if isinstance(guard, CitationIntegrityGuard):
             continue
         draft = await guard.validate(draft, state, config)
+    language_validation = draft.artifacts.get("language_validation")
+    if (
+        isinstance(language_validation, dict)
+        and language_validation.get("passed") is False
+        and not owner._registry.is_empty
+    ):
+        retry_count = int(state.get("verification_retries", 0)) + 1
+        feedback = (
+            "The previous draft violated the language contract. Rewrite the answer strictly "
+            f"in the user's language ({language_validation.get('expected', 'the user language')}); "
+            "do not translate, add bilingual text, or use another script."
+        )
+        return {
+            "verification_feedback": feedback,
+            "verification_retries": retry_count,
+            "artifacts": dict(draft.artifacts),
+            "harness_telemetry": HarnessTelemetry(verifier_replans=1),
+            "governance_events": [
+                owner._governance.output_event(
+                    state,
+                    status="modify",
+                    reason="language validation requested a corrective round",
+                    metadata={"verification_retries": retry_count},
+                )
+            ],
+        }
     # Verify the final draft. A transforming guard must not invalidate the
     # groundedness/citation verdict that was computed for an earlier draft.
     draft, verdict, stripped_citations = owner._harness.guard_and_verify_output(
@@ -53,7 +82,7 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         }
         runtime_snapshot = state.get("runtime_snapshot")
         if runtime_snapshot is not None:
-            snapshot, event = advance_runtime(
+            snapshot, event = runtime_controller.advance(
                 runtime_snapshot,
                 run_id=runtime_snapshot.run_id,
                 phase="planning",
@@ -66,11 +95,11 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         return out_updates
 
     profile = owner._active_profile(state, config)
-    consolidated_ledger = owner._harness.consolidate_turn_ledger(
+    consolidated_ledger = consolidate_ledger(
         state.get("entity_ledger") or (),
         state.get("blackboard") or (),
         draft.artifacts,
-        blackboard_enabled=profile.handoff_blackboard,
+        enabled=profile.handoff_blackboard,
     )
     out_updates: dict[str, Any] = {
         "messages": [AIMessage(content=draft.content)],
@@ -95,7 +124,7 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         )
     runtime_snapshot = state.get("runtime_snapshot")
     if runtime_snapshot is not None:
-        snapshot, event = advance_runtime(
+        snapshot, event = runtime_controller.advance(
             runtime_snapshot,
             run_id=runtime_snapshot.run_id,
             phase="completed",

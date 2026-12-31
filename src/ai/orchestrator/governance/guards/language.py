@@ -1,0 +1,57 @@
+"""Deterministic language-consistency guard for user-facing drafts."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from langchain_core.runnables import RunnableConfig
+
+from ai.orchestrator.context.resolve import latest_user_query
+from ai.shared.contracts.output import DraftOutput
+
+_CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+_VIETNAMESE_RE = re.compile(r"[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặ]")
+_LATIN_RE = re.compile(r"[A-Za-zÀ-ỹ]")
+
+
+def _language(text: str) -> str:
+    """Return a conservative language-family hint; short technical text is unknown."""
+    if not text.strip():
+        return "unknown"
+    cjk = len(_CJK_RE.findall(text))
+    latin = len(_LATIN_RE.findall(text))
+    vietnamese = len(_VIETNAMESE_RE.findall(text))
+    if cjk >= 2 and cjk >= latin:
+        return "zh"
+    if vietnamese >= 2:
+        return "vi"
+    if latin >= 3:
+        return "latin"
+    return "unknown"
+
+
+class LanguageIntegrityGuard:
+    """Detect a draft that visibly switched away from the user's language."""
+
+    supports_live_streaming: bool = False
+
+    async def validate(
+        self,
+        draft: DraftOutput,
+        state: Any,
+        config: RunnableConfig,
+    ) -> DraftOutput:
+        del config
+        expected = _language(latest_user_query(state.get("messages") or ()))
+        observed = _language(draft.content)
+        mismatch = expected != "unknown" and observed not in {"unknown", expected, "latin"}
+        if expected == "latin" and observed == "vi":
+            mismatch = True
+        validation = {"expected": expected, "observed": observed, "passed": not mismatch}
+        return draft.model_copy(
+            update={"artifacts": {**draft.artifacts, "language_validation": validation}}
+        )
+
+
+__all__ = ["LanguageIntegrityGuard"]

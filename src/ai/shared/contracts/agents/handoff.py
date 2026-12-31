@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ai.shared.contracts.routing.delegation import DelegationRequest
 from ai.shared.contracts.versioning import (
     CURRENT_CONTRACT_SCHEMA_VERSION,
     ContractSchemaVersion,
@@ -39,6 +40,7 @@ class AgentHandoff(BaseModel):
     confidence: float = Field(default=0, ge=0, le=1)
     unresolved_questions: tuple[str, ...] = ()
     next_action: str | None = None
+    delegation_requests: tuple[DelegationRequest, ...] = ()
 
     @model_validator(mode="after")
     def validate_completed_evidence(self) -> "AgentHandoff":
@@ -47,4 +49,21 @@ class AgentHandoff(BaseModel):
         return self
 
 
-__all__ = ["AgentHandoff", "EvidenceItem"]
+class BlackboardEntry(BaseModel):
+    """Typed round record derived from an agent handoff."""
+
+    model_config = ConfigDict(frozen=True)
+
+    entry_id: str = Field(..., min_length=1)
+    producer: str = Field(..., min_length=1)
+    task_id: str = ""
+    round_index: int = Field(default=1, ge=1)
+    visibility: Literal["public_safe", "space_private"] = "space_private"
+    summary: str = ""
+    verified_ids: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    citation_ids: tuple[str, ...] = ()
+    unresolved_questions: tuple[str, ...] = ()
+    abstained: bool = False
+    delegation_requests: tuple[DelegationRequest, ...] = ()
+
+__all__ = ["AgentHandoff", "BlackboardEntry", "EvidenceItem"]

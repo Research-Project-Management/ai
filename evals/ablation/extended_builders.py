@@ -86,7 +86,7 @@ def _make_handoff_scenario(
             )
 
         async def _consumer(state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
-            inst = str(state.get("active_instruction") or "")
+            inst = str(getattr(state.get("handoff"), "output", "") or "")
             ok = (f"{id_key}={id_val}" in inst) or (not needs_exact_id)
             return AgentResult(
                 agent=consumer_name,

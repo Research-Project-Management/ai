@@ -18,14 +18,14 @@ from ai.orchestrator.context.history.summarize import (
 )
 from ai.orchestrator.context.history.validate import validate_summary
 from ai.shared.contracts.errors import CONTEXT_OVERFLOW_MARKERS
-from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.session import (
+from ai.shared.contracts.history.session import (
     CompactionConfig,
     CompactionReason,
     CompactionResult,
     ContextBudget,
     SessionSummary,
 )
+from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
 

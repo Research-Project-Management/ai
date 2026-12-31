@@ -2,9 +2,9 @@
 
 from pydantic import SecretStr
 
+from ai.observability.metrics import LLMCallMetrics
 from ai.shared.config.llm import LLMConfig
 from ai.shared.llm.lifecycle import LLMLifecycle, LLMQualityFeedback
-from ai.shared.resilience.metrics import LLMCallMetrics
 
 
 def test_lifecycle_exposes_all_roles_and_review_only_quality_feedback() -> None:

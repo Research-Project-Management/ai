@@ -1,3 +1,4 @@
+from ai.audit.context import _extract_prompt_metadata
 from ai.shared.prompting.composer import (
     PromptComposer,
     build_prompt_message,
@@ -5,7 +6,6 @@ from ai.shared.prompting.composer import (
 )
 from ai.shared.prompting.contracts import PromptDefinition
 from ai.shared.prompting.registry import DEFAULT_PROMPT_REGISTRY, PromptRegistry
-from ai.shared.resilience.audit_context import _extract_prompt_metadata
 
 
 def test_prompt_registry_resolves_latest_active_version() -> None:

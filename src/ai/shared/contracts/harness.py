@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class HarnessPillar(StrEnum):
@@ -164,30 +164,6 @@ class HarnessProfile(BaseModel):
         return fallback
 
 
-class BlackboardEntry(BaseModel):
-    """Typed cross-agent state artifact recorded after specialist execution."""
-
-    model_config = ConfigDict(frozen=True)
-
-    entry_id: str = Field(..., min_length=1)
-    producer: str = Field(..., min_length=1)
-    task_id: str = ""
-    round_index: int = Field(default=1, ge=1)
-    visibility: ArtifactVisibility = "space_private"
-    summary: str = ""
-    verified_ids: dict[str, tuple[str, ...]] = Field(default_factory=dict)
-    citation_ids: tuple[str, ...] = ()
-    unresolved_questions: tuple[str, ...] = ()
-    abstained: bool = False
-
-    @field_validator("visibility", mode="before")
-    @classmethod
-    def _normalize_legacy_visibility(cls, value: Any) -> Any:
-        if value == "workspace_private":
-            return "space_private"
-        return value
-
-
 class VerificationVerdict(BaseModel):
     """Pre-delivery closed-loop contract verification verdict."""
 
@@ -239,7 +215,6 @@ __all__ = [
     "NESTED_ENTITY_CONTAINER_TO_ID_KEY",
     "VERIFIED_ENTITY_ID_KEYS",
     "ArtifactVisibility",
-    "BlackboardEntry",
     "HarnessPillar",
     "HarnessProfile",
     "HarnessTelemetry",

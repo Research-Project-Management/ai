@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from ai.observability.metrics import LLMCallMetrics
 from ai.shared.config.llm import LLMConfig
 from ai.shared.llm.factory import ChatRunnable, ModelRole, build_chat_model
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
-from ai.shared.resilience.metrics import LLMCallMetrics
 
 
 def build_llm_gateway(

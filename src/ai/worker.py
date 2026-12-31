@@ -21,11 +21,11 @@ from ai.agents.rag.capabilities.ingestion.queue import (
 )
 from ai.agents.rag.module import build_rag_module
 from ai.composition.builder import build_models, enter_infra
+from ai.observability.logging import configure_logging
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
 from ai.shared.persistence.retention import prune_expired_checkpoints
-from ai.shared.resilience.logging import configure_logging
 from ai.workers.ingestion_processor import (
     process_queued_message as _process_queued_message,
 )

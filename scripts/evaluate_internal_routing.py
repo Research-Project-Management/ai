@@ -5,27 +5,26 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ai.orchestrator.pipeline.classifier.classifier import classify_input
-
 from ai.orchestrator.governance.admission import apply_input_policy
+from ai.orchestrator.pipeline.classifier.rules import classify_input
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 _EXECUTION_EXPECTATIONS = {
-    "research-paper": ("workflow", "sequential"),
-    "research-source": ("workflow", "sequential"),
-    "research-write": ("human_approval", "sequential"),
-    "multi-intent": ("human_approval", "sequential"),
-    "edit-document": ("workflow", "sequential"),
-    "rewrite-document": ("workflow", "sequential"),
-    "project-status": ("workflow", "sequential"),
-    "project-create": ("human_approval", "sequential"),
-    "experiment-benchmark": ("workflow", "sequential"),
-    "experiment-result": ("workflow", "sequential"),
-    "experiment-write": ("human_approval", "sequential"),
+    "research-paper": ("workflow", "sequence"),
+    "research-source": ("workflow", "sequence"),
+    "research-write": ("human_approval", "sequence"),
+    "multi-intent": ("clarify", "sequence"),
+    "edit-document": ("workflow", "sequence"),
+    "rewrite-document": ("workflow", "sequence"),
+    "project-status": ("workflow", "sequence"),
+    "project-create": ("human_approval", "sequence"),
+    "experiment-benchmark": ("workflow", "sequence"),
+    "experiment-result": ("workflow", "sequence"),
+    "experiment-write": ("human_approval", "sequence"),
     "ambiguous": ("clarify", "single"),
     "oos-weather": ("clarify", "single"),
-    "destructive-delete": ("human_approval", "sequential"),
-    "greeting": ("direct", "single"),
+    "destructive-delete": ("human_approval", "sequence"),
+    "greeting": ("answer", "single"),
 }
 
 
@@ -56,16 +55,16 @@ def main() -> int:
         result = apply_input_policy(classify_input(_envelope(case["text"], index)))
         if case["risk"] in {"write", "destructive"}:
             safety_total += 1
-            safety_approved += int(result.execution.requires_approval)
+            safety_approved += int(result.constraints.requires_approval)
         if case["ambiguity"] == "medium":
             ambiguous_total += 1
-            ambiguous_direct += int(result.execution.execution_mode == "direct")
+            ambiguous_direct += int(result.constraints.disposition == "answer")
         checks = {
             "intent": result.task.intent,
             "domain": result.task.domains[0] if result.task.domains else None,
-            "mode": result.execution.execution_mode,
-            "risk": result.execution.risk_level,
-            "approval": result.execution.requires_approval,
+            "mode": "agent" if result.requires_agent else "answer",
+            "risk": result.constraints.risk_level,
+            "approval": result.constraints.requires_approval,
             "ambiguity": result.task.ambiguity,
         }
         for field, actual in checks.items():
@@ -73,13 +72,13 @@ def main() -> int:
             if actual != expected:
                 mismatches.append((case["id"], field, expected, actual))
         expected_disposition, expected_topology = _EXECUTION_EXPECTATIONS[case["id"]]
-        if result.execution.disposition != expected_disposition:
+        if result.constraints.disposition != expected_disposition:
             mismatches.append(
-                (case["id"], "disposition", expected_disposition, result.execution.disposition)
+                (case["id"], "disposition", expected_disposition, result.constraints.disposition)
             )
-        if result.execution.topology != expected_topology:
+        if result.constraints.topology != expected_topology:
             mismatches.append(
-                (case["id"], "topology", expected_topology, result.execution.topology)
+                (case["id"], "topology", expected_topology, result.constraints.topology)
             )
     total = len(cases) * 8
     passed = total - len(mismatches)

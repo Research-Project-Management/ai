@@ -43,7 +43,7 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
 
     async def project_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         executed.append("project")
-        handoffs_seen["project"] = str(state.get("active_instruction") or "")
+        handoffs_seen["project"] = str(getattr(state.get("handoff"), "output", "") or "")
         return AgentResult(
             agent="project",
             content="Created 3 milestones and 6 work items.",
@@ -52,7 +52,7 @@ async def test_four_stage_research_workflow_completes_within_limits() -> None:
 
     async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         executed.append("editor")
-        handoffs_seen["editor"] = str(state.get("active_instruction") or "")
+        handoffs_seen["editor"] = str(getattr(state.get("handoff"), "output", "") or "")
         return AgentResult(
             agent="editor",
             content="Drafted LaTeX section with citations [1].",

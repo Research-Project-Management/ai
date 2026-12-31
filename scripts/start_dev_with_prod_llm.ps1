@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 # Load role credentials from the configured production host without persisting
 # or printing them locally. Docker Compose owns the local infrastructure; the
 # API process stays on the host for fast development iteration.
-$remoteCommand = 'cd /opt/flux/ai; grep -E "^(LLM_BASE_URL|LLM_MODEL|LLM_ORCHESTRATOR_MODEL|LLM_AGENT_MODEL|LLM_DEFAULT_API_KEY|LLM_ORCHESTRATOR_API_KEY|LLM_EXECUTION_API_KEY|LLM_TEMPERATURE|LLM_TIMEOUT_SECONDS|LLM_MAX_RETRIES|LLM_MAX_TOKENS)=" .env'
+$remoteCommand = 'cd /opt/flux/ai; grep -E "^(LLM_BASE_URL|LLM_MODEL|LLM_ORCHESTRATOR_MODEL|LLM_EXECUTION_MODEL|LLM_DEFAULT_API_KEY|LLM_ORCHESTRATOR_API_KEY|LLM_EXECUTION_API_KEY|LLM_TEMPERATURE|LLM_TIMEOUT_SECONDS|LLM_MAX_RETRIES|LLM_MAX_TOKENS)=" .env'
 $lines = @(ssh flux-vps-ai $remoteCommand 2>$null)
 $config = @{}
 foreach ($line in $lines) {
@@ -17,7 +17,7 @@ $required = @(
     "LLM_BASE_URL",
     "LLM_MODEL",
     "LLM_ORCHESTRATOR_MODEL",
-    "LLM_AGENT_MODEL",
+    "LLM_EXECUTION_MODEL",
     "LLM_DEFAULT_API_KEY",
     "LLM_ORCHESTRATOR_API_KEY",
     "LLM_EXECUTION_API_KEY"
@@ -31,7 +31,7 @@ foreach ($key in $required) {
 $env:LLM_BASE_URL = $config["LLM_BASE_URL"]
 $env:LLM_MODEL = $config["LLM_MODEL"]
 $env:LLM_ORCHESTRATOR_MODEL = $config["LLM_ORCHESTRATOR_MODEL"]
-$env:LLM_EXECUTION_MODEL = $config["LLM_AGENT_MODEL"]
+$env:LLM_EXECUTION_MODEL = $config["LLM_EXECUTION_MODEL"]
 $env:LLM_DEFAULT_API_KEY = $config["LLM_DEFAULT_API_KEY"]
 $env:LLM_ORCHESTRATOR_API_KEY = $config["LLM_ORCHESTRATOR_API_KEY"]
 $env:LLM_EXECUTION_API_KEY = $config["LLM_EXECUTION_API_KEY"]

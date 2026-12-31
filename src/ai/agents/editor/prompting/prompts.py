@@ -14,7 +14,7 @@ from ai.shared.prompting.primitives import (
     build_synthesis_system_prompt,
     build_tool_planner_prompt,
 )
-from ai.shared.workflow.synthesize import format_peer_findings, format_tool_observations
+from ai.shared.workflow.synthesize import format_tool_observations
 
 _EDITOR_PLANNER_ROLE = "You are an expert LaTeX page editor and scientific writing specialist."
 _EDITOR_PLANNER_RULES: tuple[str, ...] = (
@@ -188,7 +188,7 @@ def format_observations_block(
     context_snapshot_text: str,
     observations: Sequence[dict[str, Any]],
     patches: Sequence[dict[str, Any]] = (),
-    peer_findings: Sequence[dict[str, Any]] = (),
+    handoff_text: str = "",
     for_synthesis: bool = True,
 ) -> str:
     """Assemble request, active LaTeX context, peer findings, verified patches, and tool outputs."""
@@ -197,9 +197,8 @@ def format_observations_block(
     if context_snapshot_text.strip():
         sections.append(context_snapshot_text.strip())
 
-    peer_block = format_peer_findings(peer_findings)
-    if peer_block:
-        sections.append(peer_block)
+    if handoff_text.strip():
+        sections.append(handoff_text.strip())
 
     if patches:
         sections.append(

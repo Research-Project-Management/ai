@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
-from ai.shared.contracts.session import CompactionConfig, SessionSummary, estimate_tokens
+from ai.shared.contracts.history.session import CompactionConfig, SessionSummary, estimate_tokens
 from ai.shared.llm.output import extract_text
 
 

@@ -21,6 +21,32 @@ class AgentName(StrEnum):
     WEB_SEARCH = "web_search_agent"
 
 
+_INTENT_HINT_ALIASES: Mapping[str, str] = MappingProxyType(
+    {
+        "editor": AgentName.EDITOR.value,
+        "edit": AgentName.EDITOR.value,
+        "writing": AgentName.EDITOR.value,
+        "project": AgentName.PROJECT.value,
+        "experiment": AgentName.EXPERIMENT.value,
+        "experiments": AgentName.EXPERIMENT.value,
+        "rag": AgentName.RAG.value,
+        "library": AgentName.LIBRARY.value,
+        "web": AgentName.WEB_SEARCH.value,
+        "web_search": AgentName.WEB_SEARCH.value,
+    }
+)
+
+
+def normalize_intent_hint(value: object) -> str | None:
+    """Normalize UI-friendly specialist aliases to one routing contract."""
+    if not isinstance(value, str):
+        return None
+    clean = value.strip().lower()
+    if not clean:
+        return None
+    return _INTENT_HINT_ALIASES.get(clean, clean)
+
+
 @dataclass(frozen=True, slots=True, init=False)
 class AgentRegistry:
     """Immutable, validated catalog of specialists available to the root graph."""
@@ -75,4 +101,4 @@ class AgentRegistry:
         )
 
 
-__all__ = ["AgentName", "AgentRegistry"]
+__all__ = ["AgentName", "AgentRegistry", "normalize_intent_hint"]

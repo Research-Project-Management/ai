@@ -21,7 +21,7 @@ from ai.agents.library.domain.lifecycle import (
     LibraryItemState,
     advance_item_state,
 )
-from ai.shared.contracts.space_identity import read_space_identity
+from ai.shared.contracts.identity.space import read_space_identity
 from ai.shared.resilience.mutations import ensure_turn_mutation_recorded
 
 

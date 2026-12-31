@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ai.shared.contracts.space_identity import validate_canonical_space_id
+from ai.shared.contracts.identity.space import validate_canonical_space_id
 from ai.shared.contracts.versioning import (
     CURRENT_CONTRACT_SCHEMA_VERSION,
     ContractSchemaVersion,

@@ -8,7 +8,7 @@ from ai.orchestrator.context.memory import (
     curate_turn_memories,
     persist_curated_memories,
 )
-from ai.shared.contracts.harness import BlackboardEntry
+from ai.shared.contracts.agents.handoff import BlackboardEntry
 from ai.shared.contracts.memory import MemoryEntry, MemorySource
 
 

@@ -20,7 +20,7 @@ from ai.orchestrator.context.history.compact import (
 )
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.agents.registry import AgentRegistry
-from ai.shared.contracts.session import (
+from ai.shared.contracts.history.session import (
     CompactionConfig,
     ContextBudget,
     SessionSummary,

@@ -30,28 +30,36 @@ from ai.agents.rag.capabilities.retrieval.contracts import Reranker
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
+from ai.audit.contracts import RunAuditStore
+from ai.audit.persistence.store import MemoryAuditStore, create_audit_store
 from ai.composition.builder import InfraBundle, build_agents, build_models, enter_infra
+from ai.observability.metrics import (
+    ClassificationMetrics,
+    LLMCallMetrics,
+    StageExecutionMetrics,
+    ToolExecutionMetrics,
+)
 from ai.orchestrator.context.budget import SlidingWindowContextPolicy
 from ai.orchestrator.context.history.compact import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.governance.guards import (
     CitationIntegrityGuard,
     DefaultInputGuard,
     GroundednessIntegrityGuard,
+    LanguageIntegrityGuard,
 )
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
-from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.health import HealthProbe
+from ai.shared.contracts.history.session import ContextBudget, ContextCompactor
 from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLeaseStore
-from ai.shared.contracts.session import ContextBudget, ContextCompactor
 from ai.shared.contracts.stream import RunStreamHub
 from ai.shared.extensions.commands import CommandRegistry
 from ai.shared.extensions.skills import SkillRegistry
@@ -59,7 +67,6 @@ from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.lifecycle import LLMLifecycle
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
-from ai.shared.persistence.audit import MemoryAuditStore, create_audit_store
 from ai.shared.persistence.health import build_infrastructure_probes
 from ai.shared.persistence.lease import MemoryLeaseStore, create_lease_store
 from ai.shared.persistence.memory import StoreSpaceMemory
@@ -76,12 +83,6 @@ from ai.shared.resilience.concurrency import (
     ConcurrencyGate,
     RunConcurrencyGate,
     build_concurrency_gate,
-)
-from ai.shared.resilience.metrics import (
-    ClassificationMetrics,
-    LLMCallMetrics,
-    StageExecutionMetrics,
-    ToolExecutionMetrics,
 )
 from ai.shared.resilience.mutations import JournalStore, build_journal
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
@@ -256,7 +257,7 @@ def build_lifespan(
         output_guards: tuple[OutputGuard, ...] = (
             tuple(ov.output_guards)
             if ov.output_guards is not None
-            else (CitationIntegrityGuard(), GroundednessIntegrityGuard())
+            else (CitationIntegrityGuard(), GroundednessIntegrityGuard(), LanguageIntegrityGuard())
         )
 
         async with AsyncExitStack() as stack:

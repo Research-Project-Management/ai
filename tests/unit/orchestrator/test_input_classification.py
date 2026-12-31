@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ai.observability.metrics import ClassificationMetrics
 from ai.orchestrator.governance.admission import (
     apply_classification_to_routing,
     apply_input_policy,
@@ -17,7 +18,6 @@ from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
 from ai.shared.contracts.classification import ClassificationContext, ContextFact
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 from ai.shared.contracts.routing.decision import RouteDecision
-from ai.shared.resilience.metrics import ClassificationMetrics
 
 
 def _envelope(content: str, *, intent_hint: str | None = None) -> InputEnvelope:

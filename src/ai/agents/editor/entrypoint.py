@@ -14,7 +14,6 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.turn import extract_peer_findings
 
 
 def _extract_provenance_artifacts(observations: Sequence[Any]) -> list[dict[str, str]]:
@@ -85,9 +84,7 @@ def build_editor_agent_definition(
             **({"page_id": page_id} if page_id else {}),
         }
         return {
-            "peer_findings": extract_peer_findings(
-                state, exclude_agent="editor_agent", include_citations=True
-            ),
+            "handoff": state.get("handoff"),
             "page_id": page_id,
             "raw_editor_context": raw_ctx,
             "patches": [],

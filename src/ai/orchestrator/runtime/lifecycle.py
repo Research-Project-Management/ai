@@ -1,4 +1,4 @@
-"""Generic runtime lifecycle transitions shared by graph execution and API streaming."""
+"""Runtime state-machine operations for one orchestrated run."""
 
 from __future__ import annotations
 
@@ -53,12 +53,18 @@ def advance_runtime(
     error_code: str | None = None,
     payload: dict[str, Any] | None = None,
 ) -> tuple[RuntimeSnapshot, RuntimeEvent]:
-    """Create and apply a lifecycle command from explicit transition fields."""
+    """Apply a requested lifecycle phase and emit its runtime event."""
     return transition_runtime(
         snapshot,
         RuntimeCommand(
-            run_id=run_id, phase=phase, sequence=sequence, round_index=round_index,
-            task_id=task_id, attempt=attempt, reason=reason, error_code=error_code,
+            run_id=run_id,
+            phase=phase,
+            sequence=sequence,
+            round_index=round_index,
+            task_id=task_id,
+            attempt=attempt,
+            reason=reason,
+            error_code=error_code,
             idempotency_key=idempotency_key,
             payload=payload or {},
         ),
@@ -69,7 +75,7 @@ def transition_runtime(
     snapshot: RuntimeSnapshot | dict[str, Any] | None,
     command: RuntimeCommand,
 ) -> tuple[RuntimeSnapshot, RuntimeEvent]:
-    """Apply one validated command and emit its resulting lifecycle event."""
+    """Apply one validated runtime command and emit its resulting event."""
     current = (
         RuntimeSnapshot.model_validate(snapshot)
         if isinstance(snapshot, dict)
@@ -80,14 +86,15 @@ def transition_runtime(
             f"runtime run mismatch: {current.run_id} != {command.run_id}",
             code=RuntimeErrorCode.RUN_MISMATCH,
         )
-    bridge = _BRIDGE_PHASES.get((current.phase, command.phase), (command.phase,))
+
+    phases = _BRIDGE_PHASES.get((current.phase, command.phase), (command.phase,))
     next_snapshot = current
-    for intermediate in bridge:
+    for phase in phases:
         next_snapshot = next_snapshot.transition(
-            intermediate,
-            reason=command.reason if intermediate == command.phase else "runtime lifecycle bridge",
+            phase,
+            reason=command.reason if phase == command.phase else "runtime lifecycle bridge",
             round_index=command.round_index,
-            error_code=command.error_code if intermediate == command.phase else None,
+            error_code=command.error_code if phase == command.phase else None,
         )
     return next_snapshot, RuntimeEvent(
         run_id=next_snapshot.run_id,

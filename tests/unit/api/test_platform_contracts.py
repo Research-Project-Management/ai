@@ -27,9 +27,11 @@ from ai.api.kernel.admission.dependencies import (
 from ai.api.kernel.admission.security import (
     verify_internal_key,
 )
-from ai.api.kernel.lifecycle.execution import PreparedRun, start_background_run
+from ai.api.kernel.lifecycle.execution import start_background_run
 from ai.composition.bootstrap import AppContainer
+from ai.observability.metrics import ToolExecutionMetrics
 from ai.orchestrator.graph import build_root_graph
+from ai.orchestrator.runtime import PreparedRun
 from ai.shared.config.database import (
     DatabaseConfig,
     PostgresConfig,
@@ -41,6 +43,7 @@ from ai.shared.config.rag import IngestionConfig
 from ai.shared.config.server import AppEnvironment, ServerConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
+from ai.shared.contracts.identity.space import SpaceContext
 from ai.shared.contracts.knowledge_ports import (
     IngestDocumentRequest,
     IngestionJobRecord,
@@ -49,13 +52,11 @@ from ai.shared.contracts.knowledge_ports import (
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult
 from ai.shared.contracts.run_control import ThreadBusyError
-from ai.shared.contracts.space_identity import SpaceContext
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.persistence.run_control import InMemoryRunCancellationRegistry
 from ai.shared.persistence.stream_memory import MemoryStreamHub
 from ai.shared.resilience.concurrency import RunConcurrencyGate
 from ai.shared.resilience.journal_store import MemoryJournal
-from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.resilience.token_budget import InMemoryTokenBudget
 from ai.worker import _process_queued_message, _read_ingestion_batch, run_worker

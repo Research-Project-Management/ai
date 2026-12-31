@@ -7,10 +7,12 @@ from langgraph.types import Send
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.pipeline.execution.agent_runner import AgentRunner
 from ai.orchestrator.pipeline.execution.profile import resolve_active_profile
+from ai.orchestrator.runtime import RuntimeController
 from ai.shared.contracts.control_plane import FanoutMode
 from ai.shared.contracts.routing.execution import ExecutionRoute
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.workflow.lifecycle import advance_runtime
+
+runtime_controller = RuntimeController()
 
 
 class ExecutionDispatcher:
@@ -49,7 +51,7 @@ class ExecutionDispatcher:
         snapshot = state.get("runtime_snapshot")
         if snapshot is None:
             return {}
-        next_snapshot, event = advance_runtime(
+        next_snapshot, event = runtime_controller.advance(
             snapshot,
             run_id=snapshot.run_id,
             phase="running",

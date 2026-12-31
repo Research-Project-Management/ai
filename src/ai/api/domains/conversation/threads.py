@@ -35,9 +35,9 @@ from ai.api.kernel.schemas import (
     TurnRevertRequest,
     TurnRevertResponse,
 )
-from ai.shared.contracts.audit import ModelCallRecord
+from ai.audit.contracts import ModelCallRecord
+from ai.shared.contracts.identity.space import read_space_identity
 from ai.shared.contracts.run_control import RunCancellationRegistry
-from ai.shared.contracts.space_identity import read_space_identity
 from ai.shared.gateway.transport import BackendTransport
 from ai.shared.resilience.mutations import (
     JournalStore,

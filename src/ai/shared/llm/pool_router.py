@@ -12,6 +12,7 @@ from typing import Any
 from langchain_core.runnables import RunnableWithFallbacks
 from pydantic import SecretStr
 
+from ai.observability.metrics import LLMCallMetrics
 from ai.shared.config.llm import LLMConfig
 from ai.shared.llm.catalog import estimate_model_cost
 from ai.shared.llm.factory import (
@@ -22,7 +23,6 @@ from ai.shared.llm.factory import (
 )
 from ai.shared.llm.override import LLMOverride, get_llm_override
 from ai.shared.llm.proxy import ChatRunnable, _MeteredProxyRunnable
-from ai.shared.resilience.metrics import LLMCallMetrics
 
 _BYOK_CLIENT_CACHE_CAPACITY = 64
 _CATALOG_POOL_CACHE_CAPACITY = 16

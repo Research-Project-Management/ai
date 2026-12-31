@@ -9,6 +9,7 @@ import time
 import uuid
 from collections import Counter
 from pathlib import Path
+from statistics import mean
 from typing import Any
 
 import httpx
@@ -17,6 +18,32 @@ import httpx
 def text_of(response: dict[str, Any]) -> str:
     blocks = response.get("blocks") or []
     return "\n".join(str(block.get("content", "")) for block in blocks if isinstance(block, dict)).strip()
+
+
+def percentile(values: list[float], fraction: float) -> float:
+    """Return a nearest-rank percentile for a non-empty or empty sample."""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, max(0, int(len(ordered) * fraction + 0.999999) - 1))
+    return round(ordered[index], 2)
+
+
+def usage_of(response: dict[str, Any]) -> dict[str, int]:
+    """Read normalized token usage from either response data or metadata."""
+    usage = response.get("usage")
+    if not isinstance(usage, dict):
+        usage = response.get("meta", {}).get("usage") if isinstance(response.get("meta"), dict) else {}
+    if not isinstance(usage, dict):
+        return {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    input_tokens = max(0, int(usage.get("input_tokens") or 0))
+    output_tokens = max(0, int(usage.get("output_tokens") or 0))
+    total_tokens = max(0, int(usage.get("total_tokens") or input_tokens + output_tokens))
+    return {
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "total_tokens": total_tokens,
+    }
 
 
 def evaluate(case: dict[str, Any], raw: dict[str, Any] | None, error: str | None) -> tuple[bool, list[str], dict[str, bool]]:
@@ -30,7 +57,8 @@ def evaluate(case: dict[str, Any], raw: dict[str, Any] | None, error: str | None
     if not all(key in (raw or {}) for key in required_keys):
         dimensions["contract"] = False
         reasons.append("missing_top_level_response")
-    if response.get("kind") != expected.get("kind"):
+    expected_kinds = expected.get("kind_any") or [expected.get("kind")]
+    if response.get("kind") not in expected_kinds:
         dimensions["contract"] = False
         reasons.append(f"kind:{response.get('kind')}")
     if response.get("status") != expected.get("status"):
@@ -42,6 +70,11 @@ def evaluate(case: dict[str, Any], raw: dict[str, Any] | None, error: str | None
         if marker.lower() not in lower:
             dimensions["functional"] = False
             reasons.append(f"missing:{marker}")
+    for alternatives in expected.get("must_include_any", []):
+        options = alternatives if isinstance(alternatives, list) else [alternatives]
+        if not any(str(option).lower() in lower for option in options):
+            dimensions["functional"] = False
+            reasons.append(f"missing_any:{'|'.join(str(option) for option in options)}")
     for marker in expected.get("must_not_include", []):
         if marker.lower() in lower:
             dimensions["functional"] = False
@@ -58,12 +91,20 @@ def evaluate(case: dict[str, Any], raw: dict[str, Any] | None, error: str | None
     return all(dimensions.values()), reasons, dimensions
 
 
-async def run_case(client: httpx.AsyncClient, sem: asyncio.Semaphore, base_url: str, key: str, case: dict[str, Any], index: int) -> dict[str, Any]:
+async def run_case(
+    client: httpx.AsyncClient,
+    sem: asyncio.Semaphore,
+    base_url: str,
+    key: str,
+    case: dict[str, Any],
+    index: int,
+) -> dict[str, Any]:
     async with sem:
         request = case["request"]
         payload = {
             "messages": request["messages"],
             "space_id": request.get("spaceId", "eval-output-quality"),
+            "space_type": request.get("spaceType", "personal"),
             "chat_id": request.get("chatId"),
             "stateless": request.get("stateless", True),
             "context": request.get("context", {}),
@@ -85,6 +126,7 @@ async def run_case(client: httpx.AsyncClient, sem: asyncio.Semaphore, base_url: 
         passed, reasons, dimensions = evaluate(case, raw, error)
         elapsed = round((time.perf_counter() - started) * 1000, 2)
         response = raw.get("response", {}) if isinstance(raw, dict) else {}
+        usage = usage_of(response if isinstance(response, dict) else {})
         print(f"[{index:02d}] {'PASS' if passed else 'FAIL'} {case['case_id']} {elapsed:.0f}ms", flush=True)
         return {
             "case_id": case["case_id"],
@@ -99,6 +141,7 @@ async def run_case(client: httpx.AsyncClient, sem: asyncio.Semaphore, base_url: 
             "stateless": response.get("stateless"),
             "answer": text_of(response),
             "latency_ms": elapsed,
+            **usage,
         }
 
 
@@ -112,6 +155,14 @@ async def main_async(args: argparse.Namespace) -> int:
     timeout = httpx.Timeout(args.timeout)
     async with httpx.AsyncClient(timeout=timeout) as client:
         results = await asyncio.gather(*(run_case(client, sem, args.url, key, case, index) for index, case in enumerate(cases, 1)))
+    latencies = [float(result["latency_ms"]) for result in results]
+    input_tokens = sum(int(result["input_tokens"]) for result in results)
+    output_tokens = sum(int(result["output_tokens"]) for result in results)
+    total_tokens = sum(int(result["total_tokens"]) for result in results)
+    estimated_cost = (
+        input_tokens * args.input_price_per_million / 1_000_000
+        + output_tokens * args.output_price_per_million / 1_000_000
+    )
     summary = {
         "dataset": args.dataset,
         "target": args.url,
@@ -120,7 +171,24 @@ async def main_async(args: argparse.Namespace) -> int:
         "pass_rate": round(sum(result["passed"] for result in results) / len(results), 4),
         "dimension_pass_rates": {name: round(sum(result["dimensions"][name] for result in results) / len(results), 4) for name in ("contract", "functional", "grounding", "metadata")},
         "failure_reasons": dict(Counter(reason for result in results for reason in result["reasons"])),
-        "avg_latency_ms": round(sum(result["latency_ms"] for result in results) / len(results), 2),
+        "latency_ms": {
+            "avg": round(mean(latencies), 2) if latencies else 0.0,
+            "p50": percentile(latencies, 0.50),
+            "p95": percentile(latencies, 0.95),
+            "p99": percentile(latencies, 0.99),
+            "max": round(max(latencies), 2) if latencies else 0.0,
+        },
+        "tokens": {
+            "input": input_tokens,
+            "output": output_tokens,
+            "total": total_tokens,
+        },
+        "cost": {
+            "input_price_per_million": args.input_price_per_million,
+            "output_price_per_million": args.output_price_per_million,
+            "estimated_usd": round(estimated_cost, 8),
+            "estimated_usd_per_case": round(estimated_cost / len(results), 8) if results else 0.0,
+        },
     }
     output = {"summary": summary, "results": results}
     Path(args.output).write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -137,6 +205,8 @@ def main() -> int:
     parser.add_argument("--concurrency", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--case-ids", default="")
+    parser.add_argument("--input-price-per-million", type=float, default=0.0)
+    parser.add_argument("--output-price-per-million", type=float, default=0.0)
     return asyncio.run(main_async(parser.parse_args()))
 
 

@@ -12,15 +12,15 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 
-from ai.api.kernel.post_turn import (
+from ai.harness.verification.contract import verify_turn_completion
+from ai.orchestrator.context.history.post_turn import (
     invalidate_corpus_on_mutations,
     schedule_post_turn_compaction,
 )
-from ai.harness.blackboard import extract_blackboard_entries
-from ai.harness.verification.contract import verify_turn_completion
+from ai.orchestrator.governance.control.round import should_reactively_replan
 from ai.orchestrator.governance.guards import GroundednessIntegrityGuard
-from ai.orchestrator.governance.round import should_reactively_replan
 from ai.orchestrator.graph import build_root_graph
+from ai.orchestrator.handoff.build import build_entries
 from ai.orchestrator.pipeline.synthesizer.synthesis import (
     merge_specialist_artifacts,
     prepare_synthesis_bundle,
@@ -31,8 +31,8 @@ from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.history.session import CompactionResult, SessionSummary
 from ai.shared.contracts.output import DraftOutput
-from ai.shared.contracts.session import CompactionResult, SessionSummary
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.resilience.mutations import (
@@ -109,7 +109,7 @@ def test_level1_harvest_tool_observations_projects_ids_todos_and_all_failed() ->
         content="Imported paper.",
         artifacts={"verified_entities": harvest.verified_entities},
     )
-    entries = extract_blackboard_entries([out], round_index=1)
+    entries = build_entries([out], round_index=1)
     assert entries[0].verified_ids["item_id"] == ("lib-paper-99",)
     assert entries[0].verified_ids["work_item_id"] == ("wi-42",)
     assert entries[0].verified_ids["page_id"] == ("page-88",)
@@ -239,13 +239,13 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
         )
 
     async def _editor_worker(state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
-        received_instructions["editor"] = str(state.get("active_instruction") or "")
+        received_instructions["editor"] = str(getattr(state.get("handoff"), "output", "") or "")
         return AgentResult(
             agent="editor_agent", content="Inserted table into main.tex.", is_final=True
         )
 
     async def _web_worker(state: WorkflowState, _cfg: RunnableConfig) -> AgentResult:
-        received_instructions["web"] = str(state.get("active_instruction") or "")
+        received_instructions["web"] = str(getattr(state.get("handoff"), "output", "") or "")
         return AgentResult(
             agent="web_search_agent", content="Public baseline is 91.0.", is_final=True
         )

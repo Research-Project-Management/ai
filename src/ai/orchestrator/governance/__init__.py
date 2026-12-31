@@ -1,7 +1,7 @@
 """Public seam for orchestrator Governance decisions.
 
-Callers should depend on these names rather than reaching into a policy
-implementation or the legacy compatibility modules.
+Callers should depend on these names rather than reaching into policy
+implementations.
 """
 
 from ai.orchestrator.governance.audit import (

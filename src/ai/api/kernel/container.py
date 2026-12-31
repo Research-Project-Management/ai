@@ -10,10 +10,17 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.base import BaseStore
 from redis.asyncio import Redis
 
+from ai.audit.contracts import RunAuditStore
+from ai.observability.metrics import (
+    ClassificationMetrics,
+    LLMCallMetrics,
+    StageExecutionMetrics,
+    ToolExecutionMetrics,
+)
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
-from ai.shared.contracts.audit import RunAuditStore
 from ai.shared.contracts.health import HealthProbe
+from ai.shared.contracts.history.session import ContextCompactor
 from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.knowledge_ports import (
@@ -25,19 +32,12 @@ from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLeaseStore
-from ai.shared.contracts.session import ContextCompactor
 from ai.shared.contracts.stream import RunStreamHub
 from ai.shared.extensions.commands import CommandRegistry
 from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.lifecycle import LLMLifecycle
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
 from ai.shared.resilience.concurrency import ConcurrencyGate
-from ai.shared.resilience.metrics import (
-    ClassificationMetrics,
-    LLMCallMetrics,
-    StageExecutionMetrics,
-    ToolExecutionMetrics,
-)
 from ai.shared.resilience.mutations import JournalStore
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 from ai.shared.resilience.token_budget import TokenBudget

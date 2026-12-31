@@ -6,6 +6,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
+from ai.observability.metrics import ClassificationMetrics
 from ai.orchestrator.governance.run import DEFAULT_GOVERNANCE_RUN, GovernanceRun
 from ai.orchestrator.pipeline.classifier.context import build_classification_context
 from ai.orchestrator.pipeline.classifier.semantic import SemanticClassifier
@@ -14,7 +15,6 @@ from ai.orchestrator.pipeline.classifier.telemetry import (
     build_classification_observation,
 )
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.resilience.metrics import ClassificationMetrics
 
 
 async def classify(

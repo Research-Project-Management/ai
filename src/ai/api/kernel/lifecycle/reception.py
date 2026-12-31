@@ -9,8 +9,9 @@ from uuid import uuid4
 from langchain_core.messages import BaseMessage
 
 from ai.api.kernel.schemas import ChatRequest, ResumeRequest
+from ai.shared.contracts.agents.registry import normalize_intent_hint
+from ai.shared.contracts.identity.space import SpaceContext
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
-from ai.shared.contracts.space_identity import SpaceContext
 
 
 def _message_content(message: BaseMessage) -> str:
@@ -57,9 +58,10 @@ def build_input_envelope(
     )
     context = dict(payload.context)
     if isinstance(payload, ChatRequest):
+        intent_hint = normalize_intent_hint(payload.intent_hint) or payload.intent_hint
         context.update(
             {
-                "intent_hint": payload.intent_hint,
+                "intent_hint": intent_hint,
                 "model_id": payload.model_id,
                 "grounding_required": payload.grounding_required,
                 "evidence_scope": payload.evidence_scope,

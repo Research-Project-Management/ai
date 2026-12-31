@@ -16,26 +16,27 @@ from pydantic import SecretStr
 from ai.agents.rag.cache import redis as rag_redis_cache
 from ai.api.domains.conversation.chat import _invoke_prepared_sync
 from ai.api.domains.knowledge import delete_knowledge_source, delete_space_knowledge
-from ai.api.kernel.lifecycle.execution import PreparedRun, build_run_spec
+from ai.api.kernel.lifecycle.execution import build_run_spec
 from ai.api.kernel.streaming.sse import iter_graph_events
+from ai.audit.persistence.store import MemoryAuditStore
+from ai.observability.metrics import ToolExecutionMetrics
 from ai.orchestrator.context.history.compact import NullCompactor
+from ai.orchestrator.runtime import PreparedRun
 from ai.shared.config.database import (
     DatabaseConfig,
     PostgresConfig,
     QdrantConfig,
     RedisConfig,
 )
+from ai.shared.contracts.identity.space import SpaceContext
 from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult
-from ai.shared.contracts.space_identity import SpaceContext
-from ai.shared.persistence.audit import MemoryAuditStore
 from ai.shared.persistence.health import build_infrastructure_probes
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.persistence.run_control import InMemoryRunCancellationRegistry
 from ai.shared.resilience import corpus as corpus_ssot
 from ai.shared.resilience.concurrency import RunConcurrencyGate
 from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
-from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.token_budget import InMemoryTokenBudget
 
 

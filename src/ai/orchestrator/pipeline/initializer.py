@@ -8,7 +8,8 @@ from ai.orchestrator.context.budget import resolve_turn_budget
 from ai.orchestrator.context.memory import enrich_context_memory
 from ai.orchestrator.context.plan import plan_request_context
 from ai.orchestrator.context.resolve import resolve_business_context
-from ai.shared.contracts.space_identity import read_space_identity
+from ai.orchestrator.runtime import RuntimeController
+from ai.shared.contracts.identity.space import read_space_identity
 from ai.shared.contracts.workflow.state import (
     RESET_AGENT_OUTPUTS,
     RESET_BLACKBOARD,
@@ -17,8 +18,9 @@ from ai.shared.contracts.workflow.state import (
     RESET_RUN_USAGE,
     WorkflowState,
 )
-from ai.shared.contracts.workflow.state_defaults import workflow_state_defaults
-from ai.shared.workflow.lifecycle import advance_runtime
+from ai.shared.contracts.workflow.state_defaults import workflow_defaults
+
+runtime_controller = RuntimeController()
 
 
 async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -> dict[str, Any]:
@@ -29,12 +31,11 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
 
     profile = owner._harness.resolve_profile(config)
     updates: dict[str, Any] = {
-        **workflow_state_defaults(state),
+        **workflow_defaults(),
         "agent_outputs": RESET_AGENT_OUTPUTS,
         "blackboard": RESET_BLACKBOARD,
         "harness_telemetry": RESET_HARNESS_TELEMETRY,
         "harness_profile": profile,
-        "peer_findings_enabled": profile.handoff_blackboard,
         "planner_delegated": False,
         "verification_feedback": "",
         "verification_retries": 0,
@@ -60,7 +61,7 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
         "classification_observation": {},
         "context_plan": None,
     }
-    snapshot, event = advance_runtime(
+    snapshot, event = runtime_controller.advance(
         None,
         run_id=run_id,
         phase="planning",
@@ -74,11 +75,11 @@ async def initialize(owner: Any, state: WorkflowState, config: RunnableConfig) -
         existing=state.get("context"),
     )
     identity = read_space_identity(resolved_context)
-    scope_id = identity.space_id if identity is not None else ""
+    space_id = identity.space_id if identity is not None else ""
     updates["context"] = await enrich_context_memory(
         resolved_context,
         space_memory=owner._space_memory,
-        space_id=scope_id,
+        space_id=space_id,
     )
 
     # Context planning is request preflight. It must be available to every route,

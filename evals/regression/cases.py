@@ -16,6 +16,7 @@ from ai.shared.citations.markers import select_indexed_citations
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.history.session import CompactionConfig
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.contracts.interaction import (
     ClarificationQuestion,
@@ -23,7 +24,6 @@ from ai.shared.contracts.interaction import (
     TodoItem,
     validate_todo_list,
 )
-from ai.shared.contracts.session import CompactionConfig
 from ai.shared.extensions.commands import CommandRegistry
 from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.persistence.spill import MemorySpillStore

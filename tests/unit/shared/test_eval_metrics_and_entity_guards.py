@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
-from ai.harness.blackboard import build_structured_handoff
 from ai.orchestrator.governance.guards import GroundednessIntegrityGuard
+from ai.orchestrator.handoff.render import build_structured_handoff
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.interaction import TodoItem

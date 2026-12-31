@@ -85,7 +85,7 @@ async def _run_cross_round_entity_handoff(
         )
 
     async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
-        inst = str(state.get("active_instruction") or "")
+        inst = str(getattr(state.get("handoff"), "output", "") or "")
         has_id = "page_id=page-uuid-88" in inst and "source_id=src-scifact-1" in inst
         return AgentResult(
             agent="editor_agent",
@@ -238,7 +238,7 @@ async def _run_airgap_and_attached_source_scope(
 
     async def web_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         ctx: dict[str, Any] = dict(state.get("context") or {})
-        inst = str(state.get("active_instruction") or "")
+        inst = str(getattr(state.get("handoff"), "output", "") or "")
         prior_outputs = state.get("agent_outputs") or ()
         leaked["ctx"] = "file_content" in ctx or "attached_sources" in ctx
         leaked["handoff"] = "PRIVATE_UNPUBLISHED_ABLATION_RESULT" in inst or any(

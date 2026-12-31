@@ -7,7 +7,7 @@ from typing import Any
 
 from langchain_core.messages import BaseMessage, SystemMessage, ToolMessage
 
-from ai.shared.contracts.session import ContextBudget, SessionSummary, estimate_tokens
+from ai.shared.contracts.history.session import ContextBudget, SessionSummary, estimate_tokens
 from ai.shared.contracts.text import prune_head_tail
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.output import extract_text

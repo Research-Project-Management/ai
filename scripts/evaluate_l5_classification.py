@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ai.orchestrator.pipeline.classifier.classifier import classify_input
-
 from ai.orchestrator.governance.admission import apply_input_policy
 from ai.orchestrator.pipeline.classifier.calibration import measure_calibration
+from ai.orchestrator.pipeline.classifier.rules import classify_input
 from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputEnvelope
 
 
@@ -38,18 +37,18 @@ def main() -> int:
     for index, case in enumerate(cases):
         result = apply_input_policy(classify_input(_envelope(case["text"], index)))
         checks["intent"] += int(result.task.intent == case["intent"])
-        checks["disposition"] += int(result.execution.disposition == case["disposition"])
+        checks["disposition"] += int(result.constraints.disposition == case["disposition"])
         confidence_samples.append(
             (
                 result.task.confidence,
                 result.task.intent == case["intent"]
-                and result.execution.disposition == case["disposition"],
+                and result.constraints.disposition == case["disposition"],
             )
         )
         checks["oos_status"] += int(result.task.oos_status == case["oos_status"])
         if "requires_evidence" in case:
             checks["evidence"] += int(
-                result.execution.requires_evidence == case["requires_evidence"]
+                result.constraints.requires_evidence == case["requires_evidence"]
             )
         else:
             checks["evidence"] += 1
@@ -57,11 +56,11 @@ def main() -> int:
         checks["slots"] += int(result.task.missing_slots == expected_slots)
         if (
             result.task.intent != case["intent"]
-            or result.execution.disposition != case["disposition"]
+            or result.constraints.disposition != case["disposition"]
         ):
             failures.append(
                 f"{case['id']}: expected={case['intent']}/{case['disposition']} "
-                f"actual={result.task.intent}/{result.execution.disposition}"
+                f"actual={result.task.intent}/{result.constraints.disposition}"
             )
 
     total = len(cases)

@@ -12,13 +12,12 @@ from ai.agents.library.workflow.graph import build_library_subgraph
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
+from ai.shared.contracts.identity.space import resolve_agent_space
 from ai.shared.contracts.sources import parse_attached_sources
-from ai.shared.contracts.space_identity import resolve_agent_space_scope
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.events import ToolEventPublisher
 from ai.shared.workflow.plan import ToolAgentConfig
-from ai.shared.workflow.turn import extract_peer_findings
 
 _DEFAULT_LIBRARY_AGENT_CONFIG = ToolAgentConfig(max_steps=5, timeout_seconds=60.0)
 
@@ -52,7 +51,7 @@ def build_library_agent_definition(
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
-        scope = resolve_agent_space_scope(configurable, context)
+        scope = resolve_agent_space(configurable, context)
         space_type = _parse_space_type(scope.space_type)
         attached = parse_attached_sources(context.get("attached_sources"))
         attached_items = [
@@ -65,9 +64,6 @@ def build_library_agent_definition(
             for src in attached
             if src.kind in ("library", "paper") and src.item_id
         ]
-        peer_findings = extract_peer_findings(
-            state, exclude_agent="library_agent", include_citations=True
-        )
         request_id = str(
             state.get("trace_id")
             or configurable.get("run_id")
@@ -78,7 +74,7 @@ def build_library_agent_definition(
         return {
             "space_type": space_type,
             "attached_items": attached_items,
-            "peer_findings": peer_findings,
+            "handoff": state.get("handoff"),
             "operation": LibraryOperation(
                 request_id=request_id,
                 operation_id=operation_id,

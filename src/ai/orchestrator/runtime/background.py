@@ -1,4 +1,4 @@
-"""Decoupled background graph runner publishing sequenced events into `RunStreamHub`."""
+"""Detached runtime execution and event publication."""
 
 from __future__ import annotations
 
@@ -6,22 +6,23 @@ import asyncio
 import logging
 import secrets
 import time
+from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from typing import Any
 
-from fastapi import HTTPException, status
-
-from ai.api.kernel.streaming.sse import RunSpec, iter_graph_events
 from ai.harness.governance.signals import ControlSignal, RunControlBus
-from ai.harness.verification.trace import RunTraceRecorder
-from ai.shared.contracts.stream import (
-    RunLifecycleStatus,
-    RunStreamHub,
-    StreamUnavailableError,
-)
+from ai.observability.tracing.trace import RunTraceRecorder
+from ai.orchestrator.runtime.spec import RunSpec
+from ai.shared.contracts.stream import RunLifecycleStatus, RunStreamHub, StreamUnavailableError
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
 
 logger = logging.getLogger(__name__)
+
+EventStreamFactory = Callable[[RunSpec], AsyncIterator[tuple[str, dict[str, Any]]]]
+
+
+class RuntimeStreamUnavailableError(RuntimeError):
+    """Runtime output channel is unavailable; transport layers translate this error."""
 
 _TERMINAL_STATUS_MAP: dict[str, RunLifecycleStatus] = {
     "run.cancelled": "cancelled",
@@ -41,35 +42,32 @@ async def _release_spec_slots(spec: RunSpec) -> None:
 
 
 class BackgroundRunRunner:
-    """Runs LangGraph executions independently of client HTTP sockets."""
+    """Run one runtime spec independently of the client HTTP socket."""
 
-    def __init__(self, tasks: BackgroundTaskTracker | None = None) -> None:
+    def __init__(
+        self,
+        event_stream_factory: EventStreamFactory,
+        tasks: BackgroundTaskTracker | None = None,
+    ) -> None:
+        self._event_stream_factory = event_stream_factory
         self._tasks = tasks or BackgroundTaskTracker()
 
     async def start(
         self,
         *,
         hub: RunStreamHub,
-        spec: RunSpec | None = None,
-        **kwargs: Any,
+        spec: RunSpec,
     ) -> str:
-        """Initialize the hub channel, spawn a detached run, and return its `run_id`."""
-        active_spec = spec if spec is not None else RunSpec(**kwargs)
+        """Start a detached runtime run and return its public run id."""
         run_id = f"run_{secrets.token_hex(8)}"
         try:
-            await hub.start_run(active_spec.space_id, active_spec.chat_id, run_id)
-            task = asyncio.create_task(self._execute(run_id=run_id, hub=hub, spec=active_spec))
+            await hub.start_run(spec.space_id, spec.chat_id, run_id)
+            task = asyncio.create_task(self._execute(run_id=run_id, hub=hub, spec=spec))
         except StreamUnavailableError as exc:
-            await _release_spec_slots(active_spec)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail={
-                    "error": "stream_unavailable",
-                    "message": "Event stream store is temporarily unavailable. Please retry.",
-                },
-            ) from exc
+            await _release_spec_slots(spec)
+            raise RuntimeStreamUnavailableError("runtime event stream is unavailable") from exc
         except BaseException:
-            await _release_spec_slots(active_spec)
+            await _release_spec_slots(spec)
             raise
         self._tasks.track(task)
         return run_id
@@ -85,22 +83,20 @@ class BackgroundRunRunner:
             trace_recorder=trace,
         )
         try:
-            async for ev_type, data in iter_graph_events(run_spec):
+            async for ev_type, data in self._event_stream_factory(run_spec):
                 if ev_type in _TERMINAL_STATUS_MAP:
                     final_status = _TERMINAL_STATUS_MAP[ev_type]
                 if ev_type == "agent.started":
-                    agent = str(data.get("agent") or "unknown")
-                    agent_started_at[agent] = time.perf_counter()
+                    agent_started_at[str(data.get("agent") or "unknown")] = time.perf_counter()
                 elif ev_type == "agent.finished":
                     agent = str(data.get("agent") or "unknown")
                     started_at = agent_started_at.pop(agent, time.perf_counter())
-                    elapsed_ms = max(0.0, (time.perf_counter() - started_at) * 1000.0)
                     trace.record_span(
                         agent=agent,
                         round_index=0,
                         operation="invoke_agent",
                         status=str(data.get("status") or "ok"),
-                        latency_ms=elapsed_ms,
+                        latency_ms=max(0.0, (time.perf_counter() - started_at) * 1000.0),
                         note=str(data.get("error_code") or data.get("stop_reason") or ""),
                     )
                 if ev_type == "run.cancelled" and not control_bus.is_halted:
@@ -128,5 +124,8 @@ class BackgroundRunRunner:
             await hub.close(spec.space_id, spec.chat_id, run_id, status=final_status)
 
     async def shutdown(self) -> None:
-        """Cancel and drain any active background runs on application shutdown."""
+        """Cancel and drain active background runs during application shutdown."""
         await self._tasks.shutdown()
+
+
+__all__ = ["BackgroundRunRunner", "EventStreamFactory", "RuntimeStreamUnavailableError"]

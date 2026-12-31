@@ -7,13 +7,18 @@ from ai.orchestrator.pipeline.execution.round import (
     plan_completion_status,
     planned_targets,
 )
-from ai.orchestrator.pipeline.supervisor.delegation import build_delegation_plan
+from ai.orchestrator.pipeline.supervisor.delegation import (
+    build_delegation_plan,
+    intake_handoff_requests,
+)
 from ai.orchestrator.pipeline.synthesizer.synthesis import find_output_conflicts
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
-from ai.shared.contracts.agents.handoff import AgentHandoff, EvidenceItem
+from ai.shared.contracts.agents.definition import AgentDefinition
+from ai.shared.contracts.agents.handoff import AgentHandoff, BlackboardEntry, EvidenceItem
+from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.routing.decision import RouteDecision
-from ai.shared.contracts.routing.delegation import DelegationPlan, DelegationTask
+from ai.shared.contracts.routing.delegation import DelegationPlan, DelegationRequest, DelegationTask
 
 
 def test_delegation_plan_describes_bounded_execution() -> None:
@@ -93,6 +98,44 @@ def test_routing_decision_becomes_runtime_delegation_plan() -> None:
     assert plan.tasks[0].task_id == "compare-runs"
     assert plan.tasks[0].read_scopes == ("run:r1", "run:r2")
     assert plan.topology == "single"
+
+
+def test_handoff_requests_are_intake_filtered_before_planning() -> None:
+    request = DelegationRequest(
+        request_id="req-1",
+        source_agent="rag_agent",
+        target_agent="editor_agent",
+        objective="Insert the cited result",
+        reason="The result includes a verified table",
+        parent_task_id="rag-task",
+        priority=80,
+    )
+    entries = [
+        BlackboardEntry(
+            entry_id="bb-1",
+            producer="rag_agent",
+            task_id="rag-task",
+            delegation_requests=(request,),
+        ),
+        BlackboardEntry(
+            entry_id="bb-2",
+            producer="rag_agent",
+            task_id="rag-task",
+            delegation_requests=(request,),
+        ),
+    ]
+    async def editor_handler(*_args: object, **_kwargs: object) -> AgentResult:
+        return AgentResult(agent="editor_agent")
+
+    registry = AgentRegistry(
+        [
+            AgentDefinition(name="editor_agent", description="Editor", handler=editor_handler),
+        ]
+    )
+
+    accepted = intake_handoff_requests(entries, registry=registry)
+
+    assert accepted == (request,)
 
 
 def test_runtime_dispatch_reads_assignments_from_delegation_plan() -> None:

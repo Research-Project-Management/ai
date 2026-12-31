@@ -12,10 +12,10 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable, RunnableConfig
 
+from ai.audit.context import record_current_model_call
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.errors import classify_upstream_failure, failure_metadata
 from ai.shared.llm.output import extract_text
-from ai.shared.resilience.audit_context import record_current_model_call
 from ai.shared.resilience.deadline import remaining_seconds
 
 ChatRunnable = Runnable[LanguageModelInput, AIMessage]

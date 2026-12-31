@@ -11,7 +11,7 @@ from ai.shared.contracts.classification import (
     ContextScope,
     ContextSource,
 )
-from ai.shared.contracts.space_identity import read_space_identity
+from ai.shared.contracts.identity.space import read_space_identity
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.output import extract_text
 

@@ -7,6 +7,7 @@ from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
 from typing_extensions import TypedDict
 
+from ai.shared.contracts.agents.handoff import AgentHandoff, BlackboardEntry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.classification import (
@@ -15,15 +16,14 @@ from ai.shared.contracts.classification import (
 )
 from ai.shared.contracts.governance import GovernanceAuditEvent
 from ai.shared.contracts.harness import (
-    BlackboardEntry,
     HarnessProfile,
     HarnessTelemetry,
 )
+from ai.shared.contracts.history.session import SessionSummary
 from ai.shared.contracts.interaction import TodoItem
 from ai.shared.contracts.reception import InputEnvelope
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.session import SessionSummary
 from ai.shared.contracts.versioning import ContractSchemaVersion
 from ai.shared.contracts.workflow.artifacts import WorkflowArtifacts
 from ai.shared.contracts.workflow.context import WorkflowContext
@@ -174,13 +174,13 @@ class WorkflowState(TypedDict, total=False):
     active_agent: str
     active_task_id: str
     active_instruction: str
+    handoff: AgentHandoff | None
     active_source_ids: tuple[str, ...]
     active_target_urls: tuple[str, ...]
     planner_delegated: bool
     selector_delegated: bool
     harness_profile: HarnessProfile
     harness_telemetry: Annotated[HarnessTelemetry, reduce_harness_telemetry]
-    peer_findings_enabled: bool
     blackboard: Annotated[list[BlackboardEntry], reduce_blackboard]
     entity_ledger: list[dict[str, Any]]
     verification_feedback: str

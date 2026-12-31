@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai.shared.contracts.space_identity import SpaceIdentity
+from ai.shared.contracts.identity.space import SpaceIdentity
 from ai.shared.contracts.versioning import (
     CURRENT_CONTRACT_SCHEMA_VERSION,
     ContractSchemaVersion,

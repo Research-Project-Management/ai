@@ -19,7 +19,7 @@ from ai.agents.rag.capabilities.retrieval.structure_reader import (
 )
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.state import RagState
-from ai.shared.contracts.space_identity import validate_canonical_space_id
+from ai.shared.contracts.identity.space import validate_canonical_space_id
 from ai.shared.workflow.turn import dedupe_str_list
 
 

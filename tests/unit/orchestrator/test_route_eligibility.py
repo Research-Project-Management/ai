@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ai.orchestrator.governance.route_eligibility import enforce_route_eligibility
+from ai.orchestrator.governance.authorization import enforce_route_eligibility
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentName, AgentRegistry
 from ai.shared.contracts.classification import ClassificationResult

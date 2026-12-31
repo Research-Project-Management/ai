@@ -9,7 +9,7 @@ from typing import Any
 from ai.orchestrator.prompting.sections import (
     render_space_memory,
 )
-from ai.shared.contracts.space_identity import read_space_identity
+from ai.shared.contracts.identity.space import read_space_identity
 from ai.shared.prompting.composer import PromptComposer, versioned_text
 from ai.shared.prompting.primitives import (
     CLEAN_TYPOGRAPHY_RULE,

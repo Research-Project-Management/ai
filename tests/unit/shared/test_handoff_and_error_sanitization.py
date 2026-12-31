@@ -14,7 +14,7 @@ from redis.exceptions import RedisError
 
 from ai.agents.rag.capabilities.ingestion.queue import QueuedIngestionPayload
 from ai.composition.builder import enter_infra
-from ai.harness.blackboard import build_structured_handoff
+from ai.orchestrator.handoff.render import build_structured_handoff
 from ai.shared.config.database import (
     DatabaseConfig,
     PostgresConfig,

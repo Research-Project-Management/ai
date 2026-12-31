@@ -46,8 +46,8 @@ def test_business_context_resolver_has_one_authoritative_scope() -> None:
         existing={"space_id": "spoofed", "space_type": "personal", "active_topic": "methods"},
     )
 
-    assert resolved.scope.space_id == "space-1"
-    assert resolved.scope.space_type == "project"
+    assert resolved.space.space_id == "space-1"
+    assert resolved.space.space_type == "project"
     assert resolved.facts["active_topic"] == "methods"
     assert "space_id" not in resolved.facts
     assert "space_type" not in resolved.facts

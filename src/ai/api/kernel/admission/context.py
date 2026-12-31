@@ -9,13 +9,13 @@ from pydantic import SecretStr
 
 from ai.api.kernel.admission.security import extract_bearer_token
 from ai.api.kernel.schemas import ChatRequest, ResumeRequest
-from ai.shared.contracts.audit import RunAuditStore
+from ai.audit.context import bind_run_audit
+from ai.audit.contracts import RunAuditStore
+from ai.observability.logging import bind_log_context
+from ai.observability.metrics import ToolExecutionMetrics
 from ai.shared.contracts.auth import bind_delegation_token
-from ai.shared.contracts.space_identity import SpaceContext
+from ai.shared.contracts.identity.space import SpaceContext
 from ai.shared.llm.override import LLMOverride, bind_llm_override
-from ai.shared.resilience.audit_context import bind_run_audit
-from ai.shared.resilience.logging import bind_log_context
-from ai.shared.resilience.metrics import ToolExecutionMetrics
 from ai.shared.resilience.mutations import JournalStore, bind_turn_journal
 from ai.shared.resilience.tool_runner import bind_tool_metrics
 

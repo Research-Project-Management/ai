@@ -8,12 +8,6 @@ from typing import Any
 from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 
-from ai.harness.blackboard import (
-    extract_blackboard_entries,
-    render_blackboard_handoff,
-    render_entity_ledger_handoff,
-    update_entity_ledger,
-)
 from ai.harness.budget.governor import (
     BudgetDecision,
     BudgetPolicy,
@@ -35,24 +29,22 @@ from ai.harness.security.guardrails import (
 )
 from ai.harness.verification.contract import verify_turn_completion
 from ai.harness.verification.provenance import apply_citation_provenance_gate
-from ai.harness.verification.trace import RunTraceRecorder
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.harness import (
-    BlackboardEntry,
     HarnessProfile,
     VerificationVerdict,
 )
-from ai.shared.contracts.output import DraftOutput
-from ai.shared.contracts.routing.decision import RouteDecision
-from ai.shared.contracts.run_control import RunUsage
-from ai.shared.contracts.session import (
+from ai.shared.contracts.history.session import (
     CompactionReason,
     CompactionResult,
     ContextBudget,
     ContextCompactor,
     SessionSummary,
 )
+from ai.shared.contracts.output import DraftOutput
+from ai.shared.contracts.routing.decision import RouteDecision
+from ai.shared.contracts.run_control import RunUsage
 
 
 class MultiAgentHarness:
@@ -215,81 +207,6 @@ class MultiAgentHarness:
         adjusted = self._policies.apply(decision, ctx)
         return adjusted, (adjusted != decision)
 
-    def record_round_blackboard(
-        self,
-        outputs: Sequence[AgentResult],
-        *,
-        existing_entries: Sequence[BlackboardEntry],
-        round_index: int,
-        registry: AgentRegistry,
-        blackboard_enabled: bool,
-    ) -> list[BlackboardEntry]:
-        """Extract typed Blackboard entries for newly completed specialist outputs."""
-        if not blackboard_enabled or len(outputs) <= len(existing_entries):
-            return []
-        air_gapped = frozenset(
-            agent_definition.name
-            for agent_definition in registry.definitions
-            if agent_definition.air_gapped
-        )
-        return extract_blackboard_entries(
-            outputs,
-            round_index=round_index,
-            air_gapped_agents=air_gapped,
-            start_offset=len(existing_entries),
-        )
-
-    def build_worker_handoff(
-        self,
-        entries: Sequence[BlackboardEntry],
-        *,
-        target_is_air_gapped: bool,
-        include_prose: bool,
-        blackboard_enabled: bool,
-        airgap_enabled: bool,
-    ) -> tuple[str, int]:
-        """Project structured Blackboard handoff; return `(handoff_text, projected_id_count)`."""
-        if not blackboard_enabled or not entries:
-            return "", 0
-        restrict = target_is_air_gapped and airgap_enabled
-        visible = [e for e in entries if (not restrict or e.visibility == "public_safe")]
-        projected_ids = sum(sum(len(v) for v in e.verified_ids.values()) for e in visible)
-        text = render_blackboard_handoff(
-            entries,
-            target_is_air_gapped=restrict,
-            include_prose=include_prose,
-        )
-        return text, (projected_ids if text else 0)
-
-    def consolidate_turn_ledger(
-        self,
-        existing_ledger: Sequence[Mapping[str, Any]],
-        entries: Sequence[BlackboardEntry],
-        artifacts: Mapping[str, Any] | None = None,
-        *,
-        blackboard_enabled: bool,
-    ) -> list[dict[str, Any]]:
-        """Persist verified turn entities into the bounded cross-turn ledger when enabled."""
-        if not blackboard_enabled:
-            return [dict(item) for item in existing_ledger if isinstance(item, Mapping)]
-        return update_entity_ledger(existing_ledger, entries, artifacts)
-
-    def build_cross_turn_handoff(
-        self,
-        ledger: Sequence[Mapping[str, Any]],
-        *,
-        target_is_air_gapped: bool,
-        blackboard_enabled: bool,
-        airgap_enabled: bool,
-    ) -> str:
-        """Project prior-turn verified entities for Turn T+1 follow-up instructions."""
-        if not blackboard_enabled or not ledger:
-            return ""
-        return render_entity_ledger_handoff(
-            ledger,
-            target_is_air_gapped=(target_is_air_gapped and airgap_enabled),
-        )
-
     def project_worker_context(
         self,
         raw_context: Mapping[str, Any] | None,
@@ -425,16 +342,5 @@ class MultiAgentHarness:
         if bus is None or not bus.is_halted or not self.resolve_profile(config).execution_governor:
             return None
         return bus.latest_signal
-
-    def create_run_trace(
-        self,
-        *,
-        run_id: str = "",
-        config: RunnableConfig | Mapping[str, Any] | None = None,
-    ) -> RunTraceRecorder:
-        """Create a per-run `RunTraceRecorder` bound to the resolved `HarnessProfile`."""
-        profile = self.resolve_profile(config)
-        return RunTraceRecorder(run_id=run_id, profile_name=profile.name)
-
 
 __all__ = ["MultiAgentHarness"]

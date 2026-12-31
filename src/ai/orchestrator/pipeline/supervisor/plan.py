@@ -9,7 +9,12 @@ from ai.orchestrator.context.resolve import latest_user_query
 from ai.orchestrator.governance.control.round import format_round_signature
 from ai.orchestrator.governance.routing import PolicyContext
 from ai.orchestrator.governance.run import DEFAULT_GOVERNANCE_RUN, GovernanceRun
-from ai.orchestrator.pipeline.supervisor.delegation import build_delegation_plan
+from ai.orchestrator.pipeline.supervisor.delegation import (
+    apply_required_requests,
+    build_delegation_plan,
+    intake_handoff_requests,
+)
+from ai.orchestrator.runtime import RuntimeController
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import get_delegation_token
@@ -18,7 +23,6 @@ from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.topology import infer_topology
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.workflow.lifecycle import advance_runtime
 
 _DOMAIN_AGENT_ALIASES: dict[str, tuple[str, ...]] = {
     "library": ("library", "rag", "web_search"),
@@ -29,6 +33,8 @@ _DOMAIN_AGENT_ALIASES: dict[str, tuple[str, ...]] = {
     "project": ("project",),
     "project_management": ("project",),
 }
+
+runtime_controller = RuntimeController()
 
 
 def advance_planned_stages(
@@ -169,7 +175,6 @@ async def supervise(
             "executed_rounds": prev_rounds,
             "route": route,
             "harness_profile": profile,
-            "peer_findings_enabled": profile.handoff_blackboard,
             "planner_delegated": False,
             "verification_feedback": "",
             "harness_telemetry": HarnessTelemetry(
@@ -219,6 +224,18 @@ async def supervise(
         config=config,
     )
     classification = state.get("classification_result")
+    decision = governance.authorize_route(
+        decision,
+        execution=classification.constraints if classification else None,
+        request_context=req_ctx,
+        classification=classification,
+        registry=authorized_registry,
+    )
+    handoff_requests = intake_handoff_requests(
+        state.get("blackboard") or (),
+        registry=authorized_registry,
+    )
+    decision = apply_required_requests(decision, handoff_requests)
     decision = governance.authorize_route(
         decision,
         execution=classification.constraints if classification else None,
@@ -284,7 +301,6 @@ async def supervise(
         "executed_rounds": prev_rounds,
         "route": route,
         "harness_profile": profile,
-        "peer_findings_enabled": profile.handoff_blackboard,
         "planner_delegated": used_planner_llm and not was_adjusted,
         "verification_feedback": "",
         "harness_telemetry": HarnessTelemetry(
@@ -311,7 +327,7 @@ async def supervise(
             "synthesizing": ("planning",),
         }
         for phase in transition_phases.get(runtime_snapshot.phase, ()):
-            runtime_snapshot, transition_event = advance_runtime(
+            runtime_snapshot, transition_event = runtime_controller.advance(
                 runtime_snapshot,
                 run_id=runtime_snapshot.run_id,
                 phase=phase,
@@ -322,7 +338,7 @@ async def supervise(
                 else "a follow-up round is required",
             )
             runtime_events.append(transition_event)
-    snapshot, event = advance_runtime(
+    snapshot, event = runtime_controller.advance(
         runtime_snapshot,
         run_id=(runtime_snapshot.run_id if runtime_snapshot is not None else "workflow"),
         phase=runtime_phase,

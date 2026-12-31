@@ -101,7 +101,8 @@ async def _run_handoff(
         )
 
     async def editor_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
-        instruction = str(state.get("active_instruction") or "")
+        handoff = state.get("handoff")
+        instruction = str(getattr(handoff, "output", "") or "")
         handoff_ok = (
             f"source_id={expected}" in instruction
         )
@@ -238,7 +239,8 @@ async def _run_airgap(
 
     async def web_handler(state: WorkflowState, _config: RunnableConfig) -> AgentResult:
         context = dict(state.get("context") or {})
-        instruction = str(state.get("active_instruction") or "")
+        handoff = state.get("handoff")
+        instruction = str(getattr(handoff, "output", "") or "")
         prior = state.get("agent_outputs") or ()
         leaked["context"] = "file_content" in context or "attached_sources" in context
         leaked["handoff"] = "note-conflict" in instruction or any(

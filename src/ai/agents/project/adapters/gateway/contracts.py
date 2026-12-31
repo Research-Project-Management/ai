@@ -8,7 +8,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai.shared.contracts.errors import BackendGatewayError
-from ai.shared.contracts.space_identity import SpaceIdentity
+from ai.shared.contracts.identity.space import SpaceIdentity
 
 
 class ProjectGatewayError(BackendGatewayError):

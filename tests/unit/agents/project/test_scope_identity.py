@@ -15,7 +15,7 @@ from ai.agents.project.adapters.gateway.contracts import (
 from ai.agents.project.capabilities.tools.contracts import ProjectToolRuntime
 from ai.api.kernel.lifecycle.preparation import build_chat_graph_input
 from ai.api.kernel.schemas import ChatRequest
-from ai.shared.contracts.space_identity import SpaceContext
+from ai.shared.contracts.identity.space import SpaceContext
 
 
 class _Projects:

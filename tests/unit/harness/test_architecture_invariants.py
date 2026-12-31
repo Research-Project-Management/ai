@@ -80,16 +80,23 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
     src_root = Path("src/ai")
     assert sorted(p.as_posix() for p in src_root.rglob("__init__.py")) == sorted([
         "src/ai/__init__.py",
+            "src/ai/audit/__init__.py",
+            "src/ai/audit/persistence/__init__.py",
         "src/ai/orchestrator/context/__init__.py",
         "src/ai/orchestrator/governance/__init__.py",
         "src/ai/orchestrator/governance/control/__init__.py",
         "src/ai/orchestrator/governance/guards/__init__.py",
         "src/ai/orchestrator/governance/policies/__init__.py",
         "src/ai/orchestrator/context/history/__init__.py",
+        "src/ai/orchestrator/handoff/__init__.py",
         "src/ai/shared/contracts/workflow/runtime/__init__.py",
+        "src/ai/shared/contracts/history/__init__.py",
+        "src/ai/shared/contracts/identity/__init__.py",
         "src/ai/orchestrator/pipeline/execution/__init__.py",
         "src/ai/orchestrator/pipeline/validation/__init__.py",
         "src/ai/orchestrator/pipeline/supervisor/__init__.py",
+            "src/ai/observability/__init__.py",
+            "src/ai/observability/tracing/__init__.py",
     ])
     assert [p.name for p in (src_root / "shared").glob("*.py")] == []
     assert not (src_root / "orchestrator" / "handoff.py").exists()
@@ -97,6 +104,24 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
     assert not (src_root / "orchestrator" / "contracts").exists()
     assert not (src_root / "orchestrator" / "contracts.py").exists()
     assert not (src_root / "orchestrator" / "rewind.py").exists()
+    assert not (src_root / "shared" / "contracts" / "audit.py").exists()
+    assert not (src_root / "shared" / "resilience" / "audit_context.py").exists()
+    assert not (src_root / "shared" / "resilience" / "logging.py").exists()
+    assert not (src_root / "shared" / "persistence" / "audit.py").exists()
+    assert not (src_root / "harness" / "verification" / "trace.py").exists()
+    for obsolete_governance_module in (
+        "lifecycle.py",
+        "round.py",
+        "route_eligibility.py",
+        "supervisor_policy.py",
+    ):
+        assert not (src_root / "orchestrator" / "governance" / obsolete_governance_module).exists()
+
+    identity_source = (src_root / "shared" / "contracts" / "identity" / "space.py").read_text(
+        encoding="utf-8"
+    )
+    assert "AgentSpaceScope" not in identity_source
+    assert "resolve_agent_space_scope" not in identity_source
 
     delegation_path = src_root / "shared" / "contracts" / "routing" / "delegation.py"
     assert delegation_path.is_file()
@@ -114,7 +139,12 @@ def test_concentric_one_way_ast_boundaries_and_zero_contamination() -> None:
                     defined_delegation.add(target.id)
         elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             defined_delegation.add(stmt.target.id)
-    assert defined_delegation == {"DelegationPlan", "DelegationTask", "DelegationTopology"}
+    assert defined_delegation == {
+        "DelegationPlan",
+        "DelegationRequest",
+        "DelegationTask",
+        "DelegationTopology",
+    }
 
     forbidden_contract_sdks = (
         "asyncio",

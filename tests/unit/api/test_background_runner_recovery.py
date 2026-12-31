@@ -6,9 +6,7 @@ from typing import Any
 
 import pytest
 
-from ai.api.kernel.lifecycle import runner as runner_module
-from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
-from ai.api.kernel.streaming.sse import RunSpec
+from ai.orchestrator.runtime import BackgroundRunRunner, RunSpec
 
 
 @pytest.mark.asyncio
@@ -43,7 +41,6 @@ async def test_detached_runner_closes_stream_as_error_after_graph_failure(
         ) -> None:
             closed.append(status)
 
-    monkeypatch.setattr(runner_module, "iter_graph_events", broken_graph)
     spec = RunSpec(
         graph=object(),
         graph_input={},
@@ -54,7 +51,7 @@ async def test_detached_runner_closes_stream_as_error_after_graph_failure(
         space_id="space-1",
     )
 
-    await BackgroundRunRunner()._execute(run_id="run-1", hub=Hub(), spec=spec)
+    await BackgroundRunRunner(broken_graph)._execute(run_id="run-1", hub=Hub(), spec=spec)
 
     assert [event[0] for event in events] == ["run.started"]
     assert closed == ["error"]

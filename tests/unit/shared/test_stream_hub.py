@@ -9,9 +9,10 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 
-from ai.api.kernel.lifecycle.runner import BackgroundRunRunner
+from ai.api.kernel.streaming.sse import iter_graph_events
 from ai.api.kernel.streaming.translator import SseTranslator
 from ai.orchestrator.graph import build_root_graph
+from ai.orchestrator.runtime import BackgroundRunRunner, RunSpec
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.stream import StreamEnvelope, StreamUnavailableError
 from ai.shared.persistence.lease import MemoryLeaseStore
@@ -298,11 +299,10 @@ async def test_background_run_runner_streams_to_hub_and_releases_lease() -> None
     )
     hub = MemoryStreamHub()
     leases = MemoryLeaseStore(ttl_seconds=30)
-    runner = BackgroundRunRunner()
+    runner = BackgroundRunRunner(iter_graph_events)
 
     lease = await leases.acquire("space-1", "chat-detached")
-    run_id = await runner.start(
-        hub=hub,
+    spec = RunSpec(
         graph=graph,
         graph_input={"messages": [HumanMessage(content="hi")], "intent_hint": "answer"},
         run_config={
@@ -318,6 +318,7 @@ async def test_background_run_runner_streams_to_hub_and_releases_lease() -> None
         chat_id="chat-detached",
         lease=lease,
     )
+    run_id = await runner.start(hub=hub, spec=spec)
 
     events = [env async for env in hub.subscribe("space-1", "chat-detached", after_seq=0)]
     event_types = [e.type for e in events]

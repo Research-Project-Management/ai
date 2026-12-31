@@ -11,11 +11,10 @@ from ai.agents.project.workflow.graph import build_project_subgraph
 from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
-from ai.shared.contracts.space_identity import resolve_agent_space_scope
+from ai.shared.contracts.identity.space import resolve_agent_space
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.workflow.plan import ToolAgentConfig
-from ai.shared.workflow.turn import extract_peer_findings
 
 
 def build_project_agent_definition(
@@ -37,11 +36,9 @@ def build_project_agent_definition(
     def _extra_state(
         state: WorkflowState, context: dict[str, Any], configurable: dict[str, Any]
     ) -> dict[str, Any]:
-        scope = resolve_agent_space_scope(configurable, context)
+        scope = resolve_agent_space(configurable, context)
         return {
-            "peer_findings": extract_peer_findings(
-                state, exclude_agent="project_agent", include_citations=True
-            ),
+            "handoff": state.get("handoff"),
             "space_id": scope.space_id,
             "space_type": scope.space_type,
             "raw_context": context,

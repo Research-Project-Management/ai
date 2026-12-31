@@ -16,17 +16,17 @@ from redis.exceptions import RedisError
 from tests.support.settings import build_settings
 
 from ai.main import create_app
+from ai.observability.metrics import (
+    LLMCallMetrics,
+    StageExecutionMetrics,
+    ToolExecutionMetrics,
+)
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
-from ai.shared.resilience.metrics import (
-    LLMCallMetrics,
-    StageExecutionMetrics,
-    ToolExecutionMetrics,
-)
 from ai.shared.resilience.token_budget import (
     InMemoryTokenBudget,
     RedisTokenBudget,

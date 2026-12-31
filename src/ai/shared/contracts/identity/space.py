@@ -1,4 +1,4 @@
-"""Verified space scope context injected from the backend gateway."""
+"""Canonical Flux Space identity and request context contracts."""
 
 from collections.abc import Mapping
 from contextvars import ContextVar, Token
@@ -8,17 +8,16 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 def safe_reset_contextvar(var: ContextVar[Any], token: Token[Any]) -> None:
-    """Reset `var` cleanly even if an async generator is closed in a different Context."""
+    """Reset a context variable when the async execution context still owns it."""
     try:
         var.reset(token)
     except ValueError:
-        # Starlette/Uvicorn may finalize disconnected SSE async generators across Contexts.
-        # The context is already detached; there is no safe reset operation left to perform.
+        # The async generator may be finalized in a detached context; reset is no longer valid.
         pass
 
 
 def validate_canonical_space_id(value: str) -> str:
-    """Validate the only accepted scope identifier: the backend Space.id."""
+    """Validate the only accepted identifier: the backend Space.id."""
     clean = value.strip()
     if not clean or clean.lower() in {"personal", "me", "user"}:
         raise ValueError("space_id must be the canonical Space.id")
@@ -26,16 +25,13 @@ def validate_canonical_space_id(value: str) -> str:
 
 
 class SpaceIdentity(BaseModel):
-    """Single canonical Flux Space identity shared by all modules.
-
-    This is the only contract that owns `space_id` and `space_type`. Page and
-    document selection belong to request context, not to the Space identity.
-    """
+    """Single canonical Flux Space identity shared by all modules."""
 
     model_config = ConfigDict(frozen=True)
 
     space_id: str = Field(..., min_length=1)
     space_type: Literal["personal", "project"]
+
     @field_validator("space_id")
     @classmethod
     def _require_canonical_space_id(cls, value: str) -> str:
@@ -52,7 +48,7 @@ class SpaceContext(SpaceIdentity):
     trace_id: str = ""
 
     def to_configurable(self) -> dict[str, Any]:
-        """Build JSON-safe LangGraph `configurable` metadata (excludes bearer secrets)."""
+        """Build JSON-safe LangGraph configurable metadata."""
         return {
             "thread_id": self.chat_id,
             "space_id": self.space_id,
@@ -64,15 +60,10 @@ class SpaceContext(SpaceIdentity):
         }
 
 
-# Public name retained for agent entrypoints; all agents use the same identity.
-AgentSpaceScope = SpaceIdentity
-
-
-def resolve_agent_space_scope(
+def resolve_agent_space(
     configurable: Mapping[str, Any], context: Mapping[str, Any]
-) -> AgentSpaceScope:
-    """Resolve one verified scope, rejecting missing or conflicting sources."""
-
+) -> SpaceIdentity:
+    """Resolve one verified Space identity, rejecting missing or conflicting sources."""
     values: dict[str, str] = {}
     for field in ("space_id", "space_type"):
         configured = str(configurable.get(field) or "").strip()
@@ -83,7 +74,7 @@ def resolve_agent_space_scope(
         if not value:
             raise ValueError(f"Verified {field} is required")
         values[field] = value
-    return AgentSpaceScope.model_validate(values)
+    return SpaceIdentity.model_validate(values)
 
 
 def read_space_identity(values: Mapping[str, Any] | None) -> SpaceIdentity | None:
@@ -95,16 +86,15 @@ def read_space_identity(values: Mapping[str, Any] | None) -> SpaceIdentity | Non
             {"space_id": values.get("space_id"), "space_type": values.get("space_type")}
         )
     except ValueError:
-        # Prompt and projection renderers must fail closed when a context mapping is incomplete.
+        # Projection renderers fail closed when the mapping is incomplete or invalid.
         return None
 
 
 __all__ = [
-    "AgentSpaceScope",
-    "SpaceIdentity",
     "SpaceContext",
-    "resolve_agent_space_scope",
+    "SpaceIdentity",
     "read_space_identity",
+    "resolve_agent_space",
     "safe_reset_contextvar",
     "validate_canonical_space_id",
 ]
