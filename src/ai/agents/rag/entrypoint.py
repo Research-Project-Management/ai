@@ -13,6 +13,7 @@ from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.rag.capabilities.retrieval.reader_context import (
     hydrate_and_extract_reader_context,
+    is_local_reader_question,
 )
 from ai.agents.rag.manifest import AGENT_CAPABILITIES, AGENT_DESCRIPTION, AGENT_NAME
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
@@ -121,6 +122,9 @@ def build_rag_agent_definition(
             attached_sources=attached,
             source_chunk_cache=retrieval_engine.source_chunk_cache,
         )
+        local_reader_fast_path = bool(
+            hydration.viewport_passages and is_local_reader_question(query)
+        )
         source_ids, lazy_report_artifacts, attached_empty = await resolve_source_scope(
             space_id=space_id,
             context=context,
@@ -213,7 +217,8 @@ def build_rag_agent_definition(
             "scoped_source_titles": scoped_source_titles,
             "source_title_map": source_title_map,
             "viewport_passages": list(hydration.viewport_passages),
-            "query_prepared": bool(state.get("planner_delegated")),
+            "query_prepared": bool(state.get("planner_delegated")) or local_reader_fast_path,
+            "local_reader_fast_path": local_reader_fast_path,
             "attempt": 0,
         }
         workflow_timeout = cfg.timeout_seconds

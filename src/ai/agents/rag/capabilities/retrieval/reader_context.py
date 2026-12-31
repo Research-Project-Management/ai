@@ -25,6 +25,32 @@ _VIEWPORT_CUE_RE = re.compile(
     r"my\s+notes?|chỗ\s+tô|đoạn\s+highlight|ghi\s+chú\s+này)\b)",
     re.IGNORECASE,
 )
+_QUOTE_BLOCK_RE = re.compile(r'>\s*".*?"(?:\s*\(p\.\s*\d+\))?', re.DOTALL)
+_BROAD_READER_TERMS = frozenset(
+    {
+        "summarize",
+        "summary",
+        "methodology",
+        "architecture",
+        "contribution",
+        "contributions",
+        "limitations",
+        "compare",
+        "comparison",
+        "experiment",
+        "experiments",
+        "dataset",
+        "baselines",
+        "toàn bài",
+        "toan bai",
+        "phương pháp",
+        "phuong phap",
+        "đóng góp",
+        "dong gop",
+        "hạn chế",
+        "han che",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -39,6 +65,14 @@ class ReaderContextHydration:
 def has_viewport_intent(query: str) -> bool:
     """Return True when query refers deictically to the active Reader page or highlights."""
     return bool(_VIEWPORT_CUE_RE.search(query))
+
+
+def is_local_reader_question(query: str) -> bool:
+    """Return True for short questions answerable from the quoted/visible passage."""
+    without_quote = _QUOTE_BLOCK_RE.sub(" ", query).strip().lower()
+    if not without_quote or len(without_quote) > 180:
+        return False
+    return not any(term in without_quote for term in _BROAD_READER_TERMS)
 
 
 def _resolve_canonical_source_id(
@@ -257,4 +291,9 @@ async def hydrate_and_extract_reader_context(
     )
 
 
-__all__ = ["ReaderContextHydration", "has_viewport_intent", "hydrate_and_extract_reader_context"]
+__all__ = [
+    "ReaderContextHydration",
+    "has_viewport_intent",
+    "is_local_reader_question",
+    "hydrate_and_extract_reader_context",
+]

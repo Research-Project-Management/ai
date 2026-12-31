@@ -27,6 +27,7 @@ class RagState(TypedDict, total=False):
     scoped_source_titles: tuple[str, ...]
     source_title_map: dict[str, str]
     query_prepared: bool
+    local_reader_fast_path: bool
     attempt: int
     search_queries: list[str]
     follow_up_queries: list[str]

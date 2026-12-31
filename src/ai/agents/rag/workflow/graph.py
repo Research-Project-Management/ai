@@ -32,6 +32,18 @@ def build_rag_graph(
     def route_after_grade(state: RagState) -> str:
         return state.get("next_route", "synthesize")
 
+    def route_after_synthesize(state: RagState) -> str:
+        return "local_finalize" if state.get("local_reader_fast_path") else "ground"
+
+    async def finalize_local_reader(state: RagState) -> dict[str, object]:
+        """Release a quote-scoped answer without blocking on heavyweight post-checks."""
+        return {
+            "final_answer": str(state.get("draft_answer") or ""),
+            "verified": True,
+            "grounding_status": "partial",
+            "faithfulness_issues": [],
+        }
+
     builder = StateGraph(RagState)
     builder.add_node("plan", build_plan_node(llm=llm, agent_config=agent_config))
     builder.add_node(
@@ -51,6 +63,7 @@ def build_rag_graph(
         "ground",
         build_ground_node(llm=llm, verifier=active_verifier, agent_config=agent_config),
     )
+    builder.add_node("local_finalize", finalize_local_reader)
 
     builder.add_edge(START, "plan")
     builder.add_edge("plan", "retrieve")
@@ -60,7 +73,12 @@ def build_rag_graph(
         route_after_grade,
         {"retry": "plan", "synthesize": "synthesize"},
     )
-    builder.add_edge("synthesize", "ground")
+    builder.add_conditional_edges(
+        "synthesize",
+        route_after_synthesize,
+        {"ground": "ground", "local_finalize": "local_finalize"},
+    )
+    builder.add_edge("local_finalize", END)
     builder.add_edge("ground", END)
     return builder.compile()
 

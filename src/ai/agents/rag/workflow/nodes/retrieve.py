@@ -67,6 +67,14 @@ def build_retrieve_node(*, retrieval_engine: RetrievalEngine, agent_config: RagA
         source_ids = tuple(state.get("source_ids") or ())
         scoped_ids = tuple(dict.fromkeys(item.strip() for item in source_ids if item.strip()))
         viewport = list(state.get("viewport_passages") or ())
+        if state.get("local_reader_fast_path") and viewport:
+            ranked = sorted(viewport, key=lambda item: item.rerank_score, reverse=True)
+            return {
+                "passages": ranked,
+                "ranked_desc": ranked,
+                "seen_passages": ranked,
+                "total_candidates": len(ranked),
+            }
         if not scoped_ids and viewport:
             ranked = sorted(viewport, key=lambda item: item.rerank_score, reverse=True)
             return {

@@ -27,6 +27,7 @@ from ai.agents.rag.capabilities.retrieval.hot_cache import (
 )
 from ai.agents.rag.capabilities.retrieval.reader_context import (
     hydrate_and_extract_reader_context,
+    is_local_reader_question,
 )
 from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.module import build_rag_module
@@ -77,6 +78,13 @@ def test_adaptive_resource_profile_scales_across_vserver_sizes() -> None:
     telemetry = medium.to_telemetry_dict()
     assert telemetry["cpu_count"] == 8
     assert telemetry["l1_doc_cache_max_mb"] > 0
+
+
+def test_short_quoted_reader_question_uses_local_fast_path() -> None:
+    assert is_local_reader_question('> "modest gains were" (p. 3)\n\nnày là gì')
+    assert not is_local_reader_question(
+        '> "modest gains were" (p. 3)\n\nSummarize the methodology and limitations'
+    )
 
 
 @pytest.mark.asyncio
