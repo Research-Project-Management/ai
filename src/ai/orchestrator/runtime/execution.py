@@ -33,8 +33,11 @@ class RuntimeExecution:
             while not await registry.is_cancelled(spec.space_id, spec.chat_id):
                 await asyncio.sleep(CANCEL_CHECK_INTERVAL_SECONDS)
 
+        async def next_raw_event() -> Any:
+            return await event_stream.__anext__()
+
         async def iterate_with_cancel() -> AsyncIterator[Any]:
-            next_event = asyncio.create_task(event_stream.__anext__())
+            next_event = asyncio.create_task(next_raw_event())
             cancel_waiter = asyncio.create_task(wait_for_cancel())
             try:
                 while True:
@@ -52,7 +55,7 @@ class RuntimeExecution:
                         # Normal completion of the raw graph event stream.
                         return
                     yield event
-                    next_event = asyncio.create_task(event_stream.__anext__())
+                    next_event = asyncio.create_task(next_raw_event())
             finally:
                 for task in (next_event, cancel_waiter):
                     if not task.done():

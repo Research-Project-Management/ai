@@ -28,18 +28,30 @@ from ai.shared.resilience.token_budget import TokenBudget
 class RuntimeResources(Protocol):
     """Minimal infrastructure port required to construct and launch a run."""
 
-    agent_registry: AgentRegistry
-    byok_budget: TokenBudget
-    tool_metrics: ToolExecutionMetrics
-    audit_store: RunAuditStore
-    redis_client: Any | None
-    cache_redis_client: Any | None
-    compactor: ContextCompactor
-    background_tasks: BackgroundTaskTracker
-    thread_leases: ThreadLeaseStore
-    stream_hub: RunStreamHub
-    concurrency_gate: ConcurrencyGate
-    settings: Settings
+    @property
+    def agent_registry(self) -> AgentRegistry: ...
+    @property
+    def byok_budget(self) -> TokenBudget: ...
+    @property
+    def tool_metrics(self) -> ToolExecutionMetrics: ...
+    @property
+    def audit_store(self) -> RunAuditStore: ...
+    @property
+    def redis_client(self) -> Any | None: ...
+    @property
+    def cache_redis_client(self) -> Any | None: ...
+    @property
+    def compactor(self) -> ContextCompactor: ...
+    @property
+    def background_tasks(self) -> BackgroundTaskTracker: ...
+    @property
+    def thread_leases(self) -> ThreadLeaseStore: ...
+    @property
+    def stream_hub(self) -> RunStreamHub: ...
+    @property
+    def concurrency_gate(self) -> ConcurrencyGate: ...
+    @property
+    def settings(self) -> Settings: ...
 
 
 class RuntimeLauncher:
