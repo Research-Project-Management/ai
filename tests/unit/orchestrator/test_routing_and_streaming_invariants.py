@@ -12,6 +12,7 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.constants import TAG_NOSTREAM
 
+from ai.orchestrator.context.history.rewind import list_thread_checkpoints
 from ai.orchestrator.governance.guards import DefaultInputGuard
 from ai.orchestrator.governance.routing import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.graph import build_root_graph
@@ -28,7 +29,6 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.input import InputGuardViolation
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.workflow.rewind import list_thread_checkpoints
 
 
 @pytest.mark.asyncio

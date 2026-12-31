@@ -10,6 +10,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
+from ai.agent_runtime.workflow.plan import ToolAgentConfig
 from ai.agents.library.adapters.gateway.contracts import LibraryGateway
 from ai.agents.library.module import build_library_module
 from ai.orchestrator.graph import build_root_graph
@@ -22,7 +23,6 @@ from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.plan import ToolAgentConfig
 
 
 def _prompt_text(inp: LanguageModelInput) -> str:

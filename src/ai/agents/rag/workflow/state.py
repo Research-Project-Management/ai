@@ -6,11 +6,11 @@ from typing_extensions import TypedDict
 
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
 from ai.agents.rag.workflow.contracts import CragConfidence
+from ai.orchestrator.governance.grounding_policy import GroundingStatus
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.grounding.claim import Claim
 from ai.shared.grounding.evidence import Evidence
-from ai.shared.grounding.policy import GroundingStatus
 from ai.shared.grounding.support import SupportLink
 
 

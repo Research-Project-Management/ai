@@ -9,10 +9,10 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable, RunnableConfig
 
+from ai.agent_runtime.workflow.plan import bind_planner_tools, run_plan_step
 from ai.observability.metrics import LLMCallMetrics
 from ai.shared.config.llm import LLMConfig
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
-from ai.shared.workflow.plan import bind_planner_tools, run_plan_step
 
 
 class _FakeToolModel(Runnable[LanguageModelInput, AIMessage]):

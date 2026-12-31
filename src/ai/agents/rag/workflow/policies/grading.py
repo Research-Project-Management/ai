@@ -9,6 +9,7 @@ from typing import Protocol
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.turn import dedupe_str_list
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
 from ai.agents.rag.capabilities.retrieval.coverage_matrix import RetrievalCoverageMatrix
 from ai.agents.rag.workflow.contracts import CragConfidence, GradeResult, RagAgentConfig
@@ -26,7 +27,6 @@ from ai.shared.llm.errors import classify_upstream_failure
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 from ai.shared.prompting.composer import build_prompt_message
-from ai.shared.workflow.turn import dedupe_str_list
 
 logger = logging.getLogger(__name__)
 

@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ai.agent_runtime.workflow.registry import ToolRegistry
 from ai.agents.experiment.domain.models import (
     ActiveExperimentsUIContext,
     ExperimentScope,
@@ -24,7 +25,6 @@ from ai.agents.experiment.domain.resolution import (
 )
 from ai.shared.citations.snippets import format_citation_snippet
 from ai.shared.contracts.citation import CitationItem
-from ai.shared.workflow.registry import ToolRegistry
 
 ExperimentRiskTier = Literal["read", "write", "destructive"]
 

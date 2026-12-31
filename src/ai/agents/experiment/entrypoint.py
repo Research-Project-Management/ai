@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ai.agent_runtime.entrypoint import build_tool_agent_entrypoint
+from ai.agent_runtime.workflow.plan import ToolAgentConfig
 from ai.agents.experiment.application.service import ExperimentApplication
 from ai.agents.experiment.manifest import (
     AGENT_CAPABILITIES,
@@ -12,13 +14,11 @@ from ai.agents.experiment.manifest import (
     AGENT_NAME,
 )
 from ai.agents.experiment.workflow.graph import build_experiment_subgraph
-from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.contracts.identity.space import resolve_agent_space
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.plan import ToolAgentConfig
 
 
 def build_experiment_agent_definition(

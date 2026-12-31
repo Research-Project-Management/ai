@@ -8,10 +8,16 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
+from ai.agent_runtime.workflow.guard import CALL_SIG_KEY, call_signature, check_repeat
+from ai.orchestrator.commands import CommandRegistry
 from ai.orchestrator.context.budget import SlidingWindowContextPolicy
 from ai.orchestrator.context.history.compact import RollingSummaryCompactor
 from ai.orchestrator.governance.routing import DEFAULT_POLICIES, PolicyContext
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
+from ai.orchestrator.skills import SkillRegistry
+from ai.orchestrator.skills.tool import LoadSkillArgs, load_skill_tool
+from ai.orchestrator.tools.interaction import create_ask_user_tool
+from ai.orchestrator.tools.spill import read_spill_tool
 from ai.shared.citations.markers import select_indexed_citations
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -24,13 +30,8 @@ from ai.shared.contracts.interaction import (
     TodoItem,
     validate_todo_list,
 )
-from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.persistence.spill import MemorySpillStore
-from ai.shared.workflow.guard import CALL_SIG_KEY, call_signature, check_repeat
-from ai.shared.workflow.interaction import create_ask_user_tool
-from ai.shared.workflow.spill import SpillConfig, spill_hook
-from ai.shared.workflow.tools import read_spill_tool
+from ai.shared.resilience.spill import SpillConfig, spill_hook
 
 
 @dataclass(frozen=True)
@@ -223,12 +224,13 @@ async def _eval_skill_digest_dedup_and_lazy_load() -> bool:
     reg = SkillRegistry()
     first, digest = reg.render_catalog_if_changed(None)
     second, _ = reg.render_catalog_if_changed(digest)
-    loader = create_load_skill_tool(reg)
-    loaded = loader.invoke({"name": "literature-matrix"})
+    loader = load_skill_tool(reg)
+    loaded = await loader.handler(LoadSkillArgs(name="literature-matrix"), {})
     return (
         "<available_skills>" in first
         and second == ""
-        and '<skill_content name="literature-matrix">' in str(loaded)
+        and loaded.status == "ok"
+        and loaded.data.get("name") == "literature-matrix"
     )
 
 

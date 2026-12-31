@@ -7,6 +7,8 @@ from typing import Any
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.synthesize import format_conversation_tail
+from ai.agent_runtime.workflow.turn import dedupe_str_list
 from ai.agents.web_search.prompting.prompts import build_search_planner_prompt
 from ai.agents.web_search.workflow.contracts import SearchMode, WebSearchAgentConfig
 from ai.agents.web_search.workflow.plan_parser import parse_search_plan
@@ -15,8 +17,6 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, with_nostream
 from ai.shared.prompting.composer import build_prompt_message
-from ai.shared.workflow.synthesize import format_conversation_tail
-from ai.shared.workflow.turn import dedupe_str_list
 
 
 async def run_plan(

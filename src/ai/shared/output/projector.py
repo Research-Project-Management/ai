@@ -109,6 +109,24 @@ def _follow_up(artifacts: Mapping[str, Any]) -> AnswerFollowUp | None:
     )
 
 
+def resolve_groundedness(
+    *,
+    citations: Sequence[Mapping[str, Any]],
+    stance: str,
+    artifacts: Mapping[str, Any],
+) -> bool:
+    """Resolve groundedness from the verifier, with a pre-verifier fallback.
+
+    The output verifier is authoritative once it has emitted a boolean verdict.
+    The fallback keeps the projector usable for callers that intentionally build
+    an answer before the verifier runs.
+    """
+    verification = artifacts.get("verification")
+    if isinstance(verification, Mapping) and isinstance(verification.get("grounded"), bool):
+        return bool(verification["grounded"])
+    return bool(citations) and stance == "supported"
+
+
 def project_answer(
     *,
     content: str,
@@ -121,6 +139,11 @@ def project_answer(
     normalized_citations = _citations(citations)
     claims = _claims(safe_artifacts, normalized_citations)
     stance = _stance(status=status, artifacts=safe_artifacts)
+    grounded = resolve_groundedness(
+        citations=normalized_citations,
+        stance=stance,
+        artifacts=safe_artifacts,
+    )
     block_type = "callout" if stance == "insufficient_evidence" else "paragraph"
     return AIResponse(
         status="error" if status != "completed" else "completed",
@@ -154,10 +177,10 @@ def project_answer(
         ),
         quality=AnswerQuality(
             schema_valid=True,
-            grounded=bool(normalized_citations) and stance == "supported",
-            confidence=(0.9 if stance == "supported" and normalized_citations else 0.45),
+            grounded=grounded,
+            confidence=0.9 if grounded else 0.45,
         ),
     )
 
 
-__all__ = ["project_answer"]
+__all__ = ["project_answer", "resolve_groundedness"]

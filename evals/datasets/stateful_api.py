@@ -29,10 +29,17 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import BaseModel, Field
 
+from ai.agent_runtime.entrypoint import build_tool_agent_entrypoint
+from ai.agent_runtime.workflow.events import LangGraphToolEvents
+from ai.agent_runtime.workflow.execute import run_tool_batch
+from ai.agent_runtime.workflow.gate import build_confirmation_payload, run_policy_gate
+from ai.agent_runtime.workflow.graph import compile_tool_agent_graph
+from ai.agent_runtime.workflow.plan import ToolAgentConfig, run_plan_step
+from ai.agent_runtime.workflow.registry import ToolRegistry
+from ai.agent_runtime.workflow.synthesize import format_tool_observations, run_synthesize_step
 from ai.orchestrator.context.history.compact import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
-from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.auth import bind_delegation_token
@@ -49,6 +56,7 @@ from ai.shared.contracts.reception import EnvelopeMessage, EnvelopeSpace, InputE
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
+from ai.shared.contracts.tools import SharedToolResult, SharedToolSpec
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.prompting.primitives import (
@@ -58,14 +66,6 @@ from ai.shared.prompting.primitives import (
     build_synthesis_system_prompt,
     build_tool_planner_prompt,
 )
-from ai.shared.workflow.events import LangGraphToolEvents
-from ai.shared.workflow.execute import run_tool_batch
-from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
-from ai.shared.workflow.graph import compile_tool_agent_graph
-from ai.shared.workflow.plan import ToolAgentConfig, run_plan_step
-from ai.shared.workflow.registry import ToolRegistry
-from ai.shared.workflow.synthesize import format_tool_observations, run_synthesize_step
-from ai.shared.workflow.tools import SharedToolResult, SharedToolSpec
 
 _SEED_PATH = Path(__file__).resolve().parent / "fixtures" / "stateful_api_seed.json"
 

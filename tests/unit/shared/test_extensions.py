@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from ai.shared.extensions.commands import CommandRegistry, parse_slash_command
-from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
+import asyncio
+
+from ai.orchestrator.commands import CommandRegistry, parse_slash_command
+from ai.orchestrator.skills import SkillRegistry
+from ai.orchestrator.skills.tool import LoadSkillArgs, load_skill_tool
 
 
 def test_command_registry_parses_and_dispatches_outside_llm_history() -> None:
@@ -45,8 +48,10 @@ def test_skill_registry_digest_dedup_and_lazy_load_tool() -> None:
     assert digest2 == digest
 
     # Lazy tool loads full instructions on demand
-    tool = create_load_skill_tool(reg)
-    content = tool.invoke({"name": "literature-matrix"})
-    assert '<skill_content name="literature-matrix">' in content
-    missing = tool.invoke({"name": "does-not-exist"})
-    assert "not available" in missing
+    tool = load_skill_tool(reg)
+    content = asyncio.run(tool.handler(LoadSkillArgs(name="literature-matrix"), {}))
+    assert content.status == "ok"
+    assert content.data["name"] == "literature-matrix"
+    missing = asyncio.run(tool.handler(LoadSkillArgs(name="does-not-exist"), {}))
+    assert missing.status == "error"
+    assert "Unknown skill" in missing.error

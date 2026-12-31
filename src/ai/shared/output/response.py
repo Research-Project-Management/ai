@@ -10,7 +10,7 @@ from ai.shared.contracts.output import (
     AnswerBlock,
     ResponseError,
 )
-from ai.shared.output.projector import project_answer
+from ai.shared.output.projector import project_answer, resolve_groundedness
 
 
 def resolve_response_outcome(*, status: str, artifacts: Mapping[str, Any]) -> str:
@@ -152,6 +152,7 @@ def compose_canonical_response(
     if provenance is not None and trace_id:
         provenance = provenance.model_copy(update={"trace_id": trace_id})
     quality = response.quality if response is not None else None
+    fallback_stance = response.stance if response is not None else None
     return AIResponse(
         kind=cast(Any, kind),
         status=status,
@@ -163,7 +164,18 @@ def compose_canonical_response(
         claims=list(response.claims) if response is not None else [],
         citations=citations,
         validation=cast(Any, {"schema_valid": True, "constraints_passed": True}),
-        quality=cast(Any, quality or {"schema_valid": True, "grounded": bool(citations)}),
+        quality=cast(
+            Any,
+            quality
+            or {
+                "schema_valid": True,
+                "grounded": resolve_groundedness(
+                    citations=citations,
+                    stance=str(fallback_stance or ""),
+                    artifacts=artifacts,
+                ),
+            },
+        ),
         provenance=cast(
             Any,
             provenance

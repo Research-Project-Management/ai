@@ -36,6 +36,11 @@ from ai.api.kernel.schemas import (
     TurnRevertResponse,
 )
 from ai.audit.contracts import ModelCallRecord
+from ai.orchestrator.context.history.rewind import (
+    CheckpointNotFoundError,
+    list_thread_checkpoints,
+    rewind_thread_state,
+)
 from ai.shared.contracts.identity.space import read_space_identity
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.gateway.transport import BackendTransport
@@ -44,11 +49,6 @@ from ai.shared.resilience.mutations import (
     MutationRevertError,
     RevertStepResult,
     revert_turn_mutations,
-)
-from ai.shared.workflow.rewind import (
-    CheckpointNotFoundError,
-    list_thread_checkpoints,
-    rewind_thread_state,
 )
 
 router = APIRouter(tags=["threads"], dependencies=[Depends(verify_internal_key)])

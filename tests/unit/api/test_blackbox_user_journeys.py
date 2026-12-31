@@ -13,11 +13,11 @@ from tests.support.settings import build_settings
 from tests.support.wire import chat_view
 
 from ai.main import create_app
+from ai.orchestrator.tools.interaction import _parse_clarification_answers
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.interaction import ClarificationQuestion, QuestionOption
-from ai.shared.workflow.interaction import _parse_clarification_answers
 
 TEST_SETTINGS = build_settings(
     internal_api_key="test-key",
@@ -249,8 +249,8 @@ def test_flux_engine_hitl_resume_envelopes_decode_for_clarification() -> None:
 
 
 def test_specialist_shared_todo_write_and_load_skill_work_with_read_tier() -> None:
-    from ai.shared.extensions.skills import SkillRegistry
-    from ai.shared.workflow.tools import load_skill_tool, todo_write_tool
+    from ai.orchestrator.skills import SkillRegistry, load_skill_tool
+    from ai.orchestrator.tools.progress import todo_write_tool
 
     todo_spec = todo_write_tool()
     registry = SkillRegistry()

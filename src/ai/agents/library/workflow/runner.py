@@ -7,6 +7,15 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.events import LangGraphToolEvents, ToolEventPublisher
+from ai.agent_runtime.workflow.execute import run_tool_batch
+from ai.agent_runtime.workflow.gate import extract_known_entity_ids, run_policy_gate
+from ai.agent_runtime.workflow.handoff import handoff_text
+from ai.agent_runtime.workflow.plan import ToolAgentConfig, bind_planner_tools, run_plan_step
+from ai.agent_runtime.workflow.synthesize import (
+    format_conversation_tail,
+    run_synthesize_step,
+)
 from ai.agents.library.application.contracts import (
     LibraryLifecycleEvent,
     LibraryOperation,
@@ -22,15 +31,6 @@ from ai.agents.library.workflow.state import LibraryState
 from ai.agents.library.workflow.verification import verify_observations
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.events import LangGraphToolEvents, ToolEventPublisher
-from ai.shared.workflow.execute import run_tool_batch
-from ai.shared.workflow.gate import extract_known_entity_ids, run_policy_gate
-from ai.shared.workflow.handoff import handoff_text
-from ai.shared.workflow.plan import ToolAgentConfig, bind_planner_tools, run_plan_step
-from ai.shared.workflow.synthesize import (
-    format_conversation_tail,
-    run_synthesize_step,
-)
 
 _MAX_TITLE_SCAN_DEPTH = 10
 

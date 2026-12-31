@@ -10,10 +10,12 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import SecretStr
 
+from ai.agent_runtime.workflow.plan import run_plan_step
 from ai.orchestrator.context.ownership import render_ownership_policy
 from ai.orchestrator.pipeline.execution.workers.normalize import normalize_agent_output
 from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
 from ai.orchestrator.prompting.sections import render_request_context
+from ai.orchestrator.tools.interaction import create_ask_user_tool
 from ai.shared.config.llm import LLMConfig
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -23,8 +25,6 @@ from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import build_chat_model
 from ai.shared.llm.output import parse_json_object
 from ai.shared.llm.pool_router import ContextAwareChatRunnable
-from ai.shared.workflow.interaction import create_ask_user_tool
-from ai.shared.workflow.plan import run_plan_step
 
 
 class _RateLimit429Error(RuntimeError):

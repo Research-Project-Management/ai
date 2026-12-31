@@ -15,13 +15,13 @@ from ai.orchestrator.context.resolve import latest_user_query
 from ai.orchestrator.pipeline.supervisor.delegation import intake_handoff_requests
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
 from ai.orchestrator.prompting.supervisor import build_supervisor_prompt
+from ai.orchestrator.skills import SkillRegistry
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import (
     extract_text,

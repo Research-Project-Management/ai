@@ -7,6 +7,7 @@ from typing import Any, cast
 from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 
+from ai.agent_runtime.workflow.turn import latest_query, recent_tail
 from ai.agents.web_search.capabilities.fetch.contracts import ClientSourcePayload
 from ai.agents.web_search.capabilities.fetch.extractor import extract_urls_from_text
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
@@ -30,7 +31,6 @@ from ai.shared.contracts.research import Evidence, EvidenceSet, Finding, SourceP
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.turn import latest_query, recent_tail
 
 logger = logging.getLogger(__name__)
 _WILDCARD_DOMAINS = frozenset({"*", "*.*"})

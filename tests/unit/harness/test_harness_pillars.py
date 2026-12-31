@@ -11,6 +11,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from pydantic import BaseModel
 
+from ai.agent_runtime.workflow.gate import run_policy_gate
 from ai.harness.engine import MultiAgentHarness
 from ai.orchestrator.graph import build_root_graph
 from ai.orchestrator.pipeline.supervisor.parse import parse_routing_decision
@@ -23,8 +24,7 @@ from ai.shared.contracts.harness import HarnessProfile
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.contracts.output import DraftOutput
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.workflow.gate import run_policy_gate
-from ai.shared.workflow.spill import SpillConfig, spill_hook
+from ai.shared.resilience.spill import SpillConfig, spill_hook
 
 
 class _MemSpillStore:

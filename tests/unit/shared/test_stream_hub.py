@@ -9,6 +9,7 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 
+from ai.agent_runtime.workflow.events import TOOL_COMPLETED, TOOL_STARTED
 from ai.api.kernel.streaming.sse import iter_graph_events
 from ai.api.kernel.streaming.translator import SseTranslator
 from ai.orchestrator.graph import build_root_graph
@@ -18,7 +19,6 @@ from ai.shared.contracts.stream import StreamEnvelope, StreamUnavailableError
 from ai.shared.persistence.lease import MemoryLeaseStore
 from ai.shared.persistence.stream_memory import MemoryStreamHub
 from ai.shared.persistence.stream_redis import RedisStreamHub
-from ai.shared.workflow.events import TOOL_COMPLETED, TOOL_STARTED
 
 
 @pytest.mark.asyncio

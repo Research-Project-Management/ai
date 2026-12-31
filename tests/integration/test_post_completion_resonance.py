@@ -12,6 +12,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 
+from ai.agent_runtime.observations import harvest_tool_observations
 from ai.harness.verification.contract import verify_turn_completion
 from ai.orchestrator.context.history.post_turn import (
     invalidate_corpus_on_mutations,
@@ -25,7 +26,6 @@ from ai.orchestrator.pipeline.synthesizer.synthesis import (
     merge_specialist_artifacts,
     prepare_synthesis_bundle,
 )
-from ai.shared.agent_runtime.observations import harvest_tool_observations
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.agents.result import AgentResult

@@ -14,6 +14,10 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import BaseModel, SecretStr
 from tests.support.wire import chat_view
 
+from ai.agent_runtime.workflow.batch import BatchTracker, dedupe_citations, observation_of
+from ai.agent_runtime.workflow.gate import run_policy_gate
+from ai.agent_runtime.workflow.plan import parse_action_plan
+from ai.agent_runtime.workflow.registry import ToolRegistry
 from ai.main import create_app
 from ai.orchestrator.governance.guards import CitationIntegrityGuard
 from ai.shared.config.database import (
@@ -39,10 +43,6 @@ from ai.shared.llm.output import (
     parse_json_object,
     strip_reasoning,
 )
-from ai.shared.workflow.batch import BatchTracker, dedupe_citations, observation_of
-from ai.shared.workflow.gate import run_policy_gate
-from ai.shared.workflow.plan import parse_action_plan
-from ai.shared.workflow.registry import ToolRegistry
 
 
 def _settings() -> Settings:
@@ -318,7 +318,7 @@ def test_latex_escape_is_math_aware() -> None:
 def test_turn_helpers_handle_content_blocks_and_instruction_priority() -> None:
     from langchain_core.messages import HumanMessage
 
-    from ai.shared.workflow.turn import latest_query, recent_tail
+    from ai.agent_runtime.workflow.turn import latest_query, recent_tail
 
     blocks = HumanMessage(content=[{"type": "text", "text": "find RouteLLM"}])
     assert latest_query({"messages": [blocks]}) == "find RouteLLM"
@@ -379,9 +379,9 @@ class _GatewayBoom(Exception):
 
 
 async def test_run_tool_batch_isolates_failures_and_reports_metrics() -> None:
+    from ai.agent_runtime.workflow.execute import run_tool_batch
     from ai.observability.metrics import ToolExecutionMetrics
     from ai.shared.resilience.tool_runner import bind_tool_metrics
-    from ai.shared.workflow.execute import run_tool_batch
 
     specs = {s.name: s for s in (_Runner(name="ok"), _Runner(name="gw"), _Runner(name="crash"))}
 
@@ -429,8 +429,8 @@ async def test_run_tool_batch_isolates_failures_and_reports_metrics() -> None:
 async def test_run_tool_batch_retry_respects_request_deadline() -> None:
     import asyncio
 
+    from ai.agent_runtime.workflow.execute import run_tool_batch
     from ai.shared.resilience.deadline import with_deadline
-    from ai.shared.workflow.execute import run_tool_batch
 
     calls = 0
 
@@ -462,7 +462,7 @@ async def test_run_tool_batch_retry_respects_request_deadline() -> None:
 async def test_run_tool_batch_terminal_after_clean_mutations_and_hitl_propagates() -> None:
     from langgraph.errors import GraphBubbleUp
 
-    from ai.shared.workflow.execute import run_tool_batch
+    from ai.agent_runtime.workflow.execute import run_tool_batch
 
     write_spec = _Runner(name="write")
     propose_spec = _Runner(name="propose_edit", risk_tier="propose")
@@ -502,7 +502,7 @@ async def test_run_tool_batch_terminal_after_clean_mutations_and_hitl_propagates
 async def test_tool_agent_graph_requires_standard_node_names() -> None:
     from typing_extensions import TypedDict
 
-    from ai.shared.workflow.graph import compile_tool_agent_graph
+    from ai.agent_runtime.workflow.graph import compile_tool_agent_graph
 
     class _S(TypedDict, total=False):
         step: int
@@ -577,12 +577,12 @@ def test_stream_channel_splitter_separates_reasoning_and_text_across_chunks() ->
 
 
 async def test_summarize_tool_input_and_run_tool_batch_forwards_summary() -> None:
-    from ai.shared.workflow.events import (
+    from ai.agent_runtime.workflow.events import (
         LangGraphToolEvents,
         NullToolEvents,
         summarize_tool_input,
     )
-    from ai.shared.workflow.execute import run_tool_batch
+    from ai.agent_runtime.workflow.execute import run_tool_batch
 
     summary = summarize_tool_input(
         {

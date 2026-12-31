@@ -17,25 +17,29 @@ from ai.agents.editor.module import build_editor_module
 from ai.agents.experiment.domain.ports import ExperimentGateway
 from ai.agents.experiment.module import build_experiment_module
 from ai.agents.library.adapters.gateway.contracts import LibraryGateway
+from ai.agents.library.application.contracts import LibraryLifecycleEvent, LibraryOperation
 from ai.agents.library.module import build_library_module
 from ai.agents.project.adapters.gateway.contracts import ProjectGateway
 from ai.agents.project.module import build_project_module
 from ai.agents.rag.capabilities.ingestion.parsers import ParserRegistry
 from ai.agents.rag.capabilities.ingestion.pipeline import IngestionPipeline
-from ai.agents.rag.capabilities.retrieval.contracts import Reranker
+from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, Reranker
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.rag.module import RagModule, build_rag_module
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.capabilities.search.registry import SearchProviderRegistry
 from ai.agents.web_search.module import build_web_search_module
 from ai.observability.metrics import LLMCallMetrics
+from ai.orchestrator.skills import SkillRegistry, load_skill_tool
+from ai.orchestrator.tools.memory import remember_preference_tool
+from ai.orchestrator.tools.progress import todo_write_tool
+from ai.orchestrator.tools.spill import read_spill_tool
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.history.session import ContextBudget
 from ai.shared.contracts.knowledge import Embedder, KnowledgeStore
 from ai.shared.contracts.memory import SpaceMemory
-from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.gateway import build_llm_gateway
@@ -48,13 +52,13 @@ from ai.shared.persistence.spill import create_spill_store
 from ai.shared.persistence.store import create_memory_store
 from ai.shared.resilience.cache import create_tool_cache
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
+from ai.shared.resilience.spill import SpillConfig, spill_hook
 from ai.shared.resilience.task_tracker import BackgroundTaskTracker
-from ai.shared.workflow.spill import SpillConfig, spill_hook
-from ai.shared.workflow.tools import (
-    load_skill_tool,
-    read_spill_tool,
-    remember_preference_tool,
-    todo_write_tool,
+
+_AGENT_CHECKPOINT_MODULES = (
+    (RankedPassage.__module__, RankedPassage.__name__),
+    (LibraryOperation.__module__, LibraryOperation.__name__),
+    (LibraryLifecycleEvent.__module__, LibraryLifecycleEvent.__name__),
 )
 
 
@@ -145,7 +149,11 @@ async def enter_infra(
     )
     pg_pool = await stack.enter_async_context(create_postgres_pool(settings.database.postgres))
     checkpointer = await stack.enter_async_context(
-        create_checkpointer(settings.database.postgres, pool=pg_pool)
+        create_checkpointer(
+            settings.database.postgres,
+            pool=pg_pool,
+            allowed_msgpack_modules=_AGENT_CHECKPOINT_MODULES,
+        )
     )
     redis = await stack.enter_async_context(create_redis_client(settings.database.redis))
     cache_url = settings.database.redis.effective_cache_url

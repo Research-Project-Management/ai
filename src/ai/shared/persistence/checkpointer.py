@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, Final
 
@@ -13,7 +13,6 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from ai.shared.config.database import PostgresConfig
 
 _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
-    ("ai.agents.rag.capabilities.retrieval.contracts", "RankedPassage"),
     ("ai.shared.contracts.agents.result", "AgentResult"),
     ("ai.shared.contracts.agents.assignment", "AgentTaskAssignment"),
     ("ai.shared.contracts.agents.handoff", "BlackboardEntry"),
@@ -45,8 +44,6 @@ _ALLOWED_MSGPACK_MODULES: Final[tuple[tuple[str, str], ...]] = (
     ("ai.shared.contracts.workflow.runtime.state", "RuntimeSnapshot"),
     ("ai.shared.contracts.governance", "GovernanceAuditEvent"),
     ("ai.shared.contracts.research", "ResearchTask"),
-    ("ai.agents.library.application.contracts", "LibraryOperation"),
-    ("ai.agents.library.application.contracts", "LibraryLifecycleEvent"),
 )
 
 
@@ -83,9 +80,11 @@ async def create_checkpointer(
     config: PostgresConfig,
     *,
     pool: Any | None = None,
+    allowed_msgpack_modules: Sequence[tuple[str, str]] = (),
 ) -> AsyncIterator[BaseCheckpointSaver]:
     """Yield an async LangGraph checkpointer reusing `pool` when provided."""
-    serde = JsonPlusSerializer(allowed_msgpack_modules=_ALLOWED_MSGPACK_MODULES)
+    allowed = tuple(dict.fromkeys((*_ALLOWED_MSGPACK_MODULES, *allowed_msgpack_modules)))
+    serde = JsonPlusSerializer(allowed_msgpack_modules=allowed)
     if not config.is_configured:
         yield MemorySaver(serde=serde)
         return

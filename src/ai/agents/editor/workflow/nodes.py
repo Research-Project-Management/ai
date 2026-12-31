@@ -7,6 +7,11 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.execute import run_tool_batch
+from ai.agent_runtime.workflow.gate import build_confirmation_payload, run_policy_gate
+from ai.agent_runtime.workflow.handoff import handoff_text
+from ai.agent_runtime.workflow.plan import run_plan_step
+from ai.agent_runtime.workflow.synthesize import format_conversation_tail, run_synthesize_step
 from ai.agents.editor.application.config import EditorAgentConfig
 from ai.agents.editor.application.service import EditorApplication
 from ai.agents.editor.capabilities.tools.contracts import EditorToolResult
@@ -24,11 +29,6 @@ from ai.agents.editor.workflow.tool_binder import DynamicEditorToolBinder
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.execute import run_tool_batch
-from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
-from ai.shared.workflow.handoff import handoff_text
-from ai.shared.workflow.plan import run_plan_step
-from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
 
 class EditorWorkflowNodes:

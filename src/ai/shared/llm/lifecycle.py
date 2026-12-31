@@ -9,7 +9,7 @@ from ai.observability.metrics import LLMCallMetrics
 from ai.shared.config.llm import LLMConfig, supports_reasoning_effort
 from ai.shared.llm.factory import ModelRole, resolve_role_model
 
-LifecyclePhase = Literal["ready", "degraded", "draining", "closed"]
+LifecyclePhase = Literal["warming", "ready", "degraded", "draining", "closed"]
 
 
 @dataclass(frozen=True)
@@ -70,6 +70,21 @@ class LLMLifecycle:
     def mark_draining(self) -> None:
         """Stop considering the registry ready while existing calls finish."""
         self._phase = "draining"
+
+    def mark_warming(self) -> None:
+        """Mark provider connectivity as being established during startup."""
+        if self._phase not in {"draining", "closed"}:
+            self._phase = "warming"
+
+    def mark_ready(self) -> None:
+        """Mark startup warm-up successful without changing model routing."""
+        if self._phase not in {"draining", "closed"}:
+            self._phase = "ready"
+
+    def mark_degraded(self) -> None:
+        """Keep the service available while exposing an incomplete warm-up."""
+        if self._phase not in {"draining", "closed"}:
+            self._phase = "degraded"
 
     def close(self) -> None:
         """Mark the registry closed after all role runnables have been released."""

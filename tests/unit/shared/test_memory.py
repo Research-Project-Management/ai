@@ -6,12 +6,13 @@ import pytest
 from langgraph.store.memory import InMemoryStore
 from pydantic import ValidationError
 
+from ai.agent_runtime.workflow.events import NullToolEvents
+from ai.agent_runtime.workflow.execute import run_tool_batch
+from ai.agent_runtime.workflow.registry import ToolRegistry
+from ai.orchestrator.tools.memory import remember_preference_tool
 from ai.shared.contracts.memory import MemoryEntry
+from ai.shared.contracts.tools import SharedToolResult
 from ai.shared.persistence.memory import StoreSpaceMemory, memory_to_prompt_dict
-from ai.shared.workflow.events import NullToolEvents
-from ai.shared.workflow.execute import run_tool_batch
-from ai.shared.workflow.registry import ToolRegistry
-from ai.shared.workflow.tools import SharedToolResult, remember_preference_tool
 
 
 def test_memory_entry_rejects_invalid_keys_and_blank_values() -> None:

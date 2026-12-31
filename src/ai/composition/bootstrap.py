@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Seque
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urljoin
 
 import httpx
 from fastapi import FastAPI
@@ -39,6 +40,7 @@ from ai.observability.metrics import (
     StageExecutionMetrics,
     ToolExecutionMetrics,
 )
+from ai.orchestrator.commands import CommandRegistry
 from ai.orchestrator.context.budget import SlidingWindowContextPolicy
 from ai.orchestrator.context.history.compact import NullCompactor, RollingSummaryCompactor
 from ai.orchestrator.governance.guards import (
@@ -48,6 +50,8 @@ from ai.orchestrator.governance.guards import (
     LanguageIntegrityGuard,
 )
 from ai.orchestrator.graph import build_root_graph
+from ai.orchestrator.skills import SkillRegistry
+from ai.shared.config.llm import LLMConfig
 from ai.shared.config.server import AppEnvironment
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
@@ -61,8 +65,6 @@ from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLeaseStore
 from ai.shared.contracts.stream import RunStreamHub
-from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.lifecycle import LLMLifecycle
@@ -191,7 +193,8 @@ async def _run_startup_warmup(
     infra: InfraBundle,
     *,
     timeout_seconds: float = 5.0,
-) -> None:
+    llm_config: LLMConfig | None = None,
+) -> bool:
     """Pre-warm local infrastructure concurrently without paid API calls.
 
     Redis may be split into state, cache, and stream pools.  Ping each distinct
@@ -229,6 +232,43 @@ async def _run_startup_warmup(
     if steps:
         await asyncio.gather(*steps)
 
+    if llm_config is None:
+        return True
+    return await _warmup_llm_transport(
+        infra.http,
+        llm_config,
+        timeout_seconds=timeout_seconds,
+    )
+
+
+async def _warmup_llm_transport(
+    client: httpx.AsyncClient,
+    llm_config: LLMConfig,
+    *,
+    timeout_seconds: float,
+) -> bool:
+    """Open the provider transport without paying for a completion request."""
+    base_url = str(llm_config.effective_base_url("orchestrator")).strip()
+    keys = llm_config.role_api_key_pool("orchestrator")
+    api_key = keys[0].get_secret_value().strip() if keys else ""
+    if not base_url or not api_key:
+        logger.warning("LLM startup warmup skipped: provider URL or credential is not configured")
+        return False
+    models_url = urljoin(f"{base_url.rstrip('/')}/", "models")
+    try:
+        response = await asyncio.wait_for(
+            client.get(models_url, headers={"Authorization": f"Bearer {api_key}"}),
+            timeout=timeout_seconds,
+        )
+        if response.status_code >= 400:
+            logger.warning("LLM startup warmup returned HTTP %s", response.status_code)
+            return False
+        logger.info("LLM startup warmup completed via provider models endpoint")
+        return True
+    except (httpx.HTTPError, OSError, TimeoutError) as exc:
+        logger.warning("LLM startup warmup failed: %s", exc)
+        return False
+
 
 def build_lifespan(
     settings: Settings,
@@ -244,6 +284,8 @@ def build_lifespan(
         stage_metrics = StageExecutionMetrics()
         classification_metrics = ClassificationMetrics()
         llm_lifecycle = LLMLifecycle(settings.llm, llm_metrics)
+        if settings.server.app_env != AppEnvironment.TEST:
+            llm_lifecycle.mark_warming()
         models = build_models(
             settings,
             default_llm=ov.default_llm,
@@ -449,7 +491,11 @@ def build_lifespan(
                 concurrency_gate=concurrency_gate,
             )
             if settings.server.app_env != AppEnvironment.TEST:
-                await _run_startup_warmup(infra)
+                warmup_ok = await _run_startup_warmup(infra, llm_config=settings.llm)
+                if warmup_ok:
+                    llm_lifecycle.mark_ready()
+                else:
+                    llm_lifecycle.mark_degraded()
             try:
                 yield
             finally:

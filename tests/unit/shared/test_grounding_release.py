@@ -1,4 +1,4 @@
-from ai.shared.grounding.release import release_answer
+from ai.orchestrator.governance.grounding import release_answer
 
 
 def test_required_grounding_abstains_when_route_or_evidence_is_missing() -> None:

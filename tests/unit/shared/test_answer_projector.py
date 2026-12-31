@@ -49,3 +49,24 @@ def test_projector_links_only_known_citations_to_explicit_claims() -> None:
     )
 
     assert answer.claims[0].citation_ids == ["source_a"]
+
+
+def test_projector_uses_verification_groundedness_as_the_canonical_signal() -> None:
+    answer = project_answer(
+        content="Một câu trả lời trực tiếp đã được kiểm tra.",
+        status="completed",
+        artifacts={"verification": {"grounded": True}},
+    )
+
+    assert answer.quality.grounded is True
+
+
+def test_projector_does_not_promote_unverified_citations_to_groundedness() -> None:
+    answer = project_answer(
+        content="Nguồn chưa được verifier chấp thuận.",
+        status="completed",
+        citations=({"title": "Nguồn A"},),
+        artifacts={"verification": {"grounded": False}},
+    )
+
+    assert answer.quality.grounded is False

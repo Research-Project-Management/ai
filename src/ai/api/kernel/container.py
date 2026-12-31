@@ -17,6 +17,8 @@ from ai.observability.metrics import (
     StageExecutionMetrics,
     ToolExecutionMetrics,
 )
+from ai.orchestrator.commands import CommandRegistry
+from ai.orchestrator.skills import SkillRegistry
 from ai.shared.config.settings import Settings
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.health import HealthProbe
@@ -33,8 +35,6 @@ from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry, ThreadLeaseStore
 from ai.shared.contracts.stream import RunStreamHub
-from ai.shared.extensions.commands import CommandRegistry
-from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.lifecycle import LLMLifecycle
 from ai.shared.resilience.circuit_breaker import CircuitBreakerRegistry
 from ai.shared.resilience.concurrency import ConcurrencyGate

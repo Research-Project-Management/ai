@@ -38,7 +38,7 @@ from ai.agents.library.capabilities.tools.read import (
 from ai.agents.library.prompting.prompts import build_planner_prompt
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.persistence.spill import MemorySpillStore
-from ai.shared.workflow.spill import spill_hook
+from ai.shared.resilience.spill import spill_hook
 
 
 class _BoundedConcurrencyFakeGateway:

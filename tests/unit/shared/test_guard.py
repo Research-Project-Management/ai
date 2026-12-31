@@ -8,13 +8,13 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from ai.agent_runtime.workflow.events import NullToolEvents
+from ai.agent_runtime.workflow.execute import run_tool_batch
+from ai.agent_runtime.workflow.gate import build_confirmation_payload, run_policy_gate
+from ai.agent_runtime.workflow.guard import CALL_SIG_KEY, call_signature, check_repeat
 from ai.api.kernel.streaming.translator import SseTranslator
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.hooks import HookContext, HookPatch, RepeatToolGuardConfig
-from ai.shared.workflow.events import NullToolEvents
-from ai.shared.workflow.execute import run_tool_batch
-from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
-from ai.shared.workflow.guard import CALL_SIG_KEY, call_signature, check_repeat
 
 
 class _DummyArgs(BaseModel):

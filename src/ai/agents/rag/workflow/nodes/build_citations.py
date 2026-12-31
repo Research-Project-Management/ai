@@ -7,15 +7,15 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.capabilities.retrieval.fusion import _is_source_comparison_query
 from ai.agents.rag.workflow.state import RagState
-from ai.shared.citations.markers import extract_cited_indices
-from ai.shared.contracts.citation_integrity import sanitize_citation_markers
-from ai.shared.grounding.citation import to_citation
-from ai.shared.grounding.evidence import from_passage
-from ai.shared.grounding.policy import (
+from ai.orchestrator.governance.grounding_policy import (
     is_citeable,
     resolve_grounding_status,
     summarize_support_links,
 )
+from ai.shared.citations.markers import extract_cited_indices
+from ai.shared.contracts.citation_integrity import sanitize_citation_markers
+from ai.shared.grounding.citation import to_citation
+from ai.shared.grounding.evidence import from_passage
 
 _GENERIC_SOURCE_TERMS = frozenset({"source", "document", "paper", "report", "note"})
 

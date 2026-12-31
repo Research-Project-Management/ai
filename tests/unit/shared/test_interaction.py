@@ -5,18 +5,18 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from ai.agent_runtime.workflow.events import TODO_UPDATED
 from ai.api.kernel.streaming.translator import SseTranslator
+from ai.orchestrator.tools.interaction import (
+    create_ask_user_tool,
+    create_todo_write_tool,
+)
 from ai.shared.contracts.interaction import (
     ClarificationAnswer,
     ClarificationQuestion,
     QuestionOption,
     TodoItem,
     validate_todo_list,
-)
-from ai.shared.workflow.events import TODO_UPDATED
-from ai.shared.workflow.interaction import (
-    create_ask_user_tool,
-    create_todo_write_tool,
 )
 
 

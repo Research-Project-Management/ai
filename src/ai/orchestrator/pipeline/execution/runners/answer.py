@@ -24,10 +24,10 @@ from ai.orchestrator.prompting.answer import (
     build_answer_system_prompt,
     build_fast_answer_system_prompt,
 )
+from ai.orchestrator.skills import SkillRegistry
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.output import (
     extract_text,
     strip_reasoning,

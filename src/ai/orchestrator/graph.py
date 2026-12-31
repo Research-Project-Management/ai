@@ -27,6 +27,7 @@ from ai.orchestrator.pipeline.classifier.semantic import (
 from ai.orchestrator.pipeline.execution.graph import build_execution_graph
 from ai.orchestrator.pipeline.nodes import RootGraphNodes
 from ai.orchestrator.pipeline.supervisor.llm import LLMSupervisorPlanner
+from ai.orchestrator.skills import SkillRegistry
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.control_plane import (
@@ -44,7 +45,6 @@ from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 
 _EXECUTION_APPEND_FIELDS = frozenset(

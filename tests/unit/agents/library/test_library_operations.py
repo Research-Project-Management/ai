@@ -8,6 +8,7 @@ import httpx
 import pytest
 from langchain_core.runnables import RunnableLambda
 
+from ai.agent_runtime.workflow.plan import ToolAgentConfig
 from ai.agents.library.adapters.gateway.client_base import library_route
 from ai.agents.library.adapters.gateway.contracts import (
     ItemDetail,
@@ -31,7 +32,6 @@ from ai.agents.library.workflow.runner import LibraryWorkflowRunner
 from ai.shared.contracts.auth import bind_delegation_token
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.mutations import MemoryJournal, bind_turn_journal
-from ai.shared.workflow.plan import ToolAgentConfig
 
 
 def test_library_route_uses_canonical_space_id_for_personal_scopes() -> None:
@@ -219,7 +219,7 @@ async def test_policy_gate_uses_attached_items_for_known_titles(
         captured_payloads.append(payload)
         return {"decision": "approve"}
 
-    monkeypatch.setattr("ai.shared.workflow.gate.interrupt", _fake_interrupt)
+    monkeypatch.setattr("ai.agent_runtime.workflow.gate.interrupt", _fake_interrupt)
 
     registry = build_default_tool_registry()
     nodes = LibraryWorkflowRunner(

@@ -9,6 +9,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ai.agent_runtime.workflow.registry import ToolRegistry
 from ai.agents.project.adapters.gateway.contracts import (
     ProjectGateway,
     ProjectGatewayError,
@@ -31,7 +32,6 @@ from ai.agents.project.domain.resolution.resolver import (
 )
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.identity.space import resolve_agent_space
-from ai.shared.workflow.registry import ToolRegistry
 
 ProjectRiskTier = Literal["read", "write", "destructive"]
 UndoPolicy = Literal["reversible", "irreversible", "conditional"]

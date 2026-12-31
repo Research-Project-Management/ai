@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from ai.shared.workflow.plan import ToolAgentConfig, ToolHitlPolicy
+from ai.agent_runtime.workflow.plan import ToolAgentConfig, ToolHitlPolicy
 
 
 class EditorAgentConfig(ToolAgentConfig):

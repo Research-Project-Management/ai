@@ -49,3 +49,15 @@ def test_lifecycle_close_is_terminal_and_does_not_rewrite_routing() -> None:
     snapshot = lifecycle.snapshot()
     assert snapshot["phase"] == "closed"
     assert all(role["phase"] == "closed" for role in snapshot["roles"].values())
+
+
+def test_lifecycle_warmup_transitions_are_explicit() -> None:
+    config = LLMConfig(_env_file=None, api_key=SecretStr("key"), model="model")
+    lifecycle = LLMLifecycle(config, LLMCallMetrics())
+
+    lifecycle.mark_warming()
+    assert lifecycle.snapshot()["phase"] == "warming"
+    lifecycle.mark_degraded()
+    assert lifecycle.snapshot()["phase"] == "degraded"
+    lifecycle.mark_ready()
+    assert lifecycle.snapshot()["phase"] == "ready"

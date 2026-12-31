@@ -46,6 +46,7 @@ from ai.orchestrator.pipeline.synthesizer.node import (
     synthesize as synthesize_output,
 )
 from ai.orchestrator.pipeline.validation.output import validate as validate_output
+from ai.orchestrator.skills import SkillRegistry
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.context_policy import ContextWindowPolicy
 from ai.shared.contracts.control_plane import (
@@ -63,7 +64,6 @@ from ai.shared.contracts.output import OutputGuard
 from ai.shared.contracts.routing.execution import ExecutionRoute
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.skills import SkillRegistry
 from ai.shared.llm.factory import ChatRunnable
 
 

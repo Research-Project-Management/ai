@@ -15,6 +15,12 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
 
+from ai.orchestrator.skills import SkillRegistry, create_load_skill_tool
+from ai.orchestrator.tools.interaction import (
+    create_ask_user_tool,
+    create_todo_write_tool,
+)
+from ai.orchestrator.tools.memory import create_remember_preference_tool
 from ai.shared.contracts.identity.space import resolve_agent_space
 from ai.shared.contracts.interaction import (
     TodoItem,
@@ -24,13 +30,7 @@ from ai.shared.contracts.interaction import (
 from ai.shared.contracts.memory import SpaceMemory
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.extensions.skills import SkillRegistry, create_load_skill_tool
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.interaction import (
-    create_ask_user_tool,
-    create_todo_write_tool,
-)
-from ai.shared.workflow.tools import create_remember_preference_tool
 
 logger = logging.getLogger(__name__)
 

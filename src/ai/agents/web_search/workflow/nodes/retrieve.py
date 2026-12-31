@@ -6,6 +6,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.turn import dedupe_str_list
 from ai.agents.web_search.capabilities.fetch.ladder import UrlFetchLadder
 from ai.agents.web_search.capabilities.ranking.deduplicator import deduplicate_hits
 from ai.agents.web_search.capabilities.ranking.scorer import (
@@ -19,7 +20,6 @@ from ai.agents.web_search.capabilities.search.scope import is_url_in_scope
 from ai.agents.web_search.workflow.contracts import SearchMode, WebSearchAgentConfig
 from ai.agents.web_search.workflow.plan_parser import build_fetch_requests
 from ai.agents.web_search.workflow.state import WebSearchState
-from ai.shared.workflow.turn import dedupe_str_list
 
 
 async def run_retrieve(

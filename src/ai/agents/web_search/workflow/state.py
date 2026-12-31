@@ -11,11 +11,15 @@ from ai.agents.web_search.capabilities.ranking.contracts import (
 )
 from ai.agents.web_search.capabilities.search.contracts import SearchHit
 from ai.agents.web_search.workflow.contracts import SearchMode
+from ai.orchestrator.governance.grounding_policy import (
+    AnswerOutcome,
+    GroundingStatus,
+    ReleaseDecision,
+)
 from ai.shared.contracts.citation import CitationItem
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.grounding.claim import Claim
 from ai.shared.grounding.evidence import Evidence
-from ai.shared.grounding.policy import AnswerOutcome, GroundingStatus, ReleaseDecision
 from ai.shared.grounding.support import SupportLink
 
 

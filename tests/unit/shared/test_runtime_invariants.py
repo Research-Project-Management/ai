@@ -14,6 +14,11 @@ from langchain_core.runnables import Runnable, RunnableConfig
 from pydantic import BaseModel, SecretStr, ValidationError
 from qdrant_client import AsyncQdrantClient
 
+from ai.agent_runtime.workflow.batch import BatchTracker
+from ai.agent_runtime.workflow.graph import compile_tool_agent_graph
+from ai.agent_runtime.workflow.registry import format_args_hint
+from ai.agent_runtime.workflow.synthesize import format_peer_findings
+from ai.agent_runtime.workflow.turn import recent_tail
 from ai.shared.config.database import (
     DatabaseConfig,
     PostgresConfig,
@@ -36,11 +41,6 @@ from ai.shared.resilience.contracts import CircuitBreakerConfig, CircuitState
 from ai.shared.resilience.journal_store import MemoryJournal, MutationRecord
 from ai.shared.resilience.mutations import build_revert_artifact
 from ai.shared.resilience.tool_runner import execute_tool_safely
-from ai.shared.workflow.batch import BatchTracker
-from ai.shared.workflow.graph import compile_tool_agent_graph
-from ai.shared.workflow.registry import format_args_hint
-from ai.shared.workflow.synthesize import format_peer_findings
-from ai.shared.workflow.turn import recent_tail
 
 
 @pytest.mark.parametrize(

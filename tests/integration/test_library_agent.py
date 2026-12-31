@@ -24,6 +24,7 @@ from tests.support.settings import build_settings
 from tests.support.sse import parse_sse
 from tests.support.wire import chat_view
 
+from ai.agent_runtime.workflow.plan import ToolAgentConfig
 from ai.agents.library.adapters.gateway.contracts import (
     ItemDetail,
     LibraryGatewayError,
@@ -45,7 +46,6 @@ from ai.shared.contracts.hitl import (
     requires_confirmation,
 )
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.plan import ToolAgentConfig
 
 
 def build_library_settings(
@@ -943,7 +943,7 @@ def test_library_agent_sse_streams_incremental_tokens_and_hides_planner_json() -
 async def test_library_event_publishers() -> None:
     from langchain_core.runnables import RunnableConfig
 
-    from ai.shared.workflow.events import LangGraphToolEvents, NullToolEvents
+    from ai.agent_runtime.workflow.events import LangGraphToolEvents, NullToolEvents
 
     null_pub = NullToolEvents()
     await null_pub.emit_tool_started("search_items", RunnableConfig())

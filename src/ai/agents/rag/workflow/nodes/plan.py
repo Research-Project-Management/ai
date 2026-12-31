@@ -5,6 +5,8 @@ from typing import Any
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.synthesize import format_conversation_tail
+from ai.agent_runtime.workflow.turn import dedupe_str_list
 from ai.agents.rag.workflow.contracts import QueryPreparationResult, RagAgentConfig
 from ai.agents.rag.workflow.prompts import build_query_preparation_prompt
 from ai.agents.rag.workflow.state import RagState
@@ -12,8 +14,6 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 from ai.shared.prompting.composer import build_prompt_message
-from ai.shared.workflow.synthesize import format_conversation_tail
-from ai.shared.workflow.turn import dedupe_str_list
 
 
 def _parse_query_preparation(

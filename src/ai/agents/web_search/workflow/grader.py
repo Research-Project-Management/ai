@@ -9,6 +9,7 @@ from typing import Protocol
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.turn import dedupe_str_list
 from ai.agents.web_search.capabilities.ranking.contracts import RankedWebEvidence
 from ai.agents.web_search.prompting.prompts import build_coverage_prompt
 from ai.agents.web_search.workflow.contracts import (
@@ -19,7 +20,6 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream
 from ai.shared.prompting.composer import build_prompt_message
-from ai.shared.workflow.turn import dedupe_str_list
 
 logger = logging.getLogger(__name__)
 

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from ai.agent_runtime.workflow.plan import ToolAgentConfig
+from ai.agent_runtime.workflow.registry import ToolSpec
 from ai.agents.project.adapters.gateway.contracts import ProjectGateway
 from ai.agents.project.adapters.gateway.http import HttpProjectGateway
 from ai.agents.project.application.service import ProjectApplication
@@ -20,8 +22,6 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
-from ai.shared.workflow.plan import ToolAgentConfig
-from ai.shared.workflow.registry import ToolSpec
 
 
 @dataclass(frozen=True)

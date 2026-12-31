@@ -10,6 +10,7 @@ import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
+from ai.agent_runtime.workflow.events import PATCH_PREVIEW, TOOL_COMPLETED, TOOL_STARTED
 from ai.agents.editor.domain.context.audit_models import (
     AuditAccumulator,
     AuditContext,
@@ -36,7 +37,6 @@ from ai.shared.contracts.routing.decision import RouteDecision
 from ai.shared.contracts.routing.planner import RoutePlanner
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.workflow.events import PATCH_PREVIEW, TOOL_COMPLETED, TOOL_STARTED
 
 
 def _parse_frame(frame: str) -> tuple[str, dict[str, Any]]:

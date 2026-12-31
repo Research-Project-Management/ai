@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from ai.api.kernel.admission.dependencies import get_container
 from ai.api.kernel.admission.security import verify_internal_key
 from ai.api.kernel.container import RuntimeContainerPort
-from ai.shared.extensions.commands import SlashCommandInfo
+from ai.orchestrator.commands import SlashCommandInfo
 
 router = APIRouter(tags=["extensions"], dependencies=[Depends(verify_internal_key)])
 

@@ -7,6 +7,12 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.events import LangGraphToolEvents, ToolEventPublisher
+from ai.agent_runtime.workflow.execute import run_tool_batch
+from ai.agent_runtime.workflow.gate import build_confirmation_payload, run_policy_gate
+from ai.agent_runtime.workflow.handoff import handoff_text
+from ai.agent_runtime.workflow.plan import ToolAgentConfig, bind_planner_tools, run_plan_step
+from ai.agent_runtime.workflow.synthesize import format_conversation_tail, run_synthesize_step
 from ai.agents.project.application.service import ProjectApplication
 from ai.agents.project.capabilities.tools.contracts import ProjectToolResult
 from ai.agents.project.prompting.prompts import (
@@ -17,12 +23,6 @@ from ai.agents.project.prompting.prompts import (
 from ai.agents.project.workflow.state import ProjectState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.events import LangGraphToolEvents, ToolEventPublisher
-from ai.shared.workflow.execute import run_tool_batch
-from ai.shared.workflow.gate import build_confirmation_payload, run_policy_gate
-from ai.shared.workflow.handoff import handoff_text
-from ai.shared.workflow.plan import ToolAgentConfig, bind_planner_tools, run_plan_step
-from ai.shared.workflow.synthesize import format_conversation_tail, run_synthesize_step
 
 
 class ProjectWorkflowRunner:

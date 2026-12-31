@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
+from ai.agent_runtime.workflow.gate import extract_known_entity_ids, run_policy_gate
 from ai.orchestrator.governance.guards import GroundednessIntegrityGuard
 from ai.orchestrator.handoff.render import build_structured_handoff
 from ai.shared.contracts.agents.result import AgentResult
@@ -19,7 +20,6 @@ from ai.shared.retrieval.ordering import (
     filter_distractors,
     pack_evidence,
 )
-from ai.shared.workflow.gate import extract_known_entity_ids, run_policy_gate
 
 
 def test_pass_hat_k_and_convex_pareto_frontier() -> None:

@@ -8,11 +8,7 @@ from langchain_core.messages import AIMessage
 from ai.agents.rag.workflow.nodes.assess_support import build_assess_support_node
 from ai.agents.rag.workflow.nodes.build_citations import build_citations_node
 from ai.agents.rag.workflow.nodes.extract_claims import build_extract_claims_node
-from ai.shared.contracts.knowledge_ports import RankedPassage
-from ai.shared.grounding.citation import to_citation
-from ai.shared.grounding.claim import Claim
-from ai.shared.grounding.evidence import Evidence, SourceLocator, from_passage
-from ai.shared.grounding.policy import (
+from ai.orchestrator.governance.grounding_policy import (
     is_citeable,
     is_supported,
     normalize_support_link,
@@ -20,6 +16,10 @@ from ai.shared.grounding.policy import (
     resolve_grounding_status,
     resolve_release_decision,
 )
+from ai.shared.contracts.knowledge_ports import RankedPassage
+from ai.shared.grounding.citation import to_citation
+from ai.shared.grounding.claim import Claim
+from ai.shared.grounding.evidence import Evidence, SourceLocator, from_passage
 from ai.shared.grounding.support import SupportLink
 
 

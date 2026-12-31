@@ -8,7 +8,7 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
-from ai.shared.workflow.events import (
+from ai.agent_runtime.workflow.events import (
     PATCH_PREVIEW,
     LangGraphToolEvents,
     NullToolEvents,

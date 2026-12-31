@@ -27,6 +27,50 @@ _DIRECT_INTENTS = frozenset(
     }
 )
 
+_CONTEXT_REQUIRED_KEYS = frozenset(
+    {
+        "active_topic",
+        "current_artifact",
+        "space_constraints",
+        "space_memory",
+        "attached_sources",
+        "external_sources",
+        "target_urls",
+    }
+)
+_SIMPLE_REQUEST_MAX_CHARS = 240
+
+
+def should_use_semantic_context_planning(
+    *,
+    envelope: InputEnvelope,
+    context: Mapping[str, Any] | None,
+    mode: ContextPlanningMode,
+    planner: ContextPlanner | None,
+) -> bool:
+    """Decide whether the optional LLM planner adds enough value for this turn.
+
+    Context planning is a policy optimization, not an authorization boundary. A
+    deterministic plan is safe for a fresh, context-free turn because it only
+    selects keys already present in the canonical context. We keep semantic
+    planning for multi-turn, document-backed, and explicitly contextual turns.
+    """
+    if mode == "default" or planner is None:
+        return False
+    if len(envelope.messages) > 2 or envelope.space.document_ids:
+        return True
+    if set((context or {}).keys()) & _CONTEXT_REQUIRED_KEYS:
+        return True
+    latest_request = next(
+        (
+            message.content.strip()
+            for message in reversed(envelope.messages)
+            if message.role == "user"
+        ),
+        "",
+    )
+    return len(latest_request) > _SIMPLE_REQUEST_MAX_CHARS
+
 
 async def plan_request_context(
     *,
@@ -49,7 +93,12 @@ async def plan_request_context(
     intent_hint = (context or {}).get("intent_hint")
     if isinstance(intent_hint, str) and intent_hint.strip().lower() in _DIRECT_INTENTS:
         return default_context_plan(available_keys=available_keys)
-    if mode == "default" or planner is None:
+    if not should_use_semantic_context_planning(
+        envelope=envelope,
+        context=context,
+        mode=mode,
+        planner=planner,
+    ):
         return default_context_plan(available_keys=available_keys)
 
     try:
@@ -65,4 +114,4 @@ async def plan_request_context(
         return default_context_plan(available_keys=available_keys)
 
 
-__all__ = ["plan_request_context"]
+__all__ = ["plan_request_context", "should_use_semantic_context_planning"]

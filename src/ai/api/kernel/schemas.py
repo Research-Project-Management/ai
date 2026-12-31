@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ai.orchestrator.context.history.rewind import CheckpointSummary
 from ai.shared.contracts.health import ComponentStatus
 from ai.shared.contracts.identity.space import validate_canonical_space_id
 from ai.shared.contracts.knowledge import KnowledgeHit
@@ -11,7 +12,6 @@ from ai.shared.contracts.knowledge_ports import IngestionJobStatus, TimelineEven
 from ai.shared.contracts.output import AIResponse
 from ai.shared.llm.catalog import ModelCatalogEntry
 from ai.shared.resilience.mutations import RevertStepResult
-from ai.shared.workflow.rewind import CheckpointSummary
 
 
 class ChatMessageInput(BaseModel):

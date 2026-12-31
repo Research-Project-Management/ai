@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from ai.agent_runtime.workflow.registry import ToolSpec
 from ai.agents.editor.adapters.gateway.contracts import EditorGateway
 from ai.agents.editor.adapters.gateway.http import HttpEditorGateway
 from ai.agents.editor.adapters.github.client import HttpGitHubArtifactClient
@@ -23,7 +24,6 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
-from ai.shared.workflow.registry import ToolSpec
 
 
 @dataclass(frozen=True)

@@ -9,8 +9,8 @@ from langchain_core.runnables import RunnableConfig
 
 from ai.agents.rag.workflow.prompts import build_support_prompt
 from ai.agents.rag.workflow.state import RagState
+from ai.orchestrator.governance.grounding_policy import normalize_support_link
 from ai.shared.contracts.run_control import RunUsage
-from ai.shared.grounding.policy import normalize_support_link
 from ai.shared.grounding.support import SupportLink
 from ai.shared.llm.errors import classify_upstream_failure
 from ai.shared.llm.factory import ChatRunnable

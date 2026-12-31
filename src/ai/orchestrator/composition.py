@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 
 from langgraph.store.base import BaseStore
 
+from ai.orchestrator.skills import SkillRegistry
 from ai.shared.contracts.memory import SpaceMemory
-from ai.shared.extensions.skills import SkillRegistry
 
 
 @dataclass(frozen=True)

@@ -7,12 +7,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from ai.agent_runtime.workflow.plan import bind_planner_tools
 from ai.agents.editor.capabilities.tools.contracts import (
     EditorToolRegistry,
     EditorToolSpec,
 )
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.plan import bind_planner_tools
 
 _FIX_COMPILE_RE: Final[re.Pattern[str]] = re.compile(
     r"(?:\b(?:fix|patch|compile|error|errors|lint|syntax|undefined|missing|broken)\b"

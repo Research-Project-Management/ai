@@ -7,9 +7,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.agent_runtime.workflow.registry import ToolRegistry
 from ai.agents.library.adapters.gateway.contracts import LibraryGateway, LibraryScope
 from ai.shared.contracts.citation import CitationItem
-from ai.shared.workflow.registry import ToolRegistry
 
 RiskTier = Literal["read", "safe_write", "destructive"]
 

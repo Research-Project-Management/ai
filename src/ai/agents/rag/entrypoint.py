@@ -7,6 +7,7 @@ from typing import Any, cast
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.turn import latest_query, recent_tail
 from ai.agents.rag.cache.port import ResponseCache
 from ai.agents.rag.capabilities.ingestion.lazy_indexer import LazyPdfIndexer
 from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
@@ -19,6 +20,11 @@ from ai.agents.rag.workflow.graph import build_rag_graph
 from ai.agents.rag.workflow.policies.grading import EvidenceGrader
 from ai.agents.rag.workflow.policies.verification import AnswerVerifier
 from ai.agents.rag.workflow.state import RagState
+from ai.orchestrator.governance.grounding_policy import (
+    GroundingStatus,
+    resolve_answer_outcome,
+    resolve_release_decision,
+)
 from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.identity.space import resolve_agent_space
@@ -26,14 +32,8 @@ from ai.shared.contracts.research import Evidence, EvidenceSet, Finding
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
 from ai.shared.contracts.workflow.state import WorkflowState
-from ai.shared.grounding.policy import (
-    GroundingStatus,
-    resolve_answer_outcome,
-    resolve_release_decision,
-)
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.resilience.deadline import remaining_seconds, with_deadline
-from ai.shared.workflow.turn import latest_query, recent_tail
 
 _LOGGER = logging.getLogger(__name__)
 

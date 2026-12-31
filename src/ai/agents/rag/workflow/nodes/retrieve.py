@@ -5,6 +5,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
+from ai.agent_runtime.workflow.turn import dedupe_str_list
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage, RetrievalQuery
 from ai.agents.rag.capabilities.retrieval.coverage_matrix import (
     select_quota_stratified_passages,
@@ -20,7 +21,6 @@ from ai.agents.rag.capabilities.retrieval.structure_reader import (
 from ai.agents.rag.workflow.contracts import RagAgentConfig
 from ai.agents.rag.workflow.state import RagState
 from ai.shared.contracts.identity.space import validate_canonical_space_id
-from ai.shared.workflow.turn import dedupe_str_list
 
 
 def merge_passages(

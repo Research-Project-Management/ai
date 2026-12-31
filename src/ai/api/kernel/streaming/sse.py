@@ -22,6 +22,7 @@ from ai.orchestrator.context.history.post_turn import (
     invalidate_corpus_on_mutations,
     schedule_post_turn_compaction,
 )
+from ai.orchestrator.governance.grounding import release_answer
 from ai.orchestrator.runtime import (
     RunSpec,
     RuntimeExecution,
@@ -33,7 +34,6 @@ from ai.shared.contracts.run_control import (
     RunUsage,
 )
 from ai.shared.contracts.workflow.state import reduce_harness_telemetry
-from ai.shared.grounding.release import release_answer
 from ai.shared.output.response import (
     assemble_error_response,
     compile_response,

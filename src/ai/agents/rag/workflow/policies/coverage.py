@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 
+from ai.agent_runtime.workflow.turn import dedupe_str_list
 from ai.agents.rag.capabilities.retrieval.contracts import RankedPassage
 from ai.agents.rag.capabilities.retrieval.coverage_matrix import RetrievalCoverageMatrix
 from ai.agents.rag.workflow.contracts import GradeResult
-from ai.shared.workflow.turn import dedupe_str_list
 
 _FILE_EXT_RE = re.compile(r"\.(?:pdf|docx|md|markdown|txt)$", re.IGNORECASE)
 

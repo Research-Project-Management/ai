@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from ai.shared.contracts.hooks import HookContext
 from ai.shared.persistence.spill import MemorySpillStore
-from ai.shared.workflow.spill import SpillConfig, prune_head_tail, spill_hook
+from ai.shared.resilience.spill import SpillConfig, prune_head_tail, spill_hook
 
 
 def test_spill_config_rejects_non_shrinking_budget() -> None:

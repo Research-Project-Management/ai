@@ -8,12 +8,7 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ai.agents.web_search.capabilities.ranking.contracts import RankedWebEvidence
-from ai.shared.citations.markers import extract_cited_indices, sanitize_citation_markers
-from ai.shared.contracts.citation import CitationItem
-from ai.shared.contracts.run_control import RunUsage
-from ai.shared.grounding.claim import Claim
-from ai.shared.grounding.evidence import Evidence, SourceLocator
-from ai.shared.grounding.policy import (
+from ai.orchestrator.governance.grounding_policy import (
     is_citeable,
     normalize_support_link,
     resolve_answer_outcome,
@@ -21,6 +16,11 @@ from ai.shared.grounding.policy import (
     resolve_release_decision,
     summarize_support_links,
 )
+from ai.shared.citations.markers import extract_cited_indices, sanitize_citation_markers
+from ai.shared.contracts.citation import CitationItem
+from ai.shared.contracts.run_control import RunUsage
+from ai.shared.grounding.claim import Claim
+from ai.shared.grounding.evidence import Evidence, SourceLocator
 from ai.shared.grounding.support import SupportLink
 from ai.shared.llm.factory import ChatRunnable
 from ai.shared.llm.output import extract_text, parse_json_object, with_nostream

@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 from langgraph.checkpoint.memory import MemorySaver
 from pydantic import SecretStr, ValidationError
 
+from ai.agent_runtime.workflow.turn import build_turn_tail
 from ai.orchestrator.context.budget import (
     SlidingWindowContextPolicy,
     resolve_turn_budget,
@@ -18,6 +19,7 @@ from ai.orchestrator.context.history.compact import (
     find_safe_cut_index,
     is_context_overflow_error,
 )
+from ai.orchestrator.context.history.rewind import list_thread_checkpoints, rewind_thread_state
 from ai.orchestrator.graph import build_root_graph
 from ai.shared.contracts.agents.registry import AgentRegistry
 from ai.shared.contracts.history.session import (
@@ -28,9 +30,7 @@ from ai.shared.contracts.history.session import (
 )
 from ai.shared.llm.catalog import resolve_context_window
 from ai.shared.llm.override import LLMOverride, bind_llm_override
-from ai.shared.workflow.rewind import list_thread_checkpoints, rewind_thread_state
-from ai.shared.workflow.spill import SpillConfig
-from ai.shared.workflow.turn import build_turn_tail
+from ai.shared.resilience.spill import SpillConfig
 
 
 class _FakeLLM:

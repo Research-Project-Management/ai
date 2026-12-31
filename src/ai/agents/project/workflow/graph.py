@@ -6,13 +6,13 @@ from collections.abc import Sequence
 
 from langgraph.graph.state import CompiledStateGraph
 
+from ai.agent_runtime.workflow.graph import compile_tool_agent_graph
+from ai.agent_runtime.workflow.plan import ToolAgentConfig
 from ai.agents.project.application.service import ProjectApplication
 from ai.agents.project.workflow.runner import build_project_nodes
 from ai.agents.project.workflow.state import ProjectState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.workflow.graph import compile_tool_agent_graph
-from ai.shared.workflow.plan import ToolAgentConfig
 
 
 def build_project_subgraph(

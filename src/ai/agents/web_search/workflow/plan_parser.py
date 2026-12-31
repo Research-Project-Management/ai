@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, cast
 
+from ai.agent_runtime.workflow.turn import dedupe_str_list
 from ai.agents.web_search.capabilities.fetch.contracts import (
     AcademicIdentifiers,
     FetchRequest,
@@ -20,7 +21,6 @@ from ai.agents.web_search.capabilities.search.contracts import SearchHit
 from ai.agents.web_search.capabilities.search.scope import is_url_in_scope
 from ai.agents.web_search.workflow.contracts import VALID_MODES, SearchMode, SearchPlan
 from ai.shared.llm.output import parse_json_object
-from ai.shared.workflow.turn import dedupe_str_list
 
 
 def parse_search_plan(

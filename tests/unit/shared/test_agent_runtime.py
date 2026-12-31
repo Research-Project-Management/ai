@@ -6,7 +6,7 @@ import pytest
 from langchain_core.messages import HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
-from ai.shared.agent_runtime.entrypoint import build_tool_agent_entrypoint
+from ai.agent_runtime.entrypoint import build_tool_agent_entrypoint
 from ai.shared.contracts.agents.handoff import AgentHandoff
 from ai.shared.contracts.agents.invocation import project_agent_state
 from ai.shared.contracts.agents.result import AgentResult

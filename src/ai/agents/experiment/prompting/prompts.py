@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from ai.agent_runtime.workflow.synthesize import format_tool_observations
 from ai.shared.citations.markers import CITATION_INSTRUCTIONS
 from ai.shared.prompting.composer import versioned_prompt
 from ai.shared.prompting.primitives import (
@@ -14,7 +15,6 @@ from ai.shared.prompting.primitives import (
     build_synthesis_system_prompt,
     build_tool_planner_prompt,
 )
-from ai.shared.workflow.synthesize import format_tool_observations
 
 _EXPERIMENT_PLANNER_ROLE = (
     "You are an expert Flux Scientific Experiment Tracking, Statistical Rigor & Reproducibility "
