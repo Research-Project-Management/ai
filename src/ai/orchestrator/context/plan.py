@@ -93,7 +93,7 @@ async def plan_request_context(
     intent_hint = (context or {}).get("intent_hint")
     if isinstance(intent_hint, str) and intent_hint.strip().lower() in _DIRECT_INTENTS:
         return default_context_plan(available_keys=available_keys)
-    if not should_use_semantic_context_planning(
+    if planner is None or not should_use_semantic_context_planning(
         envelope=envelope,
         context=context,
         mode=mode,
