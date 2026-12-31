@@ -101,14 +101,26 @@ async def run_case(
 ) -> dict[str, Any]:
     async with sem:
         request = case["request"]
+        task_family = str(case.get("task_family") or "")
+        requested_space = request.get("spaceId")
+        if task_family == "grounded_qa":
+            requested_space = f"eval-output-quality-{case['case_id']}"
+        elif request.get("stateless", True):
+            requested_space = f"eval-output-quality-{case['case_id']}"
         payload = {
             "messages": request["messages"],
-            "space_id": request.get("spaceId", "eval-output-quality"),
+            "space_id": requested_space or "eval-output-quality",
             "space_type": request.get("spaceType", "personal"),
             "chat_id": request.get("chatId"),
             "stateless": request.get("stateless", True),
             "context": request.get("context", {}),
         }
+        if task_family == "grounded_qa":
+            payload["context"] = {
+                **dict(request.get("context", {})),
+                "grounding_required": True,
+                "evidence_scope": "attached",
+            }
         started = time.perf_counter()
         raw: dict[str, Any] | None = None
         error = None
@@ -137,6 +149,10 @@ async def run_case(
             "http_status": 200 if not error else error,
             "kind": response.get("kind"),
             "status": response.get("status"),
+            "route": response.get("route"),
+            "outcome": response.get("outcome"),
+            "stance": response.get("stance"),
+            "citations_count": len(response.get("citations") or []) if isinstance(response, dict) else 0,
             "summary_non_empty": bool(str(response.get("summary") or "").strip()),
             "stateless": response.get("stateless"),
             "answer": text_of(response),

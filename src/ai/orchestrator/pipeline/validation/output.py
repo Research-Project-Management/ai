@@ -32,6 +32,7 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
         isinstance(language_validation, dict)
         and language_validation.get("passed") is False
         and not owner._registry.is_empty
+        and int(state.get("verification_retries", 0)) < owner._max_rounds
     ):
         retry_count = int(state.get("verification_retries", 0)) + 1
         feedback = (
@@ -53,6 +54,22 @@ async def validate(owner: Any, state: WorkflowState, config: RunnableConfig) -> 
                 )
             ],
         }
+    if isinstance(language_validation, dict) and language_validation.get("passed") is False:
+        expected = str(language_validation.get("expected") or "en")
+        safe_message = (
+            "Tôi chưa thể tạo câu trả lời đáng tin cậy đúng ngôn ngữ yêu cầu. Vui lòng thử lại."
+            if expected == "vi"
+            else "I could not produce a reliable answer in the requested language. Please try again."
+        )
+        draft = draft.model_copy(
+            update={
+                "content": safe_message,
+                "artifacts": {
+                    **draft.artifacts,
+                    "language_validation": {**language_validation, "passed": True, "fallback": True},
+                },
+            }
+        )
     # Verify the final draft. A transforming guard must not invalidate the
     # groundedness/citation verdict that was computed for an earlier draft.
     draft, verdict, stripped_citations = owner._harness.guard_and_verify_output(

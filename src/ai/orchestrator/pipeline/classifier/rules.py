@@ -272,6 +272,43 @@ def _classify_input_rules(
             classification_evidence=("greeting_term",),
             confidence=0.99,
         )
+    missing_reference = (
+        any(
+            marker in text
+            for marker in (
+                "tài liệu này",
+                "tài liệu đó",
+                "document",
+                "this document",
+                "this text",
+                "make it better",
+                "turn this into",
+                "rewrite this",
+            )
+        )
+        and not (
+            envelope.request_context.get("attached_sources")
+            or envelope.request_context.get("document_ids")
+            or context_text.strip()
+        )
+    )
+    if missing_reference:
+        vietnamese = any(char in text for char in "ăâđêôơưáàảãạấầẩẫậắằẳẵặ")
+        return ClassificationResult.from_flat(
+            intent="general_request",
+            disposition="clarify",
+            complexity="simple",
+            ambiguity="high",
+            missing_slots=("source",),
+            clarification_reason="The referenced document or text was not provided",
+            clarification_question=(
+                "Vui lòng gửi hoặc chọn tài liệu/nội dung cần xử lý."
+                if vietnamese
+                else "Please provide or select the document or text you want me to work on."
+            ),
+            classification_evidence=("missing_reference",),
+            confidence=0.97,
+        )
     # Basic conversational requests must stay on the direct answer path. They
     # do not authorize web search or specialist retrieval merely because the
     # user mentions the active workspace/Space.

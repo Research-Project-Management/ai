@@ -132,6 +132,15 @@ def test_classifier_keeps_basic_workspace_summary_on_direct_path() -> None:
     assert "basic_direct_request" in result.task.classification_evidence
 
 
+def test_classifier_clarifies_when_user_references_missing_document() -> None:
+    result = classify_input(_envelope("Tóm tắt tài liệu này."))
+
+    assert result.task.intent == "general_request"
+    assert result.constraints.disposition == "clarify"
+    assert result.task.missing_slots == ("source",)
+    assert result.constraints.clarification_question
+
+
 def test_classifier_keeps_research_synthesis_in_research_workflow() -> None:
     result = classify_input(_envelope("Đọc các nguồn đã tìm và viết bản tổng hợp có trích dẫn"))
 

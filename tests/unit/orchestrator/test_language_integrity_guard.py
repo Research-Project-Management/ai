@@ -26,3 +26,13 @@ async def test_language_guard_allows_vietnamese_draft_for_vietnamese_request() -
     )
 
     assert draft.artifacts["language_validation"]["passed"] is True
+
+
+async def test_language_guard_allows_explicit_translation_target() -> None:
+    draft = await LanguageIntegrityGuard().validate(
+        DraftOutput(content="The data is not yet sufficient to draw a conclusion."),
+        {"messages": [HumanMessage(content="Dịch sang tiếng Anh: dữ liệu chưa đủ.")]},
+        {},
+    )
+
+    assert draft.artifacts["language_validation"]["passed"] is True

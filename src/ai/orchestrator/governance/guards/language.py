@@ -13,6 +13,10 @@ from ai.shared.contracts.output import DraftOutput
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 _VIETNAMESE_RE = re.compile(r"[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặ]")
 _LATIN_RE = re.compile(r"[A-Za-zÀ-ỹ]")
+_TRANSLATION_RE = re.compile(
+    r"\b(?:dịch\s+sang|translate\s+(?:to|into)|in\s+(?:english|vietnamese|chinese|japanese))\b",
+    re.IGNORECASE,
+)
 
 
 def _language(text: str) -> str:
@@ -43,11 +47,16 @@ class LanguageIntegrityGuard:
         config: RunnableConfig,
     ) -> DraftOutput:
         del config
-        expected = _language(latest_user_query(state.get("messages") or ()))
+        query = latest_user_query(state.get("messages") or ())
+        expected = _language(query)
         observed = _language(draft.content)
         mismatch = expected != "unknown" and observed not in {"unknown", expected, "latin"}
         if expected == "latin" and observed == "vi":
             mismatch = True
+        # An explicit translation target is a deliberate language switch, not
+        # a violation of the normal same-language response contract.
+        if _TRANSLATION_RE.search(query):
+            mismatch = False
         validation = {"expected": expected, "observed": observed, "passed": not mismatch}
         return draft.model_copy(
             update={"artifacts": {**draft.artifacts, "language_validation": validation}}
