@@ -12,7 +12,9 @@ class BackendAgentConfig(EnvConfigBase):
     """Execution bounds common to the editor, library, project, and experiment agents."""
 
     enabled: bool = True
-    timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
+    request_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
+    tool_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
+    agent_timeout_seconds: float = Field(default=90.0, gt=0.0, le=300.0)
 
 
 class EditorConfig(BackendAgentConfig):
@@ -32,7 +34,9 @@ class LibraryConfig(BackendAgentConfig):
 
     model_config = SettingsConfigDict(env_prefix="LIBRARY_")
 
-    timeout_seconds: float = Field(default=35.0, gt=0.0, le=120.0)
+    request_timeout_seconds: float = Field(default=35.0, gt=0.0, le=120.0)
+    tool_timeout_seconds: float = Field(default=35.0, gt=0.0, le=120.0)
+    agent_timeout_seconds: float = Field(default=175.0, gt=0.0, le=300.0)
     max_steps: int = Field(default=5, ge=1, le=12)
     max_items_per_call: int = Field(default=20, ge=1, le=50)
     hitl_policy: Literal["destructive", "all_writes", "readonly"] = "destructive"
@@ -52,7 +56,9 @@ class ExperimentConfig(BackendAgentConfig):
 
     model_config = SettingsConfigDict(env_prefix="EXPERIMENT_")
 
-    timeout_seconds: float = Field(default=20.0, gt=0.0, le=120.0)
+    request_timeout_seconds: float = Field(default=20.0, gt=0.0, le=120.0)
+    tool_timeout_seconds: float = Field(default=20.0, gt=0.0, le=120.0)
+    agent_timeout_seconds: float = Field(default=120.0, gt=0.0, le=300.0)
     max_steps: int = Field(default=6, ge=1, le=12)
     hitl_policy: Literal["destructive", "all_writes", "readonly"] = "destructive"
 

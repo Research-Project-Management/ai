@@ -34,7 +34,7 @@ from ai.shared.contracts.run_control import RunUsage
 from ai.shared.contracts.sources import collect_rag_source_ids, parse_attached_sources
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
-from ai.shared.resilience.deadline import remaining_seconds, with_deadline
+from ai.shared.resilience.timeout.propagation import attach_budget, remaining_seconds
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -226,7 +226,7 @@ def build_rag_agent_definition(
             parent_remaining = remaining_seconds(run_config)
             if parent_remaining is not None:
                 workflow_timeout = min(workflow_timeout, parent_remaining)
-            graph_config = with_deadline(run_config, workflow_timeout)
+            graph_config = attach_budget(run_config, workflow_timeout)
             result = await asyncio.wait_for(
                 graph.ainvoke(graph_input, config=graph_config),
                 timeout=workflow_timeout,

@@ -54,7 +54,7 @@ def build_editor_module(
     cfg = config or EditorConfig()
     active_gateway: EditorGateway = gateway or HttpEditorGateway(
         base_url=backend_url,
-        timeout_seconds=cfg.timeout_seconds,
+        timeout_seconds=cfg.request_timeout_seconds,
         http_client=http_client,
         internal_api_key=internal_api_key,
         circuit_breaker=circuit_breaker,
@@ -67,8 +67,8 @@ def build_editor_module(
     ).with_tools(shared_tools)
     eff_agent_cfg = agent_config or EditorAgentConfig(
         max_steps=cfg.max_steps,
-        tool_timeout_seconds=cfg.timeout_seconds,
-        timeout_seconds=min(300.0, max(45.0, cfg.timeout_seconds * cfg.max_steps)),
+        tool_timeout_seconds=cfg.tool_timeout_seconds,
+        agent_timeout_seconds=cfg.agent_timeout_seconds,
         max_patches_per_turn=cfg.max_patches_per_turn,
         viewport_radius_lines=cfg.viewport_radius_lines,
         max_file_chars=cfg.max_file_chars,

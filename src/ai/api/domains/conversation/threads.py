@@ -41,7 +41,7 @@ from ai.orchestrator.context.history.rewind import (
     list_thread_checkpoints,
     rewind_thread_state,
 )
-from ai.shared.contracts.identity.space import read_space_identity
+from ai.shared.contracts.identity.space import CanonicalSpaceId, read_space_identity
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.gateway.transport import BackendTransport
 from ai.shared.resilience.mutations import (
@@ -80,7 +80,7 @@ async def _load_space_thread(
 async def get_thread_state(
     chat_id: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
-    space_id: Annotated[str, Query(min_length=1)],
+    space_id: Annotated[CanonicalSpaceId, Query()],
 ) -> ThreadStateResponse:
     """Inspect current checkpointed state and pending HITL interrupts for a thread."""
     run_config: RunnableConfig = {"configurable": {"thread_id": chat_id}}
@@ -129,7 +129,7 @@ async def get_thread_state(
 async def cancel_thread_run(
     chat_id: str,
     cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
-    space_id: Annotated[str, Query(min_length=1)],
+    space_id: Annotated[CanonicalSpaceId, Query()],
 ) -> ThreadCancelResponse:
     """Signal cooperative cancellation for any active streaming run on `(space_id, chat_id)`."""
     await cancel_registry.request_cancel(space_id, chat_id)
@@ -141,7 +141,7 @@ async def delete_thread(
     chat_id: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
-    space_id: Annotated[str, Query(min_length=1)],
+    space_id: Annotated[CanonicalSpaceId, Query()],
 ) -> ThreadDeleteResponse:
     """Delete checkpoints belonging to `chat_id` inside `space_id`."""
     saved = await _load_space_thread(checkpointer, chat_id=chat_id, space_id=space_id)
@@ -159,7 +159,7 @@ async def delete_thread(
 
 @router.delete("/spaces/{space_id}/threads", response_model=SpaceThreadsDeleteResponse)
 async def delete_space_threads(
-    space_id: str,
+    space_id: CanonicalSpaceId,
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
 ) -> SpaceThreadsDeleteResponse:
     """Purge all persisted checkpoints belonging to a Flux space."""
@@ -224,7 +224,7 @@ async def revert_turn(
     raw_request: Request,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
     journal: Annotated[JournalStore, Depends(get_mutation_journal)],
-    space_id: Annotated[str, Query(min_length=1)],
+    space_id: Annotated[CanonicalSpaceId, Query()],
     body: Annotated[TurnRevertRequest | None, Body()] = None,
 ) -> TurnRevertResponse:
     """Execute LIFO compensating HTTP actions for mutations recorded in `trace_id`."""
@@ -251,7 +251,7 @@ async def get_thread_checkpoints(
     chat_id: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
-    space_id: Annotated[str, Query(min_length=1)],
+    space_id: Annotated[CanonicalSpaceId, Query()],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> ThreadCheckpointsResponse:
     """List recent LangGraph checkpoints for `chat_id` inside `space_id`."""
@@ -275,7 +275,7 @@ async def rewind_thread(
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
     checkpointer: Annotated[BaseCheckpointSaver, Depends(get_checkpointer)],
     journal: Annotated[JournalStore, Depends(get_mutation_journal)],
-    space_id: Annotated[str, Query(min_length=1)],
+    space_id: Annotated[CanonicalSpaceId, Query()],
 ) -> ThreadRewindResponse:
     """Rewind LangGraph conversation head to a past checkpoint and optionally undo turn mutations."""
     saved = await _load_space_thread(checkpointer, chat_id=chat_id, space_id=space_id)
@@ -330,7 +330,7 @@ async def rewind_thread(
 
 @router.get("/spaces/{space_id}/traces/{trace_id}/audit", response_model=list[ModelCallRecord])
 async def get_trace_audit(
-    space_id: str,
+    space_id: CanonicalSpaceId,
     trace_id: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> list[ModelCallRecord]:

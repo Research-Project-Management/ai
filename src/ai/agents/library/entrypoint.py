@@ -19,8 +19,6 @@ from ai.shared.contracts.sources import parse_attached_sources
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.factory import ChatRunnable
 
-_DEFAULT_LIBRARY_AGENT_CONFIG = ToolAgentConfig(max_steps=5, timeout_seconds=60.0)
-
 
 def _parse_space_type(raw_space_type: str) -> Literal["personal", "project"]:
     if raw_space_type == "personal":
@@ -39,7 +37,7 @@ def build_library_agent_definition(
     hooks: Sequence[ToolHook] = (),
 ) -> AgentDefinition:
     """Build the pluggable `library_agent` definition with HITL-gated write actions."""
-    agent_config = config or _DEFAULT_LIBRARY_AGENT_CONFIG
+    agent_config = config or ToolAgentConfig()
     subgraph = build_library_subgraph(
         llm,
         application,
@@ -106,7 +104,7 @@ def build_library_agent_definition(
         name=AGENT_NAME,
         description=AGENT_DESCRIPTION,
         capabilities=AGENT_CAPABILITIES,
-        timeout_seconds=agent_config.timeout_seconds,
+        timeout_seconds=agent_config.agent_timeout_seconds,
         workflow=subgraph,
         empty_query_message="Yêu cầu thư viện đang trống.",
         build_extra_state=_extra_state,

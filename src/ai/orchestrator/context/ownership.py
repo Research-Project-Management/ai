@@ -51,12 +51,30 @@ def render_ownership_policy(context: Mapping[str, Any] | None) -> str:
             "`editor_agent`; use prerequisite evidence agents before dependent edits."
         )
 
-    experiments = context.get("experiments")
     active_module = str(context.get("active_module") or "").strip().lower()
-    if active_module in {"experiment", "experiments"} or isinstance(experiments, Mapping):
+    if active_module == "projects":
+        rules.append(
+            "Active Projects view: use `project_agent` for work items, milestones, members, "
+            "and project analytics. A request about a paper, run, or page belongs to its "
+            "specialist even when the user is viewing Projects."
+        )
+    elif active_module == "library":
+        rules.append(
+            "Active Library view: use `library_agent` for items, metadata, notes, "
+            "collections, and citations. Send document full-text reading to `rag_agent`; "
+            "a requested project, experiment, or page action belongs to its specialist."
+        )
+    elif active_module == "writing":
+        rules.append(
+            "Active Writing view: use `editor_agent` for pages, LaTeX, citations, and "
+            "proposed edits. Retrieve cited evidence before dependent writing; a requested "
+            "project or experiment action belongs to its specialist."
+        )
+    elif active_module == "experiments" or isinstance(context.get("experiments"), Mapping):
         rules.append(
             "Experiment ownership: route runs, metrics, statistical analysis, reproducibility, "
-            "and experiment assets to `experiment_agent`."
+            "and experiment assets to `experiment_agent`. A requested paper, project, or page "
+            "action belongs to its specialist."
         )
 
     external = any(

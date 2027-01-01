@@ -103,7 +103,7 @@ def build_editor_agent_definition(
         name=AGENT_NAME,
         description=AGENT_DESCRIPTION,
         capabilities=AGENT_CAPABILITIES,
-        timeout_seconds=cfg.timeout_seconds,
+        timeout_seconds=cfg.agent_timeout_seconds,
         workflow=subgraph,
         empty_query_message="Yêu cầu chỉnh sửa LaTeX đang trống.",
         build_extra_state=_extra_state,

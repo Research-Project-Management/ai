@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from ai.agents.experiment.adapters.domain_mapping import map_domain_fields
 from ai.agents.experiment.adapters.scope_routes import (
     artifacts_path,
     ensure_dict,
@@ -28,7 +29,10 @@ class HttpArtifactsClient:
             artifacts_path(space_id),
             params={"kind": kind} if kind else None,
         )
-        return [ArtifactRecord.model_validate(item) for item in extract_dict_list(raw)]
+        return [
+            ArtifactRecord.model_validate(map_domain_fields(item))
+            for item in extract_dict_list(raw)
+        ]
 
     async def get_artifact(self, space_id: str, artifact_id: str) -> dict[str, Any]:
         raw = await self._transport.request("GET", artifacts_path(space_id, artifact_id))
@@ -38,7 +42,7 @@ class HttpArtifactsClient:
         raw = await self._transport.request(
             "POST", artifacts_path(space_id), json_body=dict(payload)
         )
-        return ArtifactRecord.model_validate(ensure_dict(raw))
+        return ArtifactRecord.model_validate(map_domain_fields(ensure_dict(raw)))
 
     async def update_artifact_stage(
         self, space_id: str, artifact_id: str, *, stage: str
@@ -48,7 +52,7 @@ class HttpArtifactsClient:
             artifacts_path(space_id, artifact_id, "stage"),
             json_body={"stage": stage},
         )
-        return ArtifactRecord.model_validate(ensure_dict(raw))
+        return ArtifactRecord.model_validate(map_domain_fields(ensure_dict(raw)))
 
     async def soft_delete_artifact(self, space_id: str, artifact_id: str) -> dict[str, Any]:
         raw = await self._transport.request("DELETE", artifacts_path(space_id, artifact_id))

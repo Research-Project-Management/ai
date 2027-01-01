@@ -14,9 +14,13 @@ import httpx
 from ai.observability.metrics import ToolExecutionMetrics
 from ai.shared.contracts.errors import BackendGatewayError
 from ai.shared.contracts.identity.space import safe_reset_contextvar
-from ai.shared.resilience.backoff import retry_delay_seconds
 from ai.shared.resilience.circuit_breaker import CircuitBreaker
 from ai.shared.resilience.contracts import ToolCache
+from ai.shared.resilience.retry.contracts import RetryConfig
+from ai.shared.resilience.retry.executor import execute_with_retry
+from ai.shared.resilience.timeout.contracts import TimeoutBudget, TimeoutScope
+from ai.shared.resilience.timeout.errors import DeadlineExceeded
+from ai.shared.resilience.timeout.policy import root_budget
 
 _ACTIVE_METRICS: ContextVar[ToolExecutionMetrics | None] = ContextVar(
     "flux_tool_metrics", default=None
@@ -46,6 +50,8 @@ def _record(name: str, started: float, *, ok: bool, cache_hit: bool = False) -> 
 
 def _is_retryable_tool_failure(exc: Exception) -> bool:
     """Retry only transient transport/status failures, never validation or auth errors."""
+    if isinstance(exc, DeadlineExceeded):
+        return False
     if isinstance(exc, (TimeoutError, OSError, httpx.TimeoutException, httpx.NetworkError)):
         return True
     status_code = getattr(exc, "status_code", None)
@@ -72,6 +78,7 @@ async def execute_tool_safely[T](
     cache_key: str | None = None,
     cache_ttl_seconds: int = 300,
     tool_name: str | None = None,
+    budget: TimeoutBudget | None = None,
     **kwargs: Any,
 ) -> T:
     """Invoke an async tool guarded by optional TTL cache, Circuit Breaker, timeout & retries."""
@@ -86,49 +93,33 @@ async def execute_tool_safely[T](
     if circuit_breaker is not None:
         await circuit_breaker.allow_request()
 
-    attempts = max(0, max_retries) + 1
-    operation_deadline = (
-        time.monotonic() + total_timeout_seconds if total_timeout_seconds is not None else None
-    )
-    last_exc: Exception | None = None
     try:
-        for attempt in range(attempts):
-            attempt_timeout = timeout_seconds
-            if operation_deadline is not None:
-                remaining = operation_deadline - time.monotonic()
-                if remaining <= 0:
-                    if last_exc is not None:
-                        raise last_exc
-                    raise TimeoutError(f"Tool '{name}' exceeded its total timeout")
-                attempt_timeout = min(attempt_timeout, remaining)
-            try:
-                result = await asyncio.wait_for(fn(*args, **kwargs), timeout=attempt_timeout)
-                if circuit_breaker is not None:
-                    await circuit_breaker.record_success()
-                if cache is not None and cache_key:
-                    await cache.set(cache_key, result, ttl_seconds=cache_ttl_seconds)
-                _record(name, started, ok=True)
-                return result
-            except Exception as exc:
-                if not _is_retryable_tool_failure(exc):
-                    raise
-                last_exc = exc
-                if attempt + 1 >= attempts:
-                    break
-                delay = retry_delay_seconds(
-                    attempt + 1,
-                    base=retry_base_delay_seconds,
-                    maximum=retry_max_delay_seconds,
-                )
-                if operation_deadline is not None:
-                    remaining = operation_deadline - time.monotonic()
-                    if remaining <= delay:
-                        break
-                if delay:
-                    await asyncio.sleep(delay)
-        if last_exc is not None:
-            raise last_exc
-        raise RuntimeError(f"Tool '{name}' exhausted retries without result")
+        operation_budget = budget
+        if total_timeout_seconds is not None:
+            if total_timeout_seconds <= 0:
+                raise TimeoutError(f"Tool '{name}' exceeded its total timeout")
+            operation_budget = (
+                budget.child(total_timeout_seconds, TimeoutScope.TOOL)
+                if budget is not None
+                else root_budget(total_timeout_seconds)
+            )
+        result = await execute_with_retry(
+            lambda _attempt: fn(*args, **kwargs),
+            retry=RetryConfig(
+                max_attempts=max(0, max_retries) + 1,
+                base_delay_seconds=retry_base_delay_seconds,
+                max_delay_seconds=retry_max_delay_seconds,
+            ),
+            should_retry=_is_retryable_tool_failure,
+            budget=operation_budget,
+            attempt_timeout_seconds=timeout_seconds,
+        )
+        if circuit_breaker is not None:
+            await circuit_breaker.record_success()
+        if cache is not None and cache_key:
+            await cache.set(cache_key, result, ttl_seconds=cache_ttl_seconds)
+        _record(name, started, ok=True)
+        return result
     except asyncio.CancelledError:
         if circuit_breaker is not None:
             await circuit_breaker.release_probe()

@@ -52,7 +52,7 @@ def build_experiment_module(
     settings = config or ExperimentConfig()
     active_gateway: ExperimentGateway = gateway or HttpExperimentGateway(
         base_url=backend_url,
-        timeout_seconds=settings.timeout_seconds,
+        timeout_seconds=settings.request_timeout_seconds,
         http_client=http_client,
         internal_api_key=internal_api_key,
         circuit_breaker=circuit_breaker,
@@ -66,8 +66,8 @@ def build_experiment_module(
     )
     runtime_config = agent_config or ToolAgentConfig(
         max_steps=settings.max_steps,
-        tool_timeout_seconds=settings.timeout_seconds,
-        timeout_seconds=min(300.0, max(45.0, settings.timeout_seconds * settings.max_steps)),
+        tool_timeout_seconds=settings.tool_timeout_seconds,
+        agent_timeout_seconds=settings.agent_timeout_seconds,
         hitl_policy=settings.hitl_policy,
     )
     agent_definition = build_experiment_agent_definition(

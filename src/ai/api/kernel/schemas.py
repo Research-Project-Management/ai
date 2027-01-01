@@ -2,11 +2,11 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
-from ai.orchestrator.context.history.rewind import CheckpointSummary
 from ai.shared.contracts.health import ComponentStatus
-from ai.shared.contracts.identity.space import validate_canonical_space_id
+from ai.shared.contracts.history.session import CheckpointSummary
+from ai.shared.contracts.identity.space import CanonicalSpaceId
 from ai.shared.contracts.knowledge import KnowledgeHit
 from ai.shared.contracts.knowledge_ports import IngestionJobStatus, TimelineEventInput
 from ai.shared.contracts.output import AIResponse
@@ -22,10 +22,10 @@ class ChatMessageInput(BaseModel):
 class ChatRequest(BaseModel):
     """Inbound AI chat payload (stateful when `chat_id` set, stateless otherwise)."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     messages: list[ChatMessageInput] = Field(..., min_length=1)
-    space_id: str = Field(..., min_length=1)
+    space_id: CanonicalSpaceId
     space_type: Literal["personal", "project"]
     chat_id: str | None = None
     stateless: bool = False
@@ -37,19 +37,13 @@ class ChatRequest(BaseModel):
     model_id: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 
-    @field_validator("space_id")
-    @classmethod
-    def _require_canonical_space_id(cls, value: str) -> str:
-        return validate_canonical_space_id(value)
-
-
 class ResumeRequest(BaseModel):
     """HITL resume payload scoped by `space_id` and `chat_id`."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     decision: Any
-    space_id: str = Field(..., min_length=1)
+    space_id: CanonicalSpaceId
     space_type: Literal["personal", "project"]
     chat_id: str = Field(..., min_length=1)
     page_id: str | None = None
@@ -59,16 +53,10 @@ class ResumeRequest(BaseModel):
     evidence_scope: Literal["space", "web", "any"] | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 
-    @field_validator("space_id")
-    @classmethod
-    def _require_canonical_space_id(cls, value: str) -> str:
-        return validate_canonical_space_id(value)
-
-
 class ChatResponse(BaseModel):
     """Canonical HTTP envelope for `/chat/sync` and `/chat/resume`."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     response: AIResponse
 
@@ -148,7 +136,7 @@ class KnowledgeChunkRequest(BaseModel):
 
 
 class KnowledgeUpsertRequest(BaseModel):
-    space_id: str = Field(..., min_length=1)
+    space_id: CanonicalSpaceId
     source_type: str = Field(..., min_length=1)
     source_id: str = Field(..., min_length=1)
     title: str = ""
@@ -156,12 +144,6 @@ class KnowledgeUpsertRequest(BaseModel):
     content: str = ""
     chunks: list[KnowledgeChunkRequest] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("space_id")
-    @classmethod
-    def _require_canonical_space_id(cls, value: str) -> str:
-        return validate_canonical_space_id(value)
-
 
 class KnowledgeUpsertResponse(BaseModel):
     space_id: str
@@ -183,17 +165,11 @@ class KnowledgeIngestResponse(BaseModel):
 
 
 class KnowledgeSearchRequest(BaseModel):
-    space_id: str = Field(..., min_length=1)
+    space_id: CanonicalSpaceId
     query: str = Field(..., min_length=1)
     limit: int = Field(default=5, ge=1, le=50)
     source_types: list[str] = Field(default_factory=list)
     source_ids: list[str] = Field(default_factory=list)
-
-    @field_validator("space_id")
-    @classmethod
-    def _require_canonical_space_id(cls, value: str) -> str:
-        return validate_canonical_space_id(value)
-
 
 class KnowledgeSearchResponse(BaseModel):
     hits: list[KnowledgeHit] = Field(default_factory=list)
@@ -209,16 +185,10 @@ class KnowledgeDeleteResponse(BaseModel):
 class KnowledgeTimelineDigestRequest(BaseModel):
     """Payload to compile and index an episodic project timeline digest."""
 
-    space_id: str = Field(..., min_length=1)
+    space_id: CanonicalSpaceId
     digest_source_id: str = Field(..., min_length=1)
     period_label: str = Field(..., min_length=1)
     events: list[TimelineEventInput] = Field(..., min_length=1)
-
-    @field_validator("space_id")
-    @classmethod
-    def _require_canonical_space_id(cls, value: str) -> str:
-        return validate_canonical_space_id(value)
-
 
 class KnowledgeTimelineDigestResponse(BaseModel):
     space_id: str

@@ -167,7 +167,7 @@ async def main_async(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", default="evals/datasets/fixtures/ai_system_health_v1.jsonl")
-    parser.add_argument("--output", default="evals/reports/ai_system_health_v1_live.json")
+    parser.add_argument("--output", default=".evals-runtime/ai_system_health_v1_live.json")
     parser.add_argument("--url", default="http://127.0.0.1:18420")
     parser.add_argument("--internal-key", required=True)
     parser.add_argument("--tier", choices=("smoke", "core", "extended"))

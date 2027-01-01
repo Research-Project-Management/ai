@@ -199,12 +199,12 @@ def build_default_fetch_ladder(
                     arxiv_base_url=config.arxiv_base_url,
                     europepmc_base_url=config.europepmc_base_url,
                     crossref_base_url=config.crossref_base_url,
-                    timeout_seconds=config.timeout_seconds,
+                    timeout_seconds=config.search_timeout_seconds,
                     user_agent=config.user_agent,
                     http_client=http_client,
                 ),
                 SafeHttpFetchStage(
-                    timeout_seconds=config.timeout_seconds,
+                    timeout_seconds=config.fetch_timeout_seconds,
                     max_fetch_bytes=config.max_fetch_bytes,
                     user_agent=config.user_agent,
                     dns_resolver=dns_resolver,
@@ -217,11 +217,16 @@ def build_default_fetch_ladder(
                 ReaderApiFetchStage(
                     base_url=config.reader_base_url,
                     api_key=config.reader_api_key.get_secret_value(),
-                    timeout_seconds=config.timeout_seconds,
+                    timeout_seconds=config.reader_timeout_seconds,
                     max_fetch_bytes=config.max_fetch_bytes,
                     user_agent=config.user_agent,
                     dns_resolver=dns_resolver,
                     http_client=http_client,
                 )
             )
-    return UrlFetchLadder(stages, cache=cache, cache_ttl_seconds=config.cache_ttl_seconds)
+    return UrlFetchLadder(
+        stages,
+        cache=cache,
+        cache_ttl_seconds=config.cache_ttl_seconds,
+        per_url_timeout_seconds=config.fetch_timeout_seconds,
+    )

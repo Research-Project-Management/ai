@@ -15,8 +15,6 @@ from ai.agents.library.workflow.state import LibraryState
 from ai.shared.contracts.hooks import ToolHook
 from ai.shared.llm.factory import ChatRunnable
 
-_DEFAULT_LIBRARY_AGENT_CONFIG = ToolAgentConfig(max_steps=5, timeout_seconds=60.0)
-
 
 def build_library_subgraph(
     llm: ChatRunnable,
@@ -27,7 +25,7 @@ def build_library_subgraph(
     hooks: Sequence[ToolHook] = (),
 ) -> CompiledStateGraph:
     """Compile the `plan_and_act -> policy_gate -> execute_and_verify -> synthesize_response` StateGraph."""
-    agent_config = config or _DEFAULT_LIBRARY_AGENT_CONFIG
+    agent_config = config or ToolAgentConfig()
     workflow_runner = LibraryWorkflowRunner(
         llm=llm,
         application=application,

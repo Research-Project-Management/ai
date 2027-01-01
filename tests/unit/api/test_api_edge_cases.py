@@ -116,6 +116,29 @@ def test_chat_sync_translates_upstream_503_and_releases_thread_lease() -> None:
         assert chat_view(r2.json())["content"] == "Recovered after retry."
 
 
+def test_business_chat_without_user_token_is_rejected_before_llm() -> None:
+    calls = 0
+
+    def _llm(_inp: LanguageModelInput) -> AIMessage:
+        nonlocal calls
+        calls += 1
+        return AIMessage(content="unreachable")
+
+    app = create_app(settings=TEST_SETTINGS, default_llm=RunnableLambda(_llm))
+    payload = {
+        "space_id": "space-private",
+        "space_type": "personal",
+        "chat_id": "chat-private",
+        "messages": [{"role": "user", "content": "Kiểm tra thư viện của tôi"}],
+        "context": {"active_module": "library"},
+    }
+    with TestClient(app) as client:
+        response = client.post("/chat/sync", json=payload, headers=_HEADERS)
+    assert response.status_code == 401
+    assert response.json()["detail"]["error"] == "delegation_required"
+    assert calls == 0
+
+
 def test_chat_sync_translates_rate_limit_and_timeout() -> None:
     def _rate_limited_llm(_inp: LanguageModelInput) -> AIMessage:
         raise openai.RateLimitError(

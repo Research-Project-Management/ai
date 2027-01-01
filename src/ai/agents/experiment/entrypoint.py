@@ -65,7 +65,7 @@ def build_experiment_agent_definition(
         name=AGENT_NAME,
         description=AGENT_DESCRIPTION,
         capabilities=AGENT_CAPABILITIES,
-        timeout_seconds=agent_config.timeout_seconds,
+        timeout_seconds=agent_config.agent_timeout_seconds,
         workflow=subgraph,
         empty_query_message="Yêu cầu quản lý thực nghiệm đang trống.",
         build_extra_state=_extra_state,

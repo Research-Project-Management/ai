@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 WEIGHTABLE_AXES: tuple[str, ...] = (
     "execution",
@@ -18,14 +18,10 @@ WEIGHTABLE_AXES: tuple[str, ...] = (
 class ContributionRubricWeights(BaseModel):
     """Explicit, user-supplied MCDA weights (must contain at least one positive weight)."""
 
-    model_config = ConfigDict(frozen=True, populate_by_name=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     execution_weight: float = Field(default=0.0, ge=0.0)
-    pages_weight: float = Field(
-        default=0.0,
-        ge=0.0,
-        validation_alias=AliasChoices("pages_weight", "page_weight"),
-    )
+    pages_weight: float = Field(default=0.0, ge=0.0)
     literature_weight: float = Field(default=0.0, ge=0.0)
     peer_review_weight: float = Field(default=0.0, ge=0.0)
 

@@ -135,10 +135,10 @@ async def test_rerank_pack_keeps_multiple_sources_for_conflict_query_without_sco
 
 
 @pytest.mark.asyncio
-async def test_qdrant_knowledge_store_enables_native_idf_and_upgrades_existing_collection() -> None:
+async def test_qdrant_knowledge_store_rejects_stale_collection_schema() -> None:
     qdrant = AsyncQdrantClient(location=":memory:")
     try:
-        # Pre-create a legacy collection WITHOUT Modifier.IDF to verify automatic in-place upgrade
+        # A collection without the current schema must fail fast; runtime migration is forbidden.
         await qdrant.create_collection(
             collection_name="kb_legacy_no_idf",
             vectors_config={"dense": models.VectorParams(size=8, distance=models.Distance.COSINE)},
@@ -149,40 +149,8 @@ async def test_qdrant_knowledge_store_enables_native_idf_and_upgrades_existing_c
             _UniformZeroDenseEmbedder(),
             collection_name="kb_legacy_no_idf",
         )
-        # Index 6 documents sharing ubiquitous word "method", while only 1 has rare term "flashattention2"
-        for idx in range(5):
-            await store.upsert(
-                KnowledgeDocumentInput(
-                    space_id="sp-idf",
-                    source_type="paper",
-                    source_id=f"common-{idx}",
-                    title=f"Common Paper {idx}",
-                    content="method method method baseline experiment architecture evaluation",
-                )
-            )
-        await store.upsert(
-            KnowledgeDocumentInput(
-                space_id="sp-idf",
-                source_type="paper",
-                source_id="rare-target",
-                title="FlashAttention-2 Paper",
-                content="method flashattention2 tiled io-aware exact attention",
-            )
-        )
-
-        col_info = await qdrant.get_collection("kb_legacy_no_idf")
-        sparse_params = (col_info.config.params.sparse_vectors or {}).get("sparse")
-        assert sparse_params is not None
-        assert sparse_params.modifier == models.Modifier.IDF
-
-        # Despite `common-*` repeating "method" 3x (higher raw TF), native IDF promotes rare "flashattention2"
-        hits = await store.search(
-            space_id="sp-idf",
-            query="method flashattention2",
-            limit=3,
-        )
-        assert hits
-        assert hits[0].source_id == "rare-target"
+        with pytest.raises(RuntimeError, match="stale schema"):
+            await store.ensure_ready()
     finally:
         await qdrant.close()
 

@@ -48,6 +48,18 @@ _ACTIVE_EDITOR_LATEX_FIX_RE: Final[re.Pattern[str]] = re.compile(
     r"|\bbị\s+lỗi\b|\bsửa\s+lỗi\b|\bvá\b|\bfix\b|\bpatch\b|\bcompile\s+error\b)",
     re.IGNORECASE,
 )
+_SOURCE_READ_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:attached|attachment|document|paper|pdf|file|source|summarize|cite)\b"
+    r"|\btài\s+liệu\b|\bđính\s+kèm\b|\bbài\s+báo\b|\btóm\s+tắt\b|\btrích\s+dẫn\b)",
+    re.IGNORECASE,
+)
+_LIBRARY_METADATA_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:library|thư\s+viện)\b", re.IGNORECASE
+)
+_LIBRARY_FULLTEXT_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:full.?text|toàn\s+văn|đọc\s+(?:file|pdf)|read\s+(?:the\s+)?pdf)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -101,6 +113,17 @@ def _has_active_experiments_context(request_context: Mapping[str, Any] | None) -
         bool(exp_block.get(k))
         for k in ("selected_group_id", "active_run_id", "selected_run_ids", "active_view")
     )
+
+
+def _active_business_agent(request_context: Mapping[str, Any] | None) -> str | None:
+    if not isinstance(request_context, Mapping):
+        return None
+    module = str(request_context.get("active_module") or "").strip().lower()
+    return {
+        "projects": AgentName.PROJECT,
+        "library": AgentName.LIBRARY,
+        "writing": AgentName.EDITOR,
+    }.get(module)
 
 
 def should_fallback_rag_to_web(
@@ -174,7 +197,7 @@ def pre_route_turn(
         and AgentName.EDITOR in ctx.registry.names
         and _has_active_editor_context(ctx.request_context)
         and not has_external_web_scope(ctx.request_context)
-        and not parse_attached_sources(ctx.request_context)
+        and not parse_attached_sources((ctx.request_context or {}).get("attached_sources"))
     ):
         query = (ctx.query or "").strip()
         if (
@@ -242,6 +265,8 @@ class ActiveExperimentsContextPolicy:
             or decision.mode != "answer"
             or AgentName.EXPERIMENT not in ctx.registry.names
             or not _has_active_experiments_context(ctx.request_context)
+            or has_external_web_scope(ctx.request_context)
+            or parse_attached_sources((ctx.request_context or {}).get("attached_sources"))
         ):
             return decision
         query = (ctx.query or "").strip()
@@ -252,6 +277,59 @@ class ActiveExperimentsContextPolicy:
             targets=(AgentTaskAssignment(agent=AgentName.EXPERIMENT, instruction=query),),
             needs_followup=False,
             reasoning="enforced experiment_agent for active Experiments space context",
+        )
+
+
+class ActiveBusinessContextPolicy:
+    """Routes ambiguous companion turns to the business surface owning the turn."""
+
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
+        if (
+            ctx.prior_outputs
+            or (ctx.intent_hint or "").strip() == "answer"
+            or decision.mode != "answer"
+            or has_external_web_scope(ctx.request_context)
+            or parse_attached_sources((ctx.request_context or {}).get("attached_sources"))
+        ):
+            return decision
+        agent = _active_business_agent(ctx.request_context)
+        if agent is None or agent not in ctx.registry.names:
+            return decision
+        query = (ctx.query or "").strip()
+        if not query or _CONCEPTUAL_QUESTION_RE.search(query):
+            return decision
+        return RouteDecision(
+            mode="agent",
+            targets=(AgentTaskAssignment(agent=agent, instruction=query),),
+            needs_followup=False,
+            reasoning=f"enforced {agent} for active business context",
+        )
+
+
+class LibraryMetadataPolicy:
+    """Use the Library catalog for explicit item metadata questions."""
+
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
+        query = (ctx.query or "").strip()
+        if (
+            ctx.prior_outputs
+            or (ctx.intent_hint or "").strip() == "answer"
+            or AgentName.LIBRARY not in ctx.registry.names
+            or has_external_web_scope(ctx.request_context)
+            or parse_attached_sources((ctx.request_context or {}).get("attached_sources"))
+            or not _LIBRARY_METADATA_RE.search(query)
+            or _LIBRARY_FULLTEXT_RE.search(query)
+        ):
+            return decision
+        if decision.mode == "agent" and any(
+            target.agent == AgentName.LIBRARY for target in decision.targets
+        ):
+            return decision
+        return RouteDecision(
+            mode="agent",
+            targets=(AgentTaskAssignment(agent=AgentName.LIBRARY, instruction=query),),
+            needs_followup=False,
+            reasoning="explicit Library catalog ownership",
         )
 
 
@@ -276,6 +354,22 @@ class ExplicitWebScopePolicy:
             needs_followup=False,
             reasoning="enforced web_search_agent because external web/scholar scope is enabled",
         )
+
+
+class ExternalSourceBoundaryPolicy:
+    """Keep internal-space requests out of external search without web scope."""
+
+    def apply(self, decision: RouteDecision, ctx: PolicyContext) -> RouteDecision:
+        if decision.mode != "agent" or has_external_web_scope(ctx.request_context):
+            return decision
+        internal_targets = tuple(
+            target for target in decision.targets if target.agent != AgentName.WEB_SEARCH
+        )
+        if len(internal_targets) == len(decision.targets):
+            return decision
+        if internal_targets:
+            return decision.model_copy(update={"targets": internal_targets})
+        return RouteDecision(mode="answer", reasoning="external search scope was not enabled")
 
 
 def _select_source_prereq_agent(
@@ -316,6 +410,21 @@ class AttachedSourcePolicy:
         if target_agents & _READ_PREREQ_AGENTS:
             return decision
 
+        prereq = _select_source_prereq_agent(attached, ctx.registry)
+        if prereq is None:
+            return decision
+
+        if decision.mode == "answer":
+            query = (ctx.query or "").strip()
+            if not query or not _SOURCE_READ_RE.search(query):
+                return decision
+            return RouteDecision(
+                mode="agent",
+                targets=(AgentTaskAssignment(agent=prereq, instruction=query),),
+                needs_followup=False,
+                reasoning=f"read attached source with {prereq}",
+            )
+
         is_downstream_only = (
             decision.mode == "agent"
             and bool(target_agents)
@@ -327,10 +436,6 @@ class AttachedSourcePolicy:
         if target_agents == {AgentName.EDITOR} and _is_compiler_diagnostic_turn(
             ctx.query or "", ctx.request_context
         ):
-            return decision
-
-        prereq = _select_source_prereq_agent(attached, ctx.registry)
-        if prereq is None:
             return decision
 
         if prereq == AgentName.RAG:
@@ -443,8 +548,11 @@ class RagAbstainWebFallbackPolicy:
 
 DEFAULT_POLICIES = PolicyChain(
     (
+        ExternalSourceBoundaryPolicy(),
         ActiveEditorEditPolicy(),
         ActiveExperimentsContextPolicy(),
+        ActiveBusinessContextPolicy(),
+        LibraryMetadataPolicy(),
         ExplicitWebScopePolicy(),
         AttachedSourcePolicy(),
         DelegationTokenPolicy(),
@@ -458,9 +566,12 @@ __all__ = [
     "DEFAULT_POLICIES",
     "ActiveEditorEditPolicy",
     "ActiveExperimentsContextPolicy",
+    "ActiveBusinessContextPolicy",
     "AttachedSourcePolicy",
     "DelegationTokenPolicy",
     "ExplicitWebScopePolicy",
+    "ExternalSourceBoundaryPolicy",
+    "LibraryMetadataPolicy",
     "NoRedundantRetrievalPolicy",
     "PolicyChain",
     "PolicyContext",

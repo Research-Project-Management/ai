@@ -125,16 +125,14 @@ class QdrantKnowledgeStore:
                 field_schema=schema,
             )
 
-    async def _ensure_sparse_idf_modifier(self) -> None:
+    async def _validate_sparse_idf_modifier(self) -> None:
         info = await self._qdrant.get_collection(self._collection)
         sparse_cfg = info.config.params.sparse_vectors or {}
         current = sparse_cfg.get("sparse")
         if current is None or current.modifier != models.Modifier.IDF:
-            await self._qdrant.update_collection(
-                collection_name=self._collection,
-                sparse_vectors_config={
-                    "sparse": models.SparseVectorParams(modifier=models.Modifier.IDF)
-                },
+            raise RuntimeError(
+                f"Knowledge collection '{self._collection}' has a stale schema; "
+                "recreate it with sparse Modifier.IDF before serving traffic"
             )
 
     async def _ensure_collection(self) -> None:
@@ -158,7 +156,7 @@ class QdrantKnowledgeStore:
                     },
                 )
             else:
-                await self._ensure_sparse_idf_modifier()
+                await self._validate_sparse_idf_modifier()
             await self._ensure_payload_indexes()
             await self._ensure_alias()
             self._collection_ready = True

@@ -1,4 +1,3 @@
-import time
 from typing import Any, cast
 
 import pytest
@@ -10,7 +9,7 @@ from ai.agents.rag.capabilities.retrieval.engine import RetrievalEngine
 from ai.agents.rag.capabilities.retrieval.reranker import LexicalHybridReranker
 from ai.agents.rag.entrypoint import build_rag_agent_definition
 from ai.agents.rag.workflow.contracts import ABSTENTION_RESPONSE, RagAgentConfig
-from ai.shared.resilience.deadline import deadline_from_config
+from ai.shared.resilience.timeout.propagation import budget_from_config
 
 
 class _UnusedKnowledgeStore:
@@ -68,6 +67,6 @@ async def test_rag_propagates_bounded_workflow_deadline_to_graph(
     )
 
     assert result.content == "ok"
-    deadline = deadline_from_config(captured["config"])
-    assert deadline is not None
-    assert 0.0 < deadline - time.monotonic() <= 2.0
+    budget = budget_from_config(captured["config"])
+    assert budget is not None
+    assert 0.0 < budget.remaining_seconds <= 2.0

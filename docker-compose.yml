@@ -37,7 +37,9 @@ services:
       QDRANT_PREFER_GRPC: "false"
       INGESTION_WORKER_MODE: "${INGESTION_WORKER_MODE:-worker}"
       INGESTION_SPOOL_DIR: "/tmp/ai-ingest-spool"
-      BACKEND_URL: "${BACKEND_URL:-http://host.docker.internal:18300}"
+      # Container-to-host routing must not inherit the host process URL from .env.
+      # Override explicitly with AI_BACKEND_URL when the backend is elsewhere.
+      BACKEND_URL: "${AI_BACKEND_URL:-http://host.docker.internal:18300}"
     ports: ["127.0.0.1:${AI_HOST_PORT:-18420}:18420"]
     volumes: [ai_ingest_spool:/tmp/ai-ingest-spool]
     depends_on:
@@ -68,7 +70,7 @@ services:
       QDRANT_PREFER_GRPC: "false"
       INGESTION_WORKER_MODE: "worker"
       INGESTION_SPOOL_DIR: "/tmp/ai-ingest-spool"
-      BACKEND_URL: "${BACKEND_URL:-http://host.docker.internal:18300}"
+      BACKEND_URL: "${AI_BACKEND_URL:-http://host.docker.internal:18300}"
     volumes: [ai_ingest_spool:/tmp/ai-ingest-spool]
     depends_on:
       ai-pgbouncer: {condition: service_healthy}

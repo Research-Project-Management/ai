@@ -11,6 +11,7 @@ from ai.api.domains.extensions import router as extensions_router
 from ai.api.domains.health import router as health_router
 from ai.api.domains.knowledge import router as knowledge_router
 from ai.api.domains.runs import router as runs_router
+from ai.api.kernel.admission.handlers import register_exception_handlers
 from ai.composition.bootstrap import RuntimeOverrides, build_lifespan
 from ai.shared.config.settings import Settings, load_settings
 
@@ -31,6 +32,7 @@ def create_app(
         version="0.1.0",
         lifespan=build_lifespan(active_settings, overrides=active_overrides),
     )
+    register_exception_handlers(app)
     for router in (
         health_router,
         chat_router,

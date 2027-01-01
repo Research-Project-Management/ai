@@ -30,6 +30,7 @@ from ai.api.kernel.admission.security import (
 )
 from ai.api.kernel.container import RuntimeContainerPort
 from ai.api.kernel.lifecycle.commands import build_command_events
+from ai.api.kernel.lifecycle.disconnect import ClientDisconnected, invoke_until_disconnect
 from ai.api.kernel.lifecycle.execution import (
     acquire_run_slots,
     build_run_spec,
@@ -62,8 +63,8 @@ from ai.shared.output.response import (
     compile_response,
     resolve_response_outcome,
 )
-from ai.shared.resilience.deadline import with_deadline
 from ai.shared.resilience.mutations import JournalStore, build_revert_artifact
+from ai.shared.resilience.timeout.propagation import attach_budget
 from ai.shared.resilience.token_budget import TokenBudget
 
 logger = logging.getLogger(__name__)
@@ -222,7 +223,7 @@ async def _stream_prepared_run(
 
     prepared = replace(
         prepared,
-        run_config=with_deadline(prepared.run_config, container.settings.chat.timeout_seconds),
+        run_config=attach_budget(prepared.run_config, container.settings.chat.timeout_seconds),
     )
 
     if not prepared.stateless and prepared.space.chat_id.strip():
@@ -295,6 +296,7 @@ async def _invoke_prepared_sync(
     token_budget: TokenBudget,
     mutation_journal: JournalStore,
     started: float,
+    raw_request: Request | None = None,
 ) -> ChatResponse:
     if prepared.command_reply is not None:
         _apply_headers(response, rate_limit_headers(prepared.limit_result))
@@ -334,16 +336,19 @@ async def _invoke_prepared_sync(
             ),
         ):
             try:
-                run_config = with_deadline(
-                    prepared.run_config, container.settings.chat.timeout_seconds
-                )
-                result = await runtime_pipeline.invoke(
-                    prepared.graph,
-                    prepared.graph_input,
-                    run_config,
-                    timeout_seconds=container.settings.chat.timeout_seconds,
-                    run_id=prepared.space.trace_id,
-                )
+                timeout_seconds = container.settings.chat.timeout_seconds
+                if raw_request is None:
+                    result = await runtime_pipeline.invoke(
+                        prepared.graph,
+                        prepared.graph_input,
+                        attach_budget(prepared.run_config, timeout_seconds),
+                        timeout_seconds=timeout_seconds,
+                        run_id=prepared.space.trace_id,
+                    )
+                else:
+                    result = await invoke_until_disconnect(
+                        runtime_pipeline, raw_request, prepared, timeout_seconds
+                    )
             except TimeoutError:
                 logging.getLogger(__name__).warning(
                     "Chat workflow deadline exceeded for space=%s after %.1fs",
@@ -455,7 +460,7 @@ async def chat_sync(
     input_guards: Annotated[tuple[InputGuard, ...], Depends(get_input_guards)],
     mutation_journal: Annotated[JournalStore, Depends(get_mutation_journal)],
     x_trace_id: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
-) -> ChatResponse:
+) -> ChatResponse | Response:
     started = time.perf_counter()
     prepared = await prepare_run_input(
         payload,
@@ -468,14 +473,19 @@ async def chat_sync(
         input_guards=input_guards,
         channel="chat_sync",
     )
-    return await _invoke_prepared_sync(
-        container=container,
-        response=response,
-        prepared=prepared,
-        token_budget=token_budget,
-        mutation_journal=mutation_journal,
-        started=started,
-    )
+    try:
+        return await _invoke_prepared_sync(
+            container=container,
+            response=response,
+            prepared=prepared,
+            token_budget=token_budget,
+            mutation_journal=mutation_journal,
+            started=started,
+            raw_request=raw_request,
+        )
+    except ClientDisconnected:
+        # The HTTP peer has gone; the graph and lease were already stopped and released.
+        return Response(status_code=204)
 
 
 @router.post("/chat/resume")
@@ -519,7 +529,7 @@ async def chat_resume_sync(
     cancel_registry: Annotated[RunCancellationRegistry, Depends(get_cancel_registry)],
     mutation_journal: Annotated[JournalStore, Depends(get_mutation_journal)],
     x_trace_id: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
-) -> ChatResponse:
+) -> ChatResponse | Response:
     started = time.perf_counter()
     prepared = await prepare_run_input(
         payload,
@@ -531,11 +541,16 @@ async def chat_resume_sync(
         x_trace_id,
         channel="resume",
     )
-    return await _invoke_prepared_sync(
-        container=container,
-        response=response,
-        prepared=prepared,
-        token_budget=token_budget,
-        mutation_journal=mutation_journal,
-        started=started,
-    )
+    try:
+        return await _invoke_prepared_sync(
+            container=container,
+            response=response,
+            prepared=prepared,
+            token_budget=token_budget,
+            mutation_journal=mutation_journal,
+            started=started,
+            raw_request=raw_request,
+        )
+    except ClientDisconnected:
+        # The HTTP peer has gone; the graph and lease were already stopped and released.
+        return Response(status_code=204)

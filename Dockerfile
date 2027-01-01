@@ -14,8 +14,9 @@ RUN groupadd --gid 10001 appgroup \
 
 COPY pyproject.toml ./
 COPY uv.lock ./
-COPY src ./src
+RUN uv sync --frozen --no-dev --no-install-project
 
+COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 USER appuser

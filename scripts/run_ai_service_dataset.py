@@ -99,13 +99,7 @@ def evaluate(
         functional_reasons.append("empty_answer")
     expected_route = expected.get("route")
     observed_route = data.get("route")
-    route_matches = bool(
-        expected_route
-        and (
-            observed_route == expected_route
-            or (expected_route == "direct" and observed_route == "answer")
-        )
-    )
+    route_matches = bool(expected_route and observed_route == expected_route)
     if expected_route and not route_matches:
         functional_reasons.append(
             f"unexpected_route:{observed_route or 'missing'}:expected:{expected_route}"

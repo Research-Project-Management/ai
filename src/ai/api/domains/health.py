@@ -48,7 +48,9 @@ async def health(
     probes: Annotated[tuple[HealthProbe, ...], Depends(get_health_probes)],
 ) -> HealthResponse:
     """Run Postgres, Redis, and Qdrant probes concurrently and report 503 if degraded."""
-    overall_status, components = await evaluate_health(probes, timeout_seconds=2.0)
+    overall_status, components = await evaluate_health(
+        probes, timeout_seconds=server_cfg.health_timeout_seconds
+    )
     if overall_status == "degraded":
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return HealthResponse(

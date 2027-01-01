@@ -54,6 +54,8 @@ def test_delegation_token_and_airgap_scope_are_explicit() -> None:
     )
     assert has_external_web_scope(context) is True
     assert has_external_web_scope({"target_urls": []}) is False
+    assert has_external_web_scope({"search_mode": "space"}) is False
+    assert has_external_web_scope({"search_mode": "scholar"}) is True
 
 
 def test_airgap_projection_removes_private_payloads_but_keeps_safe_context() -> None:

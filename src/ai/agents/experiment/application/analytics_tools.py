@@ -12,7 +12,6 @@ from ai.agents.experiment.application.contracts import (
     ExperimentToolRuntime,
     ExperimentToolSpec,
 )
-from ai.agents.experiment.application.export_tools import build_export_tools
 from ai.agents.experiment.domain.models import MetricDirection
 
 
@@ -219,7 +218,7 @@ async def _handle_statistical_rigor(
 
 
 def build_analytics_tools() -> tuple[ExperimentToolSpec, ...]:
-    """Return the 5 deterministic statistical analytics, LaTeX export, and page sync tools."""
+    """Return deterministic statistical analysis tools."""
     return (
         ExperimentToolSpec(
             name="compare_runs",
@@ -244,5 +243,4 @@ def build_analytics_tools() -> tuple[ExperimentToolSpec, ...]:
             idempotent=True,
             handler=_handle_statistical_rigor,
         ),
-        *build_export_tools(),
     )

@@ -56,7 +56,7 @@ def build_library_module(
     )
     library_gateway: LibraryGateway = gateway or HttpLibraryGateway(
         base_url=backend_url,
-        timeout_seconds=library_config.timeout_seconds,
+        timeout_seconds=library_config.request_timeout_seconds,
         max_items_per_call=effective_max_items,
         http_client=http_client,
         internal_api_key=internal_api_key,
@@ -65,10 +65,8 @@ def build_library_module(
     library_tools = (tool_registry or build_default_tool_registry()).with_tools(shared_tools)
     effective_agent_config = agent_config or ToolAgentConfig(
         max_steps=library_config.max_steps,
-        tool_timeout_seconds=library_config.timeout_seconds,
-        timeout_seconds=min(
-            300.0, max(30.0, library_config.timeout_seconds * library_config.max_steps)
-        ),
+        tool_timeout_seconds=library_config.tool_timeout_seconds,
+        agent_timeout_seconds=library_config.agent_timeout_seconds,
         hitl_policy=library_config.hitl_policy,
     )
     application = LibraryApplication(gateway=library_gateway, tool_registry=library_tools)

@@ -60,14 +60,14 @@ def test_resolve_effective_space_scope_resolution() -> None:
     assert project_scope.space_id == "proj-uuid-99"
 
 
-def test_parse_active_ui_context_accepts_snake_and_camel_case() -> None:
+def test_parse_active_ui_context_accepts_canonical_snake_case() -> None:
     ui = parse_active_ui_context(
         {
             "experiments": {
-                "activeView": "compare",
-                "selectedGroupId": "exp-1",
-                "activeRunId": "run-2",
-                "selectedRunIds": ["run-1", "run-2"],
+                "active_view": "compare",
+                "selected_group_id": "exp-1",
+                "active_run_id": "run-2",
+                "selected_run_ids": ["run-1", "run-2"],
             }
         }
     )

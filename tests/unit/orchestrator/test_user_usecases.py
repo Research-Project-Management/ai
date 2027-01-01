@@ -20,6 +20,7 @@ from ai.agents.editor.capabilities.tools.table import (
     InsertResultsTableArgs,
     handle_insert_results_table,
 )
+from ai.orchestrator.context.ownership import render_ownership_policy
 from ai.orchestrator.governance.routing import DEFAULT_POLICIES, PolicyContext
 from ai.shared.contracts.agents.assignment import AgentTaskAssignment
 from ai.shared.contracts.agents.definition import AgentDefinition
@@ -71,6 +72,145 @@ def test_uc12_web_on_enforces_web_search_agent() -> None:
     decision = DEFAULT_POLICIES.apply(RouteDecision(mode="answer"), ctx)
     assert decision.mode == "agent"
     assert [t.agent for t in decision.targets] == [AgentName.WEB_SEARCH]
+
+
+def test_internal_library_request_rejects_planner_web_route() -> None:
+    ctx = PolicyContext(
+        query="Kiểm tra bài báo RAG trong thư viện của không gian này",
+        request_context={"active_module": "library"},
+        prior_outputs=(),
+        registry=_full_registry(),
+        has_delegation_token=True,
+    )
+    proposed = RouteDecision(
+        mode="agent",
+        targets=(AgentTaskAssignment(agent=AgentName.WEB_SEARCH, instruction=ctx.query),),
+    )
+    decision = DEFAULT_POLICIES.apply(proposed, ctx)
+    assert [target.agent for target in decision.targets] == [AgentName.LIBRARY]
+
+
+def test_library_metadata_question_replaces_rag_route() -> None:
+    ctx = PolicyContext(
+        query="Trong Library của project này có tài liệu RAG nào? Nêu tên, tác giả và năm.",
+        request_context={},
+        prior_outputs=(),
+        registry=_full_registry(),
+        has_delegation_token=True,
+    )
+    proposed = RouteDecision(
+        mode="agent",
+        targets=(AgentTaskAssignment(agent=AgentName.RAG, instruction=ctx.query),),
+    )
+    decision = DEFAULT_POLICIES.apply(proposed, ctx)
+    assert [target.agent for target in decision.targets] == [AgentName.LIBRARY]
+
+
+def test_internal_request_without_user_token_does_not_search_web() -> None:
+    ctx = PolicyContext(
+        query="Kiểm tra thư viện của tôi",
+        request_context={"active_module": "library"},
+        prior_outputs=(),
+        registry=_full_registry(),
+        has_delegation_token=False,
+    )
+    proposed = RouteDecision(
+        mode="agent",
+        targets=(AgentTaskAssignment(agent=AgentName.WEB_SEARCH, instruction=ctx.query),),
+    )
+    decision = DEFAULT_POLICIES.apply(proposed, ctx)
+    assert decision.mode == "answer"
+    assert decision.targets == ()
+
+
+@pytest.mark.parametrize(
+    ("active_module", "expected_agent"),
+    (
+        ("projects", AgentName.PROJECT),
+        ("library", AgentName.LIBRARY),
+        ("writing", AgentName.EDITOR),
+    ),
+)
+def test_active_business_context_routes_companion_turn(
+    active_module: str, expected_agent: str
+) -> None:
+    ctx = PolicyContext(
+        query="Kiểm tra dữ liệu hiện tại trong màn hình này",
+        request_context={"active_module": active_module, "space_id": "space-1"},
+        prior_outputs=(),
+        registry=_full_registry(),
+        has_delegation_token=True,
+    )
+
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="answer"), ctx)
+
+    assert decision.mode == "agent"
+    assert [t.agent for t in decision.targets] == [expected_agent]
+
+
+def test_active_business_context_rejects_noncanonical_module_alias() -> None:
+    ctx = PolicyContext(
+        query="Kiểm tra dữ liệu hiện tại trong màn hình này",
+        request_context={"active_module": "project", "space_id": "space-1"},
+        prior_outputs=(),
+        registry=_full_registry(),
+        has_delegation_token=True,
+    )
+
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="answer"), ctx)
+
+    assert decision.mode == "answer"
+
+
+@pytest.mark.parametrize(
+    ("active_module", "agent"),
+    (
+        ("projects", "project_agent"),
+        ("library", "library_agent"),
+        ("experiments", "experiment_agent"),
+        ("writing", "editor_agent"),
+    ),
+)
+def test_ownership_policy_preserves_cross_feature_requests(
+    active_module: str, agent: str
+) -> None:
+    policy = render_ownership_policy({"active_module": active_module})
+
+    assert f"`{agent}`" in policy
+    assert "specialist" in policy
+
+
+@pytest.mark.parametrize("active_module", ("projects", "library", "experiments", "writing"))
+def test_selected_web_scope_precedes_active_business_module(active_module: str) -> None:
+    ctx = PolicyContext(
+        query="Tìm thông tin mới nhất về chủ đề này",
+        request_context={"active_module": active_module, "search_mode": "web"},
+        prior_outputs=(),
+        registry=_full_registry(),
+        has_delegation_token=True,
+    )
+
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="answer"), ctx)
+
+    assert [target.agent for target in decision.targets] == [AgentName.WEB_SEARCH]
+
+
+@pytest.mark.parametrize("active_module", ("projects", "library", "experiments", "writing"))
+def test_attached_source_precedes_active_business_module(active_module: str) -> None:
+    ctx = PolicyContext(
+        query="Tóm tắt nội dung tài liệu đính kèm",
+        request_context={
+            "active_module": active_module,
+            "attached_sources": [{"source_id": "source-1", "title": "paper.pdf"}],
+        },
+        prior_outputs=(),
+        registry=_full_registry(),
+        has_delegation_token=True,
+    )
+
+    decision = DEFAULT_POLICIES.apply(RouteDecision(mode="answer"), ctx)
+
+    assert [target.agent for target in decision.targets] == [AgentName.RAG]
 
 
 def test_uc14_attached_pdf_forces_rag_before_editor() -> None:

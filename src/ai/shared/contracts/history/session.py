@@ -12,6 +12,20 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ai.shared.contracts.run_control import RunUsage
 
 
+class CheckpointSummary(BaseModel):
+    """Transport-neutral descriptor of one persisted conversation checkpoint."""
+
+    model_config = ConfigDict(frozen=True)
+
+    checkpoint_id: str
+    parent_checkpoint_id: str | None = None
+    created_at: str | None = None
+    step: int | None = None
+    message_count: int = 0
+    route: str | None = None
+    preview: str = ""
+
+
 class SummaryEntity(BaseModel):
     """Stable entity reference preserved across compacted conversation turns."""
 
@@ -165,6 +179,7 @@ class ContextCompactor(Protocol):
 
 __all__ = [
     "CompactionConfig",
+    "CheckpointSummary",
     "CompactionReason",
     "CompactionResult",
     "ContextBudget",

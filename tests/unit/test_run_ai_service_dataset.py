@@ -18,7 +18,7 @@ def test_response_data_normalizes_current_chat_envelope() -> None:
     assert normalized["content"] == "RAG là truy xuất rồi sinh câu trả lời."
 
 
-def test_evaluate_accepts_current_answer_route_for_direct_case() -> None:
+def test_evaluate_rejects_answer_route_for_direct_case() -> None:
     case = {"expected": {"answer_required": True, "route": "direct"}}
     response = {
         "response": {
@@ -30,7 +30,8 @@ def test_evaluate_accepts_current_answer_route_for_direct_case() -> None:
 
     verdict = evaluate(case, response, None)
 
-    assert verdict["overall"] is True
+    assert verdict["overall"] is False
+    assert "unexpected_route:answer:expected:direct" in verdict["functional"]["reasons"]
 
 
 def test_evaluate_keeps_answer_route_for_answer_case() -> None:

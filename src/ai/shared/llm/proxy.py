@@ -16,7 +16,7 @@ from ai.audit.context import record_current_model_call
 from ai.shared.contracts.run_control import RunUsage
 from ai.shared.llm.errors import classify_upstream_failure, failure_metadata
 from ai.shared.llm.output import extract_text
-from ai.shared.resilience.deadline import remaining_seconds
+from ai.shared.resilience.timeout.propagation import effective_timeout_seconds
 
 ChatRunnable = Runnable[LanguageModelInput, AIMessage]
 
@@ -155,12 +155,7 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
     ) -> AIMessage:
         sem = self._concurrency_semaphore()
         configured_timeout = self._request_timeout_seconds()
-        remaining = remaining_seconds(config)
-        timeout_seconds = configured_timeout
-        if remaining is not None:
-            timeout_seconds = (
-                remaining if timeout_seconds is None else min(timeout_seconds, remaining)
-            )
+        timeout_seconds = effective_timeout_seconds(config, configured_timeout)
         if timeout_seconds is not None and timeout_seconds <= 0:
             raise TimeoutError("request deadline exhausted before provider call")
 
@@ -313,13 +308,7 @@ class _MeteredProxyRunnable(Runnable[LanguageModelInput, AIMessage]):
                         if sem is not None:
                             await stack.enter_async_context(sem)
                         timeout_seconds = self._request_timeout_seconds()
-                        remaining = remaining_seconds(config)
-                        if remaining is not None:
-                            timeout_seconds = (
-                                remaining
-                                if timeout_seconds is None
-                                else min(timeout_seconds, remaining)
-                            )
+                        timeout_seconds = effective_timeout_seconds(config, timeout_seconds)
                         if timeout_seconds is not None and timeout_seconds <= 0:
                             raise TimeoutError("request deadline exhausted before stream")
 

@@ -28,7 +28,11 @@ def _language(text: str) -> str:
     vietnamese = len(_VIETNAMESE_RE.findall(text))
     if cjk >= 2 and cjk >= latin:
         return "zh"
-    if vietnamese >= 2:
+    # A single Vietnamese diacritic is enough to distinguish common short
+    # requests such as ``Xóa bài`` from generic Latin/English text. Requiring
+    # two marks misclassified short user commands and triggered a destructive
+    # language-retry loop.
+    if vietnamese >= 1:
         return "vi"
     if latin >= 3:
         return "latin"

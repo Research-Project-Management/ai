@@ -23,7 +23,7 @@ from ai.shared.contracts.interaction import coerce_todo_items
 from ai.shared.contracts.workflow.state import WorkflowState
 from ai.shared.llm.errors import classify_upstream_failure
 from ai.shared.llm.output import with_nostream, without_nostream
-from ai.shared.resilience.deadline import remaining_seconds
+from ai.shared.resilience.timeout.propagation import remaining_seconds
 
 logger = logging.getLogger(__name__)
 

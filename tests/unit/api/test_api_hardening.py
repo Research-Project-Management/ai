@@ -325,7 +325,6 @@ async def test_sse_stream_finalizes_usage_on_error_and_disconnect_and_sanitizes_
 async def test_detached_run_entrypoint_attaches_chat_deadline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import time
 
     from fastapi import Response
 
@@ -334,7 +333,7 @@ async def test_detached_run_entrypoint_attaches_chat_deadline(
     from ai.shared.config.chat import ChatConfig
     from ai.shared.contracts.identity.space import SpaceContext
     from ai.shared.contracts.rate_limit import RateLimitResult
-    from ai.shared.resilience.deadline import deadline_from_config
+    from ai.shared.resilience.timeout.propagation import budget_from_config
 
     prepared = PreparedRun(
         space=SpaceContext(space_id="sp-deadline", space_type="project", chat_id="chat-deadline"),
@@ -375,9 +374,9 @@ async def test_detached_run_entrypoint_attaches_chat_deadline(
     )
 
     assert result.run_id == "run-deadline"
-    deadline = deadline_from_config(captured["prepared"].run_config)
-    assert deadline is not None
-    assert 0.0 < deadline - time.monotonic() < 1.0
+    budget = budget_from_config(captured["prepared"].run_config)
+    assert budget is not None
+    assert 0.0 < budget.remaining_seconds < 1.0
 
 
 def test_threads_revert_routes_cross_agent_mutations_lifo_to_backend_url() -> None:

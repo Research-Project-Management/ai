@@ -1,4 +1,4 @@
-"""Regression tests for the canonical Space ID / legacy Project ID seam."""
+"""Contract tests for canonical Space ID ownership at the project gateway seam."""
 
 from __future__ import annotations
 
@@ -58,6 +58,19 @@ async def test_project_name_or_id_resolves_to_canonical_space_id() -> None:
     resolved, error = await runtime.resolve_space_id("project-1")
 
     assert (resolved, error) == ("space-1", None)
+
+
+@pytest.mark.asyncio
+async def test_named_project_overrides_personal_space_for_work_item_read() -> None:
+    runtime, _ = _runtime(
+        [ProjectSummary(id="project-1", name="RAG Workflow Evaluation", space_id="project-space")]
+    )
+    runtime.scope = ProjectScope(space_id="personal-space", space_type="personal")
+    runtime.query = "Liệt kê công việc của project RAG Workflow Evaluation."
+
+    resolved, error = await runtime.resolve_space_id()
+
+    assert (resolved, error) == ("project-space", None)
 
 
 @pytest.mark.asyncio

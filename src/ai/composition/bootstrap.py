@@ -149,7 +149,7 @@ class RuntimeOverrides:
     compactor: ContextCompactor | None = None
     input_guards: Sequence[InputGuard] | None = None
     output_guards: Sequence[OutputGuard] | None = None
-    max_rounds: int = 3
+    max_rounds: int | None = None
     rate_limiter: RateLimiter | None = None
     health_probes: Sequence[HealthProbe] | None = None
     embedder: Embedder | None = None
@@ -425,7 +425,11 @@ def build_lifespan(
                     context_policy=active_context_policy,
                     compactor=compactor,
                     output_guards=output_guards,
-                    max_rounds=ov.max_rounds,
+                    max_rounds=(
+                        ov.max_rounds
+                        if ov.max_rounds is not None
+                        else settings.orchestrator.max_rounds
+                    ),
                     checkpointer=active_cp,
                     store=infra.memory_store,
                     space_memory=space_memory,

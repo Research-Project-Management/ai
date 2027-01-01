@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from ai.api.kernel.container import RuntimeContainerPort
+from ai.shared.contracts.identity.space import validate_canonical_space_id
 from ai.shared.contracts.knowledge import KnowledgeStore
 from ai.shared.contracts.knowledge_ports import RetrievalCacheControl
 from ai.shared.resilience.corpus import bump_corpus_version
@@ -42,7 +43,10 @@ class KnowledgeCompensationTransport:
             raise MutationRevertError(400, f"Invalid RAG compensation path: {path}")
         source_type, source_id = parts[-2:]
         space_values = parse_qs(parsed.query).get("space_id", [])
-        space_id = space_values[0].strip() if space_values else ""
+        try:
+            space_id = validate_canonical_space_id(space_values[0]) if space_values else ""
+        except ValueError as exc:
+            raise MutationRevertError(400, "RAG compensation requires a canonical space_id") from exc
         if not source_type or not source_id or not space_id:
             raise MutationRevertError(400, "RAG compensation requires source and space identifiers")
 

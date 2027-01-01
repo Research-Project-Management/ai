@@ -2,9 +2,9 @@
 
 from collections.abc import Mapping
 from contextvars import ContextVar, Token
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, field_validator
 
 
 def safe_reset_contextvar(var: ContextVar[Any], token: Token[Any]) -> None:
@@ -22,6 +22,11 @@ def validate_canonical_space_id(value: str) -> str:
     if not clean or clean.lower() in {"personal", "me", "user"}:
         raise ValueError("space_id must be the canonical Space.id")
     return clean
+
+
+# All public FastAPI parameters use the same canonical identity boundary as
+# JSON request models; routes must not implement a second validation policy.
+CanonicalSpaceId = Annotated[str, BeforeValidator(validate_canonical_space_id)]
 
 
 class SpaceIdentity(BaseModel):
@@ -93,6 +98,7 @@ def read_space_identity(values: Mapping[str, Any] | None) -> SpaceIdentity | Non
 __all__ = [
     "SpaceContext",
     "SpaceIdentity",
+    "CanonicalSpaceId",
     "read_space_identity",
     "resolve_agent_space",
     "safe_reset_contextvar",

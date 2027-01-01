@@ -29,7 +29,7 @@ from ai.api.kernel.admission.dependencies import (
     get_retrieval_engine,
 )
 from ai.api.kernel.admission.limits import (
-    enforce_space_rate_limit,
+    admit_rate_limit,
 )
 from ai.api.kernel.admission.security import (
     verify_internal_key,
@@ -45,6 +45,7 @@ from ai.api.kernel.schemas import (
     KnowledgeUpsertRequest,
     KnowledgeUpsertResponse,
 )
+from ai.shared.contracts.identity.space import CanonicalSpaceId
 from ai.shared.contracts.knowledge import (
     KnowledgeChunkInput,
     KnowledgeDocumentInput,
@@ -112,7 +113,7 @@ def _to_ingest_response(record: IngestionJobRecord) -> KnowledgeIngestResponse:
 )
 async def ingest_knowledge_file(
     file: Annotated[UploadFile, File(...)],
-    space_id: Annotated[str, Form(min_length=1)],
+    space_id: Annotated[CanonicalSpaceId, Form()],
     source_type: Annotated[str, Form(min_length=1)],
     source_id: Annotated[str, Form(min_length=1)],
     runner: Annotated[IngestionJobPort, Depends(get_ingestion_job_runner)],
@@ -122,7 +123,7 @@ async def ingest_knowledge_file(
     metadata_json: Annotated[str, Form()] = "{}",
 ) -> KnowledgeIngestResponse:
     """Validate and enqueue PDF/DOCX/Markdown/TXT uploads for bounded async indexing."""
-    await enforce_space_rate_limit(space_id, limiter)
+    await admit_rate_limit(space_id, limiter)
     try:
         parsed_meta = json.loads(metadata_json)
     except json.JSONDecodeError as exc:
@@ -176,7 +177,7 @@ async def ingest_knowledge_file(
 async def get_ingestion_job(
     job_id: str,
     runner: Annotated[IngestionJobPort, Depends(get_ingestion_job_runner)],
-    space_id: Annotated[str | None, Query(min_length=1)] = None,
+    space_id: Annotated[CanonicalSpaceId | None, Query()] = None,
 ) -> KnowledgeIngestResponse:
     """Return the latest status of an asynchronous knowledge ingestion job."""
     with _guard_knowledge_storage("get_job"):
@@ -199,7 +200,7 @@ async def upsert_knowledge(
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
 ) -> KnowledgeUpsertResponse:
     """Embed and idempotently index explicit chunks or structure-chunk plain content."""
-    await enforce_space_rate_limit(payload.space_id, limiter)
+    await admit_rate_limit(payload.space_id, limiter)
     try:
         with _guard_knowledge_storage("upsert"):
             if payload.chunks:
@@ -260,7 +261,7 @@ async def search_knowledge(
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ) -> KnowledgeSearchResponse:
     """Execute Hybrid RRF search + rerank strictly within `space_id`."""
-    await enforce_space_rate_limit(payload.space_id, limiter)
+    await admit_rate_limit(payload.space_id, limiter)
     with _guard_knowledge_storage("search"):
         batch = await retrieval_engine.retrieve(
             RetrievalQuery(
@@ -283,9 +284,11 @@ async def delete_knowledge_source(
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
     retrieval_engine: Annotated[KnowledgeRetrievalPort, Depends(get_retrieval_engine)],
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
-    space_id: Annotated[str, Query(min_length=1)],
+    limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    space_id: Annotated[CanonicalSpaceId, Query()],
 ) -> KnowledgeDeleteResponse:
     """Remove all indexed chunks for a specific source inside `space_id`."""
+    await admit_rate_limit(space_id, limiter)
     with _guard_knowledge_storage("delete_source"):
         deleted = await store.delete_source(
             space_id=space_id,
@@ -311,7 +314,7 @@ async def create_timeline_digest(
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ) -> KnowledgeTimelineDigestResponse:
     """Compile chronological project events into an indexed timeline digest."""
-    await enforce_space_rate_limit(payload.space_id, limiter)
+    await admit_rate_limit(payload.space_id, limiter)
     try:
         with _guard_knowledge_storage("timeline_digest"):
             res = await pipeline.ingest_timeline_digest(
@@ -337,12 +340,14 @@ async def create_timeline_digest(
 
 @router.delete("/spaces/{space_id}/knowledge", response_model=KnowledgeDeleteResponse)
 async def delete_space_knowledge(
-    space_id: str,
+    space_id: CanonicalSpaceId,
     store: Annotated[KnowledgeStore, Depends(get_knowledge_store)],
     retrieval_engine: Annotated[KnowledgeRetrievalPort, Depends(get_retrieval_engine)],
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
+    limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ) -> KnowledgeDeleteResponse:
     """Purge all indexed vector knowledge belonging to a Flux space."""
+    await admit_rate_limit(space_id, limiter)
     with _guard_knowledge_storage("delete_space"):
         deleted = await store.delete_space(space_id=space_id)
     if deleted:

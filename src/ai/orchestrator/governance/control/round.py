@@ -81,6 +81,12 @@ def should_reactively_replan(
         out.status == "error" or bool(out.artifacts.get("all_tools_failed"))
         for out in latest_batch
     )
+    # An explicit specialist request is already a caller-owned routing decision.
+    # Replanning the same failed specialist only repeats the backend call and
+    # obscures the actionable error (for example an expired delegation token).
+    explicit_hint = str((request_context or {}).get("intent_hint") or "").strip().lower()
+    if all_errored and explicit_hint in registry.names:
+        return False
     return bool(all_errored and len(executed_rounds) == 1 and len(registry.names) > 1)
 
 

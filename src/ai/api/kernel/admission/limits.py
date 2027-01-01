@@ -48,14 +48,14 @@ def _raise_rate_limit_exceeded(
     )
 
 
-async def enforce_space_rate_limit(
+async def admit_rate_limit(
     space_id: str,
     limiter: RateLimiter,
     *,
     user_id: str | None = None,
     user_limiter: RateLimiter | None = None,
 ) -> RateLimitResult:
-    """Enforce user and space sliding-window quotas."""
+    """Admit one request against user and space sliding-window quotas."""
     clean_user = (user_id or "").strip()
     if clean_user and user_limiter is not None:
         user_result = await user_limiter.check(f"{space_id}:{clean_user}")

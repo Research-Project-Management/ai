@@ -39,12 +39,13 @@ from ai.api.kernel.lifecycle.commands import build_command_events
 from ai.api.kernel.lifecycle.execution import acquire_thread_lease, start_background_run
 from ai.api.kernel.lifecycle.preparation import prepare_run_input
 from ai.api.kernel.schemas import ChatRequest, ResumeRequest
+from ai.shared.contracts.identity.space import CanonicalSpaceId
 from ai.shared.contracts.input import InputGuard
 from ai.shared.contracts.rate_limit import RateLimiter
 from ai.shared.contracts.run_control import RunCancellationRegistry
 from ai.shared.contracts.stream import StreamUnavailableError
-from ai.shared.resilience.deadline import with_deadline
 from ai.shared.resilience.mutations import JournalStore
+from ai.shared.resilience.timeout.propagation import attach_budget
 from ai.shared.resilience.token_budget import TokenBudget
 
 router = APIRouter(tags=["runs"], dependencies=[Depends(verify_internal_key)])
@@ -114,7 +115,7 @@ async def _dedup_or_launch(
     )
     prepared = replace(
         prepared,
-        run_config=with_deadline(prepared.run_config, container.settings.chat.timeout_seconds),
+        run_config=attach_budget(prepared.run_config, container.settings.chat.timeout_seconds),
     )
     for k, v in rate_limit_headers(prepared.limit_result).items():
         response.headers[k] = v
@@ -283,7 +284,7 @@ async def resume_thread_run(
 async def stream_thread_events(
     chat_id: str,
     container: Annotated[RuntimeContainerPort, Depends(get_container)],
-    space_id: Annotated[str, Query(min_length=1)],
+    space_id: Annotated[CanonicalSpaceId, Query()],
     after_seq: Annotated[int, Query(ge=0)] = 0,
     last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
 ) -> Response:

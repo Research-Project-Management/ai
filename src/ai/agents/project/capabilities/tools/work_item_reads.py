@@ -256,6 +256,10 @@ async def handle_get_my_work_items(
         pid, err = await runtime.resolve_space_id(args.space_id)
         if err:
             return ProjectToolResult(tool="get_my_work_items", status="error", error=err)
+    else:
+        pid, err = await runtime.named_project_space()
+        if err:
+            return ProjectToolResult(tool="get_my_work_items", status="error", error=err)
 
     all_items = await runtime.gateway.work_items.get_my_work_items(
         space_id=pid,

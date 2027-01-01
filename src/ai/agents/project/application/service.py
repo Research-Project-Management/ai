@@ -77,7 +77,12 @@ class ProjectApplication:
         if not projects:
             try:
                 projects = await self.gateway.projects.list_projects()
-            except (ProjectGatewayError, TimeoutError, OSError) as exc:
+            except ProjectGatewayError:
+                # Authentication/authorization and backend contract failures are
+                # not equivalent to an empty project list. Preserve the gateway
+                # error so the caller can return an accurate backend failure.
+                raise
+            except (TimeoutError, OSError) as exc:
                 logger.warning("project_agent hydration failed to list projects: %s", exc)
                 projects = []
             runtime.projects = projects

@@ -12,7 +12,9 @@ venv/
 .ruff_cache/
 .cache/
 .tmp/
+.evals-runtime/
 .pytest-tmp/
+.pytest-local-temp/
 .mypy_cache/
 .coverage
 coverage.xml

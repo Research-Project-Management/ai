@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from ai.orchestrator.runtime.spec import RunSpec
-from ai.shared.resilience.deadline import remaining_seconds
+from ai.shared.resilience.timeout.propagation import remaining_seconds
 
 CANCEL_CHECK_INTERVAL_SECONDS = 0.05
 

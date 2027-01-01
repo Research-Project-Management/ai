@@ -94,7 +94,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit-per-region", type=int, default=1)
     parser.add_argument("--max-cases", type=int, default=None)
-    parser.add_argument("--output", default="evals/reports/feature_regions_live.json")
+    parser.add_argument("--output", default=".evals-runtime/feature_regions_live.json")
     parser.add_argument("--timeout-seconds", type=float, default=90.0)
     parser.add_argument("--startup-timeout-seconds", type=float, default=240.0)
     return asyncio.run(main_async(parser.parse_args()))

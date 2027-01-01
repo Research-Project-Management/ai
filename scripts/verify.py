@@ -137,13 +137,6 @@ SUBSYSTEMS: dict[str, SubsystemSpec] = {
     ),
 }
 
-ALIASES: dict[str, str] = {
-    "web_search": "web-search",
-    "websearch": "web-search",
-    "orch": "orchestrator",
-}
-
-
 def _venv_bin(tool: str) -> str:
     win = REPO_ROOT / ".venv" / "Scripts" / f"{tool}.exe"
     if win.exists():
@@ -185,8 +178,7 @@ def _run(label: str, cmd: list[str], *, pythonpath_src: bool = False) -> int:
 
 
 def _resolve_subsystem(raw: str) -> SubsystemSpec | None:
-    key = ALIASES.get(raw.lower(), raw.lower())
-    return SUBSYSTEMS.get(key)
+    return SUBSYSTEMS.get(raw.lower())
 
 
 def _cmd_list() -> int:

@@ -34,6 +34,12 @@ _PROJECT_PLANNER_RULES: tuple[str, ...] = (
         "read-only task overviews, call `get_my_work_items` directly."
     ),
     (
+        "When the user names a particular Project while the active Space is Personal, "
+        "pass that exact Project name as `space_id` to `list_work_items`; the tool resolves "
+        "its canonical Space ID. Never report a named Project's work-item count from a "
+        "Personal Space work-item query."
+    ),
+    (
         "Pass human-readable names/identifiers directly (`state='In Progress'`, "
         "`assignee='<member_name>'`, `labels=['Bug']`); clarify cleanly if a tool reports ambiguity."
     ),

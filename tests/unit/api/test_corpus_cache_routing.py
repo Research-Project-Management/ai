@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from pydantic import SecretStr
 from ai.agents.rag.cache import redis as rag_redis_cache
 from ai.api.domains.conversation.chat import _invoke_prepared_sync
 from ai.api.domains.knowledge import delete_knowledge_source, delete_space_knowledge
+from ai.api.kernel.lifecycle.disconnect import ClientDisconnected
 from ai.api.kernel.lifecycle.execution import build_run_spec
 from ai.api.kernel.streaming.sse import iter_graph_events
 from ai.audit.persistence.store import MemoryAuditStore
@@ -33,6 +35,7 @@ from ai.shared.contracts.model_binding import ResolvedModelBinding
 from ai.shared.contracts.rate_limit import RateLimitResult
 from ai.shared.persistence.health import build_infrastructure_probes
 from ai.shared.persistence.lease import MemoryLeaseStore
+from ai.shared.persistence.rate_limiter import NoOpRateLimiter
 from ai.shared.persistence.run_control import InMemoryRunCancellationRegistry
 from ai.shared.resilience import corpus as corpus_ssot
 from ai.shared.resilience.concurrency import RunConcurrencyGate
@@ -149,6 +152,63 @@ def _prepared_run(
 
 
 @pytest.mark.asyncio
+async def test_sync_disconnect_cancels_graph_before_returning() -> None:
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    class SlowGraph:
+        checkpointer: Any = None
+
+        async def ainvoke(self, _graph_input: Any, config: Any = None) -> None:
+            del config
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+
+    class DisconnectedRequest:
+        async def receive(self) -> dict[str, str]:
+            await started.wait()
+            return {"type": "http.disconnect"}
+
+    prepared = _prepared_run(space_id="sp-disconnect", trace_id="tr-disconnect", graph=SlowGraph())
+    leases = MemoryLeaseStore(ttl_seconds=30.0)
+    container = cast(
+        Any,
+        SimpleNamespace(
+            concurrency_gate=RunConcurrencyGate(max_global=2, max_per_space=2),
+            thread_leases=leases,
+            cache_redis_client=None,
+            tool_metrics=ToolExecutionMetrics(),
+            audit_store=MemoryAuditStore(),
+            byok_budget=None,
+            compactor=NullCompactor(),
+            background_tasks=None,
+            settings=SimpleNamespace(
+                llm=SimpleNamespace(model="test-model"),
+                chat=SimpleNamespace(timeout_seconds=30.0),
+            ),
+        ),
+    )
+    with pytest.raises(ClientDisconnected):
+        await _invoke_prepared_sync(
+            container=container,
+            response=Response(),
+            prepared=prepared,
+            token_budget=InMemoryTokenBudget(max_tokens_per_window=1000),
+            mutation_journal=MemoryJournal(),
+            started=0.0,
+            raw_request=cast(Any, DisconnectedRequest()),
+        )
+    assert cancelled.is_set()
+    next_lease = await leases.acquire(prepared.space.space_id, prepared.space.chat_id)
+    assert next_lease is not None
+    await next_lease.release()
+
+
+@pytest.mark.asyncio
 async def test_corpus_versioning_ssot_and_rag_reexports() -> None:
     assert rag_redis_cache.CORPUS_VERSION_PREFIX == corpus_ssot.CORPUS_VERSION_PREFIX
     assert rag_redis_cache.corpus_version_key is corpus_ssot.corpus_version_key
@@ -215,6 +275,7 @@ async def test_knowledge_delete_routes_bump_corpus_version_on_cache_redis() -> N
         store=store,
         retrieval_engine=engine,
         container=container,
+        limiter=NoOpRateLimiter(),
         space_id="sp-kb",
     )
     assert res_src.deleted is True
@@ -226,6 +287,7 @@ async def test_knowledge_delete_routes_bump_corpus_version_on_cache_redis() -> N
         store=store,
         retrieval_engine=engine,
         container=container,
+        limiter=NoOpRateLimiter(),
     )
     assert res_space.deleted is True
     assert cache.counts == {"ai:rag:corpus_ver:sp-kb": 2}

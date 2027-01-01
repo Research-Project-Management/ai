@@ -21,7 +21,10 @@ class WebSearchConfig(EnvConfigBase):
     crossref_base_url: str = Field(default="https://api.crossref.org")
     europepmc_base_url: str = Field(default="https://www.ebi.ac.uk/europepmc/webservices/rest")
     user_agent: str = Field(default="FluxResearchAI/0.1 (+https://flux.local)", min_length=1)
-    timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
+    # One provider/search-attempt budget. The whole agent budget is separate.
+    search_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
+    fetch_timeout_seconds: float = Field(default=20.0, gt=0.0, le=120.0)
+    reader_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
     max_results_per_provider: int = Field(default=6, ge=1, le=25)
     top_k_evidence: int = Field(default=6, ge=1, le=20)
     max_deep_fetch_urls: int = Field(default=3, ge=0, le=10)
@@ -29,7 +32,11 @@ class WebSearchConfig(EnvConfigBase):
     cache_ttl_seconds: int = Field(default=1800, ge=0, le=86400)
     min_relevance_score: float = Field(default=0.05, ge=0.0, le=1.0)
     max_rounds: int = Field(default=2, ge=1, le=4)
+    max_sub_queries: int = Field(default=3, ge=1, le=5)
+    min_evidence_count: int = Field(default=1, ge=1, le=10)
+    agent_timeout_seconds: float = Field(default=60.0, gt=0.0, le=300.0)
     enable_semantic_grading: bool = Field(default=False)
+    max_grade_evidence: int = Field(default=5, ge=1, le=10)
     reader_base_url: str = ""
     reader_api_key: SecretStr = Field(default=SecretStr(""))
 

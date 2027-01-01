@@ -51,7 +51,7 @@ def build_project_module(
     cfg = config or ProjectConfig()
     active_gateway: ProjectGateway = gateway or HttpProjectGateway(
         base_url=backend_url,
-        timeout_seconds=cfg.timeout_seconds,
+        timeout_seconds=cfg.request_timeout_seconds,
         http_client=http_client,
         internal_api_key=internal_api_key,
         circuit_breaker=circuit_breaker,
@@ -59,8 +59,8 @@ def build_project_module(
     active_tools = (tool_registry or build_default_project_tool_registry()).with_tools(shared_tools)
     eff_agent_cfg = agent_config or ToolAgentConfig(
         max_steps=cfg.max_steps,
-        tool_timeout_seconds=cfg.timeout_seconds,
-        timeout_seconds=min(300.0, max(45.0, cfg.timeout_seconds * cfg.max_steps)),
+        tool_timeout_seconds=cfg.tool_timeout_seconds,
+        agent_timeout_seconds=cfg.agent_timeout_seconds,
         hitl_policy=cfg.hitl_policy,
     )
     app = ProjectApplication(gateway=active_gateway, tool_registry=active_tools)

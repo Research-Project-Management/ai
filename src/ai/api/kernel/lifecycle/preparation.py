@@ -15,7 +15,7 @@ from ai.api.kernel.admission.context import (
     build_space_context,
 )
 from ai.api.kernel.admission.limits import (
-    enforce_space_rate_limit,
+    admit_rate_limit,
     reserve_space_token_budget,
 )
 from ai.api.kernel.container import RuntimeContainerPort
@@ -175,8 +175,19 @@ async def prepare_run_request(
     ResolvedModelBinding,
 ]:
     space = build_space_context(payload, raw_request, x_trace_id=x_trace_id)
+    active_module = str(payload.context.get("active_module") or "").strip().lower()
+    if active_module in {"projects", "library", "experiments", "writing"} and not (
+        space.delegation_token.get_secret_value()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error": "delegation_required",
+                "message": "A user token is required to access this Space's business data.",
+            },
+        )
     user_id = _extract_user_id(payload, raw_request)
-    limit_result = await enforce_space_rate_limit(
+    limit_result = await admit_rate_limit(
         space.space_id,
         limiter,
         user_id=user_id,

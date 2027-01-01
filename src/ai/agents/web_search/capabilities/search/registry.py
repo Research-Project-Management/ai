@@ -169,7 +169,7 @@ def build_default_search_registry(
             TavilySearchProvider(
                 config.tavily_api_key.get_secret_value(),
                 base_url=config.tavily_base_url,
-                timeout_seconds=config.timeout_seconds,
+                timeout_seconds=config.search_timeout_seconds,
                 http_client=http_client,
             )
         )
@@ -178,7 +178,7 @@ def build_default_search_registry(
             SerperGoogleSearchProvider(
                 config.serper_api_key.get_secret_value(),
                 base_url=config.serper_base_url,
-                timeout_seconds=config.timeout_seconds,
+                timeout_seconds=config.search_timeout_seconds,
                 http_client=http_client,
             )
         )
@@ -193,19 +193,19 @@ def build_default_search_registry(
         OpenAlexSearchProvider(
             base_url=config.openalex_base_url,
             api_key=config.openalex_api_key.get_secret_value(),
-            timeout_seconds=config.timeout_seconds,
+            timeout_seconds=config.search_timeout_seconds,
             user_agent=config.user_agent,
             http_client=http_client,
         ),
         ArxivSearchProvider(
             base_url=config.arxiv_base_url,
-            timeout_seconds=config.timeout_seconds,
+            timeout_seconds=config.search_timeout_seconds,
             user_agent=config.user_agent,
             http_client=http_client,
         ),
         CrossrefSearchProvider(
             base_url=config.crossref_base_url,
-            timeout_seconds=config.timeout_seconds,
+            timeout_seconds=config.search_timeout_seconds,
             user_agent=config.user_agent,
             http_client=http_client,
         ),

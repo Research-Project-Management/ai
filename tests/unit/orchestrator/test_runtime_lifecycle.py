@@ -17,6 +17,8 @@ from ai.shared.contracts.agents.definition import AgentDefinition
 from ai.shared.contracts.agents.result import AgentResult
 from ai.shared.contracts.errors import BackendGatewayError
 from ai.shared.contracts.workflow.runtime import RuntimeSnapshot, RuntimeTransitionError
+from ai.shared.resilience.timeout.contracts import TimeoutBudget, TimeoutScope
+from ai.shared.resilience.timeout.propagation import attach_budget
 
 
 def test_runtime_lifecycle_rejects_skipping_execution_phase() -> None:
@@ -192,7 +194,12 @@ async def test_specialist_does_not_start_after_request_deadline() -> None:
 
     result = await node(
         {"active_task_id": "task-1"},
-        {"configurable": {"thread_id": "run-1", "request_deadline_at": time.monotonic() - 1}},
+        {
+            "configurable": {
+                "thread_id": "run-1",
+                "timeout_budget": TimeoutBudget(time.monotonic() - 1, TimeoutScope.REQUEST),
+            }
+        },
     )
 
     assert calls == 0
@@ -216,7 +223,7 @@ async def test_specialist_skips_backoff_when_deadline_cannot_fit_retry() -> None
     started = time.monotonic()
     result = await node(
         {"active_task_id": "task-1"},
-        {"configurable": {"thread_id": "run-1", "request_deadline_at": started + 0.05}},
+        attach_budget({"configurable": {"thread_id": "run-1"}}, 0.05),
     )
 
     assert calls == 1

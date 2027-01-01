@@ -7,7 +7,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ai.agents.experiment.application.capsules_tools import build_capsule_tools
 from ai.agents.experiment.application.contracts import (
     ExperimentRiskTier,
     ExperimentToolResult,
@@ -342,7 +341,7 @@ async def _handle_sweeps(
 
 
 def build_governance_tools() -> tuple[ExperimentToolSpec, ...]:
-    """Return the 3 governance tools (protocols, HPO sweeps, reproducibility capsules)."""
+    """Return protocol and HPO sweep tools."""
     return (
         ExperimentToolSpec(
             name="manage_protocols",
@@ -365,5 +364,4 @@ def build_governance_tools() -> tuple[ExperimentToolSpec, ...]:
             handler=_handle_sweeps,
             resolve_risk_tier=_sweeps_risk,
         ),
-        *build_capsule_tools(),
     )

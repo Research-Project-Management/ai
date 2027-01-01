@@ -4,6 +4,7 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.config.web_search import WebSearchConfig
 from ai.shared.contracts.run_control import RunUsage
 
 WEB_ABSTENTION_RESPONSE: Final[str] = (
@@ -24,22 +25,12 @@ class SearchPlan(BaseModel):
     sub_queries: tuple[str, ...] = ()
 
 
-class WebSearchAgentConfig(BaseModel):
-    """Tuning and guardrail knobs for the 4-node `web_search_agent` subgraph."""
+class WebSearchAgentConfig(WebSearchConfig):
+    """Canonical web-search configuration view used by the workflow.
 
-    model_config = ConfigDict(frozen=True)
-
-    max_rounds: int = Field(default=2, ge=1, le=4)
-    max_sub_queries: int = Field(default=3, ge=1, le=5)
-    min_evidence_count: int = Field(default=1, ge=1, le=10)
-    top_k_evidence: int = Field(default=6, ge=1, le=20)
-    max_deep_fetch_urls: int = Field(default=3, ge=0, le=10)
-    max_results_per_provider: int = Field(default=6, ge=1, le=25)
-    min_relevance_score: float = Field(default=0.05, ge=0.0, le=1.0)
-    search_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
-    timeout_seconds: float = Field(default=60.0, gt=0.0, le=300.0)
-    enable_semantic_grading: bool = Field(default=False)
-    max_grade_evidence: int = Field(default=5, ge=1, le=10)
+    Provider and workflow limits are resolved by ``WebSearchConfig`` at the
+    composition root; this type does not redefine them.
+    """
 
 
 class CoverageVerdict(BaseModel):

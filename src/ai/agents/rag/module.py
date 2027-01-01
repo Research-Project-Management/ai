@@ -132,6 +132,7 @@ def build_rag_module(
     if active_lazy_indexer is None and (file_fetcher is not None or backend_url.strip()):
         active_fetcher = file_fetcher or HttpFileContentFetcher(
             backend_url=backend_url,
+            timeout_seconds=ing_cfg.file_fetch_timeout_seconds,
             max_bytes=ing_cfg.max_file_bytes,
             http_client=http_client,
             internal_api_key=internal_api_key,

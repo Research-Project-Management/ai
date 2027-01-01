@@ -85,7 +85,11 @@ def has_external_web_scope(request_context: Mapping[str, Any] | None) -> bool:
         val = request_context.get(key)
         if isinstance(val, list | tuple | set) and len(val) > 0:
             return True
-    return bool(str(request_context.get("search_mode") or "").strip())
+    return str(request_context.get("search_mode") or "").strip().lower() in {
+        "web",
+        "scholar",
+        "hybrid",
+    }
 
 
 def scrub_airgap_context(

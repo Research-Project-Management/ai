@@ -4,6 +4,7 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai.shared.config.rag import RagConfig
 from ai.shared.contracts.run_control import RunUsage
 
 CragConfidence = Literal["correct", "ambiguous", "incorrect"]
@@ -13,21 +14,12 @@ ABSTENTION_RESPONSE: Final[str] = (
 )
 
 
-class RagAgentConfig(BaseModel):
-    """Immutable bounded configuration for the Corrective RAG subgraph."""
+class RagAgentConfig(RagConfig):
+    """Canonical RAG configuration view used by the workflow.
 
-    model_config = ConfigDict(frozen=True)
-
-    max_attempts: int = Field(default=2, ge=1, le=3)
-    max_queries: int = Field(default=3, ge=1, le=4)
-    min_passages: int = Field(default=1, ge=1)
-    timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
-    enable_semantic_grading: bool = Field(default=False)
-    enable_adaptive_routing: bool = Field(default=False)
-    enable_faithfulness_check: bool = Field(default=False)
-    enable_adaptive_faithfulness: bool = Field(default=True)
-    max_grade_passages: int = Field(default=8, ge=1, le=10)
-    max_merged_passages: int = Field(default=10, ge=1, le=20)
+    The environment-backed ``RagConfig`` owns these values. This name remains
+    only as the workflow type boundary; it has no second set of defaults.
+    """
 
 
 class VerifyResult(BaseModel):

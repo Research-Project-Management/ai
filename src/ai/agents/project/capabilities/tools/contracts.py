@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Self
@@ -60,11 +61,35 @@ class ProjectToolRuntime:
     members_by_space: dict[str, list[ProjectMember]] = field(default_factory=dict)
     labels_by_space: dict[str, list[ProjectLabel]] = field(default_factory=dict)
     widgets: list[dict[str, Any]] = field(default_factory=list)
+    query: str = ""
 
     async def get_projects(self) -> list[ProjectSummary]:
         if not self.projects:
             self.projects = await self.gateway.projects.list_projects()
         return self.projects
+
+    async def named_project_space(self) -> tuple[str | None, str | None]:
+        """Resolve an unambiguous Project named in the current user turn."""
+        if not self.scope.is_personal_space or not self.query.strip():
+            return None, None
+        projects = await self.get_projects()
+        matches = [
+            project
+            for project in projects
+            if project.name.strip()
+            and re.search(
+                rf"(?<!\w){re.escape(project.name.strip())}(?!\w)",
+                self.query,
+                re.IGNORECASE,
+            )
+        ]
+        if len(matches) > 1:
+            return None, "Multiple Projects were named; specify one Project."
+        if not matches:
+            return None, None
+        if not matches[0].space_id.strip():
+            return None, f"Project '{matches[0].name}' has no canonical space_id mapping."
+        return matches[0].space_id.strip(), None
 
     async def resolve_space_id(self, explicit: str | None = None) -> tuple[str | None, str | None]:
         """Resolve a user reference to the canonical Space ID, never a Project ID."""
@@ -100,6 +125,9 @@ class ProjectToolRuntime:
                 # Direct backend lookup failed; surface the entity-resolver diagnostic.
                 return None, res.error or f"Project '{raw}' was not found."
 
+        named_space, named_error = await self.named_project_space()
+        if named_space or named_error:
+            return named_space, named_error
         if self.scope.space_id and self.scope.space_id.strip():
             return self.scope.space_id.strip(), None
 
@@ -165,6 +193,7 @@ class ProjectToolRuntime:
             members_by_space=_restore_model_map(state.get("members_cache"), ProjectMember),
             labels_by_space=_restore_model_map(state.get("labels_cache"), ProjectLabel),
             widgets=list(state.get("widgets") or ()),
+            query=str(state.get("query") or ""),
         )
 
     def to_state_updates(self) -> dict[str, Any]:

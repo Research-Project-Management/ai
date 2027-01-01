@@ -430,7 +430,7 @@ async def test_run_tool_batch_retry_respects_request_deadline() -> None:
     import asyncio
 
     from ai.agent_runtime.workflow.execute import run_tool_batch
-    from ai.shared.resilience.deadline import with_deadline
+    from ai.shared.resilience.timeout.propagation import attach_budget
 
     calls = 0
 
@@ -449,7 +449,7 @@ async def test_run_tool_batch_retry_respects_request_deadline() -> None:
         failure=lambda tool, msg: _Result(tool=tool, status="error", error=msg),
         gateway_error=_GatewayBoom,
         events=_Events(),
-        config=with_deadline({}, 0.05),
+        config=attach_budget({}, 0.05),
         timeout_seconds=1.0,
         observations=[],
         citations=[],
@@ -457,6 +457,20 @@ async def test_run_tool_batch_retry_respects_request_deadline() -> None:
 
     assert calls == 1
     assert outcome.observations[0]["status"] == "error"
+
+
+def test_nested_deadline_can_only_shrink_parent_budget() -> None:
+
+    from ai.shared.resilience.timeout.propagation import attach_budget, budget_from_config
+
+    parent = attach_budget({}, 10.0)
+    nested = attach_budget(parent, 100.0)
+
+    parent_budget = budget_from_config(parent)
+    nested_budget = budget_from_config(nested)
+    assert parent_budget is not None and nested_budget is not None
+    assert nested_budget.deadline_at <= parent_budget.deadline_at
+    assert nested_budget.remaining_seconds <= 10.0
 
 
 async def test_run_tool_batch_terminal_after_clean_mutations_and_hitl_propagates() -> None:

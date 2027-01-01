@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ai.agents.experiment.adapters.domain_mapping import map_domain_fields
 from ai.agents.experiment.adapters.scope_routes import (
     ensure_dict,
     extract_dict_list,
@@ -25,7 +26,10 @@ class HttpRunsClient:
     ) -> list[RunSummaryRecord]:
         params = dict(filters) if filters else None
         raw = await self._transport.request("GET", runs_path(space_id), params=params)
-        return [RunSummaryRecord.model_validate(item) for item in extract_dict_list(raw)]
+        return [
+            RunSummaryRecord.model_validate(map_domain_fields(item))
+            for item in extract_dict_list(raw)
+        ]
 
     async def get_run_facets(
         self, space_id: str, *, experiment_id: str | None = None
@@ -39,11 +43,11 @@ class HttpRunsClient:
 
     async def get_run(self, space_id: str, run_id: str) -> RunSummaryRecord:
         raw = await self._transport.request("GET", runs_path(space_id, run_id))
-        return RunSummaryRecord.model_validate(ensure_dict(raw))
+        return RunSummaryRecord.model_validate(map_domain_fields(ensure_dict(raw)))
 
     async def create_run(self, space_id: str, payload: Mapping[str, Any]) -> RunSummaryRecord:
         raw = await self._transport.request("POST", runs_path(space_id), json_body=dict(payload))
-        return RunSummaryRecord.model_validate(ensure_dict(raw))
+        return RunSummaryRecord.model_validate(map_domain_fields(ensure_dict(raw)))
 
     async def update_run(
         self, space_id: str, run_id: str, payload: Mapping[str, Any]
@@ -51,7 +55,7 @@ class HttpRunsClient:
         raw = await self._transport.request(
             "PATCH", runs_path(space_id, run_id), json_body=dict(payload)
         )
-        return RunSummaryRecord.model_validate(ensure_dict(raw))
+        return RunSummaryRecord.model_validate(map_domain_fields(ensure_dict(raw)))
 
     async def clone_run(
         self, space_id: str, run_id: str, payload: Mapping[str, Any] | None = None
@@ -61,7 +65,7 @@ class HttpRunsClient:
             runs_path(space_id, run_id, "clone"),
             json_body=dict(payload) if payload else {},
         )
-        return RunSummaryRecord.model_validate(ensure_dict(raw))
+        return RunSummaryRecord.model_validate(map_domain_fields(ensure_dict(raw)))
 
     async def get_runs_impact(self, space_id: str, run_ids: Sequence[str]) -> dict[str, Any]:
         raw = await self._transport.request(
@@ -78,7 +82,7 @@ class HttpRunsClient:
         raw = await self._transport.request(
             "POST", runs_path(space_id, run_id, "freeze"), json_body=body
         )
-        return RunSummaryRecord.model_validate(ensure_dict(raw))
+        return RunSummaryRecord.model_validate(map_domain_fields(ensure_dict(raw)))
 
     async def soft_delete_run(self, space_id: str, run_id: str) -> dict[str, Any]:
         raw = await self._transport.request("DELETE", runs_path(space_id, run_id))

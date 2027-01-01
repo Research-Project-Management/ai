@@ -23,7 +23,7 @@ from ai.api.kernel.admission.dependencies import (
     get_knowledge_store,
 )
 from ai.api.kernel.admission.limits import (
-    enforce_space_rate_limit,
+    admit_rate_limit,
     enforce_space_token_budget,
 )
 from ai.api.kernel.streaming.sse import iter_graph_events
@@ -63,9 +63,9 @@ def build_sse_settings(*, token_budget_enabled: bool = True, max_tokens: int = 5
 @pytest.mark.asyncio
 async def test_429_rate_limit_and_token_budget_include_clean_message_and_retry_after() -> None:
     limiter = InMemorySlidingWindowRateLimiter(limit=1, window_seconds=30)
-    await enforce_space_rate_limit("sp-rl", limiter)
+    await admit_rate_limit("sp-rl", limiter)
     with pytest.raises(HTTPException) as rl_exc:
-        await enforce_space_rate_limit("sp-rl", limiter)
+        await admit_rate_limit("sp-rl", limiter)
     assert rl_exc.value.status_code == 429
     assert rl_exc.value.headers is not None
     assert int(rl_exc.value.headers["Retry-After"]) >= 1

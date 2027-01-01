@@ -17,6 +17,7 @@ from ai.shared.config.chat import ChatConfig
 from ai.shared.config.database import DatabaseConfig
 from ai.shared.config.embedding import EmbeddingConfig
 from ai.shared.config.llm import LLMConfig
+from ai.shared.config.orchestrator import OrchestratorConfig
 from ai.shared.config.rag import IngestionConfig, RagConfig, RerankConfig
 from ai.shared.config.rate_limit import RateLimitConfig
 from ai.shared.config.server import ServerConfig
@@ -53,6 +54,7 @@ class Settings(BaseModel):
     rerank: RerankConfig = Field(default_factory=RerankConfig)
     rag: RagConfig = Field(default_factory=RagConfig)
     web_search: WebSearchConfig = Field(default_factory=WebSearchConfig)
+    orchestrator: OrchestratorConfig = Field(default_factory=OrchestratorConfig)
     library: LibraryConfig = Field(default_factory=LibraryConfig)
     editor: EditorConfig = Field(default_factory=EditorConfig)
     project: ProjectConfig = Field(default_factory=ProjectConfig)

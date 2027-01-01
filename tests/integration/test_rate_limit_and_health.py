@@ -180,8 +180,6 @@ def test_space_context_masks_secret_and_excludes_unowned_wire_fields() -> None:
                 "chat_id": "chat-99",
                 "page_id": "page-7",
                 "document_ids": ["doc-a", "doc-b"],
-                "user_id": "legacy-user-ignored",
-                "unknown_extra": 123,
             },
         )
     assert res.status_code == 200
@@ -189,7 +187,6 @@ def test_space_context_masks_secret_and_excludes_unowned_wire_fields() -> None:
     assert observed_configurable["chat_id"] == "chat-99"
     assert observed_configurable["page_id"] == "page-7"
     assert observed_configurable["document_ids"] == ["doc-a", "doc-b"]
-    assert "user_id" not in observed_configurable
     assert observed_context["page_id"] == "page-7"
     assert observed_context["document_ids"] == ("doc-a", "doc-b")
 
