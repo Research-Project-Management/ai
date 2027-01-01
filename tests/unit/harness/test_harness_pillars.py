@@ -363,6 +363,7 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
                 "context": {
                     "space_id": "sp-1",
                     "space_type": "project",
+                    "search_mode": "hybrid",
                     "file_content": "TOP_SECRET_LATEX_DRAFT",
                     "attached_sources": [{"id": "priv-doc-1"}],
                 },

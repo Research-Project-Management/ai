@@ -308,7 +308,10 @@ async def test_level2_cross_turn_entity_ledger_persists_to_turn2_and_respects_ai
         assert len(turn1["entity_ledger"]) == 1
 
         _ = await graph.ainvoke(
-            {"messages": [HumanMessage(content="Chèn bảng vừa xuất và đối chiếu SOTA ngoài web")]},
+            {
+                "messages": [HumanMessage(content="Chèn bảng vừa xuất và đối chiếu SOTA ngoài web")],
+                "context": {"space_id": "sp-1", "space_type": "personal", "search_mode": "hybrid"},
+            },
             config=cfg,
         )
 

@@ -244,7 +244,7 @@ def _build_compound_scenarios(*, stochastic: bool, seed: int) -> tuple[AblationS
                 res = await graph.ainvoke(
                     {
                         "messages": [HumanMessage(content=f"Execute {title}")],
-                        "context": {"file_content": "PRIVATE_WORKSPACE_TEX"} if need_airgap else {},
+                        "context": {"search_mode": "web", "file_content": "PRIVATE_WORKSPACE_TEX"} if need_airgap else {},
                     },
                     config={"configurable": {"harness_profile": profile}},
                 )
