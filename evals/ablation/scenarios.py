@@ -300,6 +300,7 @@ async def _run_airgap_and_attached_source_scope(
                 "messages": [HumanMessage(content="Compare attached draft with public baselines")],
                 "context": {
                     "space_id": "sp-eval",
+                    "space_type": "project",
                     "file_content": "UNPUBLISHED_LATEX_MANUSCRIPT",
                     "attached_sources": [{"id": "att-1"}],
                 },

@@ -362,6 +362,7 @@ async def test_scope_airgap_scrubs_private_context_for_web_specialist() -> None:
                 "messages": [HumanMessage(content="Compare roadmap with public baseline")],
                 "context": {
                     "space_id": "sp-1",
+                    "space_type": "project",
                     "file_content": "TOP_SECRET_LATEX_DRAFT",
                     "attached_sources": [{"id": "priv-doc-1"}],
                 },
@@ -396,7 +397,7 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
         result=huge_payload,
         observation={"data": huge_payload},
         prior_observations=(),
-        config={"configurable": {"space_id": "sp-1", "harness_profile": "full"}},
+        config={"configurable": {"space_id": "sp-1", "space_type": "project", "harness_profile": "full"}},
     )
     patch_full = await hook(ctx_full)
     assert patch_full is not None and patch_full.observation is not None
@@ -408,7 +409,7 @@ async def test_execution_governor_controls_spill_and_reactive_recovery() -> None
         result=huge_payload,
         observation={"data": huge_payload},
         prior_observations=(),
-        config={"configurable": {"space_id": "sp-1", "harness_profile": "without_governor"}},
+        config={"configurable": {"space_id": "sp-1", "space_type": "project", "harness_profile": "without_governor"}},
     )
     patch_ablated = await hook(ctx_ablated)
     assert patch_ablated is None
