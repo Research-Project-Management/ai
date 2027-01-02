@@ -33,8 +33,8 @@ class RuntimeFinalizer:
                 )
             elif spec.space_id:
                 await spec.token_budget.record(spec.budget_scope or spec.space_id, usage)
-        except (OSError, RuntimeError, TimeoutError) as exc:
-            logger.warning("Token budget record skipped for %s: %s", spec.trace_id, exc)
+        except (OSError, RuntimeError, TimeoutError):
+            logger.warning("Token budget record skipped")
 
     async def commit_interrupted_prefix(self, spec: RunSpec, partial: str) -> None:
         """Persist already-generated text when a run is cooperatively cancelled."""

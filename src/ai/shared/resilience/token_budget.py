@@ -358,8 +358,8 @@ class RedisTokenBudget:
                 reserved_tokens,
                 reserved_cost,
             )
-        except (RedisError, OSError, TimeoutError, ValueError) as exc:
-            logger.warning("RedisTokenBudget.check failed (fail-open) for %s: %s", clean_scope, exc)
+        except (RedisError, OSError, TimeoutError, ValueError):
+            logger.warning("RedisTokenBudget.check failed (fail-open)")
             return self._fail_open_status()
 
     async def reserve(
@@ -372,7 +372,7 @@ class RedisTokenBudget:
         cost_micros = max(0, round(cost_usd * 1_000_000))
         eval_fn = getattr(self._redis, "eval", None)
         if not callable(eval_fn):
-            logger.error("RedisTokenBudget.reserve requires atomic EVAL for %s", clean_scope)
+            logger.error("RedisTokenBudget.reserve requires atomic EVAL")
             return None, self._fail_closed_status()
         try:
             reservation = TokenReservation(
@@ -406,8 +406,8 @@ class RedisTokenBudget:
             allowed = int(raw[0]) == 1
             status = self._status(int(raw[1]), int(raw[2]), int(raw[3]), int(raw[4]))
             return (reservation if allowed else None), status.model_copy(update={"allowed": allowed})
-        except (RedisError, OSError, TimeoutError, ValueError) as exc:
-            logger.warning("RedisTokenBudget.reserve failed (fail-open) for %s: %s", clean_scope, exc)
+        except (RedisError, OSError, TimeoutError, ValueError):
+            logger.warning("RedisTokenBudget.reserve failed (fail-open)")
             return None, self._fail_open_status()
 
     async def settle(
@@ -418,7 +418,7 @@ class RedisTokenBudget:
         cost_micros = max(0, round(cost_usd * 1_000_000))
         eval_fn = getattr(self._redis, "eval", None)
         if not callable(eval_fn):
-            logger.error("RedisTokenBudget.settle requires atomic EVAL for %s", clean_scope)
+            logger.error("RedisTokenBudget.settle requires atomic EVAL")
             return self._fail_closed_status()
         try:
             raw = await await_redis(
@@ -439,8 +439,8 @@ class RedisTokenBudget:
             if not isinstance(raw, (list, tuple)) or len(raw) < 4:
                 raise ValueError(f"Unexpected Redis settle Lua response: {raw!r}")
             return self._status(int(raw[0]), int(raw[1]), int(raw[2]), int(raw[3]))
-        except (RedisError, OSError, TimeoutError, ValueError) as exc:
-            logger.warning("RedisTokenBudget.settle failed (fail-open) for %s: %s", clean_scope, exc)
+        except (RedisError, OSError, TimeoutError, ValueError):
+            logger.warning("RedisTokenBudget.settle failed (fail-open)")
             return self._fail_open_status()
 
     async def record(self, scope: str, usage: RunUsage) -> TokenQuotaStatus:
@@ -465,12 +465,8 @@ class RedisTokenBudget:
             used = int(results[0])
             total_micros = int(results[2])
             return self._status(used, total_micros)
-        except (RedisError, OSError, TimeoutError, ValueError) as exc:
-            logger.warning(
-                "RedisTokenBudget.record failed (fail-open) for %s: %s",
-                clean_scope,
-                exc,
-            )
+        except (RedisError, OSError, TimeoutError, ValueError):
+            logger.warning("RedisTokenBudget.record failed (fail-open)")
             return self._fail_open_status()
 
     async def snapshot(self) -> dict[str, Any]:
@@ -513,8 +509,8 @@ class RedisTokenBudget:
                 "limit_tokens_per_window": self._max_tokens,
                 "max_cost_usd_per_window": self._max_cost_usd,
             }
-        except (RedisError, OSError, TimeoutError, ValueError) as exc:
-            logger.warning("RedisTokenBudget.snapshot failed (fail-open): %s", exc)
+        except (RedisError, OSError, TimeoutError, ValueError):
+            logger.warning("RedisTokenBudget.snapshot failed (fail-open)")
             return {
                 "active_scopes": 0,
                 "total_tokens": 0,
